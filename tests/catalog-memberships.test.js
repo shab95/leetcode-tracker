@@ -39,4 +39,7 @@ test("NeetCode 250 is the pinned official sequence with one rank per title", () 
 test("catalog aliases repair historical title variants", () => {
   const catalog = loadStudyCatalog();
   assert.deepEqual(catalog.membershipsFor({ titleSlug: "implement-trie", title: "Implement Trie" }), ["blind75", "neetcode150", "neetcode250"]);
+  assert.equal(catalog.match({ titleSlug: "valid-parenthesis" })?.slug, "valid-parentheses");
+  assert.deepEqual(catalog.membershipsFor({ titleSlug: "valid-parenthesis", title: "Valid Parenthesis" }), ["blind75", "neetcode150", "neetcode250"]);
+  assert.equal(catalog.match({ titleSlug: "valid-parenthesis-string" })?.slug, "valid-parenthesis-string");
 });

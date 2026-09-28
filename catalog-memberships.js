@@ -7,6 +7,7 @@
   const SLUG_ALIASES = Object.freeze({
     "generate-parenthesis": "generate-parentheses",
     "implement-trie": "implement-trie-prefix-tree",
+    "valid-parenthesis": "valid-parentheses",
   });
   const canonicalSlug = (value) => SLUG_ALIASES[String(value || "").trim().toLowerCase().replace(/\/+$/g, "")] || String(value || "").trim().toLowerCase().replace(/\/+$/g, "");
   const normalizeTitle = (value) => String(value || "").toLowerCase().replace(/\bsoduku\b/g, "sudoku").replace(/[^a-z0-9]+/g, " ").trim();
