@@ -22,9 +22,11 @@
     onboardingComplete: false,
     baselineStatus: "partial",
     studyListScope: "blind75",
+    problemPreference: "smart",
   });
 
-  const STUDY_LIST_SCOPES = Object.freeze(["blind75", "neetcode150", "neetcode250", "all"]);
+  const STUDY_LIST_SCOPES = Object.freeze(["blind75", "neetcode150", "neetcode250", "auto", "all"]);
+  const PROBLEM_PREFERENCES = Object.freeze(["smart", "new", "review"]);
 
   function migrateStateToV4(input = {}, options = {}) {
     const source = isObject(input) ? cloneValue(input) : {};
@@ -36,7 +38,10 @@
       savedAt: source.savedAt ?? null,
       revision: finiteNumber(source.revision, 0),
       importMeta: source.importMeta ?? null,
-      problems: Array.isArray(source.problems) ? source.problems : [],
+      problems: (Array.isArray(source.problems) ? source.problems : []).map((problem) => {
+        const plan = options.catalog?.match(problem);
+        return plan?.difficulty ? { ...problem, difficulty: plan.difficulty } : problem;
+      }),
       sessions: Array.isArray(source.sessions) ? source.sessions : [],
       practiceTelemetry: Array.isArray(source.practiceTelemetry) ? source.practiceTelemetry : [],
       // The Ready queue is shared state. Drafts and an in-progress attempt stay
@@ -54,6 +59,7 @@
         ...cloneValue(DEFAULT_PRACTICE_PLAN),
         ...(isObject(source.practicePlan) ? source.practicePlan : {}),
         studyListScope: normalizeStudyListScope(source.practicePlan?.studyListScope, source.problems),
+        problemPreference: normalizeProblemPreference(source.practicePlan?.problemPreference),
       },
     };
   }
@@ -109,16 +115,22 @@
     return "blind75";
   }
 
+  function normalizeProblemPreference(value) {
+    return PROBLEM_PREFERENCES.includes(value) ? value : DEFAULT_PRACTICE_PLAN.problemPreference;
+  }
+
   return Object.freeze({
     STATE_VERSION,
     ALGORITHM_VERSION,
     DEFAULT_TRAINING_PROFILE,
     DEFAULT_PRACTICE_PLAN,
     STUDY_LIST_SCOPES,
+    PROBLEM_PREFERENCES,
     migrateStateToV4,
     createEmptyState,
     needsMigration,
     normalizeStudyListScope,
+    normalizeProblemPreference,
     cloneValue,
   });
 });

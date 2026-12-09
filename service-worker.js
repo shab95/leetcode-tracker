@@ -6,15 +6,12 @@ self.addEventListener("push", (event) => {
     payload = {};
   }
 
-  const title = payload.title || "DSA Tracker";
+  const title = typeof payload?.title === "string" ? payload.title.slice(0, 80) : "DSA Tracker";
   const options = {
-    body: payload.body || "All that matters is the next one.",
-    data: {
-      url: payload.url || "/index.html",
-    },
+    body: typeof payload?.body === "string" ? payload.body.slice(0, 240) : "All that matters is the next one.",
     icon: "/pwa-icon.svg",
     badge: "/pwa-icon.svg",
-    tag: payload.tag || "minimum-practice-reminder",
+    tag: payload?.tag === "minimum-practice-test" ? "minimum-practice-test" : "minimum-practice-reminder",
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -22,7 +19,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = new URL(event.notification.data?.url || "/index.html", self.location.origin).href;
+  const targetUrl = new URL("/index.html", self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {

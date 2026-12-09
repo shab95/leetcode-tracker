@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
+const fsSync = require("node:fs");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
@@ -10,12 +11,31 @@ const passport = require("passport");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 const webPush = require("web-push");
 const {
+  TEST_COOLDOWN_SECONDS,
+  reminderInterval,
+  parseEndpointFilter,
+  initializePushReminders,
+  registerPushSubscription,
+  reserveTestSend,
+  reserveDailySend,
+  scheduledReminderSubscriptions,
+  deliverPushSubscription,
+} = require("./push-reminders.js");
+const {
   STATE_VERSION,
   createEmptyState,
-  migrateStateToV4,
-} = require("./state-v4.js");
+  migrateStateToV5,
+  projectActivitySessions: getActivitySessions,
+} = require("./state-v5.js");
+const { isEmailAllowed, parseAllowedEmails, verifiedGoogleEmail } = require("./auth-policy.js");
+const { SqliteSessionStore, SESSION_LIFETIME_MS } = require("./sqlite-session-store.js");
+const { createVerifiedSnapshot } = require("./sqlite-snapshot.js");
+const DbStore = require("./db-store.js");
+const ServerInputValidation = require("./server-input-validation.js");
+const ServerDbMigrations = require("./server-db-migrations.js");
 const PracticeV2Engine = require("./recommendation-engine.js");
 const { loadStudyCatalog } = require("./study-catalog.js");
+const RELEASE_NOTES = require("./release-notes.js");
 
 const EXPORT_VERSION = STATE_VERSION;
 const EMPTY_STATE = createEmptyState();
@@ -27,6 +47,8 @@ const AUTH_REQUIRED = process.env.AUTH_REQUIRED === "true";
 const IS_HOSTED = AUTH_REQUIRED;
 const PORT = Number(process.env.PORT || (IS_QA ? 5174 : 5173));
 const HOST = process.env.HOST || (IS_HOSTED ? "0.0.0.0" : "127.0.0.1");
+const GOOGLE_CALLBACK_URL = String(process.env.GOOGLE_CALLBACK_URL || "").trim();
+const HOSTED_ORIGIN = IS_HOSTED ? callbackOrigin(GOOGLE_CALLBACK_URL) : "";
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, "data");
 const BACKUP_DIR = path.join(DATA_DIR, IS_QA ? "qa-backups" : "backups");
@@ -36,27 +58,37 @@ const MAX_STATE_BYTES = Number(process.env.MAX_STATE_BYTES || 5_000_000);
 const BACKUP_RETENTION = Number(process.env.BACKUP_RETENTION || 20);
 const SQLITE_PATH = process.env.SQLITE_PATH || path.join(DATA_DIR, "tracker.sqlite");
 const SQLITE_STARTUP_SNAPSHOT = String(process.env.SQLITE_STARTUP_SNAPSHOT || "").trim();
+let localStateWriteTail = Promise.resolve();
 const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || "";
 const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || "";
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || "";
-const NOTIFICATION_CHECK_INTERVAL_MS = Number(process.env.NOTIFICATION_CHECK_INTERVAL_MS || 60_000);
+const NOTIFICATION_CHECK_INTERVAL_MS = reminderInterval(process.env.NOTIFICATION_CHECK_INTERVAL_MS);
+const FRIEND_PACT_RETRY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 const NOTIFICATIONS_CONFIGURED = Boolean(VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY);
 const FEATURES = Object.freeze({
   friendPulse: readFeatureFlag("FEATURE_FRIEND_PULSE"),
-  leetcodeImport: readFeatureFlag("FEATURE_LEETCODE_IMPORT"),
+  leetcodeImport: IS_HOSTED && readFeatureFlag("FEATURE_LEETCODE_IMPORT"),
+  leetcodeImportWebStore: readFeatureFlag("FEATURE_LEETCODE_IMPORT_WEB_STORE", true),
   phoneReminders: readFeatureFlag("FEATURE_PHONE_REMINDERS"),
-  practiceV2: IS_QA || readFeatureFlag("FEATURE_PRACTICE_V2"),
+  practiceV2: readFeatureFlag("FEATURE_PRACTICE_V2", true),
   practiceV2Shadow: IS_QA || readFeatureFlag("FEATURE_PRACTICE_V2_SHADOW"),
-  recommendationV2: IS_QA || readFeatureFlag("FEATURE_RECOMMENDATION_V2"),
-  listProgress: IS_QA || readFeatureFlag("FEATURE_LIST_PROGRESS"),
+  recommendationV2: readFeatureFlag("FEATURE_RECOMMENDATION_V2", true),
+  recommendationV22: readFeatureFlag("FEATURE_RECOMMENDATION_V22", true),
+  recommendationV22Shadow: readFeatureFlag("FEATURE_RECOMMENDATION_V22_SHADOW"),
+  recommendationV3: readFeatureFlag("FEATURE_RECOMMENDATION_V3", true),
+  practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
+  listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
 });
 const PUBLIC_FILES = new Set([
   "/index.html",
   "/app.js",
   "/state-v4.js",
+  "/state-v5.js",
+  "/hard-learning-paths.js",
   "/recommendation-engine.js",
   "/practice-v2-workflow.js",
+  "/practice-ready-layout.js",
   "/manifest.webmanifest",
   "/pwa-icon.svg",
   "/service-worker.js",
@@ -64,8 +96,14 @@ const PUBLIC_FILES = new Set([
   "/data/blind-75.js",
   "/data/neetcode-150.js",
   "/data/neetcode-250.js",
+  "/data/approach-ladders.js",
   "/catalog-memberships.js",
+  "/extension/leetcode-history/session-history.js",
+  "/extension/leetcode-history-0.4.4.zip",
   "/milestone-celebrations.js",
+  "/practice-v2-preview.html",
+  "/practice-v2-preview.css",
+  "/practice-v2-preview.js",
 ]);
 const APP_ROUTES = new Set([
   "/",
@@ -78,6 +116,8 @@ const APP_ROUTES = new Set([
   "/diagnostics/",
   "/settings",
   "/settings/",
+  "/changelog",
+  "/changelog/",
   "/data-management",
   "/data-management/",
 ]);
@@ -94,62 +134,14 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".zip": "application/zip",
 };
-
-class SqliteSessionStore extends session.Store {
-  constructor(database) {
-    super();
-    this.db = database;
-  }
-
-  get(sid, callback) {
-    try {
-      const row = this.db.prepare("SELECT sess, expires FROM sessions WHERE sid = ?").get(sid);
-      if (!row) {
-        callback(null, null);
-        return;
-      }
-
-      if (Number(row.expires) <= Date.now()) {
-        this.destroy(sid, () => callback(null, null));
-        return;
-      }
-
-      callback(null, JSON.parse(row.sess));
-    } catch (error) {
-      callback(error);
-    }
-  }
-
-  set(sid, sess, callback) {
-    try {
-      const expires = sess.cookie?.expires
-        ? new Date(sess.cookie.expires).getTime()
-        : Date.now() + 1000 * 60 * 60 * 24 * 30;
-      this.db.prepare(`
-        INSERT INTO sessions (sid, sess, expires)
-        VALUES (?, ?, ?)
-        ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires = excluded.expires
-      `).run(sid, JSON.stringify(sess), expires);
-      callback(null);
-    } catch (error) {
-      callback(error);
-    }
-  }
-
-  destroy(sid, callback) {
-    try {
-      this.db.prepare("DELETE FROM sessions WHERE sid = ?").run(sid);
-      callback(null);
-    } catch (error) {
-      callback(error);
-    }
-  }
-
-  touch(sid, sess, callback) {
-    this.set(sid, sess, callback);
-  }
-}
+const allowedEmails = parseAllowedEmails(process.env.ALLOWED_EMAILS);
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const MAX_OAUTH_STARTS_PER_WINDOW = 20;
+const MAX_ACCOUNT_WRITES_PER_WINDOW = 120;
+const oauthStartRateLimits = new Map();
+const accountWriteRateLimits = new Map();
 
 validateConfig();
 
@@ -157,7 +149,6 @@ if (FEATURES.phoneReminders && NOTIFICATIONS_CONFIGURED) {
   webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 }
 
-const allowedEmails = parseAllowedEmails(process.env.ALLOWED_EMAILS);
 const db = IS_HOSTED ? initDatabase(SQLITE_PATH) : null;
 let qaLeaderboardProfile = {
   displayName: "QA You",
@@ -182,11 +173,40 @@ const qaFriendPulse = {
   ],
 };
 const app = express();
+const stateRequestBody = [requireJsonBody, express.json({ limit: MAX_STATE_BYTES, inflate: false })];
+const controlRequestBody = [requireJsonBody, express.json({ limit: 32 * 1024, inflate: false })];
+let httpServer;
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(helmet({ contentSecurityPolicy: false }));
-app.use(express.json({ limit: MAX_STATE_BYTES }));
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'self'"],
+      objectSrc: ["'none'"],
+      scriptSrc: ["'self'", ...inlineScriptHashes()],
+      scriptSrcAttr: ["'none'"],
+      styleSrc: ["'self'"],
+      styleSrcAttr: ["'unsafe-inline'"],
+      imgSrc: ["'self'", "data:"],
+      fontSrc: ["'self'"],
+      connectSrc: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      manifestSrc: ["'self'"],
+      workerSrc: ["'self'"],
+    },
+  },
+  frameguard: { action: "deny" },
+}));
+app.use(["/api", "/auth"], (request, response, next) => {
+  response.setHeader("Cache-Control", "private, no-store");
+  response.setHeader("Pragma", "no-cache");
+  next();
+});
+app.use(enforceWriteOrigin);
 
 if (IS_HOSTED) {
   app.use(
@@ -198,9 +218,9 @@ if (IS_HOSTED) {
       store: new SqliteSessionStore(db),
       cookie: {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: true,
         sameSite: "lax",
-        maxAge: 1000 * 60 * 60 * 24 * 30,
+        maxAge: SESSION_LIFETIME_MS,
       },
     }),
   );
@@ -220,6 +240,8 @@ app.get("/api/env", (request, response) => {
     authRequired: AUTH_REQUIRED,
     storageMode: IS_HOSTED ? "cloud" : "local",
     features: FEATURES,
+    releaseNotes: RELEASE_NOTES[0] || null,
+    pastReleaseNotes: RELEASE_NOTES.slice(1),
   });
 });
 
@@ -230,19 +252,20 @@ app.get("/api/me", (request, response) => {
   }
 
   if (!request.user) {
-    response.json({ authRequired: true, authenticated: false, allowed: false, user: null });
+    response.json({ authRequired: true, authenticated: false, allowed: false, user: null, sessionBinding: null });
     return;
   }
 
   response.json({
     authRequired: true,
     authenticated: true,
-    allowed: Boolean(request.user.is_allowed),
+    allowed: Boolean(request.user.is_allowed) && isEmailAllowed(request.user.email, allowedEmails),
     user: publicUser(request.user),
+    sessionBinding: createSessionBinding(request.sessionID, request.user.id),
   });
 });
 
-app.get("/auth/google", hostedOnly, passport.authenticate("google", { scope: ["profile", "email"] }));
+app.get("/auth/google", hostedOnly, limitOAuthStart, passport.authenticate("google", { scope: ["profile", "email"] }));
 
 app.get(
   "/auth/google/callback",
@@ -254,6 +277,10 @@ app.get(
 );
 
 app.post("/auth/logout", hostedOnly, (request, response, next) => {
+  if (request.user && !matchesSessionBinding(request)) {
+    response.status(409).json({ error: "The active account changed in another tab", code: "session_changed" });
+    return;
+  }
   request.logout((error) => {
     if (error) {
       next(error);
@@ -280,7 +307,7 @@ app.get("/api/state", requireAllowedUser, async (request, response, next) => {
   }
 });
 
-app.post("/api/state", requireAllowedUser, async (request, response, next) => {
+app.post("/api/state", requireAllowedUser, stateRequestBody, async (request, response, next) => {
   try {
     const validation = validateTrackerState(request.body);
     if (!validation.ok) {
@@ -295,7 +322,38 @@ app.post("/api/state", requireAllowedUser, async (request, response, next) => {
     }
 
     const result = await saveLocalState(request.body);
-    response.json(result);
+    response.status(result.status).json(result.body);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/practice-queue", requireAllowedUser, stateRequestBody, async (request, response, next) => {
+  try {
+    const body = request.body || {};
+    if (!ServerInputValidation.isPlainObject(body)) {
+      response.status(400).json({ error: "Invalid practice queue request" });
+      return;
+    }
+    const revisionValidation = ServerInputValidation.validateRevision(body.revision, { required: true });
+    if (!revisionValidation.ok) {
+      response.status(400).json({ error: revisionValidation.error });
+      return;
+    }
+    const queue = body.practiceV2Queue ?? null;
+    const queueValidation = ServerInputValidation.validatePracticeQueue(queue);
+    if (!queueValidation.ok) {
+      response.status(400).json({ error: queueValidation.error });
+      return;
+    }
+    const expectedRevision = revisionValidation.revision;
+    if (IS_HOSTED) {
+      const result = DbStore.savePracticeQueue(db, request.user.id, queue, expectedRevision);
+      response.status(result.status).json(result.body);
+      return;
+    }
+    const result = await saveLocalState({ revision: expectedRevision, practiceV2Queue: queue }, { queueOnly: true });
+    response.status(result.status).json(result.body);
   } catch (error) {
     next(error);
   }
@@ -311,7 +369,7 @@ app.get("/api/leaderboard/profile", requireLeaderboardAccess, (request, response
   response.json(getSocialProfile(request.user.id));
 });
 
-app.post("/api/leaderboard/profile", requireLeaderboardAccess, (request, response) => {
+app.post("/api/leaderboard/profile", requireLeaderboardAccess, controlRequestBody, (request, response) => {
   handleSaveSocialProfile(request, response);
 });
 
@@ -325,7 +383,7 @@ app.get("/api/social/profile", requireLeaderboardAccess, (request, response) => 
   response.json(getSocialProfile(request.user.id));
 });
 
-app.post("/api/social/profile", requireLeaderboardAccess, (request, response) => {
+app.post("/api/social/profile", requireLeaderboardAccess, controlRequestBody, (request, response) => {
   handleSaveSocialProfile(request, response);
 });
 
@@ -435,7 +493,7 @@ app.get("/api/friend-pulse/search", requireFeature("friendPulse"), requireLeader
   response.json({ results: searchFriendByHandle(request.user.id, handleValidation.handle) });
 });
 
-app.post("/api/friend-pulse/requests", requireFeature("friendPulse"), requireLeaderboardAccess, (request, response) => {
+app.post("/api/friend-pulse/requests", requireFeature("friendPulse"), requireLeaderboardAccess, controlRequestBody, (request, response) => {
   const body = request.body || {};
   if (isQaLeaderboardRequest()) {
     sendQaPactResult(response, createQaPactRequest(body.handle || ""), 201);
@@ -504,56 +562,90 @@ app.get("/api/notifications/config", requireAllowedUser, (request, response) => 
     available: true,
     configured: NOTIFICATIONS_CONFIGURED,
     vapidPublicKey: NOTIFICATIONS_CONFIGURED ? VAPID_PUBLIC_KEY : "",
-    settings: getNotificationSettings(request.user.id),
+    settings: getNotificationSettings(request.user.id, parseEndpointFilter(request.get("x-tracker-push-endpoint"))),
     reason: NOTIFICATIONS_CONFIGURED ? "" : "Server push keys are not configured yet.",
   });
 });
 
-app.post("/api/notifications/subscribe", requireAllowedUser, (request, response) => {
+app.post("/api/notifications/subscribe", requireAllowedUser, controlRequestBody, (request, response) => {
   if (!FEATURES.phoneReminders || !IS_HOSTED || !NOTIFICATIONS_CONFIGURED) {
     response.status(503).json({ error: "Notifications are not configured" });
     return;
   }
 
-  const validation = validateNotificationSubscription(request.body || {});
-  if (!validation.ok) {
-    response.status(400).json({ error: validation.error });
+  const result = registerPushSubscription(
+    db,
+    request.user.id,
+    request.body?.subscription,
+    normalizeNotificationSettings(request.body || {}),
+    request.body?.previousEndpoint,
+  );
+  if (result.status !== 200) {
+    response.status(result.status).json({ error: result.error });
     return;
   }
 
-  savePushSubscription(request.user.id, validation.subscription, validation.settings);
-  response.json({ ok: true, settings: getNotificationSettings(request.user.id) });
+  response.json({ ok: true, settings: getNotificationSettings(request.user.id, result.endpoint) });
 });
 
-app.post("/api/notifications/settings", requireAllowedUser, (request, response) => {
+app.post("/api/notifications/settings", requireAllowedUser, controlRequestBody, (request, response) => {
   if (!FEATURES.phoneReminders || !IS_HOSTED || !NOTIFICATIONS_CONFIGURED) {
     response.status(503).json({ error: "Notifications are not configured" });
     return;
   }
 
+  const endpoint = parseEndpointFilter(request.body?.endpoint);
+  if (!endpoint) {
+    response.status(400).json({ error: "Invalid device subscription" });
+    return;
+  }
   const settings = normalizeNotificationSettings(request.body || {});
-  updatePushSubscriptionSettings(request.user.id, request.body?.endpoint || "", settings);
-  response.json({ ok: true, settings: getNotificationSettings(request.user.id) });
+  if (!updatePushSubscriptionSettings(request.user.id, endpoint, settings)) {
+    response.status(404).json({ error: "This device is not registered to your account" });
+    return;
+  }
+  response.json({ ok: true, settings: getNotificationSettings(request.user.id, endpoint) });
 });
 
-app.post("/api/notifications/unsubscribe", requireAllowedUser, (request, response) => {
+app.post("/api/notifications/unsubscribe", requireAllowedUser, controlRequestBody, (request, response) => {
   if (!IS_HOSTED) {
     response.json({ ok: true, settings: null });
     return;
   }
 
-  deletePushSubscription(request.user.id, request.body?.endpoint || "");
+  const endpoint = parseEndpointFilter(request.body?.endpoint);
+  if (!endpoint) {
+    response.status(400).json({ error: "Invalid device subscription" });
+    return;
+  }
+  deletePushSubscription(request.user.id, endpoint);
   response.json({ ok: true, settings: getNotificationSettings(request.user.id) });
 });
 
-app.post("/api/notifications/test", requireAllowedUser, async (request, response, next) => {
+app.post("/api/notifications/test", requireAllowedUser, controlRequestBody, async (request, response, next) => {
   try {
     if (!FEATURES.phoneReminders || !IS_HOSTED || !NOTIFICATIONS_CONFIGURED) {
       response.status(503).json({ error: "Notifications are not configured" });
       return;
     }
 
-    const result = await sendPracticeNotificationToUser(request.user.id, { test: true });
+    const endpoint = parseEndpointFilter(request.body?.endpoint);
+    if (!endpoint) {
+      response.status(400).json({ error: "Invalid device subscription" });
+      return;
+    }
+    const subscription = db.prepare("SELECT * FROM push_subscriptions WHERE user_id = ? AND endpoint = ? AND enabled = 1")
+      .get(request.user.id, endpoint);
+    if (!subscription) {
+      response.status(404).json({ error: "This device is not registered to your account" });
+      return;
+    }
+    if (!reserveTestSend(db, request.user.id)) {
+      response.setHeader("Retry-After", String(TEST_COOLDOWN_SECONDS));
+      response.status(429).json({ error: "Wait a minute before sending another test notification" });
+      return;
+    }
+    const result = await sendPracticeTestNotification(subscription);
     response.json({ ok: true, sent: result.sent, failed: result.failed, stale: result.stale });
   } catch (error) {
     next(error);
@@ -588,17 +680,38 @@ app.use(requirePageAccess, async (request, response, next) => {
 });
 
 app.use((error, request, response, next) => {
+  if (response.headersSent) return next(error);
   if (error?.type === "entity.too.large") {
-    response.status(413).json({ error: "Tracker state is too large" });
+    response.status(413).json({ error: "Request body is too large" });
+    return;
+  }
+  if (["entity.parse.failed", "request.aborted", "request.size.invalid"].includes(error?.type)) {
+    response.status(400).json({ error: "Invalid JSON request body" });
+    return;
+  }
+  if (["encoding.unsupported", "charset.unsupported"].includes(error?.type)) {
+    response.status(415).json({ error: "Unsupported request body encoding" });
     return;
   }
 
-  console.error(error);
+  console.error("Tracker request failed", {
+    method: request.method,
+    route: request.route?.path || "",
+    code: error?.code || error?.name || "error",
+  });
   response.status(500).json({ error: "Internal server error" });
 });
 
-const httpServer = app.listen(PORT, HOST, () => {
-  console.log(`DSA Tracker running at http://127.0.0.1:${PORT}/index.html`);
+function requireJsonBody(request, response, next) {
+  if (!request.is("application/json")) {
+    response.status(415).json({ error: "Send an application/json request body" });
+    return;
+  }
+  next();
+}
+
+httpServer = app.listen(PORT, HOST, () => {
+  console.log(`DSA Tracker running at http://127.0.0.1:${httpServer.address().port}/index.html`);
   console.log(`Environment: ${ENV}`);
   console.log(`Storage mode: ${IS_HOSTED ? "cloud" : "local"}`);
   console.log(`Auth required: ${AUTH_REQUIRED}`);
@@ -615,16 +728,142 @@ httpServer.ref();
 
 if (IS_HOSTED && FEATURES.phoneReminders && NOTIFICATIONS_CONFIGURED) {
   setInterval(() => {
-    sendDuePracticeReminders().catch((error) => console.warn(`Reminder check failed: ${error.message}`));
+    sendDuePracticeReminders().catch(() => console.warn("Practice reminder check failed"));
   }, NOTIFICATION_CHECK_INTERVAL_MS).unref();
 }
 
-function readFeatureFlag(name) {
-  return ["1", "true", "yes", "on"].includes(String(process.env[name] || "").trim().toLowerCase());
+function readFeatureFlag(name, defaultValue = false) {
+  const raw = String(process.env[name] || "").trim().toLowerCase();
+  if (!raw) return defaultValue;
+  if (["1", "true", "yes", "on"].includes(raw)) return true;
+  if (["0", "false", "no", "off"].includes(raw)) return false;
+  return defaultValue;
+}
+
+function callbackOrigin(value) {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return "";
+  }
+}
+
+function inlineScriptHashes() {
+  const html = fsSync.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  return scripts.map((match) => {
+    const source = match[1].replace(/\r\n?/g, "\n");
+    const digest = crypto.createHash("sha256").update(source).digest("base64");
+    return `'sha256-${digest}'`;
+  });
+}
+
+function enforceWriteOrigin(request, response, next) {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) {
+    next();
+    return;
+  }
+
+  const fetchSite = String(request.get("sec-fetch-site") || "").trim().toLowerCase();
+  if (fetchSite && fetchSite !== "same-origin") {
+    response.status(403).json({ error: "Cross-origin request rejected" });
+    return;
+  }
+
+  const origins = [];
+  const originHeader = request.get("origin");
+  const refererHeader = request.get("referer");
+  if (originHeader !== undefined) origins.push(parseHttpOrigin(originHeader));
+  if (refererHeader !== undefined) origins.push(parseHttpOrigin(refererHeader));
+  if (origins.some((origin) => !origin)) {
+    response.status(403).json({ error: "Invalid request origin" });
+    return;
+  }
+
+  if (IS_HOSTED) {
+    if (origins.length === 0 || origins.some((origin) => origin !== HOSTED_ORIGIN)) {
+      response.status(403).json({ error: "Cross-origin request rejected" });
+      return;
+    }
+    next();
+    return;
+  }
+
+  // Command-line QA clients often have no browser origin metadata. Preserve
+  // those requests, while requiring browser-origin metadata to match a local
+  // loopback or explicitly configured local host.
+  if (origins.length === 0 && !fetchSite) {
+    next();
+    return;
+  }
+  const allowedOrigins = localExpectedOrigins();
+  if (origins.length === 0 || origins.some((origin) => !allowedOrigins.has(origin))) {
+    response.status(403).json({ error: "Cross-origin request rejected" });
+    return;
+  }
+  next();
+}
+
+function parseHttpOrigin(value) {
+  try {
+    const parsed = new URL(value);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.origin === "null") return "";
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
+function createSessionBinding(sessionId, userId) {
+  if (!sessionId || !userId || !IS_HOSTED) return null;
+  return crypto.createHmac("sha256", process.env.SESSION_SECRET)
+    .update(`${sessionId}\0${userId}`)
+    .digest("base64url");
+}
+
+function matchesSessionBinding(request) {
+  const expected = createSessionBinding(request.sessionID, request.user?.id);
+  const provided = request.get("x-tracker-session");
+  if (!expected || !provided) return false;
+  const expectedBytes = Buffer.from(expected);
+  const providedBytes = Buffer.from(provided);
+  return expectedBytes.length === providedBytes.length && crypto.timingSafeEqual(expectedBytes, providedBytes);
+}
+
+function localExpectedOrigins() {
+  const address = httpServer?.address();
+  const port = address && typeof address === "object" ? address.port : PORT;
+  if (!Number.isInteger(port) || port < 0) return new Set();
+
+  const configuredHost = String(HOST || "127.0.0.1").trim().replace(/^\[|\]$/g, "").toLowerCase();
+  const loopbackHosts = ["localhost", "127.0.0.1", "::1"];
+  const isWildcard = ["0.0.0.0", "::", ""].includes(configuredHost);
+  const isLoopback = loopbackHosts.includes(configuredHost);
+  const hosts = new Set(isWildcard || isLoopback ? loopbackHosts : [configuredHost]);
+  const suffix = port === 80 ? "" : `:${port}`;
+  return new Set([...hosts].map((host) => {
+    const urlHost = host.includes(":") ? `[${host}]` : host;
+    return new URL(`http://${urlHost}${suffix}`).origin;
+  }));
 }
 
 function validateConfig() {
-  if (!IS_HOSTED) return;
+  if (!Number.isSafeInteger(MAX_STATE_BYTES) || MAX_STATE_BYTES <= 0) {
+    throw new Error("MAX_STATE_BYTES must be a positive integer number of bytes");
+  }
+  if (!Number.isSafeInteger(BACKUP_RETENTION) || BACKUP_RETENTION < 0) {
+    throw new Error("BACKUP_RETENTION must be a non-negative integer");
+  }
+
+  if (!IS_HOSTED) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Production mode requires AUTH_REQUIRED=true; refusing to start with unauthenticated file storage.");
+    }
+    if (!isLoopbackBindHost(HOST)) {
+      throw new Error("Unauthenticated local mode must bind to a loopback host.");
+    }
+    return;
+  }
 
   const required = [
     "GOOGLE_CLIENT_ID",
@@ -634,14 +873,71 @@ function validateConfig() {
     "ALLOWED_EMAILS",
     "SQLITE_PATH",
   ];
-  const missing = required.filter((key) => !process.env[key]);
+  const missing = required.filter((key) => !String(process.env[key] || "").trim());
   if (missing.length > 0) {
     throw new Error(`Hosted mode is missing required env vars: ${missing.join(", ")}`);
+  }
+
+  if (process.env.NODE_ENV !== "production") {
+    throw new Error("Hosted mode requires NODE_ENV=production so session cookies stay secure.");
+  }
+
+  let callbackUrl;
+  try {
+    callbackUrl = new URL(GOOGLE_CALLBACK_URL);
+  } catch {
+    throw new Error("Hosted mode requires GOOGLE_CALLBACK_URL to be an absolute HTTPS URL.");
+  }
+  if (callbackUrl.protocol !== "https:" || callbackUrl.username || callbackUrl.password) {
+    throw new Error("Hosted mode requires GOOGLE_CALLBACK_URL to be an absolute HTTPS URL.");
+  }
+  if (allowedEmails.size === 0) {
+    throw new Error("Hosted mode requires at least one email in ALLOWED_EMAILS.");
+  }
+  if (Buffer.byteLength(process.env.SESSION_SECRET, "utf8") < 32) {
+    throw new Error("Hosted mode requires SESSION_SECRET to be at least 32 bytes.");
   }
 
   if (FEATURES.phoneReminders && NOTIFICATIONS_CONFIGURED && !isValidVapidSubject(VAPID_SUBJECT)) {
     throw new Error("Hosted push notifications require VAPID_SUBJECT to be a real mailto: or https:// contact value.");
   }
+}
+
+function isLoopbackBindHost(value) {
+  const host = String(value || "").trim().replace(/^\[|\]$/g, "").toLowerCase();
+  return ["127.0.0.1", "localhost", "::1"].includes(host);
+}
+
+function limitOAuthStart(request, response, next) {
+  const key = request.ip || request.socket.remoteAddress || "unknown";
+  const result = consumeFixedWindow(oauthStartRateLimits, key, MAX_OAUTH_STARTS_PER_WINDOW, RATE_LIMIT_WINDOW_MS);
+  if (result.allowed) {
+    next();
+    return;
+  }
+  response.setHeader("Retry-After", String(result.retryAfterSeconds));
+  response.status(429).json({ error: "Too many sign-in attempts", code: "rate_limited" });
+}
+
+function consumeFixedWindow(limits, key, maxCount, windowMs) {
+  const now = Date.now();
+  let entry = limits.get(key);
+  if (!entry || entry.expiresAt <= now) {
+    if (limits.size >= 10_000) {
+      for (const [oldKey, oldEntry] of limits) {
+        if (oldEntry.expiresAt <= now) limits.delete(oldKey);
+      }
+      if (limits.size >= 10_000) limits.delete(limits.keys().next().value);
+    }
+    entry = { count: 1, expiresAt: now + windowMs };
+    limits.set(key, entry);
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  if (entry.count >= maxCount) {
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((entry.expiresAt - now) / 1000)) };
+  }
+  entry.count += 1;
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 function requireFeature(feature) {
@@ -688,25 +984,33 @@ function configurePassport() {
       {
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: process.env.GOOGLE_CALLBACK_URL,
+        callbackURL: GOOGLE_CALLBACK_URL,
+        state: true,
+        pkce: "S256",
       },
       (accessToken, refreshToken, profile, done) => {
         try {
-          const email = String(profile.emails?.[0]?.value || "").toLowerCase();
+          const email = verifiedGoogleEmail(profile);
           if (!email) {
-            done(new Error("Google profile did not include an email address"));
+            console.log("Google login denied: verified email missing");
+            done(null, false, { message: "Verified Google email required" });
             return;
           }
 
-          const isAllowed = allowedEmails.has(email);
+          if (!isEmailAllowed(email, allowedEmails)) {
+            console.log("Google login denied: email not allowlisted");
+            done(null, false, { message: "This account is not invited to the private beta" });
+            return;
+          }
+
           const user = upsertUser({
             googleSub: profile.id,
             email,
             name: profile.displayName || "",
             pictureUrl: profile.photos?.[0]?.value || "",
-            isAllowed,
+            isAllowed: true,
           });
-          console.log(`Google login ${isAllowed ? "allowed" : "denied"} for ${email}`);
+          console.log("Google login allowed");
           done(null, user);
         } catch (error) {
           done(error);
@@ -727,21 +1031,42 @@ function requireAllowedUser(request, response, next) {
     return;
   }
 
-  if (!request.user.is_allowed) {
+  if (!request.user.is_allowed || !isEmailAllowed(request.user.email, allowedEmails)) {
     response.status(403).json({ error: "This account is not invited to the private beta" });
     return;
+  }
+
+  if (!matchesSessionBinding(request)) {
+    response.status(409).json({ error: "The active account changed in another tab", code: "session_changed" });
+    return;
+  }
+
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
+    const result = consumeFixedWindow(accountWriteRateLimits, String(request.user.id), MAX_ACCOUNT_WRITES_PER_WINDOW, RATE_LIMIT_WINDOW_MS);
+    if (!result.allowed) {
+      response.setHeader("Retry-After", String(result.retryAfterSeconds));
+      response.status(429).json({ error: "Too many account writes", code: "rate_limited" });
+      return;
+    }
   }
 
   next();
 }
 
 function requirePageAccess(request, response, next) {
-  if (!IS_HOSTED) {
-    next();
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    response.status(404).send("Not found");
     return;
   }
 
-  if (isAppRoute(request.path) || isPublicAsset(request.path)) {
+  const pathname = decodedRequestPath(request);
+  if (!pathname) {
+    response.status(404).send("Not found");
+    return;
+  }
+  const requestedPath = isAppRoute(pathname) ? "/index.html" : pathname;
+  if (isPublicAsset(requestedPath)) {
+    request.publicFilePath = requestedPath;
     next();
     return;
   }
@@ -819,6 +1144,7 @@ function initDatabase(filePath) {
       sess TEXT NOT NULL,
       expires INTEGER NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
 
     CREATE TABLE IF NOT EXISTS leaderboard_profiles (
       user_id INTEGER PRIMARY KEY,
@@ -854,31 +1180,23 @@ function initDatabase(filePath) {
       FOREIGN KEY (user_id) REFERENCES users(id)
     );
 
-    CREATE TABLE IF NOT EXISTS push_subscriptions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      endpoint TEXT NOT NULL UNIQUE,
-      subscription_json TEXT NOT NULL,
-      reminder_time TEXT NOT NULL DEFAULT '20:30',
-      timezone TEXT NOT NULL DEFAULT 'America/New_York',
-      enabled INTEGER NOT NULL DEFAULT 1,
-      last_sent_date TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      FOREIGN KEY (user_id) REFERENCES users(id)
-    );
   `);
+  initializePushReminders(database);
   ensureColumn(database, "leaderboard_profiles", "handle", "TEXT NOT NULL DEFAULT ''");
-  ensureColumn(database, "leaderboard_profiles", "leaderboard_opted_in", "INTEGER NOT NULL DEFAULT 0");
+  ServerDbMigrations.ensureLeaderboardOptInColumn(database);
   ensureColumn(database, "leaderboard_profiles", "pacts_opted_in", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(database, "leaderboard_profiles", "timezone", "TEXT NOT NULL DEFAULT 'America/New_York'");
   database.exec("CREATE UNIQUE INDEX IF NOT EXISTS leaderboard_profiles_handle_unique ON leaderboard_profiles(handle) WHERE handle <> ''");
+  // Older deployments could have two directional rows for one pair. Keep the
+  // strongest/current relationship before enforcing one row per unordered pair.
+  ServerDbMigrations.ensureFriendPactPairUnique(database);
   database.exec("CREATE INDEX IF NOT EXISTS friend_pacts_participants_idx ON friend_pacts(requester_id, receiver_id, status)");
-  database.prepare(`
-    UPDATE leaderboard_profiles
-    SET leaderboard_opted_in = opted_in
-    WHERE opted_in = 1 AND leaderboard_opted_in = 0
-  `).run();
+  reconcilePersistedAllowlist(database);
+  DbStore.migratePendingUsersToV5(database, dbPath, {
+    catalog: STUDY_CATALOG,
+    backupRetention: BACKUP_RETENTION,
+  });
+  DbStore.applyAutoStudyScopeDefault(database);
   return database;
 }
 
@@ -889,26 +1207,27 @@ function createStartupSnapshot(database, dbPath, snapshotName) {
   }
 
   const snapshotPath = path.join(path.dirname(dbPath), `${snapshotName}.sqlite`);
-  if (require("node:fs").existsSync(snapshotPath)) {
-    console.log(`SQLite startup snapshot already exists: ${snapshotPath}`);
-    return;
-  }
-
-  database.prepare("VACUUM INTO ?").run(snapshotPath);
-  const snapshot = new DatabaseSync(snapshotPath, { readOnly: true });
-  const integrity = snapshot.prepare("PRAGMA integrity_check").get()?.integrity_check;
-  snapshot.close();
-  if (integrity !== "ok") {
-    require("node:fs").rmSync(snapshotPath, { force: true });
-    throw new Error(`SQLite startup snapshot failed integrity check: ${integrity || "unknown"}`);
-  }
-  console.log(`Created SQLite startup snapshot: ${snapshotPath}`);
+  const created = createVerifiedSnapshot(database, dbPath, snapshotPath);
+  console.log(`${created ? "Created" : "Verified existing"} SQLite startup snapshot: ${snapshotPath}`);
 }
 
 function ensureColumn(database, tableName, columnName, definition) {
   const columns = database.prepare(`PRAGMA table_info(${tableName})`).all();
   if (columns.some((column) => column.name === columnName)) return;
   database.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${definition}`);
+}
+
+function reconcilePersistedAllowlist(database) {
+  const emails = [...allowedEmails];
+  if (emails.length === 0) {
+    database.prepare("UPDATE users SET is_allowed = 0").run();
+    return;
+  }
+  const placeholders = emails.map(() => "?").join(", ");
+  database.prepare(`
+    UPDATE users
+    SET is_allowed = CASE WHEN lower(email) IN (${placeholders}) THEN 1 ELSE 0 END
+  `).run(...emails);
 }
 
 function upsertUser({ googleSub, email, name, pictureUrl, isAllowed }) {
@@ -1030,8 +1349,7 @@ function getLeaderboard(currentUserId) {
       users.id AS user_id,
       leaderboard_profiles.display_name,
       leaderboard_profiles.handle,
-      leaderboard_profiles.pacts_opted_in,
-      tracker_state.state_json
+      leaderboard_profiles.pacts_opted_in
     FROM leaderboard_profiles
     JOIN users ON users.id = leaderboard_profiles.user_id
     JOIN tracker_state ON tracker_state.user_id = users.id
@@ -1040,7 +1358,7 @@ function getLeaderboard(currentUserId) {
   `).all();
 
   const leaderboardRows = rows.map((row) => {
-    const state = safeParseState(row.state_json);
+    const state = getHostedState(row.user_id);
     ensureLeaderboardBaseline(row.user_id, state, weekStart, today);
     const baseline = getLeaderboardBaseline(row.user_id, weekStart);
     const stats = buildLeaderboardStats(state, baseline?.due_count_start || 0, weekStart, weekEnd, today);
@@ -1059,6 +1377,7 @@ function getLeaderboard(currentUserId) {
     weekStart,
     weekEnd,
     today,
+    dataProvenance: "self-reported",
     rows: leaderboardRows,
   };
 }
@@ -1208,7 +1527,7 @@ async function getQaLeaderboard() {
     });
   }
 
-  return { weekStart, weekEnd, today, rows };
+  return { weekStart, weekEnd, today, dataProvenance: "self-reported", rows };
 }
 
 async function getQaFriendPulse() {
@@ -1460,26 +1779,53 @@ function createFriendPactRequest(currentUserId, rawHandle) {
     return { status: 404, body: { error: "User is unavailable" } };
   }
 
-  const existing = getPactBetweenUsers(currentUserId, targetUserId);
-  if (existing && ["pending", "active"].includes(existing.status)) {
-    return { status: 409, body: { error: "A pact already exists", status: existing.status } };
-  }
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const currentProfile = getSocialProfile(currentUserId);
+    const targetProfile = getSocialProfile(targetUserId);
+    const targetUser = getUserById(targetUserId);
+    if (!currentProfile.pactsOptedIn || !currentProfile.handle || !targetUser?.is_allowed ||
+        !targetProfile.pactsOptedIn || targetProfile.handle !== handleValidation.handle) {
+      db.exec("ROLLBACK");
+      return { status: 404, body: { error: "User is unavailable" } };
+    }
 
-  const now = new Date().toISOString();
-  if (existing) {
-    db.prepare(`
-      UPDATE friend_pacts
-      SET requester_id = ?, receiver_id = ?, status = 'pending', updated_at = ?
-      WHERE id = ?
-    `).run(currentUserId, targetUserId, now, existing.id);
-    return { status: 201, body: { ok: true, id: String(existing.id), status: "pending" } };
-  }
+    const existing = getPactBetweenUsers(currentUserId, targetUserId);
+    if (existing && ["pending", "active"].includes(existing.status)) {
+      db.exec("ROLLBACK");
+      return { status: 409, body: { error: "A pact already exists", status: existing.status } };
+    }
+    if (existing && ["declined", "removed"].includes(existing.status)) {
+      const updatedAt = Date.parse(existing.updated_at);
+      if (Number.isFinite(updatedAt) && nowDate.getTime() - updatedAt < FRIEND_PACT_RETRY_COOLDOWN_MS) {
+        const retryAt = new Date(updatedAt + FRIEND_PACT_RETRY_COOLDOWN_MS).toISOString();
+        db.exec("ROLLBACK");
+        return { status: 429, body: { error: "Wait before sending another request", retryAt } };
+      }
+    }
 
-  const result = db.prepare(`
-    INSERT INTO friend_pacts (requester_id, receiver_id, status, created_at, updated_at)
-    VALUES (?, ?, 'pending', ?, ?)
-  `).run(currentUserId, targetUserId, now, now);
-  return { status: 201, body: { ok: true, id: String(result.lastInsertRowid), status: "pending" } };
+    if (existing) {
+      db.prepare(`
+        UPDATE friend_pacts
+        SET requester_id = ?, receiver_id = ?, status = 'pending', updated_at = ?
+        WHERE id = ?
+      `).run(currentUserId, targetUserId, now, existing.id);
+      db.exec("COMMIT");
+      return { status: 201, body: { ok: true, id: String(existing.id), status: "pending" } };
+    }
+
+    const result = db.prepare(`
+      INSERT INTO friend_pacts (requester_id, receiver_id, status, created_at, updated_at)
+      VALUES (?, ?, 'pending', ?, ?)
+    `).run(currentUserId, targetUserId, now, now);
+    db.exec("COMMIT");
+    return { status: 201, body: { ok: true, id: String(result.lastInsertRowid), status: "pending" } };
+  } catch (error) {
+    try { db.exec("ROLLBACK"); } catch {}
+    throw error;
+  }
 }
 
 function updateFriendPactRequest(currentUserId, id, status) {
@@ -1492,18 +1838,29 @@ function updateFriendPactRequest(currentUserId, id, status) {
     const requester = getUserById(row.requester_id);
     const requesterProfile = getSocialProfile(row.requester_id);
     if (!requester?.is_allowed || !requesterProfile.pactsOptedIn || !requesterProfile.handle) {
-      db.prepare("UPDATE friend_pacts SET status = 'removed', updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+      db.prepare(`
+        UPDATE friend_pacts SET status = 'removed', updated_at = ?
+        WHERE id = ? AND receiver_id = ? AND status = 'pending'
+      `).run(new Date().toISOString(), id, currentUserId);
       return { status: 410, body: { error: "This request is no longer available" } };
     }
   }
-  db.prepare("UPDATE friend_pacts SET status = ?, updated_at = ? WHERE id = ?").run(status, new Date().toISOString(), id);
+  const updated = db.prepare(`
+    UPDATE friend_pacts SET status = ?, updated_at = ?
+    WHERE id = ? AND receiver_id = ? AND status = 'pending'
+  `).run(status, new Date().toISOString(), id, currentUserId);
+  if (updated.changes !== 1) return { status: 409, body: { error: "Request has already changed" } };
   return { status: 200, body: { ok: true, status } };
 }
 
 function retractFriendPactRequest(currentUserId, id) {
   const row = db.prepare("SELECT * FROM friend_pacts WHERE id = ? AND requester_id = ? AND status = 'pending'").get(id, currentUserId);
   if (!row) return { status: 404, body: { error: "Request not found" } };
-  db.prepare("UPDATE friend_pacts SET status = 'removed', updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+  const updated = db.prepare(`
+    UPDATE friend_pacts SET status = 'removed', updated_at = ?
+    WHERE id = ? AND requester_id = ? AND status = 'pending'
+  `).run(new Date().toISOString(), id, currentUserId);
+  if (updated.changes !== 1) return { status: 409, body: { error: "Request has already changed" } };
   return { status: 200, body: { ok: true, status: "removed" } };
 }
 
@@ -1515,7 +1872,11 @@ function removeFriendPact(currentUserId, id) {
       AND (requester_id = ? OR receiver_id = ?)
   `).get(id, currentUserId, currentUserId);
   if (!row) return { status: 404, body: { error: "Pact not found" } };
-  db.prepare("UPDATE friend_pacts SET status = 'removed', updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+  const updated = db.prepare(`
+    UPDATE friend_pacts SET status = 'removed', updated_at = ?
+    WHERE id = ? AND status = 'active' AND (requester_id = ? OR receiver_id = ?)
+  `).run(new Date().toISOString(), id, currentUserId, currentUserId);
+  if (updated.changes !== 1) return { status: 409, body: { error: "Pact has already changed" } };
   return { status: 200, body: { ok: true } };
 }
 
@@ -1579,19 +1940,19 @@ function buildLeaderboardStats(state, baselineDueCount, weekStart, weekEnd, toda
   const sessions = getActivitySessions(state);
   const sessionsWithAttemptTypes = sessions.map((session) => ({
     ...session,
-    effectiveAttemptType: session.attemptType || inferSessionAttemptType(session, problems),
+    effectiveAttemptType: session.attemptType || (session.scheduledReview ? "review" : inferSessionAttemptType(session, problems)),
     effectiveTopic:
       session.topic ||
       problems.find((problem) => problem.id === session.problemId)?.topic ||
       "General",
   }));
-  const weekSessions = sessionsWithAttemptTypes.filter((session) => isSessionInWeek(session, weekStart, weekEnd));
+  const weekSessions = sessionsWithAttemptTypes.filter((session) => isSessionInWeek(session, weekStart, weekEnd < today ? weekEnd : today));
   const gradedWeekSessions = weekSessions.filter((session) => isProperGrade(session.grade));
   const practiceDays = new Set(gradedWeekSessions.map((session) => normalizeDate(session.date)).filter(Boolean)).size;
   const cleanCount = gradedWeekSessions.filter((session) => session.grade === "green").length;
   const totalGraded = gradedWeekSessions.length;
   const currentDueCount = countDueReviews(problems, today);
-  const lifetimeAttempts = getLifetimeGradedAttempts(problems, sessionsWithAttemptTypes);
+  const lifetimeAttempts = sessionsWithAttemptTypes.filter((session) => isProperGrade(session.grade));
   const uniqueGradedProblemIds = new Set(lifetimeAttempts.map((attempt) => attempt.problemId).filter(Boolean));
   const independentProblemIds = new Set(
     lifetimeAttempts.filter(isIndependentLeaderboardRep).map((attempt) => attempt.problemId).filter(Boolean),
@@ -1668,7 +2029,7 @@ function buildLeaderboardStats(state, baselineDueCount, weekStart, weekEnd, toda
       durablePlus: problems.filter((problem) => isAttempted(problem) && clampStage(problem.stage) >= 4).length,
       mastered: problems.filter((problem) => isMastered(problem, today)).length,
       totalGradedAttempts: lifetimeAttempts.length,
-      totalReviewCompletions: lifetimeAttempts.filter((attempt) => attempt.attemptType === "review").length,
+      totalReviewCompletions: lifetimeAttempts.filter((attempt) => attempt.effectiveAttemptType === "review").length,
     },
   };
 }
@@ -1684,108 +2045,6 @@ function latestActivityDate(sessions, fallbackDate) {
     .map((session) => normalizeDate(session.date))
     .filter(Boolean)
     .sort((a, b) => b.localeCompare(a))[0] || fallbackDate;
-}
-
-function getLifetimeGradedAttempts(problems, sessions) {
-  const attempts = [];
-  const historyKeys = new Set();
-
-  for (const problem of problems || []) {
-    for (const entry of problem.reviewHistory || []) {
-      if (!isProperGrade(entry.grade)) continue;
-
-      const key = historyActivityKey(problem, entry);
-      historyKeys.add(key);
-      attempts.push({
-        key,
-        problemId: problem.id || "",
-        date: normalizeDate(entry.occurredAt || entry.date || entry.createdAt),
-        grade: entry.grade,
-        assistance: entry.assistance || "none",
-        attemptType: inferHistoryAttemptType(problem, entry),
-      });
-    }
-  }
-
-  for (const session of sessions || []) {
-    if (!isProperGrade(session.grade)) continue;
-    const key = session.historyEntryId || sessionActivityKey(session);
-    if (historyKeys.has(key)) continue;
-    attempts.push({
-      key,
-      problemId: session.problemId || "",
-      date: normalizeDate(session.date || session.createdAt),
-      grade: session.grade,
-      assistance: session.assistance || "none",
-      attemptType: session.effectiveAttemptType || session.attemptType || "",
-    });
-  }
-
-  return attempts;
-}
-
-function historyActivityKey(problem, entry) {
-  return entry.id || [problem.id || "", normalizeDate(entry.date), entry.grade || "", entry.previousStage ?? "", entry.newStage ?? ""].join("|");
-}
-
-function inferHistoryAttemptType(problem, entry) {
-  if (entry.scheduledReview) return "review";
-  return inferBackfillAttemptType(problem, entry);
-}
-
-function getActivitySessions(state) {
-  const problems = Array.isArray(state.problems) ? state.problems : [];
-  const existingSessions = Array.isArray(state.sessions) ? state.sessions : [];
-  const sessionKeys = new Set(existingSessions.map(sessionActivityKey));
-  const backfillSessions = [];
-
-  for (const problem of problems) {
-    for (const entry of problem.reviewHistory || []) {
-      if (!entry.backfilled || !isProperGrade(entry.grade)) continue;
-
-      const session = {
-        date: normalizeDate(entry.date),
-        problemId: problem.id,
-        title: problem.title,
-        topic: problem.topic,
-        grade: entry.grade,
-        attemptType: inferBackfillAttemptType(problem, entry),
-        taskType: entry.taskType || "",
-        assistance: entry.assistance || "",
-        stage: entry.newStage ?? problem.stage,
-        status: problem.status,
-        backfilled: true,
-        historyEntryId: entry.id || "",
-      };
-      const key = sessionActivityKey(session);
-      if (!session.date || sessionKeys.has(key)) continue;
-      sessionKeys.add(key);
-      backfillSessions.push(session);
-    }
-  }
-
-  return [...existingSessions, ...backfillSessions];
-}
-
-function sessionActivityKey(session) {
-  return session.historyEntryId || [session.problemId || "", normalizeDate(session.date), session.grade || "", session.backfilled ? "backfilled" : "session"].join("|");
-}
-
-function inferBackfillAttemptType(problem, entry) {
-  if (entry.scheduledReview) return "review";
-
-  const entryDate = normalizeDate(entry.date);
-  const history = Array.isArray(problem.reviewHistory) ? problem.reviewHistory : [];
-  const hasEarlierHistory = history.some((item) => {
-    const itemDate = normalizeDate(item.date);
-    return itemDate && itemDate < entryDate;
-  });
-  if (hasEarlierHistory) return "review";
-
-  const firstAttemptDate = normalizeDate(problem.firstAttemptAt);
-  if (firstAttemptDate && firstAttemptDate < entryDate) return "review";
-
-  return "new";
 }
 
 function inferSessionAttemptType(session, problems) {
@@ -1837,39 +2096,19 @@ function currentPracticeStreak(sessions, today) {
   return streak;
 }
 
-function getNotificationSettings(userId) {
-  const row = db.prepare(`
+function getNotificationSettings(userId, endpoint) {
+  const row = endpoint ? db.prepare(`
     SELECT reminder_time, timezone, enabled
     FROM push_subscriptions
-    WHERE user_id = ?
-    ORDER BY updated_at DESC, id DESC
-    LIMIT 1
-  `).get(userId);
-
-  if (!row) return { enabled: false, reminderTime: "20:30", timezone: "America/New_York", subscriptionCount: 0 };
+    WHERE user_id = ? AND endpoint = ?
+  `).get(userId, endpoint) : null;
 
   const count = db.prepare("SELECT COUNT(*) AS count FROM push_subscriptions WHERE user_id = ?").get(userId)?.count || 0;
   return {
-    enabled: Boolean(row.enabled),
-    reminderTime: row.reminder_time,
-    timezone: row.timezone,
+    enabled: Boolean(row?.enabled),
+    reminderTime: row?.reminder_time || "20:30",
+    timezone: row?.timezone || "America/New_York",
     subscriptionCount: Number(count || 0),
-  };
-}
-
-function validateNotificationSubscription(body) {
-  const subscription = body.subscription || {};
-  const endpoint = String(subscription.endpoint || "").trim();
-  const keys = subscription.keys || {};
-
-  if (!endpoint || !keys.p256dh || !keys.auth) {
-    return { ok: false, error: "Invalid push subscription" };
-  }
-
-  return {
-    ok: true,
-    subscription,
-    settings: normalizeNotificationSettings(body),
   };
 }
 
@@ -1895,127 +2134,67 @@ function normalizeNotificationTimezone(value) {
   }
 }
 
-function savePushSubscription(userId, subscription, settings) {
-  const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO push_subscriptions (user_id, endpoint, subscription_json, reminder_time, timezone, enabled, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(endpoint) DO UPDATE SET
-      user_id = excluded.user_id,
-      subscription_json = excluded.subscription_json,
-      reminder_time = excluded.reminder_time,
-      timezone = excluded.timezone,
-      enabled = excluded.enabled,
-      updated_at = excluded.updated_at
-  `).run(
-    userId,
-    subscription.endpoint,
-    JSON.stringify(subscription),
-    settings.reminderTime,
-    settings.timezone,
-    settings.enabled ? 1 : 0,
-    now,
-    now,
-  );
-}
-
 function updatePushSubscriptionSettings(userId, endpoint, settings) {
   const now = new Date().toISOString();
-  if (endpoint) {
-    db.prepare(`
-      UPDATE push_subscriptions
-      SET reminder_time = ?, timezone = ?, enabled = ?, updated_at = ?
-      WHERE user_id = ? AND endpoint = ?
-    `).run(settings.reminderTime, settings.timezone, settings.enabled ? 1 : 0, now, userId, endpoint);
-    return;
-  }
-
-  db.prepare(`
+  return db.prepare(`
     UPDATE push_subscriptions
     SET reminder_time = ?, timezone = ?, enabled = ?, updated_at = ?
-    WHERE user_id = ?
-  `).run(settings.reminderTime, settings.timezone, settings.enabled ? 1 : 0, now, userId);
+    WHERE user_id = ? AND endpoint = ?
+  `).run(settings.reminderTime, settings.timezone, settings.enabled ? 1 : 0, now, userId, endpoint).changes > 0;
 }
 
 function deletePushSubscription(userId, endpoint) {
-  if (endpoint) {
-    db.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?").run(userId, endpoint);
-    return;
-  }
-
-  db.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").run(userId);
+  db.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?").run(userId, endpoint);
 }
 
+let reminderCheckRunning = false;
+const sendWebPush = webPush.sendNotification.bind(webPush);
+
 async function sendDuePracticeReminders() {
-  if (!FEATURES.phoneReminders || !IS_HOSTED || !NOTIFICATIONS_CONFIGURED) return;
+  if (!FEATURES.phoneReminders || !IS_HOSTED || !NOTIFICATIONS_CONFIGURED || reminderCheckRunning) return;
+  reminderCheckRunning = true;
 
-  const rows = db.prepare(`
-    SELECT push_subscriptions.*, users.email
-    FROM push_subscriptions
-    JOIN users ON users.id = push_subscriptions.user_id
-    WHERE push_subscriptions.enabled = 1
-      AND users.is_allowed = 1
-  `).all();
-
-  for (const row of rows) {
-    try {
-      const local = localDateTimeParts(new Date(), row.timezone);
-      if (row.last_sent_date === local.date) continue;
-      if (local.time < row.reminder_time) continue;
-      if (minimumPracticeComplete(row.user_id, local.date)) continue;
-
-      const result = await sendPushSubscription(row, buildReminderPayload(row.user_id, local.date, false));
-
-      if (result.sent) {
-        db.prepare("UPDATE push_subscriptions SET last_sent_date = ?, updated_at = ? WHERE id = ?")
-          .run(local.date, new Date().toISOString(), row.id);
+  try {
+    const rows = scheduledReminderSubscriptions(db);
+    for (const row of rows) {
+      if (!allowedEmails.has(String(row.email).trim().toLowerCase())) continue;
+      try {
+        const local = localDateTimeParts(new Date(), row.timezone);
+        if (row.last_sent_date === local.date || row.last_attempt_date === local.date || local.time < row.reminder_time) continue;
+        if (minimumPracticeComplete(row.user_id, local.date)) continue;
+        const payload = buildReminderPayload(row.user_id, local.date, false);
+        if (!reserveDailySend(db, row, local.date)) continue;
+        const result = await deliverPushSubscription(db, row, payload, sendWebPush);
+        if (result.sent) {
+          db.prepare("UPDATE push_subscriptions SET last_sent_date = ? WHERE id = ? AND user_id = ?")
+            .run(local.date, row.id, row.user_id);
+        }
+      } catch (error) {
+        console.warn("Practice reminder delivery failed", { subscriptionId: row.id, status: Number(error?.statusCode) || null });
       }
-    } catch (error) {
-      console.warn(`Practice reminder failed for subscription ${row.id}: ${error.message}`);
     }
+  } finally {
+    reminderCheckRunning = false;
   }
 }
 
 function minimumPracticeComplete(userId, localDate) {
+  if (db) {
+    return DbStore.hasGradedAttemptOnDate(db, userId, localDate);
+  }
   const state = getHostedState(userId);
   return getActivitySessions(state).some((session) => isProperGrade(session.grade) && normalizeDate(session.date) === localDate);
 }
 
-async function sendPracticeNotificationToUser(userId, payload) {
-  const rows = db.prepare("SELECT * FROM push_subscriptions WHERE user_id = ? AND enabled = 1").all(userId);
-  const body = buildReminderPayload(userId, todayInTimeZone(), Boolean(payload?.test));
-  let sent = 0;
-  let failed = 0;
-  let stale = 0;
-  for (const row of rows) {
-    try {
-      const result = await sendPushSubscription(row, body);
-      if (result.sent) sent += 1;
-      if (result.stale) stale += 1;
-    } catch (error) {
-      failed += 1;
-      console.warn(`Push notification failed for subscription ${row.id}: ${error.message}`);
-    }
-  }
-  return { sent, failed, stale };
-}
-
-async function sendPushSubscription(row, payload) {
+async function sendPracticeTestNotification(row) {
+  const body = buildReminderPayload(row.user_id, todayInTimeZone(row.timezone), true);
   try {
-    await webPush.sendNotification(JSON.parse(row.subscription_json), JSON.stringify(payload));
-    return { sent: true, stale: false };
+    const result = await deliverPushSubscription(db, row, body, sendWebPush);
+    return { sent: Number(result.sent), failed: 0, stale: Number(result.stale) };
   } catch (error) {
-    if (isStalePushError(error)) {
-      db.prepare("DELETE FROM push_subscriptions WHERE id = ?").run(row.id);
-      return { sent: false, stale: true };
-    }
-    throw error;
+    console.warn("Test reminder delivery failed", { subscriptionId: row.id, status: Number(error?.statusCode) || null });
+    return { sent: 0, failed: 1, stale: 0 };
   }
-}
-
-function isStalePushError(error) {
-  const body = typeof error?.body === "string" ? error.body : "";
-  return error?.statusCode === 404 || error?.statusCode === 410 || body.includes("BadJwtToken");
 }
 
 function buildReminderPayload(userId, localDate, isTest = false) {
@@ -2108,7 +2287,7 @@ function isAttempted(problem) {
 function isMastered(problem, today) {
   const attempts = countMasteryEligibleAttempts(problem);
   const threshold = masteryAttemptThreshold(problem.difficulty);
-  const recent = (problem.reviewHistory || []).slice(-3);
+  const recent = (problem.reviewHistory || []).filter((entry) => entry.source !== "leetcode-progress").slice(-3);
   const hasRecentRed = recent.some((entry) => entry.grade === "red");
   const firstAttemptAt = problem.firstAttemptAt || problem.reviewHistory?.[0]?.date || "";
   const daysSinceFirstAttempt = firstAttemptAt ? dateDiffDays(normalizeDate(firstAttemptAt), today) : 0;
@@ -2189,70 +2368,14 @@ function normalizeDate(value) {
 }
 
 function getHostedState(userId) {
-  const row = db.prepare("SELECT version, revision, state_json, saved_at FROM tracker_state WHERE user_id = ?").get(userId);
-  if (!row) return createEmptyState();
-
-  const state = JSON.parse(row.state_json);
-  return migrateStateToV4({
-    ...state,
-    version: Number(row.version || state.version || EXPORT_VERSION),
-    savedAt: row.saved_at,
-    revision: Number(row.revision || 0),
-  });
+  return DbStore.hydrateUserState(db, userId, { catalog: STUDY_CATALOG });
 }
 
 function saveHostedState(userId, state) {
-  const existing = db.prepare("SELECT revision, state_json FROM tracker_state WHERE user_id = ?").get(userId);
-  const expectedRevision = Number(state.revision || 0);
-  const currentRevision = existing ? Number(existing.revision || 0) : 0;
-
-  if (expectedRevision !== currentRevision) {
-    return {
-      status: 409,
-      body: {
-        error: "Tracker state changed in another tab or device",
-        currentRevision,
-      },
-    };
-  }
-
-  const savedAt = new Date().toISOString();
-  const nextRevision = currentRevision + 1;
-  const nextState = sanitizeState({
-    ...state,
-    savedAt,
-    revision: nextRevision,
+  return DbStore.saveUserState(db, userId, state, {
+    catalog: STUDY_CATALOG,
+    backupRetention: BACKUP_RETENTION,
   });
-  const serialized = serializeState(nextState);
-
-  db.exec("BEGIN");
-  try {
-    if (existing) {
-      const existingVersion = serializedStateVersion(existing.state_json);
-      createHostedBackup(
-        userId,
-        currentRevision,
-        existing.state_json,
-        existingVersion < STATE_VERSION ? "pre-v4-migration" : "save",
-      );
-    }
-    db.prepare(`
-      INSERT INTO tracker_state (user_id, version, revision, state_json, saved_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(user_id) DO UPDATE SET
-        version = excluded.version,
-        revision = excluded.revision,
-        state_json = excluded.state_json,
-        saved_at = excluded.saved_at
-    `).run(userId, nextState.version, nextRevision, serialized, savedAt);
-    trimHostedBackups(userId);
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-
-  return { status: 200, body: { ok: true, savedAt, revision: nextRevision } };
 }
 
 function createHostedBackup(userId, revision, stateJson, reason) {
@@ -2284,29 +2407,49 @@ async function getLocalState() {
   }
 }
 
-async function saveLocalState(state) {
-  const nextState = sanitizeState({
-    ...state,
-    savedAt: new Date().toISOString(),
-    revision: Number(state.revision || 0) + 1,
-  });
-  const serialized = serializeState(nextState);
+function saveLocalState(state, options = {}) {
+  const operation = localStateWriteTail.then(() => writeLocalState(state, options));
+  localStateWriteTail = operation.catch(() => {});
+  return operation;
+}
 
+async function writeLocalState(state, { queueOnly = false }) {
   let previousSerialized = "";
   try {
+    if (IS_QA) await ensureQaState();
     previousSerialized = await fs.readFile(STATE_FILE, "utf8");
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
 
-  await fs.mkdir(BACKUP_DIR, { recursive: true });
-  if (previousSerialized) {
+  const previous = previousSerialized ? JSON.parse(previousSerialized) : createEmptyState();
+  const currentRevision = Number(previous.revision || 0);
+  if (Number(state.revision || 0) !== currentRevision) {
+    return { status: 409, body: { error: "Tracker state changed in another tab or device", currentRevision } };
+  }
+  if (!queueOnly && Number(state.version || 0) < STATE_VERSION && Number(previous.version) >= STATE_VERSION) {
+    return { status: 409, body: { error: "Reload the app to sync this tracker version", currentRevision, requiresReload: true } };
+  }
+  const savedAt = new Date().toISOString();
+  const revision = currentRevision + 1;
+  const nextState = queueOnly ? { ...previous, practiceV2Queue: state.practiceV2Queue } : state;
+  const queueAlgorithm = queueOnly ? state.practiceV2Queue?.algorithmVersion?.trim() : "";
+  const serialized = serializeState({ ...nextState, savedAt, revision }, queueAlgorithm);
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  if (previousSerialized && (!queueOnly || Number(previous.version) < STATE_VERSION)) {
+    await fs.mkdir(BACKUP_DIR, { recursive: true });
     const previousVersion = serializedStateVersion(previousSerialized);
-    const reason = previousVersion < STATE_VERSION ? "pre-v4-migration" : "pre-save";
+    const reason = previousVersion < STATE_VERSION ? "pre-v5-migration" : "pre-save";
     await fs.writeFile(path.join(BACKUP_DIR, `tracker-state-${reason}-${timestamp()}.json`), previousSerialized);
   }
-  await fs.writeFile(STATE_FILE, serialized);
-  return { ok: true, savedAt: nextState.savedAt, revision: nextState.revision };
+  const temporary = `${STATE_FILE}.${crypto.randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temporary, serialized);
+    await fs.rename(temporary, STATE_FILE);
+  } finally {
+    await fs.rm(temporary, { force: true });
+  }
+  return { status: 200, body: { ok: true, savedAt, revision } };
 }
 
 function serializedStateVersion(serialized) {
@@ -2362,19 +2505,15 @@ async function loadQaFixture() {
 }
 
 function validateTrackerState(state) {
-  if (!state || typeof state !== "object") return { ok: false, error: "Invalid tracker state" };
-  if (!Array.isArray(state.problems) || !Array.isArray(state.sessions)) {
-    return { ok: false, error: "Invalid tracker state" };
-  }
-  const version = Number(state.version || 3);
-  if (!Number.isFinite(version) || version < 1 || version > STATE_VERSION) {
-    return { ok: false, error: `Unsupported tracker state version: ${state.version}` };
-  }
-  return { ok: true };
+  return ServerInputValidation.validateTrackerState(state, STATE_VERSION);
 }
 
 function sanitizeState(state) {
-  return migrateStateToV4(state);
+  const normalized = migrateStateToV5(state, { catalog: STUDY_CATALOG });
+  if (state.leetcodeImportHistory !== undefined) {
+    normalized.leetcodeImportHistory = require("./extension/leetcode-history/session-history").mergeEntries([], state.leetcodeImportHistory);
+  }
+  return normalized;
 }
 
 function normalizeStateResponse(state) {
@@ -2384,28 +2523,32 @@ function normalizeStateResponse(state) {
   });
 }
 
-function serializeState(state) {
-  return `${JSON.stringify(sanitizeState(state), null, 2)}\n`;
+function serializeState(state, queueAlgorithm = "") {
+  const normalized = sanitizeState(state);
+  if (queueAlgorithm) normalized.algorithmVersion = queueAlgorithm;
+  return `${JSON.stringify(normalized, null, 2)}\n`;
 }
 
 async function serveStatic(request, response) {
-  const pathname = decodeURIComponent(new URL(request.url, `http://${request.headers.host}`).pathname);
-  const requestedPath = isAppRoute(pathname) ? "/index.html" : pathname;
-
-  if (IS_HOSTED && !isPublicAsset(requestedPath) && requestedPath !== "/index.html") {
+  const requestedPath = request.publicFilePath;
+  if (!requestedPath || !isPublicAsset(requestedPath)) {
     response.status(404).send("Not found");
     return;
   }
 
-  const filePath = path.normalize(path.join(ROOT, requestedPath));
-  if (!filePath.startsWith(ROOT)) {
+  const filePath = path.resolve(ROOT, `.${requestedPath}`);
+  if (path.dirname(filePath) !== ROOT && !filePath.startsWith(`${ROOT}${path.sep}`)) {
     response.status(403).send("Forbidden");
     return;
   }
 
   try {
     const contents = await fs.readFile(filePath);
-    response.type(MIME_TYPES[path.extname(filePath)] || "application/octet-stream").send(contents);
+    const ext = path.extname(filePath);
+    if ([".html", ".js", ".css", ".webmanifest"].includes(ext)) {
+      response.setHeader("Cache-Control", "no-cache");
+    }
+    response.type(MIME_TYPES[ext] || "application/octet-stream").send(contents);
   } catch (error) {
     if (error.code === "ENOENT" || error.code === "EISDIR") {
       response.status(404).send("Not found");
@@ -2423,13 +2566,12 @@ function isPublicAsset(pathname) {
   return PUBLIC_FILES.has(pathname);
 }
 
-function parseAllowedEmails(value = "") {
-  return new Set(
-    value
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter(Boolean),
-  );
+function decodedRequestPath(request) {
+  try {
+    return decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+  } catch {
+    return "";
+  }
 }
 
 function timestamp() {

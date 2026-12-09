@@ -7,11 +7,14 @@
     "start": "node server.js",
     "start:qa": "TRACKER_ENV=qa PORT=5174 node server.js",
     "start:hosted": "AUTH_REQUIRED=true NODE_ENV=production node server.js",
+    "package:extension": "node tools/package-leetcode-extension.js",
     "simulate:recommendations": "node tools/recommendation-replay.js",
-    "check": "node --check app.js && node --check server.js && node --check state-v4.js && node --check recommendation-engine.js && node --check practice-v2-workflow.js && node --test tests/*.test.js"
+    "check:browser": "playwright test",
+    "check:release": "npm run check && npm run check:browser && npm audit --audit-level=high",
+    "check": "node --check app.js && node --check server.js && node --check db-store.js && node --check state-v4.js && node --check state-v5.js && node --check catalog-memberships.js && node --check hard-learning-paths.js && node --check recommendation-engine.js && node --check practice-v2-workflow.js && node --check practice-ready-layout.js && node --check data/approach-ladders.js && node --check service-worker.js && node --check extension/leetcode-history/popup.js && node --check extension/leetcode-history/tracker-bridge.js && node --test tests/*.test.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "dependencies": {
     "express": "^5.2.1",
@@ -20,5 +23,8 @@
     "passport": "^0.7.0",
     "passport-google-oauth20": "^2.0.0",
     "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

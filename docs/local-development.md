@@ -110,7 +110,6 @@ Optional experiment flags:
 ```text
 FEATURE_PHONE_REMINDERS=true
 FEATURE_FRIEND_PULSE=true
-FEATURE_LEETCODE_IMPORT=true
 FEATURE_RECOVERY_LANE=true
 FEATURE_PRACTICE_V2=true
 FEATURE_PRACTICE_V2_SHADOW=true
@@ -118,24 +117,18 @@ FEATURE_RECOMMENDATION_V2=true
 FEATURE_LIST_PROGRESS=true
 ```
 
-All experiment flags default to off. The default product should stay focused on Practice, Library,
-Memory, Leaderboard, and Settings. Turn these flags on only when actively testing or
-shipping the experiment.
+Set `FEATURE_LEETCODE_IMPORT=true` on the hosted server to make LeetCode extension import available.
+Existing import history remains visible in local Libraries.
 
 `FEATURE_PRACTICE_V2_SHADOW` runs a developer comparison recommender without changing
 the visible recommendation, grades, scheduling, or saved state. QA enables shadow mode
 automatically. Its latest comparison is available to developers at
 `window.__practiceV2Shadow` and in the browser console.
 
-`FEATURE_RECOMMENDATION_V2` changes only the recommendation policy. `FEATURE_PRACTICE_V2`
-changes the visible Practice workflow. Keep them separate while testing so a recommendation
-experiment cannot unexpectedly change the user's active screen.
-
-QA also enables the visible `FEATURE_PRACTICE_V2` workflow automatically. The QA Practice page
-therefore shows one adaptive rep instead of the V0 review/new grid. Local and hosted production
-enable Practice V2 only when `FEATURE_PRACTICE_V2=true`; the current private-beta deployment sets
-that flag explicitly. `FEATURE_LIST_PROGRESS` similarly enables current-evidence Blind 75 and
-NeetCode 150 progress bars and is automatic in QA.
+The adaptive Practice workflow and list progress are enabled by default. Set
+`FEATURE_PRACTICE_V2=false` to run the earlier Practice workflow. V3 is the default recommendation
+policy. Set `FEATURE_RECOMMENDATION_V3=false` to test the V2.2 fallback. If V2.2 is also disabled,
+`FEATURE_RECOMMENDATION_V2` controls whether V2 is used.
 
 The visible workflow keeps the recommendation non-spoiling before completion. It may show the
 title, difficulty, time box, and neutral evidence language, but it must not expose topic, task

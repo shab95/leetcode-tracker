@@ -22,15 +22,25 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=hosted-import" />
   </head>
   <body>
+    <section class="auth-view session-changed-view" id="sessionChangedView" hidden>
+      <h1>Your signed-in session changed</h1>
+      <p>This tab is paused. Your practice draft is kept for its original account. Reload to continue with the current account.</p>
+      <button class="primary-btn" type="button" id="sessionChangedRetryBtn">Reload tracker</button>
+    </section>
     <main class="app-shell">
-      <section class="auth-view" id="authView" hidden>
-        <p class="eyebrow">Private beta</p>
-        <h1>DSA Tracker</h1>
-        <p>Sign in to your private DSA tracker. Your progress is saved to your account.</p>
-        <a class="primary-btn auth-link" href="/auth/google">Continue with Google</a>
+      <section class="auth-view welcome-view" id="authView" aria-labelledby="welcomeTitle" hidden>
+        <div class="welcome-brand">
+          <span class="brand-mark" aria-hidden="true">&#9707;</span>
+          <span>DSA Tracker <small>Private beta</small></span>
+        </div>
+        <h1 id="welcomeTitle">Make your LeetCode practice stick.</h1>
+        <p>Get one problem to work on next. After you try it, tell us how it went and we’ll plan what to revisit.</p>
+        <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, reopen the extension and choose <strong>Review in DSA Tracker</strong> again.</p>
+        <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
+        <a class="primary-btn auth-link" id="welcomeSignInLink" href="/auth/google">Continue with Google</a>
       </section>
 
       <section class="auth-view" id="notInvitedView" hidden>
@@ -40,56 +50,60 @@
         <button class="ghost-btn" id="logoutDeniedBtn" type="button">Sign out</button>
       </section>
 
-      <section class="topbar" id="appTopbar">
+      <section class="auth-view" id="startupError" hidden>
+        <h1>DSA Tracker</h1>
+        <p id="startupErrorMessage" role="alert"></p>
+        <button class="primary-btn" type="button" id="startupRetryBtn">Try again</button>
+      </section>
+
+      <header class="topbar" id="appTopbar" hidden>
         <div class="brand-lockup">
-          <p class="eyebrow">Anti-forgetting practice</p>
-          <h1>DSA Tracker</h1>
+          <span class="brand-mark" aria-hidden="true">&#9707;</span>
+          <strong>DSA Tracker</strong>
         </div>
         <div class="topbar-actions">
           <nav class="app-tabs" aria-label="App sections">
-            <a href="/index.html" data-route="dashboard">Practice</a>
-            <a href="/library" data-route="library">Library</a>
-            <a href="/memory" data-route="diagnostics">Memory</a>
-            <a href="/leaderboard" data-route="leaderboard" id="leaderboardNavLink" hidden>Leaderboard</a>
-            <a href="/pacts" data-route="pacts" id="pactsNavLink" hidden>Pacts <span class="nav-nudge" id="friendPulseNavBadge" hidden>0</span></a>
-            <a href="/settings" data-route="data">Settings <span class="nav-nudge" id="settingsNotificationNudge" hidden>new</span></a>
+            <a href="/index.html" data-route="dashboard"><span>Practice</span></a>
+            <a href="/library" data-route="library"><span>Library</span></a>
+            <a href="/memory" data-route="diagnostics"><span>Memory</span></a>
+            <a href="/leaderboard" data-route="leaderboard" id="leaderboardNavLink" hidden><span>Leaderboard</span></a>
+            <a href="/pacts" data-route="pacts" id="pactsNavLink" hidden><span>Pacts</span><span class="nav-nudge" id="friendPulseNavBadge" hidden>0</span></a>
+            <a href="/settings" data-route="data"><span>Settings</span><span class="nav-nudge" id="settingsNotificationNudge" hidden>new</span></a>
           </nav>
           <div class="account-menu" id="accountMenu" hidden>
             <span id="accountLabel"></span>
             <button class="ghost-btn small-btn" id="logoutBtn" type="button">Logout</button>
           </div>
         </div>
-      </section>
+      </header>
 
-      <section class="status-strip" id="appStatusStrip">
+      <div class="app-workspace">
+      <header class="workspace-heading" id="workspaceHeading" hidden>
+        <div>
+          <p id="practiceDate" class="workspace-date" hidden></p>
+          <h1 id="workspaceTitle" tabindex="-1">Practice</h1>
+        </div>
+      <section class="status-strip" id="appStatusStrip" hidden>
         <p class="save-status" id="saveStatus" data-status="loading" aria-live="polite">Loading saved data...</p>
         <div class="qa-tools" id="dashboardQaTools" hidden>
           <span class="qa-badge">QA</span>
         </div>
+        <button class="icon-btn theme-shortcut" id="themeShortcut" type="button" aria-label="Switch to dark mode">
+          <span class="theme-moon" aria-hidden="true">&#9789;</span>
+          <span class="theme-sun" aria-hidden="true">&#9728;</span>
+        </button>
       </section>
+      </header>
 
-      <section class="panel hosted-setup" id="hostedSetup" hidden>
-        <div>
-          <p class="eyebrow">Cloud setup</p>
-          <h2>Your cloud tracker is empty.</h2>
-          <p>Import a JSON backup from your local tracker, or seed a study list to start fresh. Your local tracker and hosted tracker are separate.</p>
-        </div>
-        <div class="data-actions">
-          <button class="primary-btn" id="setupImportJsonBtn" type="button">Import JSON backup</button>
-          <button class="ghost-btn" id="setupSeedBlindBtn" type="button">Seed Blind 75</button>
-          <button class="ghost-btn" id="setupSeedNeetcodeBtn" type="button">Seed NeetCode 150</button>
-          <button class="ghost-btn" id="setupSeedNeetcode250Btn" type="button">Seed NeetCode 250</button>
-        </div>
-      </section>
-
-      <section id="dashboardView">
+      <section id="dashboardView" hidden>
+        <div class="practice-workspace">
         <section class="panel daily-panel" id="todayPanel" aria-label="Daily practice recommendation">
           <div class="section-head">
             <div>
               <span class="habit-label">Practice</span>
               <h2>Today</h2>
-              <p class="daily-intent">One review. One optional new problem.</p>
-              <p id="todaySummary">1 review and 1 new problem by default.</p>
+              <p class="daily-intent">One adaptive rep. The plan decides what matters now.</p>
+              <p id="todaySummary">Your evidence and recent work guide every pick.</p>
             </div>
             <details class="pick-options">
               <summary>Change pick</summary>
@@ -108,78 +122,53 @@
             </details>
           </div>
 
+          <p class="grade-result" id="gradeResult" aria-live="polite"></p>
+
           <section class="practice-v2" id="practiceV2Experience" aria-label="Adaptive practice rep" hidden>
             <ol class="practice-v2-progress" aria-label="Practice progress">
-              <li data-v2-step="ready"><span>1</span>Ready</li>
-              <li data-v2-step="attempting"><span>2</span>Attempt</li>
-              <li data-v2-step="reflecting"><span>3</span>Reflect</li>
-              <li data-v2-step="completed"><span>4</span>Complete</li>
+              <li data-v2-step="ready"><span>1</span><b>Ready</b></li>
+              <li data-v2-step="attempting"><span>2</span><b>Solve</b></li>
+              <li data-v2-step="reflecting"><span>3</span><b>Reflect</b></li>
+              <li data-v2-step="completed"><span>4</span><b>Done</b></li>
             </ol>
+
+            <div class="practice-v2-stale-banner" id="practiceV2StaleBanner" role="alert" hidden>
+              <div>
+                <strong>Tracker data changed after this rep started.</strong>
+                <p>Copy any notes you want to keep before choosing a fresh recommendation.</p>
+              </div>
+              <button class="ghost-btn" id="practiceV2ResetStaleBtn" type="button">Choose fresh recommendation</button>
+            </div>
 
             <div class="practice-v2-state" data-v2-state="ready">
               <div class="practice-v2-kicker">Next rep</div>
               <h3 class="practice-v2-title" id="practiceV2ReadyTitle">Finding the strongest next rep...</h3>
               <div class="practice-v2-public-facts">
                 <span><small>Difficulty</small><strong id="practiceV2Difficulty">-</strong></span>
-                <span><small>Try independently</small><strong id="practiceV2IndependentTime">-</strong></span>
-                <span><small>Full attempt</small><strong id="practiceV2TimeBox">-</strong></span>
+                <span id="practiceV2Source" hidden></span>
+                <span id="practiceV2GoalBadgeWrap" hidden><small>Recall target</small><strong id="practiceV2GoalBadge" class="goal-target-pill"></strong></span>
               </div>
               <p class="practice-v2-evidence" id="practiceV2Evidence"></p>
               <p class="practice-v2-reason" id="practiceV2Reason"></p>
-              <p class="practice-v2-familiarity-hint">
-                Know it well enough to start coding without rereading? Mark it familiar. This is not a solve; we’ll schedule the exact problem later.
-              </p>
               <div class="practice-v2-ready-actions">
-                <label class="practice-v2-capacity">
-                  <span>Practice scope</span>
-                  <select id="practiceV2Scope">
-                    <option value="blind75">Blind 75 only</option>
-                    <option value="neetcode150">NeetCode 150 only</option>
-                    <option value="neetcode250">NeetCode 250 only</option>
-                    <option value="all">All study lists</option>
-                  </select>
-                </label>
-                <label class="practice-v2-capacity">
-                  <span>How much time do you have?</span>
-                  <select id="practiceV2Capacity">
-                    <option value="15">15 minutes</option>
-                    <option value="30">30 minutes</option>
-                    <option value="45">45 minutes</option>
-                    <option value="60">60 minutes</option>
-                  </select>
-                </label>
                 <button class="primary-btn" id="practiceV2BeginBtn" type="button">Begin rep</button>
                 <button class="primary-btn" id="practiceV2RefreshBtn" type="button" hidden>Refresh recommendation</button>
-                <button class="ghost-btn" id="practiceV2FamiliarBtn" type="button">I already know how to do this</button>
+                <button class="ghost-btn" id="practiceV2DismissGoalBtn" type="button" hidden>Dismiss goal</button>
                 <button class="ghost-btn" id="practiceV2ChangeBtn" type="button">Choose another</button>
                 <button class="text-btn" id="practiceV2RestoreBtn" type="button" hidden>Restore previous pick</button>
                 <button class="text-btn" id="practiceV2ReviewDeferredBtn" type="button" hidden>Review a deferred problem anyway</button>
               </div>
-              <p class="practice-v2-capacity-hint" id="practiceV2CapacityHint" aria-live="polite">
-                Changing this recalculates your next rep and may select a different problem.
-              </p>
               <p class="practice-v2-capacity-hint" id="practiceV2ActionStatus" aria-live="polite"></p>
             </div>
 
             <div class="practice-v2-state" data-v2-state="attempting" hidden>
               <div class="practice-v2-kicker">Attempt in progress</div>
               <h3 class="practice-v2-title" id="practiceV2AttemptTitle"></h3>
-              <div class="practice-v2-timing-plan">
-                <div>
-                  <small>Independent checkpoint</small>
-                  <strong><span id="practiceV2LockedIndependentTime">-</span> minutes</strong>
-                  <p>If no coherent approach has formed, record the blocker and learn.</p>
-                </div>
-                <div>
-                  <small>Full attempt ceiling</small>
-                  <strong><span id="practiceV2LockedTime">-</span> minutes</strong>
-                  <p>If your approach is moving, keep working up to this limit.</p>
-                </div>
-              </div>
+              <p class="practice-v2-subcopy" id="practiceV2AttemptGoalBanner" hidden></p>
               <ol class="practice-v2-instructions">
-                <li>Start LeetCode's stopwatch.</li>
-                <li>Stay independent through the checkpoint before opening hints or solutions.</li>
-                <li>Return with your final stopwatch time.</li>
+                <li>Read the prompt cleanly and think through edge cases before coding.</li>
+                <li>Work from scratch without hints until you reach a working answer or hit a real block.</li>
+                <li>Return here when done to record independence, approach quality, and any friction.</li>
               </ol>
               <div class="practice-v2-actions">
                 <a class="primary-btn" id="practiceV2OpenLink" href="#" target="_blank" rel="noreferrer">Open on LeetCode</a>
@@ -192,40 +181,49 @@
               <div class="practice-v2-kicker">Provisional result</div>
               <h3 class="practice-v2-title">How did the full attempt go?</h3>
               <p class="practice-v2-subcopy">A grade is not saved until you finish reflection.</p>
-              <div class="practice-v2-grade-compass">
-                <div>
-                  <span>Expected time</span>
-                  <strong id="practiceV2GradeTimeBox">-</strong>
-                </div>
-                <p>Grade the result, independence, and time together. Complexity readiness is recorded separately.</p>
+              <div class="practice-v2-grade-time-box">
+                <label class="practice-v2-grade-time-input" for="practiceV2GradeElapsed">
+                  <span>Time spent (minutes)</span>
+                  <input id="practiceV2GradeElapsed" type="number" min="0.1" max="180" step="any" inputmode="decimal" placeholder="Optional" />
+                </label>
+                <label class="practice-v2-time-opt-out"><input id="practiceV2GradeOmitTime" type="checkbox" /> Don’t save elapsed time</label>
+                <p class="practice-v2-grade-timing" id="practiceV2GradeTiming" aria-live="polite" hidden></p>
               </div>
               <div class="practice-v2-grades" role="radiogroup" aria-label="Attempt result">
                 <button type="button" data-v2-grade="red" role="radio" aria-checked="false">
-                  <strong>Could not solve</strong>
+                  <span class="practice-v2-grade-head">
+                    <strong>Could not solve</strong>
+                  </span>
                   <span>No working solution, the core approach never came together, or you needed the full answer.</span>
                   <small>Next: record the main blocker and any help used.</small>
                 </button>
                 <button type="button" data-v2-grade="yellow" role="radio" aria-checked="false">
-                  <strong>Solved with help or heavy friction</strong>
+                  <span class="practice-v2-grade-head">
+                    <strong>Solved with help or heavy friction</strong>
+                    <span class="practice-v2-grade-target" id="practiceV2YellowTimeHint" hidden></span>
+                  </span>
                   <span>Meaningful hint or help, major debugging, or substantial strategy or implementation friction.</span>
-                  <small>Next: record the assistance and main blocker.</small>
+                  <small>Next: record the assistance, approach, and main blocker.</small>
                 </button>
                 <button type="button" data-v2-grade="green" role="radio" aria-checked="false">
-                  <strong>Solved independently</strong>
-                  <span>Working code and important tests without meaningful help. Speed is recorded separately.</span>
-                  <small>Next: record timing, minor friction, and complexity readiness.</small>
+                  <span class="practice-v2-grade-head">
+                    <strong>Solved independently</strong>
+                    <span class="practice-v2-grade-target" id="practiceV2GreenTimeHint" hidden></span>
+                  </span>
+                  <span>Working code and key edge cases solved from scratch without meaningful help.</span>
+                  <small>Next: log how you solved it and any note for future you.</small>
                 </button>
               </div>
-              <div class="practice-v2-gray-areas" aria-label="Common grading examples">
-                <strong>Common calls</strong>
+              <details class="practice-v2-gray-areas">
+                <summary>Grading examples</summary>
                 <ul>
                   <li><span>Small syntax or API mistake fixed alone</span><b>Independent + syntax friction</b></li>
-                  <li><span>Edge case fixed alone and within time</span><b>Independent + edge-case friction</b></li>
-                  <li><span>Slightly over target, but correct without help</span><b>Independent + timing gap</b></li>
+                  <li><span>Edge case caught and fixed alone</span><b>Independent + edge-case friction</b></li>
+                  <li><span>Working slower solution without hints (e.g. O(n²) vs O(n log n))</span><b>Independent + suboptimal approach</b></li>
                   <li><span>Needed a hint or heavy debugging</span><b>Help / heavy friction</b></li>
                   <li><span>Never reached working code</span><b>Could not solve</b></li>
                 </ul>
-              </div>
+              </details>
               <div class="practice-v2-actions">
                 <button class="primary-btn" id="practiceV2ContinueGradeBtn" type="button" disabled>Continue</button>
                 <button class="text-btn" id="practiceV2BackAttemptBtn" type="button">Back to attempt</button>
@@ -235,82 +233,186 @@
             <form class="practice-v2-state" data-v2-state="reflecting" id="practiceV2ReflectionForm" hidden>
               <div class="practice-v2-reflection-head">
                 <div><div class="practice-v2-kicker">Reflection</div><h3 class="practice-v2-title">What happened?</h3></div>
-                <span id="practiceV2SelectedGrade"></span>
+                <span class="practice-v2-selected-grade" id="practiceV2SelectedGrade"></span>
               </div>
-              <div class="practice-v2-fields">
-                <label>
-                  <span>LeetCode stopwatch minutes</span>
-                  <input id="practiceV2Elapsed" type="number" min="1" max="180" inputmode="numeric" />
-                </label>
-                <label class="practice-v2-check">
-                  <input id="practiceV2TimeUntracked" type="checkbox" />
-                  <span>I did not track it</span>
-                </label>
-                <p class="practice-v2-timing-feedback" id="practiceV2TimingFeedback" aria-live="polite" hidden></p>
-                <label id="practiceV2AssistanceField">
-                  <span>Assistance used</span>
-                  <select id="practiceV2Assistance">
-                    <option value="">Choose one</option>
-                    <option value="none">None</option>
-                    <option value="hint">Hint or small nudge</option>
-                    <option value="solution">Viewed a solution</option>
-                    <option value="editorial">Read the editorial</option>
-                    <option value="ai">Asked AI</option>
-                    <option value="person">Asked another person</option>
-                  </select>
-                </label>
-                <label id="practiceV2BlockerField">
-                  <span>Main blocker</span>
-                  <select id="practiceV2Blocker">
-                    <option value="">Choose one</option>
-                    <option value="getting-started">Getting started</option>
-                    <option value="strategy">Deriving a complete strategy</option>
-                    <option value="optimization">Did not find the optimal solution</option>
-                    <option value="implementation">Implementing the idea</option>
-                    <option value="syntax-api">Syntax or API recall</option>
-                    <option value="edge-cases">Edge cases</option>
-                    <option value="explanation">Complexity explanation</option>
-                    <option value="time-management">Time management</option>
-                  </select>
-                </label>
-                <label id="practiceV2FrictionField" hidden>
-                  <span>Minor friction <small>Optional</small></span>
-                  <select id="practiceV2Friction">
-                    <option value="none">None</option>
-                    <option value="optimization">Optimization / efficiency</option>
-                    <option value="implementation">Minor implementation friction</option>
-                    <option value="syntax-api">Syntax or API recall</option>
-                    <option value="edge-cases">Edge-case cleanup</option>
-                    <option value="explanation">Complexity explanation</option>
-                    <option value="time-management">Time management</option>
-                  </select>
-                </label>
-                <label class="practice-v2-solution-quality" id="practiceV2SolutionQualityField">
-                  <span>Approach efficiency <small>Separate from your grade</small></span>
-                  <select id="practiceV2SolutionQuality">
-                    <option value="">Choose one</option>
-                    <option value="expected">Expected time and auxiliary-space complexity</option>
-                    <option value="suboptimal">Working, but worse time or auxiliary space</option>
-                    <option value="unknown">Working; efficiency not verified</option>
-                  </select>
-                  <small>A suboptimal independent solve still counts as independent evidence. It leaves an optimization gap for the plan.</small>
-                </label>
-                <label class="practice-v2-note">
-                  <span>Note for future you <small>Optional</small></span>
-                  <textarea id="practiceV2Note" rows="3" placeholder="One invariant, mistake, or edge case worth remembering"></textarea>
-                </label>
-                <label class="practice-v2-complexity">
-                  <span>Complexity check</span>
-                  <select id="practiceV2Complexity">
-                    <option value="not-checked">I did not check it</option>
-                    <option value="partial">I understood it, but could not fully explain or derive it</option>
-                    <option value="explained">I explained time and space confidently</option>
-                  </select>
-                </label>
+
+              <div class="reflect-group" id="practiceV2OutcomeGroup">
+                <span class="reflect-group-label">Independence &amp; blocker</span>
+                <div class="practice-v2-fields">
+                  <label id="practiceV2GoalOutcomeField" hidden>
+                    <span>Recall goal outcome <small id="practiceV2GoalRevealHint"></small></span>
+                    <select id="practiceV2GoalOutcome">
+                      <option value="">Choose outcome</option>
+                      <option value="achieved">Used the target approach independently</option>
+                      <option value="in-progress">Baseline worked; still working toward goal (+7d)</option>
+                      <option value="skipped">Keep baseline only — dismiss this goal</option>
+                    </select>
+                  </label>
+                  <label id="practiceV2AssistanceField">
+                    <span>Assistance used</span>
+                    <select id="practiceV2Assistance">
+                      <option value="">Choose one</option>
+                      <option value="none">None</option>
+                      <option value="hint">Hint or small nudge</option>
+                      <option value="solution">Viewed a solution</option>
+                      <option value="editorial">Read the editorial</option>
+                      <option value="ai">Asked AI</option>
+                      <option value="person">Asked another person</option>
+                    </select>
+                  </label>
+                  <label id="practiceV2BlockerField">
+                    <span>Main blocker</span>
+                    <select id="practiceV2Blocker">
+                      <option value="">Choose one</option>
+                      <option value="getting-started">Getting started</option>
+                      <option value="strategy">Deriving a complete strategy</option>
+                      <option value="optimization">Did not find the optimal solution</option>
+                      <option value="implementation">Implementing the idea</option>
+                      <option value="syntax-api">Syntax or API recall</option>
+                      <option value="edge-cases">Edge cases</option>
+                      <option value="explanation">Complexity explanation</option>
+                    </select>
+                  </label>
+                </div>
               </div>
+
+              <div class="reflect-group" id="practiceV2ApproachGroup">
+                <span class="reflect-group-label">Approach used</span>
+                <div class="ladder-picker" id="practiceV2LadderPicker"></div>
+                <div class="practice-v2-fields">
+                  <label class="practice-v2-solution-quality" id="practiceV2SolutionQualityField">
+                    <span>Approach efficiency <small>Auto-filled when you pick an approach above, or set manually</small></span>
+                    <select id="practiceV2SolutionQuality">
+                      <option value="">Choose one</option>
+                      <option value="expected">Interview-optimal or valid alternative complexity</option>
+                      <option value="suboptimal">Working, faster approach exists (better than brute)</option>
+                      <option value="brute-force">Brute force / TLE risk</option>
+                      <option value="unknown">I’m not sure yet</option>
+                    </select>
+                  </label>
+                  <label class="practice-v2-check" id="practiceV2SaveGoalBox" hidden>
+                    <input id="practiceV2SaveGoalToggle" type="checkbox" />
+                    <span>
+                      <strong id="practiceV2SaveGoalLabel">Review the faster approach in 7 days</strong>
+                      <small id="practiceV2SaveGoalTarget"></small>
+                    </span>
+                  </label>
+                </div>
+                <div class="custom-approach-details" id="practiceV2CustomApproachDetails" hidden>
+                  <div class="practice-v2-fields">
+                    <label>
+                      <span>Approach name (optional)</span>
+                      <input id="practiceV2ApproachTitle" placeholder="e.g. Bottom-up DP, Sliding Window" />
+                    </label>
+                    <div class="form-grid">
+                      <label>
+                        <span>Time complexity</span>
+                        <input id="practiceV2ApproachTime" placeholder="O(n)" />
+                      </label>
+                      <label>
+                        <span>Space complexity</span>
+                        <input id="practiceV2ApproachSpace" placeholder="O(1)" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="reflect-group" id="practiceV2DetailsGroup">
+                <span class="reflect-group-label">Optional notes &amp; context</span>
+                <div class="practice-v2-fields">
+                  <label class="practice-v2-note">
+                    <span>Note for future you <small>Optional</small></span>
+                    <textarea id="practiceV2Note" rows="2" placeholder="One invariant, mistake, or edge case worth remembering"></textarea>
+                  </label>
+                  <div class="practice-v2-optional-grid">
+                    <label id="practiceV2FrictionField" hidden>
+                      <span>Minor friction <small>Optional</small></span>
+                      <select id="practiceV2Friction">
+                        <option value="none">None</option>
+                        <option value="optimization">Optimization / efficiency</option>
+                        <option value="implementation">Minor implementation friction</option>
+                        <option value="syntax-api">Syntax or API recall</option>
+                        <option value="edge-cases">Edge-case cleanup</option>
+                        <option value="explanation">Complexity explanation</option>
+                      </select>
+                    </label>
+                    <label class="practice-v2-complexity">
+                      <span>Complexity check</span>
+                      <select id="practiceV2Complexity">
+                        <option value="not-checked">I did not check it</option>
+                        <option value="partial">Understood, partial explanation</option>
+                        <option value="explained">I explained time and space confidently</option>
+                      </select>
+                    </label>
+                    <div class="practice-v2-elapsed" id="practiceV2ElapsedField">
+                      <label>
+                        <span>Time spent (minutes)</span>
+                        <input id="practiceV2Elapsed" type="number" min="0.1" max="180" step="any" inputmode="decimal" placeholder="Optional" aria-describedby="practiceV2ElapsedAutoHint" />
+                        <small class="practice-v2-field-hint" id="practiceV2ElapsedAutoHint">Optional · does not affect scheduling</small>
+                      </label>
+                      <label class="practice-v2-time-opt-out"><input id="practiceV2OmitTime" type="checkbox" /> Don’t save elapsed time</label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <fieldset class="practice-feedback" id="practiceV2PickFeedback">
+                <div class="practice-feedback-row">
+                  <div class="practice-feedback-main">
+                    <legend class="practice-feedback-title">How well did this pick fit your practice today?</legend>
+                    <div class="practice-feedback-options">
+                      <label><input type="radio" name="pickRating" value="good" /> Good pick</label>
+                      <label><input type="radio" name="pickRating" value="bad" /> Bad pick</label>
+                      <label><input type="radio" name="pickRating" value="" checked /> No rating</label>
+                    </div>
+                  </div>
+                  <label class="practice-feedback-energy">
+                    <span>Energy right now (optional)</span>
+                    <select id="practiceV2PickEnergy" name="feedbackEnergy">
+                      <option value="">Unspecified</option>
+                      <option value="fresh">Fresh right now</option>
+                      <option value="mid">Feeling mid</option>
+                      <option value="tired">Tired right now</option>
+                    </select>
+                  </label>
+                </div>
+                <fieldset data-pick-reasons="good" hidden disabled>
+                  <legend>What made it a good fit? Select any (optional).</legend>
+                  <div class="practice-feedback-options">
+                    <label><input type="checkbox" name="pickReasons" value="right-challenge" /> Right challenge</label>
+                    <label><input type="checkbox" name="pickReasons" value="useful-practice" /> Useful for my prep</label>
+                    <label><input type="checkbox" name="pickReasons" value="good-variety" /> Good variety</label>
+                    <label><input type="checkbox" name="pickReasons" value="prior-weakness" /> Worked on a weak spot</label>
+                    <label><input type="checkbox" name="pickReasons" value="fit-my-time" /> Fit the time I had</label>
+                    <label><input type="checkbox" name="pickReasons" value="other" /> Other</label>
+                  </div>
+                </fieldset>
+                <fieldset data-pick-reasons="bad" hidden disabled>
+                  <legend>What made it a poor fit? Select any (optional).</legend>
+                  <div class="practice-feedback-options">
+                    <label><input type="checkbox" name="pickReasons" value="repeated-topic" /> Wanted a different topic</label>
+                    <label><input type="checkbox" name="pickReasons" value="too-similar" /> Too similar to recent practice</label>
+                    <label><input type="checkbox" name="pickReasons" value="too-hard" /> Too hard</label>
+                    <label><input type="checkbox" name="pickReasons" value="too-easy" /> Too easy</label>
+                    <label><input type="checkbox" name="pickReasons" value="too-time-consuming" /> Too time-consuming</label>
+                    <label><input type="checkbox" name="pickReasons" value="wanted-new" /> Wanted a new problem</label>
+                    <label><input type="checkbox" name="pickReasons" value="wanted-review" /> Wanted a review</label>
+                    <label><input type="checkbox" name="pickReasons" value="other" /> Other</label>
+                  </div>
+                </fieldset>
+                <div class="practice-feedback-context">
+                  <label id="practiceV2PickOtherField" hidden>
+                    <span>What else influenced your rating?</span>
+                    <textarea id="practiceV2PickOtherInput" name="feedbackExplanation" rows="2" maxlength="240" disabled></textarea>
+                  </label>
+                </div>
+              </fieldset>
+
               <p class="practice-v2-error" id="practiceV2Error" role="alert"></p>
               <div class="practice-v2-actions">
                 <button class="primary-btn" id="practiceV2SaveBtn" type="submit">Save rep</button>
+                <button class="ghost-btn" id="practiceV2ErrorResetBtn" type="button" hidden>Choose fresh recommendation</button>
                 <button class="text-btn" id="practiceV2BackGradeBtn" type="button">Change grade</button>
               </div>
             </form>
@@ -324,6 +426,7 @@
                 <div><small>Tested skill</small><strong id="practiceV2CompleteSkill"></strong></div>
                 <div><small>Plan update</small><strong id="practiceV2CompleteEvidence"></strong></div>
                 <div><small>Exact-title review</small><strong id="practiceV2CompleteReview"></strong></div>
+                <div id="practiceV2CompleteGoalRow" hidden><small>Approach goal</small><strong id="practiceV2CompleteGoal"></strong></div>
               </div>
               <div class="practice-v2-actions">
                 <button class="primary-btn" id="practiceV2NextBtn" type="button">Do another rep</button>
@@ -334,7 +437,6 @@
           </section>
 
           <div id="practiceV0Content">
-          <p class="grade-result" id="gradeResult" aria-live="polite"></p>
           <details class="grading-reference">
             <summary>How to choose a grade</summary>
             <div class="grading-reference-grid">
@@ -466,7 +568,7 @@
             <article class="recommend-card primary-rep-card" id="reviewCard">
               <span class="card-label">Review</span>
               <h3 id="reviewTitle">No due review</h3>
-              <p id="reviewMeta">Import your CSV or grade problems to build the queue.</p>
+              <p id="reviewMeta">Grade problems in Practice to build your review queue.</p>
               <details class="pick-reason-detail">
                 <summary>Why this review?</summary>
                 <p class="pick-reason" id="reviewReason"></p>
@@ -555,10 +657,26 @@
           </div>
         </section>
 
-        <section class="panel habit-panel" id="minimumPracticePanel" aria-label="Minimum viable practice">
+        <aside class="practice-support" aria-label="Practice activity and settings">
+        <section class="panel first-practice" id="firstPracticeSetup" aria-labelledby="firstPracticeTitle" hidden>
+          <div class="first-practice-heading">
+            <span class="first-practice-mark" aria-hidden="true">&lt;/&gt;</span>
+            <h2 id="firstPracticeTitle">Start with one rep</h2>
+          </div>
+          <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden>Bring my LeetCode history <span aria-hidden="true">&#8594;</span></button>
+          <p id="firstPracticeCopy">Try the suggested problem, then log how it went. That gives your next pick a starting point.</p>
+          <p class="first-practice-tip" id="firstPracticeTip" hidden>Already know this problem? <strong>Choose another</strong> and mark it familiar.</p>
+          <button class="text-btn first-practice-backup" id="setupImportJsonBtn" type="button" hidden>Restore a tracker backup</button>
+        </section>
+        <section class="panel habit-panel" id="minimumPracticePanel" aria-labelledby="rhythmTitle">
+          <div class="practice-support-head">
+            <h2 id="rhythmTitle">Practice rhythm</h2>
+            <span>This week</span>
+          </div>
+          <ol id="practiceWeekDays" class="practice-week" aria-label="Practice days this week"></ol>
+          <p class="practice-week-total" id="habitWeek">0 of 4 practice days</p>
           <div class="habit-copy">
-            <span class="habit-label">Minimum Practice</span>
-            <h2 id="habitTitle">One honest attempt completes today</h2>
+            <h3 id="habitTitle">One honest attempt completes today</h3>
             <p id="habitCopy">One real grade is enough to keep the loop alive.</p>
           </div>
 
@@ -568,16 +686,37 @@
               <strong id="habitToday">Open</strong>
             </div>
             <div>
-              <span>This Week</span>
-              <strong id="habitWeek">0/4 rhythm days</strong>
-            </div>
-            <div>
-              <span>Rhythm</span>
+              <span>Current streak</span>
               <strong id="habitRhythm">0 days</strong>
             </div>
           </div>
 
           <button class="ghost-btn" id="habitActionBtn" type="button">Start with today's picks</button>
+        </section>
+        <section class="panel practice-study-list" id="practiceStudyList" aria-labelledby="practiceStudyListTitle" hidden>
+          <div class="practice-support-head"><h2 id="practiceStudyListTitle">Study list</h2></div>
+          <label class="practice-v2-capacity">
+            <span class="workspace-sr-only">Practice scope</span>
+            <select id="practiceV2Scope" aria-describedby="practiceScopeHint">
+              <option value="blind75">Blind 75 only</option>
+              <option value="neetcode150">NeetCode 150 only</option>
+              <option value="neetcode250">NeetCode 250 only</option>
+              <option value="auto" selected>Auto</option>
+              <option value="all">All study lists</option>
+            </select>
+          </label>
+          <p id="practiceScopeHint">Sets which lists can supply your next rep (topics stay hidden until reflection).</p>
+        </section>
+        </aside>
+        </div>
+
+        <section class="panel recent-practice" aria-labelledby="recentPracticeTitle">
+          <div class="practice-support-head">
+            <h2 id="recentPracticeTitle">Recent practice</h2>
+            <a href="/library" data-workspace-route="library">View Library <span aria-hidden="true">&#8594;</span></a>
+          </div>
+          <p id="recentPracticeEmpty">Your graded reps will appear here.</p>
+          <ul id="recentPracticeRows" class="recent-practice-rows" hidden></ul>
         </section>
 
         <section class="panel friend-pulse-panel" id="friendPulsePanel" aria-label="Friend Pulse" hidden>
@@ -625,34 +764,38 @@
               </select>
             </label>
 
-            <label class="field">
-              <span>Difficulty</span>
-              <select id="difficultyFilter">
-                <option value="all">All difficulties</option>
-                <option value="Easy">Easy</option>
-                <option value="Medium">Medium</option>
-                <option value="Hard">Hard</option>
-              </select>
-            </label>
+            <button class="ghost-btn small-btn controls-toggle-btn" id="toggleFiltersBtn" type="button" aria-expanded="false">More filters</button>
 
-            <label class="field">
-              <span>Topic</span>
-              <select id="topicFilter">
-                <option value="all">All topics</option>
-              </select>
-            </label>
+            <div class="controls-secondary" id="secondaryFiltersRow">
+              <label class="field">
+                <span>Difficulty</span>
+                <select id="difficultyFilter">
+                  <option value="all">All difficulties</option>
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </label>
 
-            <label class="field">
-              <span id="listFilterLabel">List</span>
-              <select id="listFilter">
-                <option value="all">All problems</option>
-                <option value="blind75">Blind 75</option>
-                <option value="neetcode150">NeetCode 150</option>
-                <option value="neetcode250">NeetCode 250</option>
-                <option value="other">Other</option>
-                <option value="due">Due reviews</option>
-              </select>
-            </label>
+              <label class="field">
+                <span>Topic</span>
+                <select id="topicFilter">
+                  <option value="all">All topics</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span id="listFilterLabel">List</span>
+                <select id="listFilter">
+                  <option value="all">All problems</option>
+                  <option value="blind75">Blind 75</option>
+                  <option value="neetcode150">NeetCode 150</option>
+                  <option value="neetcode250">NeetCode 250</option>
+                  <option value="other">Other</option>
+                  <option value="due">Due reviews</option>
+                </select>
+              </label>
+            </div>
 
             <div class="divider"></div>
 
@@ -688,12 +831,10 @@
                   <option value="difficulty">Difficulty</option>
                   <option value="topic">Topic</option>
                 </select>
-                <button class="primary-btn" id="addProblemBtn" type="button">
-                  <span aria-hidden="true">+</span>
-                  Add custom problem
-                </button>
               </div>
             </div>
+
+            <p class="library-action-status" id="libraryActionStatus" aria-live="polite" hidden></p>
 
             <div class="table-scroll">
               <table>
@@ -722,116 +863,105 @@
             </div>
 
             <div class="empty-state" id="emptyState">
-              <h3>No problems yet</h3>
-              <p>Import your CSV once or seed Blind 75 to start the review loop.</p>
+              <h3 id="emptyStateTitle">No problems yet</h3>
+              <p id="emptyStateCopy">Save a rep in Practice or import a JSON backup in Settings to see problems here.</p>
+              <button class="ghost-btn" id="emptyLibraryImportBtn" type="button" hidden>Import LeetCode history</button>
+              <button class="ghost-btn small-btn" id="resetLibraryFiltersBtn" type="button" hidden>Reset filters</button>
             </div>
           </section>
         </section>
       </section>
 
       <section class="diagnostics-view" id="diagnosticsView" hidden>
-        <section class="stats-grid memory-stats" aria-label="Readiness evidence summary">
-          <article class="stat-card">
-            <span>Blind 75 Graded</span>
-            <strong id="blindAttempted">0/75</strong>
-          </article>
-          <article class="stat-card">
-            <span>NeetCode 150 Graded</span>
-            <strong id="neetcodeAttempted">0/150</strong>
-          </article>
-          <article class="stat-card">
-            <span>NeetCode 250 Graded</span>
-            <strong id="neetcode250Attempted">0/250</strong>
-          </article>
-          <article class="stat-card">
-            <span>Checked Recently</span>
-            <strong id="checkedSkillCount">0/0</strong>
-            <small>Skill areas measured in the last 30 days</small>
-          </article>
-          <article class="stat-card">
-            <span>Independent Recently</span>
-            <strong id="independentSkillCount">0/0</strong>
-            <small>Skill areas solved without meaningful help in the last 30 days</small>
-          </article>
-          <article class="stat-card">
-            <span>Transfer Recently</span>
-            <strong id="transferSkillCount">0/0</strong>
-            <small>Skill areas proven across distinct problems in the last 30 days</small>
-          </article>
-          <article class="stat-card">
-            <span class="stat-label-with-info">
-              7-Day Reps
-              <button
-                class="info-btn"
-                type="button"
-                aria-label="Real graded attempts completed in the last 7 days."
-                title="Real graded attempts completed in the last 7 days."
-              >
-                i
-              </button>
-            </span>
-            <strong id="weeklySolved">0</strong>
-          </article>
-        </section>
-
-        <section class="panel list-progress-panel" id="listProgressPanel" aria-label="Study list progress" hidden>
-          <div class="section-head">
-            <div>
-              <span class="memory-card-label">30-day evidence</span>
-              <h2>Study list progress</h2>
-              <p>Only real grades count here. Imported history and older evidence stay empty.</p>
+        <section class="panel memory-activity" aria-labelledby="memoryActivityTitle">
+          <div class="memory-activity-head">
+            <div><h2 id="memoryActivityTitle">Practice activity</h2><p id="memoryActivityDates"></p></div>
+            <div class="memory-period" id="memoryActivityPeriod" role="group" aria-label="Practice activity date range">
+              <button type="button" data-memory-days="7" aria-pressed="false">7 days</button>
+              <button type="button" data-memory-days="30" aria-pressed="true">30 days</button>
             </div>
+          </div>
+          <dl class="memory-activity-totals" id="memoryActivityTotals">
+            <div><dt>Graded reps</dt><dd id="memoryActivityRepCount">0</dd></div>
+            <div><dt>Independent</dt><dd id="memoryActivityIndependent">0</dd></div>
+            <div><dt>Days practiced</dt><dd id="memoryActivityDayCount">0</dd></div>
+          </dl>
+          <div class="memory-activity-plot" id="memoryActivityPlot" hidden>
+            <div class="memory-activity-axis" aria-hidden="true"><span id="memoryActivityPeak"></span><span id="memoryActivityMidpoint"></span><span>0</span></div>
+            <div class="memory-activity-bars" id="memoryActivityBars" role="group" aria-label="Daily practice. Use left and right arrow keys to move between days."></div>
+          </div>
+          <div class="memory-activity-labels" id="memoryActivityLabels" aria-hidden="true" hidden></div>
+          <p class="memory-activity-empty" id="memoryActivityEmpty">Graded reps will appear here as you practice.</p>
+          <p class="memory-activity-detail" id="memoryActivityDetail" aria-live="polite" hidden></p>
+        </section>
+        <div class="memory-overview">
+          <section class="panel memory-evidence" aria-labelledby="memoryEvidenceTitle">
+            <div class="memory-section-head">
+              <h2 id="memoryEvidenceTitle">Skill evidence</h2>
+              <span>Last 30 days</span>
+            </div>
+            <div class="evidence-meters" id="evidenceChart">
+              <div class="evidence-meter">
+                <div><h3>Checked</h3><strong id="checkedSkillCount">0/0</strong></div>
+                <progress class="evidence-checked" aria-label="Skills checked" max="1" value="0"></progress>
+                <small>Practiced with a recorded grade</small>
+              </div>
+              <div class="evidence-meter">
+                <div><h3>Independent</h3><strong id="independentSkillCount">0/0</strong></div>
+                <progress class="evidence-independent-meter" aria-label="Skills solved independently" max="1" value="0"></progress>
+                <small>Solved without meaningful help</small>
+              </div>
+              <div class="evidence-meter">
+                <div><h3>Transfer</h3><strong id="transferSkillCount">0/0</strong></div>
+                <progress class="evidence-transfer" aria-label="Skills transferred across problems" max="1" value="0"></progress>
+                <small>Applied independently on different problems</small>
+              </div>
+            </div>
+            <details class="memory-gaps">
+              <summary>Gaps to full transfer <strong id="evidenceGapCount">0 skill areas</strong></summary>
+              <p id="evidenceGapCopy">Complete a graded rep to begin measuring readiness.</p>
+              <div class="metric-row"><span>Awaiting a fresh check</span><strong id="uncheckedSkillCount">0</strong></div>
+              <div class="metric-row"><span>Checked, need independence</span><strong id="independentGapCount">0</strong></div>
+              <div class="metric-row"><span>Independent, need transfer</span><strong id="transferGapCount">0</strong></div>
+            </details>
+          </section>
+
+          <section class="panel memory-priorities" aria-labelledby="memoryPrioritiesTitle">
+            <div class="memory-section-head">
+              <h2 id="memoryPrioritiesTitle">Priority skills</h2>
+              <button class="ghost-btn small-btn" id="viewAllTopicsBtn" type="button">View all</button>
+            </div>
+            <div class="attention-list" id="attentionTopics"></div>
+          </section>
+        </div>
+
+        <section class="panel list-progress-panel" id="listProgressPanel" aria-labelledby="memoryListTitle" hidden>
+          <div class="memory-section-head">
+            <h2 id="memoryListTitle">Study list progress</h2>
+            <span>Last 30 days</span>
           </div>
           <div class="list-progress-grid" id="listProgressCards"></div>
         </section>
 
-        <section class="panel memory-panel" aria-label="Memory health">
-          <div class="section-head">
-            <div>
-              <h2>Memory</h2>
-              <p>Evidence of what you can retrieve, apply independently, and transfer to a different problem.</p>
+        <div class="memory-overview memory-secondary">
+          <section class="panel memory-depth" aria-labelledby="memoryDepthTitle">
+            <div class="memory-section-head">
+              <h2 id="memoryDepthTitle">Approach depth</h2>
+              <span>All time</span>
             </div>
-          </div>
+            <strong id="approachDepthCount" class="memory-depth-number">0/0</strong>
+            <p id="approachDepthCopy">Solve a problem to track expected efficiency</p>
+          </section>
 
-          <div class="memory-grid">
-            <article class="memory-card evidence-gap-card">
-              <span class="memory-card-label">Evidence Gaps</span>
-              <strong id="evidenceGapCount">0 skill areas</strong>
-              <p id="evidenceGapCopy">Complete an honest graded attempt to begin measuring readiness.</p>
-              <div class="metric-row">
-                <span>Awaiting a fresh check</span>
-                <strong id="uncheckedSkillCount">0</strong>
-              </div>
-              <div class="metric-row">
-                <span>Checked; need independence</span>
-                <strong id="independentGapCount">0</strong>
-              </div>
-              <div class="metric-row">
-                <span>Independent; need transfer</span>
-                <strong id="transferGapCount">0</strong>
-              </div>
-            </article>
-
-            <article class="memory-card">
-              <div class="memory-card-head">
-                <span class="memory-card-label">Priority Skills</span>
-                <button class="ghost-btn small-btn" id="viewAllTopicsBtn" type="button">View all</button>
-              </div>
-              <div class="attention-list" id="attentionTopics"></div>
-            </article>
-
-            <article class="memory-card">
-              <span class="memory-card-label">Evidence Ladder</span>
-              <div class="stage-chart evidence-chart" id="evidenceChart"></div>
-            </article>
-
-            <article class="memory-card">
-              <span class="memory-card-label">Recent Outcomes</span>
-              <div class="grade-chart" id="recentGradeChart"></div>
-              <p class="memory-empty" id="recentGradeEmpty">Your last 7 days of honest graded attempts will appear here.</p>
-            </article>
-          </div>
-        </section>
+          <details class="panel memory-coverage">
+            <summary>All-time graded coverage</summary>
+            <dl>
+              <div><dt>Blind 75</dt><dd id="blindAttempted">0/75</dd></div>
+              <div><dt>NeetCode 150</dt><dd id="neetcodeAttempted">0/150</dd></div>
+              <div><dt>NeetCode 250</dt><dd id="neetcode250Attempted">0/250</dd></div>
+            </dl>
+          </details>
+        </div>
       </section>
 
       <section class="pacts-view" id="pactsView" hidden>
@@ -905,46 +1035,20 @@
       </section>
 
       <section class="leaderboard-view" id="leaderboardView" hidden>
+        <section class="panel leaderboard-position" id="leaderboardPosition" aria-labelledby="leaderboardPositionTitle" hidden>
+          <div>
+            <h2 id="leaderboardPositionTitle">Your rank</h2>
+            <strong id="leaderboardPositionRank"></strong>
+            <p id="leaderboardPositionContext"></p>
+          </div>
+          <dl id="leaderboardPositionStats"></dl>
+        </section>
         <section class="panel leaderboard-panel" aria-label="Leaderboard">
-          <div class="section-head">
-            <div>
-              <h2>Leaderboard</h2>
-              <p>Opt-in progress signals for consistency and current interview evidence. Your private practice details stay private.</p>
-            </div>
-          </div>
-
-          <div class="leaderboard-principle" aria-label="Leaderboard principle">
-            <span class="leaderboard-principle-mark" aria-hidden="true"></span>
-            <div>
-              <strong>Progress, not pressure</strong>
-              <p>The practice algorithm chooses the work. This board reflects showing up, covering skills, and building independent evidence.</p>
-            </div>
-          </div>
-
-          <article class="leaderboard-profile leaderboard-opt-in-card">
-            <div>
-              <span class="data-card-label">Leaderboard</span>
-              <h3>Public leaderboard identity</h3>
-              <p id="leaderboardOptInHelp">Show aggregate practice stats with your display name. Problem names, grades, notes, and history stay private.</p>
-            </div>
-            <div class="leaderboard-profile-controls">
-              <label class="field">
-                <span>Display name</span>
-                <input id="leaderboardDisplayNameInput" maxlength="40" placeholder="shab" />
-              </label>
-              <label class="toggle-row">
-                <input id="leaderboardOptInInput" type="checkbox" />
-                <span>Show on leaderboard</span>
-              </label>
-              <button class="primary-btn" id="saveLeaderboardOnlyProfileBtn" type="button">Save leaderboard</button>
-            </div>
-          </article>
-
           <div class="leaderboard-toolbar">
-            <div class="leaderboard-tabs" role="tablist" aria-label="Leaderboard views">
-              <button class="leaderboard-tab is-active" type="button" data-leaderboard-view="weekly">This week</button>
-              <button class="leaderboard-tab" type="button" data-leaderboard-view="readiness">Readiness</button>
-              <button class="leaderboard-tab" type="button" data-leaderboard-view="lifetime">All Time</button>
+            <div class="leaderboard-tabs" role="group" aria-label="Leaderboard views">
+              <button class="leaderboard-tab is-active" type="button" data-leaderboard-view="weekly" aria-pressed="true">This week</button>
+              <button class="leaderboard-tab" type="button" data-leaderboard-view="readiness" aria-pressed="false">Readiness</button>
+              <button class="leaderboard-tab" type="button" data-leaderboard-view="lifetime" aria-pressed="false">All time</button>
             </div>
             <label class="leaderboard-sort-field">
               <span>Rank by</span>
@@ -953,8 +1057,8 @@
           </div>
           <p class="leaderboard-view-note" id="leaderboardViewNote"></p>
 
-          <div class="table-scroll leaderboard-table-wrap">
-            <table class="leaderboard-table">
+          <div class="table-scroll leaderboard-table-wrap" id="leaderboardStandings" hidden>
+            <table class="leaderboard-table" aria-label="Standings">
               <thead id="leaderboardHead"></thead>
               <tbody id="leaderboardRows"></tbody>
             </table>
@@ -965,14 +1069,37 @@
             <p>Opt in with a display name to join. Friends appear here after they opt in too.</p>
           </div>
         </section>
+
+        <details class="panel leaderboard-settings">
+          <summary>Leaderboard profile <span id="leaderboardVisibility">Private</span></summary>
+          <div class="leaderboard-settings-body">
+            <p id="leaderboardOptInHelp" aria-live="polite">Opt in to share your display name and aggregate practice stats.</p>
+            <div class="leaderboard-profile-controls">
+              <label class="field">
+                <span>Display name</span>
+                <input id="leaderboardDisplayNameInput" maxlength="40" />
+              </label>
+              <label class="toggle-row">
+                <input id="leaderboardOptInInput" type="checkbox" />
+                <span>Show on leaderboard</span>
+              </label>
+              <button class="primary-btn" id="saveLeaderboardOnlyProfileBtn" type="button">Save leaderboard</button>
+            </div>
+            <p class="leaderboard-privacy">Rankings use self-reported, aggregate results. Problem names, individual grades, notes, and history stay private.</p>
+          </div>
+        </details>
       </section>
 
       <section class="data-view" id="dataManagementView" hidden>
         <section class="panel data-panel" aria-label="Data management">
           <div class="section-head">
             <div>
-              <h2>Settings</h2>
-              <p>Manage backups, imports, tracker data, and optional experiments.</p>
+              <h2>Tracker preferences</h2>
+              <p>Manage backups, appearance, and tracker preferences.</p>
+            </div>
+            <div class="settings-release-links">
+              <button class="ghost-btn" id="releaseNotesBtn" type="button" hidden>What’s new</button>
+              <a class="ghost-btn" href="/changelog" data-workspace-route="changelog">Changelog</a>
             </div>
           </div>
 
@@ -984,6 +1111,27 @@
             </div>
             <button class="ghost-btn" id="notificationSettingsBtn" type="button">Click here</button>
           </div>
+
+          <article class="data-card leetcode-import-card" id="leetcodeImportCard" aria-labelledby="leetcodeImportCardTitle" hidden>
+            <div class="leetcode-import-card-copy">
+              <p class="leetcode-import-kicker">LeetCode import</p>
+              <h3 id="leetcodeImportCardTitle">Pick up where you left off</h3>
+              <p class="data-card-copy">Bring your LeetCode practice history into the Library.</p>
+              <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Reopen the extension and choose <strong>Review in DSA Tracker</strong> to see your preview.</p>
+              <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
+              <div class="leetcode-import-actions">
+                <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
+                <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
+                <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
+                <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
+              </div>
+            </div>
+            <div class="leetcode-import-card-art" aria-hidden="true">
+              <div class="leetcode-import-art-source"><span>&lt;/&gt;</span></div>
+              <div class="leetcode-import-art-arrow">→</div>
+              <div class="leetcode-import-art-target"><span></span><span></span><span></span></div>
+            </div>
+          </article>
 
           <div class="data-grid">
             <article class="data-card">
@@ -1003,7 +1151,7 @@
                   <dd id="dataBackupDir">data/backups/</dd>
                 </div>
               </dl>
-              <p class="import-meta" id="importMeta">No CSV imported yet.</p>
+              <p class="import-meta" id="importMeta" hidden></p>
             </article>
 
             <article class="data-card theme-card">
@@ -1048,28 +1196,6 @@
               </div>
             </article>
 
-            <article class="data-card">
-              <span class="data-card-label">Migration</span>
-              <h3>Seed or import</h3>
-              <div class="data-actions">
-                <label class="ghost-btn import-btn" for="csvImportInput">Import CSV once</label>
-                <input id="csvImportInput" class="visually-hidden" type="file" accept=".csv,text/csv" />
-                <button class="ghost-btn" id="seedBlindBtn" type="button">Seed Blind 75</button>
-                <button class="ghost-btn" id="seedNeetcodeBtn" type="button">Seed NeetCode 150</button>
-                <button class="ghost-btn" id="seedNeetcode250Btn" type="button">Seed NeetCode 250</button>
-              </div>
-            </article>
-
-            <article class="data-card leetcode-import-card" id="leetcodeImportCard">
-              <span class="data-card-label">LeetCode Import</span>
-              <h3>Practice history</h3>
-              <p class="data-card-copy">Capture your LeetCode progress pages with the Chrome extension. Imported rows become historical context, not proof of mastery.</p>
-              <div class="data-actions">
-                <button class="ghost-btn" id="leetcodeImportReviewBtn" type="button">Review captured history</button>
-              </div>
-              <small class="leetcode-import-status" id="leetcodeImportStatus">No captured LeetCode history yet.</small>
-            </article>
-
             <article class="data-card notification-card" id="notificationSettingsCard">
               <span class="data-card-label">Phone Reminder</span>
               <h3>Daily practice nudge</h3>
@@ -1101,60 +1227,74 @@
           </div>
         </section>
       </section>
+      <div class="changelog-view" id="changelogView" hidden></div>
+      </div>
     </main>
 
-    <dialog id="attentionDialog">
+    <dialog id="attentionDialog" aria-labelledby="attentionDialogTitle">
       <form method="dialog">
         <div class="modal-head">
-          <h2>All Attention Topics</h2>
+          <h2 id="attentionDialogTitle">All Priority Skills</h2>
           <button class="icon-btn" id="closeAttentionDialogBtn" type="button" aria-label="Close">x</button>
         </div>
 
-        <p class="modal-copy">Scores are diagnostic only. They sort this list but do not change scheduling or daily recommendations.</p>
+        <div class="attention-dialog-body">
+          <p class="modal-copy">Scores are diagnostic only. They sort this list by current skill evidence gaps.</p>
 
-        <div class="score-guide">
-          <h3>How scores work</h3>
-          <dl>
-            <div><dt>Recent missed solve</dt><dd>+4</dd></div>
-            <div><dt>Recent slow solve</dt><dd>+2</dd></div>
-            <div><dt>Due review</dt><dd>+3</dd></div>
-            <div><dt>Extremely overdue</dt><dd>+3</dd></div>
-            <div><dt>Early-stage attempted problem</dt><dd>+2</dd></div>
-          </dl>
+          <div class="score-guide">
+            <h3>How scores work</h3>
+            <dl>
+              <div><dt>Latest attempt needs repair (red)</dt><dd>+8</dd></div>
+              <div><dt>Latest attempt needed help (yellow)</dt><dd>+6</dd></div>
+              <div><dt>Not checked in last 30 days</dt><dd>+5</dd></div>
+              <div><dt>Missing independent solve</dt><dd>+4</dd></div>
+              <div><dt>Missing transfer proof across problems</dt><dd>+2</dd></div>
+            </dl>
+          </div>
+
+          <div class="attention-topic-list" id="attentionTopicRows"></div>
         </div>
 
-        <div class="attention-topic-list" id="attentionTopicRows"></div>
+        <div class="modal-actions">
+          <button class="ghost-btn" id="closeAttentionDialogFooterBtn" type="submit">Close</button>
+        </div>
       </form>
     </dialog>
 
-    <dialog id="problemDialog">
+    <dialog id="problemDialog" aria-labelledby="dialogTitle" aria-describedby="dialogProblemName">
       <form id="problemForm" method="dialog">
         <div class="modal-head">
-          <h2 id="dialogTitle">Add Problem</h2>
+          <div class="problem-dialog-heading">
+            <p id="dialogTitle">Add Problem</p>
+            <h2 id="dialogProblemName" hidden></h2>
+          </div>
           <button class="icon-btn" id="closeDialogBtn" type="button" aria-label="Close">x</button>
         </div>
+        <p class="dialog-status" id="problemDialogStatus" aria-live="polite" hidden></p>
 
         <input id="problemId" type="hidden" />
 
         <div class="modal-tabs" role="tablist" aria-label="Problem editor sections">
           <button class="modal-tab is-active" id="problemTabBtn" type="button" role="tab" aria-selected="true" aria-controls="problemTabPanel" data-dialog-tab="problem">Problem</button>
-          <button class="modal-tab" id="solutionTabBtn" type="button" role="tab" aria-selected="false" aria-controls="solutionTabPanel" data-dialog-tab="solution">Optimal Solution</button>
-          <button class="modal-tab" id="historyTabBtn" type="button" role="tab" aria-selected="false" aria-controls="historyTabPanel" data-dialog-tab="history">History</button>
+          <button class="modal-tab" id="solutionTabBtn" type="button" role="tab" aria-selected="false" aria-controls="solutionTabPanel" tabindex="-1" data-dialog-tab="solution">Approaches &amp; Goals</button>
+          <button class="modal-tab" id="historyTabBtn" type="button" role="tab" aria-selected="false" aria-controls="historyTabPanel" tabindex="-1" data-dialog-tab="history">History</button>
         </div>
 
         <section class="modal-tab-panel" id="problemTabPanel" role="tabpanel" aria-labelledby="problemTabBtn" data-dialog-panel="problem">
           <section class="review-summary" id="reviewSummary" aria-label="Review summary">
             <div class="review-summary-head">
               <span id="reviewSummaryLabel">Review Summary</span>
-              <small id="reviewSummaryHint">Read-only</small>
+              <small id="reviewSummaryHint">Auto-updated</small>
             </div>
             <div class="summary-grid" id="reviewSummaryStats"></div>
             <div class="mastery-blockers" id="masteryBlockers"></div>
           </section>
 
+          <p class="problem-catalog-lock" id="problemCatalogLock" hidden>Title, link, difficulty, and topic come from the study catalog.</p>
           <label class="field">
             <span>Title</span>
-            <input id="titleInput" required placeholder="Two Sum" />
+            <input id="titleInput" list="catalogProblemList" required placeholder="Two Sum" />
+            <datalist id="catalogProblemList"></datalist>
           </label>
 
           <label class="field">
@@ -1163,31 +1303,28 @@
           </label>
 
           <div class="form-grid">
-            <label class="field" id="statusField">
-              <span>Status</span>
+            <div class="field" id="statusField">
+              <label for="statusInput">Status</label>
               <select id="statusInput">
                 <option value="todo">Unattempted</option>
                 <option value="solving">Learning</option>
                 <option value="review">Reviewing</option>
                 <option value="solved">Mastered</option>
               </select>
-            </label>
+            </div>
 
-            <label class="field">
-              <span>Difficulty</span>
+            <div class="field">
+              <label for="difficultyInput">Difficulty</label>
               <select id="difficultyInput">
                 <option>Easy</option>
                 <option selected>Medium</option>
                 <option>Hard</option>
               </select>
-            </label>
-          </div>
-
-          <div class="form-grid">
-            <label class="field" id="topicField">
-              <span>Topic</span>
+            </div>
+            <div class="field" id="topicField">
+              <label for="topicInput">Topic</label>
               <select id="topicInput"></select>
-            </label>
+            </div>
 
             <label class="field" id="reviewField">
               <span id="reviewInputLabel">Next review</span>
@@ -1200,53 +1337,74 @@
             <input id="completionInput" type="number" min="0" step="1" value="0" />
           </label>
 
-          <div class="field">
-            <span>Interview readiness</span>
+          <div class="field" id="problemComplexityField">
             <label class="readiness-check">
               <input id="complexityInput" type="checkbox" />
               <span>
                 <strong>I can explain time and space complexity</strong>
-                <small id="complexityHelper">Required for Mastered status</small>
+                <small>Required for Mastered status</small>
               </span>
             </label>
           </div>
 
-          <label class="field">
-            <span>Notes / gotchas</span>
-            <textarea id="notesInput" rows="4" placeholder="Pattern, mistake, key insight..."></textarea>
-          </label>
+          <div class="field">
+            <label for="notesInput">Notes / gotchas</label>
+            <textarea id="notesInput" aria-describedby="problemNotesHelp" rows="4" placeholder="Pattern, mistake, key insight..."></textarea>
+            <small id="problemNotesHelp">Your reference note for this problem. Notes from individual attempts are saved in History.</small>
+          </div>
         </section>
 
         <section class="modal-tab-panel solution-section" id="solutionTabPanel" role="tabpanel" aria-labelledby="solutionTabBtn" data-dialog-panel="solution" hidden>
           <div class="solution-section-head">
-            <span>Optimal Solution</span>
-            <small>Reference after solving</small>
+            <span>Approaches &amp; Recall Goals</span>
+            <small>Logged solutions &amp; follow-up targets</small>
           </div>
 
-          <label class="field">
-            <span>Approach</span>
-            <input id="solutionApproachInput" placeholder="Hash set" />
-          </label>
+          <div class="dialog-approaches-ledger" id="problemApproachesList"></div>
+          <div class="dialog-goals-ledger" id="problemGoalsList"></div>
+          <div class="dialog-ladder-ledger" id="problemLadderList"></div>
 
-          <div class="form-grid">
+          <details class="dialog-custom-approach-box">
+            <summary>Add or edit a custom approach note</summary>
+            <small class="dialog-custom-approach-hint">Changes below are saved when you click Save at the bottom.</small>
+            <div class="form-grid">
+              <div class="field">
+                <label for="solutionTierInput">Tier</label>
+                <select id="solutionTierInput">
+                  <option value="interview-optimal">Interview optimal</option>
+                  <option value="stretch">Stretch / follow-up</option>
+                  <option value="interview-alternative">Interview alternative</option>
+                  <option value="better-than-brute">Better than brute</option>
+                  <option value="brute-force">Brute force</option>
+                </select>
+              </div>
+              <label class="field">
+                <span>Approach</span>
+                <input id="solutionApproachInput" placeholder="Hash set" />
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <label class="field">
+                <span>Time complexity</span>
+                <input id="timeComplexityInput" placeholder="O(n)" />
+              </label>
+
+              <label class="field">
+                <span>Space complexity</span>
+                <input id="spaceComplexityInput" placeholder="O(n)" />
+              </label>
+            </div>
+
             <label class="field">
-              <span>Time complexity</span>
-              <input id="timeComplexityInput" placeholder="O(n)" />
+              <span>Explanation</span>
+              <textarea id="solutionExplanationInput" rows="3" placeholder="Track seen values; duplicate means return true."></textarea>
             </label>
-
-            <label class="field">
-              <span>Space complexity</span>
-              <input id="spaceComplexityInput" placeholder="O(n)" />
-            </label>
-          </div>
-
-          <label class="field">
-            <span>Explanation</span>
-            <textarea id="solutionExplanationInput" rows="3" placeholder="Track seen values; duplicate means return true."></textarea>
-          </label>
+          </details>
         </section>
 
         <section class="modal-tab-panel history-section" id="historyTabPanel" role="tabpanel" aria-labelledby="historyTabBtn" data-dialog-panel="history" hidden>
+          <div id="problemLeetcodeHistory" hidden></div>
           <div class="solution-section-head">
             <span>Practice History</span>
             <small>Newest first</small>
@@ -1256,19 +1414,19 @@
 
           <div class="backfill-panel">
             <div class="solution-section-head">
-              <span>Backfill Attempt</span>
+              <span>Log Past Attempt</span>
               <small>Outside this app</small>
             </div>
-            <p class="modal-copy" id="backfillHelp">Add one real graded attempt you completed elsewhere. We will use its date as the source of truth and leave unknown details unknown.</p>
+            <p class="modal-copy" id="backfillHelp">Completed this elsewhere? Log its date and outcome to include it in your review plan. Any unknown details stay optional.</p>
             <div class="history-toolbar">
-              <span>Imported rows remain context only. A backfill adds real scheduling evidence.</span>
+              <span>Past attempts count toward your review schedule alongside live Practice reps.</span>
               <button class="ghost-btn" id="openBackfillBtn" type="button">Log past attempt</button>
             </div>
           </div>
         </section>
 
         <div class="modal-actions">
-          <button class="ghost-btn" id="deleteBtn" type="button">Delete</button>
+          <button class="ghost-btn" id="deleteBtn" type="button">Delete problem</button>
           <div>
             <button class="ghost-btn" id="cancelBtn" type="button">Cancel</button>
             <button class="primary-btn" id="saveProblemBtn" type="submit">Save</button>
@@ -1277,12 +1435,12 @@
       </form>
     </dialog>
 
-    <dialog id="backfillDialog" class="backfill-dialog">
-      <form id="backfillForm">
+    <dialog id="backfillDialog" class="backfill-dialog" aria-labelledby="backfillDialogTitle">
+      <form id="backfillForm" novalidate>
         <div class="modal-head">
           <div>
             <p class="eyebrow">Past attempt</p>
-            <h2>Log past attempt</h2>
+            <h2 id="backfillDialogTitle">Log past attempt</h2>
           </div>
           <button class="icon-btn" id="closeBackfillDialogBtn" type="button" aria-label="Close">x</button>
         </div>
@@ -1305,6 +1463,7 @@
             </select>
           </label>
         </div>
+        <p class="backfill-date-hint" id="backfillDateHint" aria-live="polite" hidden></p>
 
         <section class="backfill-reflection" id="backfillReflection" hidden>
           <div class="solution-section-head">
@@ -1312,14 +1471,10 @@
             <small>Unknown is okay for old attempts</small>
           </div>
 
-          <div class="form-grid backfill-time-row">
+          <div class="backfill-time-row">
             <label class="field">
-              <span>Stopwatch minutes</span>
-              <input id="backfillElapsed" type="number" min="1" max="180" inputmode="numeric" placeholder="I don't remember" />
-            </label>
-            <label class="readiness-check backfill-time-check">
-              <input id="backfillTimeUntracked" type="checkbox" />
-              <span><strong>I did not track it</strong><small>Leave time unknown</small></span>
+              <span>Optional duration (minutes)</span>
+              <input id="backfillElapsed" type="number" min="0.1" max="180" step="0.1" inputmode="decimal" placeholder="Optional — e.g. 15 or 12.5" />
             </label>
           </div>
 
@@ -1363,14 +1518,40 @@
             </select>
           </label>
 
-          <label class="field" id="backfillSolutionQualityField">
-            <span>Solution quality</span>
-            <select id="backfillSolutionQuality">
-              <option value="unknown">I don't remember</option>
-              <option value="expected">Expected efficient approach</option>
-              <option value="suboptimal">Working, but suboptimal</option>
-            </select>
-          </label>
+          <div class="backfill-approach-group" id="backfillApproachGroup" hidden>
+            <div class="solution-section-head">
+              <span>Which approach did you use? (optional)</span>
+              <small>Saves to Approaches &amp; Goals</small>
+            </div>
+            <div class="ladder-picker" id="backfillLadderPicker"></div>
+            <label class="field" id="backfillSolutionQualityField">
+              <span>Solution quality</span>
+              <select id="backfillSolutionQuality">
+                <option value="unknown">I don't remember</option>
+                <option value="expected">Expected efficient approach</option>
+                <option value="suboptimal">Working, but suboptimal</option>
+                <option value="brute-force">Brute force — worked on examples, too slow</option>
+              </select>
+            </label>
+            <div class="custom-approach-details" id="backfillCustomApproachDetails" hidden>
+              <div class="practice-v2-fields">
+                <label>
+                  <span>Approach used (optional)</span>
+                  <input id="backfillApproachTitle" placeholder="e.g. Hash set, Two pointers" />
+                </label>
+                <div class="form-grid">
+                  <label>
+                    <span>Time used (optional)</span>
+                    <input id="backfillApproachTime" placeholder="O(n)" />
+                  </label>
+                  <label>
+                    <span>Space used (optional)</span>
+                    <input id="backfillApproachSpace" placeholder="O(n)" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
 
           <label class="field">
             <span>Complexity understanding</span>
@@ -1394,22 +1575,96 @@
       </form>
     </dialog>
 
-    <dialog id="leetcodeImportDialog">
+    <dialog id="leetcodeImportDialog" aria-labelledby="leetcodeImportTitle">
       <form method="dialog">
         <div class="modal-head">
-          <h2>Import LeetCode History</h2>
-          <button class="icon-btn" id="closeLeetcodeImportDialogBtn" type="button" aria-label="Close">x</button>
+          <div>
+            <p class="leetcode-import-kicker">LeetCode import</p>
+            <h2 id="leetcodeImportTitle">Bring your LeetCode history</h2>
+          </div>
+          <button class="icon-btn" id="closeLeetcodeImportDialogBtn" type="button" aria-label="Close">×</button>
         </div>
 
-        <p class="modal-copy">LeetCode history is imported as context, not proof of mastery. Future honest grades inside this tracker still drive scheduling confidence, habit, pacts, and leaderboard stats.</p>
+        <div class="leetcode-import-body" id="leetcodeImportBody" tabindex="0" role="region" aria-labelledby="leetcodeImportTitle">
+          <div id="leetcodeImportGuide" hidden>
+            <p class="modal-copy">Already practicing on LeetCode? Bring your history over in three steps.</p>
+            <ol class="leetcode-import-steps" role="list">
+              <li>
+                <div class="leetcode-import-illustration" aria-hidden="true">
+                  <div class="leetcode-import-mini-window">
+                    <div class="leetcode-import-mini-bar" data-install="beta">Chrome extensions</div>
+                    <div class="leetcode-import-mini-toggle" data-install="beta">Developer mode <i></i></div>
+                    <span class="leetcode-import-mini-action" data-install="beta">Load unpacked</span>
+                    <div class="leetcode-import-mini-bar" data-install="store" hidden>Chrome Web Store</div>
+                    <div class="leetcode-import-mini-lines" data-install="store" hidden><i></i><i></i></div>
+                    <span class="leetcode-import-mini-action" data-install="store" hidden>Add to Chrome</span>
+                  </div>
+                </div>
+                <div class="leetcode-import-step-copy">
+                  <h3><span aria-hidden="true">1</span> Add the Chrome extension</h3>
+                  <p data-install="beta">Download and unzip the beta extension. In desktop Chrome, open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</p>
+                  <a href="/extension/leetcode-history-0.4.4.zip" data-install="beta" download>Get the Chrome extension <span aria-hidden="true">↓</span></a>
+                  <p data-install="store" hidden>Open the listing in desktop Chrome, choose <strong>Add to Chrome</strong>, then confirm with <strong>Add extension</strong>.</p>
+                  <a href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" data-install="store" target="_blank" rel="noreferrer" hidden>Open Chrome Web Store <span aria-hidden="true">↗</span></a>
+                </div>
+              </li>
+              <li>
+                <div class="leetcode-import-illustration" aria-hidden="true">
+                  <div class="leetcode-import-mini-window">
+                    <div class="leetcode-import-mini-bar">LeetCode Progress</div>
+                    <div class="leetcode-import-mini-lines"><i></i><i></i></div>
+                    <span class="leetcode-import-mini-action">Scan my history</span>
+                  </div>
+                </div>
+                <div class="leetcode-import-step-copy">
+                  <h3><span aria-hidden="true">2</span> Scan your practice</h3>
+                  <p>Sign in on LeetCode. On Progress, open Chrome’s <strong>Extensions</strong> menu, pick <strong>DSA Tracker LeetCode Import</strong>, and choose <strong>Scan my history</strong>. Keep the Progress tab open until the scan finishes.</p>
+                  <a href="https://leetcode.com/progress/" target="_blank" rel="noreferrer">Open LeetCode Progress <span aria-hidden="true">↗</span></a>
+                </div>
+              </li>
+              <li>
+                <div class="leetcode-import-illustration" aria-hidden="true">
+                  <div class="leetcode-import-mini-window">
+                    <div class="leetcode-import-mini-bar">DSA Tracker preview</div>
+                    <div class="leetcode-import-mini-lines"><i></i><i></i></div>
+                    <span class="leetcode-import-mini-action">Save import</span>
+                  </div>
+                </div>
+                <div class="leetcode-import-step-copy">
+                  <h3><span aria-hidden="true">3</span> Review and save</h3>
+                  <p>Choose <strong>Review in DSA Tracker</strong>. If asked, sign in with Google, then choose <strong>Review in DSA Tracker</strong> again from Settings.</p>
+                  <p>Check the preview and choose <strong>Save import</strong>. In the Library, open <strong>Study list → Other</strong> for problems outside the study lists. On smaller screens, open <strong>More filters</strong> first. Reps you log here guide your recommendations.</p>
+                </div>
+              </li>
+            </ol>
+            <div class="leetcode-import-guide-privacy">
+              <div><strong>You choose what gets saved.</strong><p>Your LeetCode password and submitted code stay in LeetCode. Review the practice summary before saving it.</p></div>
+              <a href="https://github.com/shab95/leetcode-history-import" target="_blank" rel="noreferrer">Source repository <span aria-hidden="true">↗</span></a>
+            </div>
+          </div>
 
-        <div class="leetcode-import-summary" id="leetcodeImportSummary"></div>
-        <div class="leetcode-import-preview" id="leetcodeImportPreview"></div>
+          <p class="modal-copy" id="leetcodeImportDestination"></p>
+          <p class="leetcode-import-error" id="leetcodeImportError" role="alert" hidden></p>
+          <div class="leetcode-import-summary" id="leetcodeImportSummary"></div>
+          <div class="leetcode-import-preview" id="leetcodeImportPreview"></div>
+        </div>
 
         <div class="modal-actions">
           <button class="ghost-btn" id="cancelLeetcodeImportBtn" type="button">Cancel</button>
-          <button class="primary-btn" id="applyLeetcodeImportBtn" type="button">Import history</button>
+          <button class="primary-btn" id="applyLeetcodeImportBtn" type="button">Save import</button>
+          <a class="ghost-btn" id="leetcodeImportLibraryLink" href="/library" hidden>Open Library</a>
         </div>
+      </form>
+    </dialog>
+
+    <dialog id="importedLeetcodeProblemDialog" aria-labelledby="importedLeetcodeProblemTitle">
+      <form method="dialog">
+        <div class="modal-head">
+          <h2 id="importedLeetcodeProblemTitle"></h2>
+          <button class="icon-btn" aria-label="Close">×</button>
+        </div>
+        <div id="importedLeetcodeProblemHistory"></div>
+        <div class="modal-actions"><button class="ghost-btn">Done</button></div>
       </form>
     </dialog>
 
@@ -1426,14 +1681,103 @@
       <div class="milestone-total"><strong id="milestoneTotal">50</strong><span>titles graded</span></div>
     </aside>
 
-    <script src="./data/blind-75.js"></script>
-    <script src="./data/neetcode-150.js"></script>
-    <script src="./data/neetcode-250.js"></script>
-    <script src="./catalog-memberships.js"></script>
-    <script src="./milestone-celebrations.js"></script>
-    <script src="./state-v4.js"></script>
-    <script src="./recommendation-engine.js"></script>
-    <script src="./practice-v2-workflow.js"></script>
-    <script src="./app.js"></script>
+    <dialog class="release-notes-dialog" id="releaseNotesDialog" aria-labelledby="releaseNotesTitle">
+      <form method="dialog">
+        <header class="release-notes-head">
+          <div>
+            <p id="releaseNotesLabel"></p>
+            <h2 id="releaseNotesTitle">What’s new</h2>
+          </div>
+          <button class="icon-btn" type="submit" aria-label="Close what’s new">×</button>
+        </header>
+        <ul class="release-notes-updates" id="releaseNotesUpdates" role="list" tabindex="0" aria-label="Release updates"></ul>
+        <footer class="release-notes-foot">
+          <a class="ghost-btn" href="/changelog" data-workspace-route="changelog">View changelog</a>
+          <button class="primary-btn" type="submit" autofocus>Got it</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog class="practice-feedback-dialog" id="practiceV2SkipDialog" aria-labelledby="practiceV2SkipTitle">
+      <form id="practiceV2SkipForm" method="dialog">
+        <h2 id="practiceV2SkipTitle">Why choose another problem?</h2>
+        <fieldset>
+          <legend>Select a reason below (or choose Tired right now for energy).</legend>
+          <div class="practice-feedback-options">
+            <label><input type="checkbox" name="skipReasons" value="repeated-topic" /> Wanted a different topic</label>
+            <label><input type="checkbox" name="skipReasons" value="too-similar" /> Too similar to recent practice</label>
+            <label><input type="checkbox" name="skipReasons" value="too-hard" /> Too hard</label>
+            <label><input type="checkbox" name="skipReasons" value="too-easy" /> Too easy</label>
+            <label><input type="checkbox" name="skipReasons" value="too-time-consuming" /> Too time-consuming</label>
+            <label><input type="checkbox" name="skipReasons" value="wanted-new" /> Wanted a new problem</label>
+            <label><input type="checkbox" name="skipReasons" value="wanted-review" /> Wanted a review</label>
+            <label><input type="checkbox" name="skipReasons" value="other" /> Other</label>
+            <label class="practice-feedback-familiar" hidden>
+              <input type="checkbox" id="practiceV2SkipFamiliarReason" name="skipReasons" value="mark-familiar" disabled />
+              <span>Mark familiar for later review <small>I could solve this exact problem on my own.</small></span>
+            </label>
+          </div>
+        </fieldset>
+        <p class="practice-skip-fit-hint" id="practiceV2SkipFitHint" role="status" hidden>We’ll use the reasons you choose and your practice history to look for a better next pick.</p>
+        <div class="practice-feedback-context">
+          <label id="practiceV2SkipOtherField" hidden>
+            <span>Why else are you skipping?</span>
+            <textarea id="practiceV2SkipOtherInput" name="feedbackExplanation" rows="2" maxlength="240" disabled></textarea>
+          </label>
+          <label>
+            <span>Energy right now (optional)</span>
+            <select name="feedbackEnergy">
+              <option value="">Unspecified</option>
+              <option value="fresh">Fresh right now</option>
+              <option value="mid">Feeling mid</option>
+              <option value="tired">Tired right now</option>
+            </select>
+          </label>
+        </div>
+        <div class="practice-feedback-actions">
+          <button class="text-btn" id="practiceV2SkipCancelBtn" type="button">Cancel</button>
+          <button class="primary-btn" id="practiceV2SkipSubmitBtn" type="submit" value="skip" disabled>Skip problem</button>
+        </div>
+      </form>
+    </dialog>
+
+    <template id="practiceReadyLayoutTemplate">
+      <div class="pick-content">
+        <p class="practice-v2-kicker">Next rep</p>
+        <slot name="practiceV2ReadyTitle"></slot>
+        <ul class="pick-facts" aria-label="Problem details">
+          <li><slot name="practiceV2Difficulty"></slot></li>
+          <li><slot name="practiceV2Source"></slot></li>
+          <li id="practiceV2GoalBadgeItem" hidden><slot name="practiceV2GoalBadgeWrap"></slot></li>
+        </ul>
+        <slot name="practiceV2Evidence"></slot>
+        <slot name="practiceV2Reason"></slot>
+        <div class="pick-actions">
+          <slot name="practiceV2BeginBtn"></slot>
+          <slot name="practiceV2RefreshBtn"></slot>
+          <slot name="practiceV2ChangeBtn"></slot>
+          <slot name="practiceV2DismissGoalBtn"></slot>
+        </div>
+        <div class="pick-recovery">
+          <slot name="practiceV2RestoreBtn"></slot>
+          <slot name="practiceV2ReviewDeferredBtn"></slot>
+        </div>
+        <slot name="practiceV2ActionStatus"></slot>
+      </div>
+    </template>
+    <script src="/data/blind-75.js"></script>
+    <script src="/data/neetcode-150.js"></script>
+    <script src="/data/neetcode-250.js"></script>
+    <script src="/catalog-memberships.js"></script>
+    <script src="/data/approach-ladders.js"></script>
+    <script src="/milestone-celebrations.js"></script>
+    <script src="/state-v4.js"></script>
+    <script src="/state-v5.js?v=auto-study-scope"></script>
+    <script src="/hard-learning-paths.js"></script>
+    <script src="/recommendation-engine.js"></script>
+    <script src="/practice-v2-workflow.js"></script>
+    <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
+    <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
+    <script src="/app.js?v=hosted-import"></script>
   </body>
 </html>

@@ -1,0 +1,109 @@
+const { test, expect, emptyState, readState } = require("./qa-fixture");
+
+const problem = {
+  id: "my-two-sum",
+  title: "Two Sum",
+  titleSlug: "two-sum",
+  topic: "Arrays and Hashing",
+  difficulty: "Easy",
+  status: "review",
+  stage: 1,
+  nextReview: "2026-12-21",
+  notes: "Permanent checklist",
+  reviewHistory: [{
+    id: "prior-rep", grade: "green", date: "2026-12-03", note: "Reflection from my last rep", assistance: "none",
+  }],
+};
+
+test.use({ seedState: {
+  ...emptyState,
+  problems: [problem],
+  practiceGoals: [{
+    id: "older-goal", problemId: "two-sum", goalType: "optimize", targetTier: "interview-optimal",
+    targetComplexity: "O(n) time, O(n) space", dueDate: "2026-12-20", status: "active",
+  }],
+} });
+
+test("Library and problem details share older recall goals and expose keyboard-accessible history", async ({ page, request, qaOrigin }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => Boolean((await readState(request, qaOrigin)).practiceV2Queue)).toBe(true);
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  const row = page.locator("#problemRows tr").filter({ hasText: "Two Sum" });
+  await expect(row.locator(".library-goal-chip")).toHaveText("O(n) time, O(n) space");
+  await row.getByRole("button", { name: "Open details for Two Sum" }).click();
+  const details = page.getByRole("dialog", { name: "Edit Problem" });
+  await expect(details.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
+  const problemTab = details.getByRole("tab", { name: "Problem", exact: true });
+  const approachTab = details.getByRole("tab", { name: "Approaches & Goals" });
+  const historyTab = details.getByRole("tab", { name: "History" });
+  await expect(details.getByLabel("Notes / gotchas")).toHaveValue("Permanent checklist");
+  await expect(approachTab).toHaveAttribute("tabindex", "-1");
+  await problemTab.press("ArrowRight");
+  await expect(approachTab).toBeFocused();
+  await expect(approachTab).toHaveAttribute("aria-selected", "true");
+  const goals = details.locator("#problemGoalsList");
+  await expect(goals).toContainText("O(n) time, O(n) space");
+  await expect(details.getByRole("button", { name: "Fill editor" })).toHaveCount(0);
+  await expect(details.getByRole("button", { name: "Set 7d recall goal" })).toHaveCount(0);
+  await goals.getByRole("button", { name: "Mark achieved" }).click();
+  await expect.poll(async () => (await readState(request, qaOrigin)).practiceGoals).toMatchObject([
+    { id: "older-goal", problemId: "my-two-sum", status: "achieved" },
+  ]);
+  await expect(details.locator("#problemLadderList").getByRole("button", { name: "Target in 7 days" })).toBeVisible();
+
+  await approachTab.press("End");
+  await expect(historyTab).toBeFocused();
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
+  await expect(details.locator("#historyList")).toContainText("Reflection from my last rep");
+  await expect(details.getByRole("button", { name: "Delete attempt", exact: true })).toBeVisible();
+  await expect(details.getByRole("button", { name: "Delete problem", exact: true })).toBeVisible();
+  await historyTab.press("ArrowRight");
+  await expect(problemTab).toBeFocused();
+  await details.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(row.locator(".library-goal-chip")).toHaveCount(0);
+});
+
+test("catalog metadata and adaptive evidence stay locked when saving a personal note", async ({ page, request, qaOrigin }) => {
+  const initial = (await readState(request, qaOrigin)).problems[0];
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Open details for Two Sum" }).click();
+  const details = page.getByRole("dialog", { name: "Edit Problem" });
+  await expect(details.getByLabel("Title", { exact: true })).toHaveAttribute("readonly", "");
+  await expect(details.getByLabel("URL", { exact: true })).toHaveAttribute("readonly", "");
+  await expect(details.getByRole("combobox", { name: "Difficulty", exact: true })).toBeDisabled();
+  await expect(details.getByRole("combobox", { name: "Topic", exact: true })).toBeDisabled();
+  await expect(details.locator("#problemComplexityField")).toBeHidden();
+  await expect(details.locator("#completionInput")).toBeDisabled();
+  await details.getByLabel("Notes / gotchas").fill("Check the complement before inserting.");
+  await details.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(details).toBeHidden();
+  const saved = (await readState(request, qaOrigin)).problems[0];
+  expect(saved).toMatchObject({
+    title: initial.title, titleSlug: initial.titleSlug, url: initial.url, topic: initial.topic,
+    difficulty: initial.difficulty, nextReview: initial.nextReview, completionCount: initial.completionCount,
+    complexityKnown: Boolean(initial.complexityKnown), status: initial.status, reviewHistory: initial.reviewHistory,
+    notes: "Check the complement before inserting.",
+  });
+});
+
+test.describe("a user-added problem", () => {
+  test.use({ seedState: { ...emptyState, problems: [{
+    id: "my-custom", title: "My Unlisted Exercise", titleSlug: "my-unlisted-exercise",
+    difficulty: "Easy", topic: "General", status: "todo", notes: "Originally an array exercise.",
+  }] } });
+
+  test("keeps user-authored metadata editable", async ({ page, request, qaOrigin }) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: "Open details for My Unlisted Exercise" }).click();
+    const details = page.getByRole("dialog", { name: "Edit Problem" });
+    await expect(details.getByLabel("Title", { exact: true })).not.toHaveAttribute("list", "catalogProblemList");
+    await details.getByRole("tab", { name: "Approaches & Goals" }).click();
+    await expect(details.locator("#problemApproachesList")).not.toContainText("ladder below");
+    await details.getByRole("tab", { name: "Problem", exact: true }).click();
+    await details.getByLabel("Title", { exact: true }).fill("My Revised Exercise");
+    await details.getByRole("combobox", { name: "Difficulty", exact: true }).selectOption("Hard");
+    await details.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(details).toBeHidden();
+    expect((await readState(request, qaOrigin)).problems[0]).toMatchObject({ title: "My Revised Exercise", difficulty: "Hard" });
+  });
+});

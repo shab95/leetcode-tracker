@@ -2,10 +2,12 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const engine = require(path.join(root, "recommendation-engine.js"));
+const StateV5 = require(path.join(root, "state-v5.js"));
+const { problemSlug } = require("../catalog-memberships.js");
+const { loadStudyCatalog } = require("../study-catalog.js");
 const today = process.env.REPLAY_START || "2026-08-01";
 const repCount = Number(process.env.REPLAY_REPS || 30);
 const budgets = (process.env.REPLAY_BUDGETS || "30,45,60")
@@ -15,12 +17,6 @@ const budgets = (process.env.REPLAY_BUDGETS || "30,45,60")
 
 function loadJson(file) {
   return JSON.parse(fs.readFileSync(file, "utf8"));
-}
-
-function loadCatalog(file, globalName) {
-  const context = { window: {} };
-  vm.runInNewContext(fs.readFileSync(file, "utf8"), context, { filename: file });
-  return context.window[globalName] || [];
 }
 
 function addDays(dateString, days) {
@@ -33,26 +29,21 @@ function clone(value) {
   return structuredClone(value);
 }
 
-function findProblem(state, result) {
-  return state.problems.find((problem) =>
-    String(problem.id) === String(result.public?.problemId) ||
-    String(problem.titleSlug || "") === String(result.public?.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-  );
-}
-
 function ensureProblem(state, result, catalog) {
-  const existing = findProblem(state, result);
+  const pick = result.public;
+  const planned = catalog.match(pick);
+  const slug = planned?.slug || problemSlug(pick);
+  const existing = state.problems.find((problem) =>
+    problem.id === pick.problemId || (slug && problemSlug(problem) === slug));
   if (existing) return existing;
 
-  const planned = catalog.find((candidate) => candidate.slug === result.public?.title?.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
-  const slug = planned?.slug || result.public?.title?.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const created = {
-    id: String(result.public.problemId),
-    title: String(result.public.title),
+    id: String(pick.problemId),
+    title: String(pick.title),
     titleSlug: slug,
-    url: String(result.public.url || ""),
+    url: String(pick.url || ""),
     topic: planned?.topic || "",
-    difficulty: result.public.difficulty,
+    difficulty: pick.difficulty,
     patternId: planned?.patternId || planned?.pattern || "",
     stage: 0,
     nextReview: "",
@@ -68,8 +59,9 @@ function applySyntheticGrade(state, result, date, index, catalog) {
   const problem = ensureProblem(state, result, catalog);
   const previousStage = Number.isFinite(Number(problem.stage)) ? Number(problem.stage) : 0;
   const grade = index % 9 === 8 ? "red" : index % 5 === 4 ? "yellow" : "green";
-  const nextStage = grade === "red" ? 0 : grade === "yellow" ? Math.max(0, previousStage - 1) : Math.min(5, previousStage + 1);
-  const intervals = [1, 3, 7, 14, 30, 60];
+  const solutionQuality = { green: "expected", yellow: "suboptimal", red: "not-applicable" }[grade];
+  const transition = StateV5.getGradeTransition(grade, previousStage, date, problem.nextReview, { solutionQuality });
+  const nextStage = transition.newStage;
   const attemptType = Array.isArray(problem.reviewHistory) && problem.reviewHistory.some((entry) => ["red", "yellow", "green"].includes(entry.grade))
     ? "review"
     : "new";
@@ -82,12 +74,12 @@ function applySyntheticGrade(state, result, date, index, catalog) {
     grade,
     taskType: result.private?.taskType || "",
     attemptType,
-    assistance: grade === "green" ? "none" : "heavy",
-    solutionQuality: grade === "green" ? "expected" : "suboptimal",
-    nextReview: addDays(date, intervals[nextStage]),
+    assistance: grade === "yellow" ? "hint" : "none",
+    solutionQuality,
+    nextReview: transition.nextReview,
   });
   problem.stage = nextStage;
-  problem.nextReview = addDays(date, intervals[nextStage]);
+  problem.nextReview = transition.nextReview;
   problem.lastGrade = grade;
   problem.lastReviewedAt = date;
   problem.completionCount = Number(problem.completionCount || 0) + 1;
@@ -100,7 +92,9 @@ function simulate(label, recommender, baseline, catalog) {
   const taskCounts = {};
   const difficultyCounts = {};
   let previousTitle = "";
+  let previousSkill = "";
   let exactRepeats = 0;
+  let topicRepeats = 0;
   let noOps = 0;
 
   for (let index = 0; index < repCount; index += 1) {
@@ -110,7 +104,7 @@ function simulate(label, recommender, baseline, catalog) {
       today: date,
       now: `${date}T12:00:00.000Z`,
       state,
-      catalog,
+      catalog: catalog.catalog,
       capacityMinutes,
     });
     const row = {
@@ -121,6 +115,7 @@ function simulate(label, recommender, baseline, catalog) {
       difficulty: result.public?.difficulty || null,
       lane: result.private?.lane || null,
       taskType: result.private?.taskType || null,
+      skillId: result.private?.primarySkillIds?.[0] || null,
       reasonCodes: result.private?.reasonCodes || [],
     };
     trace.push(row);
@@ -129,7 +124,9 @@ function simulate(label, recommender, baseline, catalog) {
       continue;
     }
     if (row.title === previousTitle) exactRepeats += 1;
+    if (row.skillId && row.skillId === previousSkill) topicRepeats += 1;
     previousTitle = row.title;
+    previousSkill = row.skillId;
     laneCounts[row.lane] = (laneCounts[row.lane] || 0) + 1;
     taskCounts[row.taskType] = (taskCounts[row.taskType] || 0) + 1;
     difficultyCounts[row.difficulty] = (difficultyCounts[row.difficulty] || 0) + 1;
@@ -145,6 +142,7 @@ function simulate(label, recommender, baseline, catalog) {
     noOps,
     uniqueTitles,
     exactRepeatTransitions: exactRepeats,
+    sameTopicTransitions: topicRepeats,
     noveltyRate: served.length ? Number((uniqueTitles / served.length).toFixed(3)) : 0,
     laneCounts,
     taskCounts,
@@ -153,16 +151,14 @@ function simulate(label, recommender, baseline, catalog) {
   };
 }
 
-const stateFile = fs.existsSync(path.join(root, "data/tracker-state.json"))
-  ? path.join(root, "data/tracker-state.json")
-  : path.join(root, "data/qa-tracker-state.json");
-const baseline = loadJson(stateFile);
-const catalog = [
-  ...loadCatalog(path.join(root, "data/blind-75.js"), "BLIND_75"),
-  ...loadCatalog(path.join(root, "data/neetcode-150.js"), "NEETCODE_150"),
-];
+const stateFile = process.env.REPLAY_STATE ? path.resolve(process.env.REPLAY_STATE) : [
+  "data/tracker-state.json", "data/qa-tracker-state.json", "data/fixtures/qa-state.json",
+].map((file) => path.join(root, file)).find((file) => fs.existsSync(file));
+const catalog = loadStudyCatalog();
+const baseline = StateV5.migrateStateToV5(loadJson(stateFile), { catalog });
 
 const legacy = simulate("readiness-v1.9", engine.recommendNextRep, baseline, catalog);
 const v2 = simulate(engine.V2_ALGORITHM_VERSION, engine.recommendNextRepV2, baseline, catalog);
+const v3 = simulate(engine.V3_ALGORITHM_VERSION, engine.recommendNextRepV3, baseline, catalog);
 
-console.log(JSON.stringify({ stateFile, startDate: today, repCount, budgets, comparisons: [legacy, v2] }, null, 2));
+console.log(JSON.stringify({ stateFile, startDate: today, repCount, budgets, comparisons: [legacy, v2, v3] }, null, 2));

@@ -3,11 +3,31 @@ const assert = require("node:assert/strict");
 
 const workflow = require("../practice-v2-workflow.js");
 
+test("restored difficulty corrections refresh the active attempt ceiling and preserve work", () => {
+  const runtime = workflow.createRuntime({
+    phase: "attempting", attemptId: "attempt-1", startedAt: "2026-08-30T12:00:00Z",
+    recommendation: { public: { problemId: "queens", difficulty: "Medium", timeBoxMinutes: 30 } },
+    lockedTimeBoxMinutes: 30, reflectionDrafts: draft(),
+  });
+  const recommendation = { public: { problemId: "queens", difficulty: "Hard", timeBoxMinutes: 45 } };
+  const restored = workflow.refreshRuntimeRecommendation(runtime, recommendation);
+  assert.equal(restored.lockedTimeBoxMinutes, 45);
+  assert.equal(restored.phase, "attempting");
+  assert.equal(restored.attemptId, runtime.attemptId);
+  assert.equal(restored.startedAt, runtime.startedAt);
+  assert.deepEqual(restored.reflectionDrafts, runtime.reflectionDrafts);
+  assert.equal(workflow.refreshRuntimeRecommendation({ ...runtime, recommendation: runtime.recommendation.public }, recommendation).lockedTimeBoxMinutes, 45);
+  assert.equal(runtime.lockedTimeBoxMinutes, 30);
+  assert.equal(workflow.refreshRuntimeRecommendation({ ...runtime, lockedTimeBoxMinutes: null }, recommendation).lockedTimeBoxMinutes, null);
+  assert.equal(workflow.refreshRuntimeRecommendation(runtime, { public: { problemId: "queens", difficulty: "Medium", timeBoxMinutes: 20 } }).lockedTimeBoxMinutes, 30);
+});
+
 function draft(overrides = {}) {
   return {
     shared: {
       elapsedMinutes: "12",
       timeTracked: true,
+      omitElapsedTime: false,
       note: "Watch the invariant.",
       complexityStatus: "explained",
       complexityKnown: true,
@@ -23,13 +43,23 @@ function draft(overrides = {}) {
   };
 }
 
-test("ready-to-reflection navigation is reversible without discarding drafts", () => {
-  let runtime = workflow.createRuntime({
+test("ready-to-reflection navigation resets on begin and is reversible without discarding active drafts", () => {
+  const staleReady = workflow.createRuntime({
     recommendation: { public: { problemId: "two-sum" } },
+    provisionalGrade: "red",
     reflectionDrafts: draft(),
+    approachDraft: { approachTier: "brute-force", approachTitle: "Nested" },
   });
 
-  for (const event of ["begin", "finish", "continue"]) {
+  const started = workflow.transition(staleReady, "begin");
+  assert.equal(started.ok, true);
+  assert.equal(started.runtime.phase, "attempting");
+  assert.equal(started.runtime.provisionalGrade, "");
+  assert.deepEqual(started.runtime.reflectionDrafts, workflow.createRuntime().reflectionDrafts);
+  assert.deepEqual(started.runtime.approachDraft, workflow.createRuntime().approachDraft);
+
+  let runtime = { ...started.runtime, reflectionDrafts: draft() };
+  for (const event of ["finish", "continue"]) {
     const result = workflow.transition(runtime, event);
     assert.equal(result.ok, true);
     runtime = result.runtime;
@@ -59,6 +89,32 @@ test("reload recovery returns an interrupted save to reflection", () => {
   assert.equal(runtime.phase, "reflecting");
   assert.equal(runtime.provisionalGrade, "yellow");
   assert.deepEqual(runtime.reflectionDrafts, draft());
+});
+
+test("each practice phase accepts only its supported events", () => {
+  const transitions = {
+    ready: { begin: "attempting", chooseAnother: "ready" },
+    attempting: { finish: "grading", cancel: "ready" },
+    grading: { back: "attempting", continue: "reflecting" },
+    reflecting: { back: "grading", save: "saving" },
+    saving: { saved: "completed", failed: "reflecting" },
+    completed: { next: "ready", undo: "reflecting" },
+  };
+  const events = new Set(Object.values(transitions).flatMap(Object.keys));
+  for (const [phase, allowed] of Object.entries(transitions)) {
+    const runtime = workflow.createRuntime({ phase, attemptId: "attempt-matrix", reflectionDrafts: draft() });
+    for (const event of events) {
+      const result = workflow.transition(runtime, event);
+      assert.equal(result.ok, Boolean(allowed[event]), `${phase} + ${event}`);
+      assert.equal(result.runtime.phase, allowed[event] || phase);
+      assert.equal(result.runtime.attemptId, runtime.attemptId);
+      if (phase === "ready" && event === "begin") {
+        assert.deepEqual(result.runtime.reflectionDrafts, workflow.createRuntime().reflectionDrafts);
+      } else {
+        assert.deepEqual(result.runtime.reflectionDrafts, runtime.reflectionDrafts);
+      }
+    }
+  }
 });
 
 test("a newer tracker revision invalidates an idle cached recommendation", () => {
@@ -175,6 +231,13 @@ test("restore preserves action provenance for familiarity and temporary skips", 
     telemetryEventId: "telemetry-1",
     rotationOutcome: "rotated",
   }]);
+  const telemetry = workflow.restoreChooseAnotherTelemetry([
+    { id: "telemetry-1", kind: "choose-another", restoredAt: "" },
+    { id: "familiar-2", kind: "choose-another-familiar", restoredAt: "" },
+  ], restoredFamiliar.previousAction.familiarityEventId, "2026-09-12T12:00:00.000Z");
+  assert.equal(telemetry.found, true);
+  assert.equal(telemetry.events[0].restoredAt, "");
+  assert.equal(telemetry.events[1].restoredAt, "2026-09-12T12:00:00.000Z");
 });
 
 test("choose-another preserves its durable event identity through restore", () => {
@@ -217,6 +280,89 @@ test("marking familiar without an active recommendation does nothing", () => {
   assert.deepEqual(result.runtime.skippedProblemIds, []);
 });
 
+test("pick feedback survives draft recovery and validates separately from the solve grade", () => {
+  const reflection = draft();
+  reflection.shared.pickFeedback = { rating: "bad", reasons: ["repeated-topic", "too-hard", "repeated-topic", "unknown"] };
+  const runtime = workflow.normalizeRuntime({ phase: "saving", reflectionDrafts: reflection });
+  assert.equal(runtime.phase, "reflecting");
+  const validation = workflow.validateReflection({ grade: "green", draft: runtime.reflectionDrafts });
+  assert.equal(validation.ok, true);
+  assert.equal(validation.metadata.assistance, "none");
+  assert.deepEqual(validation.metadata.pickFeedback, { rating: "bad", reasons: ["repeated-topic", "too-hard"] });
+  reflection.shared.pickFeedback = { rating: "good", reasons: ["right-challenge"] };
+  assert.deepEqual(workflow.validateReflection({ grade: "green", draft: reflection }).metadata.pickFeedback, {
+    rating: "good", reasons: ["right-challenge"],
+  });
+  assert.deepEqual(workflow.normalizePickFeedback({
+    rating: "good",
+    reasons: ["right-challenge", "good-variety", "too-hard"],
+  }), { rating: "good", reasons: ["right-challenge", "good-variety"] });
+  assert.deepEqual(workflow.normalizePickFeedback({
+    rating: "good", reasons: ["useful-review", "useful-new-practice", "fit-my-time"],
+  }), { rating: "good", reasons: ["useful-practice", "fit-my-time"] });
+  assert.deepEqual(workflow.normalizePickFeedback({
+    rating: "bad", reasons: ["too-similar", "too-time-consuming", "mark-familiar"],
+  }), { rating: "bad", reasons: ["too-similar", "too-time-consuming"] });
+  assert.deepEqual(workflow.normalizePickFeedback({ rating: "bad", reasons: [] }), { rating: "bad", reasons: [] });
+  assert.equal(workflow.validateReflection({ grade: "green", draft: draft() }).metadata.pickFeedback, undefined);
+});
+
+test("skip feedback requires a reason and validates Other and energy separately", () => {
+  assert.equal(workflow.validateSkipFeedback({}).ok, false);
+  assert.deepEqual(workflow.validateSkipFeedback({ reasons: ["too-time-consuming"] }), {
+    ok: true,
+    error: "",
+    feedback: { reasons: ["too-time-consuming"] },
+  });
+  for (const reason of ["too-similar", "mark-familiar"]) {
+    assert.deepEqual(workflow.validateSkipFeedback({ reasons: [reason] }), {
+      ok: true,
+      error: "",
+      feedback: { reasons: [reason] },
+    });
+  }
+  assert.deepEqual(workflow.validateSkipFeedback({
+    reasons: ["mark-familiar", "too-similar"], energy: "fresh",
+  }).feedback, { reasons: ["mark-familiar", "too-similar"], energy: "fresh" });
+  assert.equal(workflow.validateSkipFeedback({ energy: "fresh" }).ok, false);
+  assert.equal(workflow.validateSkipFeedback({ energy: "mid" }).ok, false);
+  assert.deepEqual(workflow.validateSkipFeedback({ reasons: ["too-hard"], energy: "mid" }).feedback, {
+    reasons: ["too-hard"], energy: "mid",
+  });
+  assert.deepEqual(workflow.validateSkipFeedback({ energy: "tired" }).feedback, {
+    reasons: ["tired"], energy: "tired",
+  });
+  assert.equal(workflow.validateSkipFeedback({ reasons: ["wanted-new", "other"], otherExplanation: " " }).ok, false);
+  assert.deepEqual(workflow.validateSkipFeedback({
+    reasons: ["repeated-topic", "not-now", "other", "repeated-topic"],
+    energy: "fresh",
+    otherExplanation: "I want to revisit this later.",
+  }), {
+    ok: true,
+    error: "",
+    feedback: {
+      reasons: ["repeated-topic", "other"], energy: "fresh", otherExplanation: "I want to revisit this later.",
+    },
+  });
+});
+
+test("other rating reasons require an explanation and local time records the user's timezone", () => {
+  const reflection = draft();
+  reflection.shared.pickFeedback = { rating: "good", reasons: ["other"], energy: "tired" };
+  assert.match(workflow.validateReflection({ grade: "green", draft: reflection }).errors.pickFeedback, /explanation/i);
+  reflection.shared.pickFeedback.otherExplanation = "The review fit my energy.";
+  const saved = workflow.validateReflection({ grade: "green", draft: reflection });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.metadata.pickFeedback, reflection.shared.pickFeedback);
+  assert.deepEqual(workflow.normalizePickFeedback({ energy: "fresh" }), { reasons: [], energy: "fresh" });
+  assert.deepEqual(workflow.normalizePickFeedback({ energy: "mid" }), { reasons: [], energy: "mid" });
+  assert.deepEqual(workflow.feedbackTimestamp(new Date("2026-12-05T17:42:11.000Z"), "America/New_York"), {
+    recordedAt: "2026-12-05T17:42:11.000Z",
+    localTime: "12:42:11",
+    timeZone: "America/New_York",
+  });
+});
+
 test("revision reconciliation never discards an attempt in progress", () => {
   const runtime = workflow.reconcileRuntimeRevision(workflow.createRuntime({
     phase: "reflecting",
@@ -233,28 +379,63 @@ test("revision reconciliation never discards an attempt in progress", () => {
   assert.deepEqual(runtime.reflectionDrafts, draft());
 });
 
-test("red and yellow require assistance, blocker, and stopwatch evidence", () => {
+test("red and yellow require assistance and blocker without blocking on stopwatch minutes", () => {
   const missing = workflow.validateReflection({
     grade: "yellow",
     draft: draft({
-      shared: { elapsedMinutes: "" },
+      shared: { elapsedMinutes: "", timeTracked: false },
       nonIndependent: { assistance: "", blocker: "" },
     }),
-    lockedTimeBoxMinutes: 30,
   });
   assert.equal(missing.ok, false);
-  assert.ok(missing.errors.elapsedMinutes);
+  assert.equal(missing.errors.elapsedMinutes, undefined);
   assert.ok(missing.errors.assistance);
   assert.ok(missing.errors.blocker);
 
   const valid = workflow.validateReflection({
     grade: "red",
     draft: draft({ shared: { timeTracked: false, elapsedMinutes: "" } }),
-    lockedTimeBoxMinutes: 30,
   });
   assert.equal(valid.ok, true);
   assert.equal(valid.metadata.timeTracked, false);
   assert.equal(valid.metadata.durationMinutes, null);
+});
+
+test("migration revision bump preserves in-progress attempt draft without marking staleRevision", () => {
+  const inProgress = workflow.createRuntime({
+    phase: "reflecting",
+    expectedRevision: 726,
+    attemptId: "att-1",
+    recommendation: { public: { problemId: "two-sum", title: "Two Sum" } },
+    reflectionDrafts: draft(),
+  });
+  const migrated = workflow.reconcileRuntimeRevision(inProgress, 727, { migratedFromRevision: 726 });
+  assert.equal(migrated.phase, "reflecting");
+  assert.equal(migrated.expectedRevision, 727);
+  assert.equal(migrated.staleRevision, false);
+  assert.deepEqual(migrated.reflectionDrafts, draft());
+});
+
+test("approachTier derives solutionQuality and captures optional goal recall flag cleanly", () => {
+  const lisQuadratic = workflow.validateReflection({
+    grade: "green",
+    draft: {
+      shared: {
+        note: "Bottom-up DP works cleanly.",
+        complexityStatus: "explained",
+        approachTier: "better-than-brute",
+        approachTitle: "Quadratic DP",
+        timeComplexity: "O(n^2)",
+        spaceComplexity: "O(n)",
+        saveGoalForRecall: true,
+      },
+      independent: { friction: "none" },
+    },
+  });
+  assert.equal(lisQuadratic.ok, true);
+  assert.equal(lisQuadratic.metadata.solutionQuality, "suboptimal");
+  assert.equal(lisQuadratic.metadata.approachTier, "better-than-brute");
+  assert.equal(lisQuadratic.metadata.saveGoalForRecall, true);
 });
 
 test("a failed independent attempt may record no assistance", () => {
@@ -319,7 +500,7 @@ test("working solutions require a separate approach-efficiency result", () => {
     lockedTimeBoxMinutes: 20,
   });
   assert.equal(missing.ok, false);
-  assert.match(missing.errors.solutionQuality, /expected optimization/i);
+  assert.match(missing.errors.solutionQuality, /efficiency rating/i);
 
   const suboptimal = workflow.validateReflection({
     grade: "green",
@@ -392,15 +573,58 @@ test("historical clean backfill can preserve unknown solution quality", () => {
   assert.equal(result.metadata.blocker, null);
 });
 
-test("normal clean grading still requires known solution quality", () => {
+test("an independent custom approach preserves complexity without granting efficiency credit", () => {
   const result = workflow.validateReflection({
     grade: "green",
-    draft: draft({ shared: { solutionQuality: workflow.HISTORICAL_UNKNOWN } }),
+    draft: {
+      ...draft({ shared: { solutionQuality: "unknown" } }),
+      approach: {
+        approachTier: "interview-optimal",
+        ladderTierKey: workflow.CUSTOM_APPROACH_KEY,
+        approachTitle: "Sort and scan",
+        timeComplexity: "O(n log n)",
+        spaceComplexity: "O(n)",
+        saveGoalForRecall: true,
+      },
+    },
     lockedTimeBoxMinutes: 20,
   });
 
-  assert.equal(result.ok, false);
-  assert.match(result.errors.solutionQuality, /expected optimization/i);
+  assert.equal(result.ok, true);
+  assert.equal(result.metadata.assistance, "none");
+  assert.equal(result.metadata.solutionQuality, "unknown");
+  assert.equal(result.metadata.approachTier, "");
+  assert.equal(result.metadata.ladderTierKey, "");
+  assert.equal(result.metadata.approachTitle, "Sort and scan");
+  assert.equal(result.metadata.timeComplexity, "O(n log n)");
+  assert.equal(result.metadata.spaceComplexity, "O(n)");
+  assert.equal(result.metadata.saveGoalForRecall, false);
+});
+
+test("a known approach tier and manual efficiency must agree before a working rep can be saved", () => {
+  const approach = {
+    approachTier: "brute-force", ladderTierKey: "nested-loops", approachTitle: "Nested loops",
+    timeComplexity: "O(n²)", spaceComplexity: "O(1)", saveGoalForRecall: true,
+  };
+  for (const solutionQuality of ["expected", "unknown"]) {
+    for (const ladderTierKey of ["nested-loops", ""]) {
+      const result = workflow.validateReflection({
+        grade: "green",
+        draft: { ...draft({ shared: { solutionQuality } }), approach: { ...approach, ladderTierKey } },
+      });
+      assert.equal(result.ok, false);
+      assert.match(result.errors.solutionQuality, /match/);
+    }
+  }
+  const failed = workflow.validateReflection({
+    grade: "red",
+    draft: { ...draft({ nonIndependent: { assistance: "none", blocker: "strategy" } }), approach },
+  });
+  assert.equal(failed.ok, true);
+  assert.equal(failed.metadata.approachTitle, "");
+  assert.equal(failed.metadata.timeComplexity, "");
+  assert.equal(failed.metadata.spaceComplexity, "");
+  assert.equal(failed.metadata.saveGoalForRecall, false);
 });
 
 test("legacy complexity readiness normalizes to the tri-state value", () => {
@@ -493,4 +717,91 @@ test("timing evidence distinguishes within target, over target, and untracked", 
     minutesOverTarget: null,
     ratio: null,
   });
+});
+
+test("passive attempt timing auto-captures start-to-finish duration without blocking untimed saves", () => {
+  const auto = workflow.computeAutoAttemptDuration("2026-12-04T12:00:00Z", "2026-12-04T12:07:30Z");
+  assert.deepEqual(auto, { elapsedMinutes: 7.5, durationSeconds: 450 });
+
+  assert.deepEqual(
+    workflow.computeAutoAttemptDuration("2026-12-04T12:00:00Z", "2026-12-04T18:00:00Z"),
+    { elapsedMinutes: null, durationSeconds: null },
+  );
+
+  const autoSaved = workflow.validateReflection({
+    grade: "green",
+    draft: draft({ shared: { elapsedMinutes: "", timeTracked: false } }),
+    lockedTimeBoxMinutes: null,
+    autoElapsedMinutes: auto.elapsedMinutes,
+    autoDurationSeconds: auto.durationSeconds,
+  });
+  assert.equal(autoSaved.ok, true);
+  assert.equal(autoSaved.metadata.elapsedMinutes, 7.5);
+  assert.equal(autoSaved.metadata.timeTracked, true);
+  assert.equal(autoSaved.metadata.timingSource, "auto-attempt");
+  assert.equal(autoSaved.metadata.timingStatus, "passive-auto");
+  assert.equal(autoSaved.metadata.attemptDurationSeconds, 450);
+
+  const manualOverride = workflow.validateReflection({
+    grade: "green",
+    draft: draft({ shared: { elapsedMinutes: "14", timeTracked: true } }),
+    lockedTimeBoxMinutes: null,
+    autoElapsedMinutes: auto.elapsedMinutes,
+    autoDurationSeconds: auto.durationSeconds,
+  });
+  assert.equal(manualOverride.ok, true);
+  assert.equal(manualOverride.metadata.elapsedMinutes, 14);
+  assert.equal(manualOverride.metadata.timingSource, "manual");
+  assert.equal(manualOverride.metadata.timingStatus, "passive-manual");
+
+  const shortManual = workflow.validateReflection({
+    grade: "green",
+    draft: draft({ shared: { elapsedMinutes: "0.2", timeTracked: true } }),
+    lockedTimeBoxMinutes: null,
+  });
+  assert.equal(shortManual.ok, true);
+  assert.equal(shortManual.metadata.elapsedMinutes, 0.2);
+  assert.equal(shortManual.metadata.timingSource, "manual");
+
+  const omitted = workflow.validateReflection({
+    grade: "green",
+    draft: draft({ shared: { elapsedMinutes: "250", timeTracked: true, omitElapsedTime: true } }),
+    autoElapsedMinutes: auto.elapsedMinutes,
+    autoDurationSeconds: auto.durationSeconds,
+  });
+  assert.equal(omitted.ok, true);
+  assert.equal(omitted.metadata.elapsedMinutes, null);
+  assert.equal(omitted.metadata.durationMinutes, null);
+  assert.equal(omitted.metadata.timeTracked, false);
+  assert.equal(omitted.metadata.timingStatus, "untracked");
+  assert.equal(omitted.metadata.attemptDurationSeconds, undefined);
+});
+
+test("reconcileRuntimeRevision and cancel never leave a Ready rep trapped with staleRevision true", () => {
+  const poisonedReady = workflow.createRuntime({
+    phase: "ready",
+    expectedRevision: 9,
+    staleRevision: true,
+    recommendation: { public: { problemId: "two-sum", title: "Two Sum" } },
+    recommendationDate: "2026-12-04",
+  });
+  const reconciled = workflow.reconcileRuntimeRevision(poisonedReady, 9);
+  assert.equal(reconciled.phase, "ready");
+  assert.equal(reconciled.staleRevision, false);
+  assert.equal(reconciled.recommendation, null);
+  assert.equal(reconciled.expectedRevision, 9);
+
+  const staleAttempt = workflow.createRuntime({
+    phase: "attempting",
+    expectedRevision: 8,
+    staleRevision: true,
+    attemptId: "att-stale",
+    recommendation: { public: { problemId: "two-sum", title: "Two Sum" } },
+    recommendationDate: "2026-12-04",
+  });
+  const cancelled = workflow.transition(staleAttempt, "cancel");
+  assert.equal(cancelled.ok, true);
+  assert.equal(cancelled.runtime.phase, "ready");
+  assert.equal(cancelled.runtime.staleRevision, false);
+  assert.equal(cancelled.runtime.recommendation, null);
 });

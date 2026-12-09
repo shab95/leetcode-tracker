@@ -1,13 +1,28 @@
 (function initPracticeV2Engine(root, factory) {
-  const api = factory();
+  let hardLearningPaths = root?.HardLearningPaths;
+  if (typeof module === "object" && module.exports && typeof require === "function") {
+    try {
+      hardLearningPaths = require("./hard-learning-paths.js");
+    } catch (error) {
+      if (error.code !== "MODULE_NOT_FOUND") throw error;
+    }
+  }
+  const api = factory(hardLearningPaths);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.PracticeV2Engine = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine() {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths) {
   "use strict";
 
   const ALGORITHM_VERSION = "readiness-v1.9";
   const V2_ALGORITHM_VERSION = "readiness-v2.1";
+  const V22_ALGORITHM_VERSION = "readiness-v2.2";
+  const V3_ALGORITHM_VERSION = "readiness-v3.0";
   const EVIDENCE_WINDOW_DAYS = 30;
+  const V3_HARD_MEDIUM_WINDOW_DAYS = 180;
+  const V3_RECENT_MISS_WINDOW_DAYS = 7;
+  const V3_TOPIC_SPACING_DAYS = 7;
+  const V3_EASY_EVIDENCE_DAYS = 90;
+  const V3_EASY_PROOF_TITLES = 3;
   const WEAKNESS_WINDOW_DAYS = 21;
   const EXACT_TITLE_COOLDOWN_HOURS = 24;
   const TRANSFER_DEBT_WINDOW = 12;
@@ -15,6 +30,12 @@
   const NEW_TIME_BOX = Object.freeze({ Easy: 20, Medium: 30, Hard: 45 });
   const REVIEW_TIME_BOX = Object.freeze({ Easy: 10, Medium: 15, Hard: 20 });
   const INDEPENDENT_CHECKPOINT = Object.freeze({ Easy: 10, Medium: 15, Hard: 20 });
+  const SLUG_ALIASES = Object.freeze({
+    "generate-parenthesis": "generate-parentheses",
+    "implement-trie": "implement-trie-prefix-tree",
+    "valid-parenthesis": "valid-parentheses",
+    "valid-soduku": "valid-sudoku",
+  });
   const WEIGHTS = Object.freeze({
     missingChecked: 24,
     missingIndependent: 18,
@@ -37,7 +58,9 @@
   const V2_MEANINGFUL_GAP_DAYS = 14;
   const V2_DELAYED_RETENTION_DAYS = 45;
   const V2_HARD_MEDIUM_GATE = 2;
-  const STUDY_LIST_SCOPES = Object.freeze(["blind75", "neetcode150", "neetcode250", "all"]);
+  const CURRICULUM_LISTS = Object.freeze(["blind75", "neetcode150", "neetcode250"]);
+  const STUDY_LIST_SCOPES = Object.freeze([...CURRICULUM_LISTS, "auto", "all"]);
+  const PROBLEM_PREFERENCES = Object.freeze(["smart", "new", "review"]);
 
   // The built-in catalogs predate V2 pattern metadata. Keep this mapping
   // local to the policy layer so existing state and list files stay portable.
@@ -96,6 +119,8 @@
     "time-based-key-value-store": "binary-search",
     "capacity-to-ship-packages-within-d-days": "binary-search",
     "maximum-depth-of-binary-tree": "tree-traversal",
+    "diameter-of-binary-tree": "tree-traversal",
+    "balanced-binary-tree": "tree-traversal",
     "same-tree": "tree-traversal",
     "invert-binary-tree": "tree-traversal",
     "binary-tree-level-order-traversal": "tree-traversal",
@@ -105,6 +130,7 @@
     "binary-tree-right-side-view": "tree-traversal",
     "validate-binary-search-tree": "tree-traversal",
     "kth-smallest-element-in-a-bst": "tree-traversal",
+    "binary-tree-maximum-path-sum": "tree-traversal",
     "climbing-stairs": "dynamic-programming",
     "house-robber": "dynamic-programming",
     "house-robber-ii": "dynamic-programming",
@@ -119,12 +145,14 @@
     "partition-equal-subset-sum": "dynamic-programming",
     "target-sum": "dynamic-programming",
     "regular-expression-matching": "dynamic-programming",
+    "stone-game-iii": "dynamic-programming",
     "kth-largest-element-in-an-array": "heap",
     "top-k-frequent-elements": "heap",
     "merge-k-sorted-lists": "heap",
     "find-median-from-data-stream": "heap",
     "task-scheduler": "heap",
     "last-stone-weight": "heap",
+    "ipo": "heap",
     "reverse-linked-list": "linked-list",
     "merge-two-sorted-lists": "linked-list",
     "reorder-list": "linked-list",
@@ -132,6 +160,7 @@
     "copy-list-with-random-pointer": "linked-list",
     "linked-list-cycle": "linked-list",
     "lru-cache": "linked-list",
+    "lfu-cache": "linked-list",
     "implement-trie-prefix-tree": "trie",
     "design-add-and-search-words-data-structure": "trie",
     "single-number": "bit-manipulation",
@@ -142,14 +171,25 @@
     "sum-of-two-integers": "bit-manipulation",
     "redundant-connection": "union-find",
     "accounts-merge": "union-find",
+    "find-critical-and-pseudo-critical-edges-in-minimum-spanning-tree": "union-find",
+    "greatest-common-divisor-traversal": "union-find",
     "best-time-to-buy-and-sell-stock": "greedy",
     "jump-game": "greedy",
     "jump-game-ii": "greedy",
     "gas-station": "greedy",
     "partition-labels": "greedy",
     "hand-of-straights": "greedy",
+    "candy": "greedy",
     "subarray-sum-equals-k": "prefix-sum",
     "range-sum-query-2d-immutable": "prefix-sum",
+    "first-missing-positive": "two-pointers",
+    "maximum-frequency-stack": "monotonic-stack",
+    "split-array-largest-sum": "binary-search",
+    "find-in-mountain-array": "binary-search",
+    "n-queens-ii": "backtracking",
+    "word-break-ii": "backtracking",
+    "build-a-matrix-with-conditions": "topological-sort",
+    "meeting-rooms-iii": "interval-sweep",
   });
 
   function resolveClock(input = {}) {
@@ -167,6 +207,7 @@
     const { today, now } = resolveClock(input);
     const capacityMinutes = positiveNumber(input.capacityMinutes, positiveNumber(profile.defaultSessionMinutes, 45));
     const studyListScope = input.studyListScope || state.practicePlan?.studyListScope;
+    const problemPreference = normalizeProblemPreference(input.problemPreference || state.practicePlan?.problemPreference);
     const catalog = filterCatalogByStudyScope(
       input.catalog,
       studyListScope,
@@ -174,10 +215,13 @@
     const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope);
     const evidence = deriveEvidence({ ...state, problems: scopedProblems }, { today, now, catalog });
     const excluded = buildExcludedSet(input);
-    const candidates = buildCandidates(scopedProblems, catalog, studyListScope)
+    const scopedCandidates = buildCandidates(scopedProblems, catalog, studyListScope);
+    const considered = scopedCandidates
       .filter((candidate) => !excluded.has(candidate.id) && !excluded.has(candidate.slug))
       .map((candidate) => scoreCandidate(candidate, { evidence, profile, today, now, capacityMinutes }))
-      .filter((candidate) => candidate.eligible)
+      .filter((candidate) => candidate.eligible);
+    const candidates = considered
+      .filter((candidate) => preferenceAllowsCandidate(candidate, problemPreference))
       .sort(compareCandidates);
 
     const winner = (
@@ -191,7 +235,12 @@
         public: null,
         private: {
           taskType: null,
-          reasonCodes: ["no-eligible-candidate"],
+          reasonCodes: [
+            ...noCandidateReasonCodes(considered, problemPreference),
+            ...(problemPreference === "new" && !scopedCandidates.some((candidate) => candidateExperience(candidate.problem) === "new")
+              ? ["no-new-problems-in-scope"]
+              : []),
+          ],
           rationale: "No candidate fits the current capacity and exclusion set.",
           consideredCount: candidates.length,
         },
@@ -215,6 +264,7 @@
       private: {
         recommendationId,
         taskType: winner.taskType,
+        experience: winner.experience,
         primarySkillIds: [winner.skillId],
         reasonCodes: winner.reasonCodes,
         score: winner.score,
@@ -229,20 +279,33 @@
   // V2 is a policy layer over the same normalized state. It deliberately does
   // not mutate scheduler fields, so the rollout can be compared and reversed.
   function recommendNextRepV2(input = {}) {
+    return selectV2Rep(input, V2_ALGORITHM_VERSION);
+  }
+
+  function recommendNextRepV22(input = {}) {
+    return selectV2Rep(input, V22_ALGORITHM_VERSION);
+  }
+
+  function selectV2Rep(input, version) {
+    const useV22 = version === V22_ALGORITHM_VERSION;
     const state = normalizeState(input.state);
     const profile = { ...(state.trainingProfile || {}), ...(input.trainingProfile || {}) };
     const { today, now } = resolveClock(input);
     const capacityMinutes = positiveNumber(input.capacityMinutes, positiveNumber(profile.defaultSessionMinutes, 45));
     const studyListScope = input.studyListScope || state.practicePlan?.studyListScope;
+    const problemPreference = normalizeProblemPreference(input.problemPreference || state.practicePlan?.problemPreference);
     const catalog = filterCatalogByStudyScope(
       input.catalog,
       studyListScope,
     );
     const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope);
-    const evidence = deriveV2Evidence({ ...state, problems: scopedProblems }, { today, now, catalog });
+    const evidence = deriveV2Evidence({ ...state, problems: scopedProblems }, {
+      today, now, catalog, useV22, ...(useV22 && { studyListScope }),
+    });
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
-    const considered = buildCandidates(scopedProblems, catalog, studyListScope)
+    const scopedCandidates = buildCandidates(scopedProblems, catalog, studyListScope);
+    const considered = scopedCandidates
       .filter((candidate) => !excluded.has(String(candidate.id)) && !excluded.has(String(candidate.slug)))
       .map((candidate) => classifyV2Candidate(candidate, {
         evidence,
@@ -250,41 +313,51 @@
         now,
         capacityMinutes,
         includeFamiliarDeferred,
+        useV22,
+        catalog,
       }));
-    const candidates = considered
+    const preferredCandidates = considered
+      .filter((candidate) => preferenceAllowsCandidate(candidate, problemPreference));
+    const candidates = preferredCandidates
       .filter((candidate) => candidate.eligible)
       .sort(compareV2Candidates);
 
     const laneOrder = ["repair", "transfer", "learn", "retention"];
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
-    const pinnedWinner = pinnedProblemId
-      ? candidates.find((candidate) => (
-        String(candidate.id) === pinnedProblemId ||
-        String(candidate.slug) === pinnedProblemId ||
-        buildRecommendationIdFor(V2_ALGORITHM_VERSION, today, candidate) === pinnedProblemId
-      ))
-      : null;
-    const winner = pinnedWinner || laneOrder
+    // A metadata correction may make an already-started attempt exceed the
+    // original budget or close its acquisition gate. Keep that attempt intact.
+    const pinnedCandidates = input.resumingAttempt
+      ? considered.filter((candidate) => candidate.taskType)
+      : candidates;
+    const pinnedWinner = findPinnedCandidate(pinnedCandidates, pinnedProblemId, version, today);
+    const selection = useV22 ? selectV22Candidate(candidates, evidence) : null;
+    const winner = pinnedWinner || (useV22 ? selection.candidate : laneOrder
       .map((lane) => candidates.find((candidate) => candidate.lane === lane))
-      .find(Boolean) || null;
+      .find(Boolean)) || null;
 
     if (!winner) {
       const reasonCodes = ["no-eligible-candidate"];
+      if (problemPreference === "new" && !scopedCandidates.some((candidate) => candidateExperience(candidate.problem) === "new")) {
+        reasonCodes.push("no-new-problems-in-scope");
+      }
+      if (problemPreference !== "smart" && considered.length > 0 && preferredCandidates.length === 0) {
+        reasonCodes.push("preference-no-candidate", `preference-${problemPreference}`);
+      }
       if (considered.length === 0) reasonCodes.push("no-candidates-after-exclusions");
-      if (considered.length > 0 && considered.every((candidate) => candidate.capacityBlocked)) {
+      if (preferredCandidates.length > 0 && preferredCandidates.every((candidate) => candidate.capacityBlocked)) {
         reasonCodes.push("capacity-too-small-for-candidate");
       }
-      if (considered.some((candidate) => candidate.futureBlocked)) {
+      if (preferredCandidates.some((candidate) => candidate.futureBlocked)) {
         reasonCodes.push("future-history-only");
       }
-      if (considered.some((candidate) => candidate.cooldownBlocked)) {
+      if (preferredCandidates.some((candidate) => candidate.cooldownBlocked)) {
         reasonCodes.push("exact-title-cooldown");
       }
-      if (considered.some((candidate) => candidate.hardLockedForAcquisition)) {
+      if (preferredCandidates.some((candidate) => candidate.hardLockedForAcquisition)) {
         reasonCodes.push("hard-acquisition-gated");
       }
-      const familiarDeferred = considered.filter((candidate) => candidate.familiarityBlocked);
-      if (familiarDeferred.length > 0 && familiarDeferred.length === considered.length) {
+      const familiarDeferred = preferredCandidates.filter((candidate) => candidate.familiarityBlocked);
+      if (familiarDeferred.length > 0 && familiarDeferred.length === preferredCandidates.length) {
         reasonCodes.push("all-candidates-familiar-deferred");
       } else if (familiarDeferred.length > 0) {
         reasonCodes.push("familiarity-deferred");
@@ -292,15 +365,23 @@
       if (capacityMinutes < NEW_TIME_BOX.Easy) {
         reasonCodes.push("capacity-too-small-for-new-coverage");
       }
+      const nextAvailableCapacityMinutes = [15, 30, 45, 60].find((option) =>
+        option > capacityMinutes && preferredCandidates.some((candidate) =>
+          candidate.capacityBlocked && candidate.requiredMinutes <= option && Boolean(candidate.taskType) &&
+          !candidate.hardLockedForAcquisition && !candidate.cooldownBlocked &&
+          !candidate.futureBlocked && !candidate.familiarityBlocked
+        )
+      ) || null;
       return {
-        algorithmVersion: V2_ALGORITHM_VERSION,
+        algorithmVersion: version,
         public: null,
         private: {
           taskType: null,
           lane: null,
           reasonCodes,
           rationale: "No candidate fits the current capacity, cooldown, or exclusion set.",
-          consideredCount: considered.length,
+          consideredCount: preferredCandidates.length,
+          nextAvailableCapacityMinutes,
           earliestFamiliarEligibleAt: familiarDeferred
             .map((candidate) => candidate.familiarEligibleAgainAt)
             .filter(Boolean)
@@ -310,9 +391,12 @@
       };
     }
 
-    const recommendationId = buildRecommendationIdFor(V2_ALGORITHM_VERSION, today, winner);
+    const recommendationId = buildRecommendationIdFor(version, today, winner);
+    const ranked = useV22 && winner !== candidates[0]
+      ? [winner, ...candidates.filter((candidate) => candidate !== winner)]
+      : candidates;
     return {
-      algorithmVersion: V2_ALGORITHM_VERSION,
+      algorithmVersion: version,
       public: {
         recommendationId,
         problemId: winner.id,
@@ -321,27 +405,67 @@
         difficulty: winner.difficulty,
         independentCheckpointMinutes: winner.independentCheckpointMinutes,
         timeBoxMinutes: winner.timeBoxMinutes,
-        publicReason: publicReasonFor(winner.taskType),
+        publicReason: useV22 ? publicV22Reason(winner.taskType) : publicReasonFor(winner.taskType),
         evidenceStatus: publicEvidenceStatusFor(winner.taskType),
       },
       private: {
         recommendationId,
         taskType: winner.taskType,
         lane: winner.lane,
+        experience: winner.experience,
         primarySkillIds: [winner.skillId],
         patternId: winner.patternId,
-        reasonCodes: winner.reasonCodes,
+        reasonCodes: !pinnedWinner && selection?.reason ? [...winner.reasonCodes, selection.reason] : winner.reasonCodes,
         score: winner.score,
         scoreComponents: winner.scoreComponents,
-        rationale: privateRationaleFor(winner),
+        rationale: useV22 && winner.lane === "repair"
+          ? `The ${winner.lastAttempt.grade} result on ${winner.lastAttempt.date} is ready for another attempt.`
+          : privateRationaleFor(winner),
         consideredCount: candidates.length,
         hardUnlocked: winner.hardUnlocked,
         hardLockedForAcquisition: winner.hardLockedForAcquisition,
         requiredMinutes: winner.requiredMinutes,
-        rankedCandidates: candidates.slice(0, 12).map(toV2PrivateTrace),
+        rankedCandidates: ranked.slice(0, 12).map(toV2PrivateTrace),
         evidence: summarizeV2Evidence(evidence),
       },
     };
+  }
+
+  function publicV22Reason(taskType) {
+    if (taskType === "repair") return "Your last attempt left this one open. Try it again from scratch.";
+    if (taskType === "retention") return "Time for a fresh check. See what you can reconstruct today.";
+    return "You haven’t logged a graded attempt on this problem yet.";
+  }
+
+  function selectV22Candidate(candidates, { recentAttempts, today }) {
+    const repair = candidates.find((item) => item.lane === "repair");
+    const recall = candidates.find((item) => item.lane === "retention");
+    const fresh = candidates.find((item) => item.lane === "transfer" || item.lane === "learn");
+    const lastChecks = recentAttempts.filter((attempt) => attempt.practiceKind !== "first").slice(0, 2);
+    const rotate = repair && recall && lastChecks.length === 2 && lastChecks.every((attempt) => attempt.practiceKind === "repair");
+    const check = rotate ? recall : repair || recall;
+    if (!fresh) return { candidate: check, reason: rotate ? "recall-after-two-repairs" : "" };
+    if (!check) return { candidate: fresh };
+
+    const last = recentAttempts[0];
+    if (!last || dateDiffDays(last.date, today) >= 7) return { candidate: check, reason: "return-after-break" };
+    const lastTwo = recentAttempts.slice(0, 2);
+    if (lastTwo.length === 2 && lastTwo.every((a) => a.practiceKind !== "first")) {
+      return { candidate: fresh, reason: "coverage-after-two-repeats" };
+    }
+    const lastFive = recentAttempts.slice(0, 5);
+    if (recall && lastFive.length === 5 && lastFive.some((a) => a.practiceKind === "repair")
+      && lastFive.every((a) => a.practiceKind !== "recall")) {
+      return { candidate: recall, reason: "spaced-recall-gap" };
+    }
+    const lastThree = recentAttempts.slice(0, 3);
+    if (lastThree.length === 3 && lastThree.every((a) => a.practiceKind === "first")) {
+      return { candidate: check, reason: "due-check-after-three-first-attempts" };
+    }
+    const recentMiss = candidates.find((item) => item.lane === "repair" && item.lastAgeDays <= V2_REPAIR_WINDOW_DAYS);
+    if (recentMiss && last.practiceKind !== "repair") return { candidate: recentMiss, reason: "recent-miss-due" };
+    return { candidate: fresh };
+
   }
 
   function deriveV2Evidence(stateInput = {}, options = {}) {
@@ -358,11 +482,18 @@
     const skills = new Map();
     const patterns = new Map();
     const recentAttempts = [];
+    // The predecessor of the first grade in the window can be months old.
+    const lastGradeByTitle = new Map();
 
     for (const problem of scopedProblems) {
       const plan = findCatalogMatch(problem, catalog);
-      const evidenceProblem = plan && !hasPatternMetadata(problem)
-        ? { ...plan, ...problem, patternId: patternIdFor(plan), patternKnown: true }
+      const evidenceProblem = plan
+        ? {
+          ...plan,
+          ...problem,
+          difficulty: plan.difficulty || problem.difficulty,
+          ...(!hasPatternMetadata(problem) ? { patternId: patternIdFor(plan), patternKnown: true } : {}),
+        }
         : problem;
       const skillId = skillIdFor(evidenceProblem.topic);
       const patternId = patternIdFor(evidenceProblem);
@@ -370,11 +501,18 @@
       const pattern = patterns.get(patternId) || createV2PatternEvidence(patternId, skillId);
       if (hasPatternMetadata(evidenceProblem)) pattern.patternKnown = true;
       const attempts = properAttempts(problem, { throughDate: today, throughTimestamp: now });
+      const titleKey = options.useV22 && plan ? candidateSlug(plan) : candidateSlug(problem);
 
       for (const attempt of attempts) {
         const ageDays = dateDiffDays(attempt.date, today);
-        if (ageDays < 0 || ageDays > EVIDENCE_WINDOW_DAYS) continue;
-        const titleKey = candidateSlug(problem);
+        if (ageDays < 0) continue;
+        if (ageDays > EVIDENCE_WINDOW_DAYS) {
+          if (options.useV22) {
+            const previous = lastGradeByTitle.get(titleKey);
+            if (!previous || compareAttemptsChronologically(attempt, previous) > 0) lastGradeByTitle.set(titleKey, attempt);
+          }
+          continue;
+        }
         const enriched = { ...attempt, problemId: problem.id, titleKey, skillId, patternId, difficulty: normalizeDifficulty(evidenceProblem.difficulty) };
         recentAttempts.push(enriched);
         skill.checkedTitles.add(titleKey);
@@ -420,15 +558,39 @@
     }
 
     recentAttempts.sort(compareAttemptsNewestFirst);
-    return { today, skills, patterns, recentAttempts };
+    if (!options.useV22) return { today, skills, patterns, recentAttempts };
+
+    // A saved event can appear under two legacy aliases. Count it once when
+    // reconstructing the sequence of completed work.
+    const graded = uniqueBy(recentAttempts, (a) => a.id ? JSON.stringify([a.titleKey, a.id]) : a);
+    for (let i = graded.length - 1; i >= 0; i -= 1) {
+      const attempt = graded[i];
+      const previous = lastGradeByTitle.get(attempt.titleKey);
+      attempt.practiceKind = !previous ? "first" : previous.grade === "green" ? "recall" : "repair";
+      lastGradeByTitle.set(attempt.titleKey, attempt);
+    }
+    const independentMediumSlugs = new Set();
+    for (const plan of catalog) {
+      if (plan.difficulty !== "Medium") continue;
+      const slug = candidateSlug(plan);
+      const latest = lastGradeByTitle.get(slug);
+      // Legacy Green grades may predate an assistance field. Explicit help or
+      // an explicitly unknown assistance value cannot open a curriculum path.
+      if (latest?.grade === "green" && dateDiffDays(latest.date, today) <= EVIDENCE_WINDOW_DAYS
+        && String(latest.assistance || "none").trim().toLowerCase() === "none") {
+        independentMediumSlugs.add(slug);
+      }
+    }
+    return { today, skills, patterns, recentAttempts: graded, independentMediumSlugs };
   }
 
   function classifyV2Candidate(candidate, context) {
-    const { evidence, today, now, capacityMinutes, includeFamiliarDeferred = false } = context;
+    const { evidence, today, now, capacityMinutes, includeFamiliarDeferred = false, useV22 = false } = context;
     const attempts = properAttempts(candidate.problem, { throughDate: today, throughTimestamp: now });
     const allAttempts = properAttempts(candidate.problem);
     const importedEntries = importedAttempts(candidate.problem, { throughDate: today });
     const importedOnly = attempts.length === 0 && importedEntries.length > 0;
+    const experience = candidateExperience(candidate.problem);
     const lastAttempt = attempts.at(-1) || null;
     const lastAgeDays = lastAttempt ? dateDiffDays(lastAttempt.date, today) : null;
     const skill = evidence.skills.get(candidate.skillId) || createV2SkillEvidence(candidate.skillId, candidate.topic);
@@ -450,12 +612,20 @@
       lastAgeDays <= V2_REPAIR_WINDOW_DAYS &&
       (["red", "yellow"].includes(lastAttempt.grade) || lastAttempt.solutionQuality === "suboptimal")
     );
-    const recentOptimizationGap = Boolean(lastAttempt?.solutionQuality === "suboptimal" && recentWeakness);
+    const needsRepair = useV22
+      ? ["red", "yellow"].includes(lastAttempt?.grade) && (!scheduledNextReview || due)
+      : recentWeakness;
+    const recentOptimizationGap = !useV22 && Boolean(lastAttempt?.solutionQuality === "suboptimal" && recentWeakness);
     const unseen = attempts.length === 0;
+    const patternGateOpen = candidate.patternKnown && pattern.hardUnlocked;
+    const hardPlan = useV22 && unseen && candidate.difficulty === "Hard" && !patternGateOpen
+      ? findCatalogMatch(candidate.problem, context.catalog)
+      : null;
+    const learningPathReady = Boolean(hardPlan && hardLearningPaths?.isReady?.(candidateSlug(hardPlan), evidence.independentMediumSlugs));
     // A topic fallback is useful for transfer grouping, but it is not strong
     // enough evidence to unlock a compound Hard problem. Only explicit pattern
     // metadata can satisfy the Hard gate.
-    const scheduledTaskType = chooseV2TaskType({
+    const scheduledTaskType = learningPathReady ? "learn" : chooseV2TaskType({
       candidate,
       skill,
       pattern,
@@ -464,19 +634,17 @@
       due,
       lastAttempt,
       lastAgeDays,
-      recentWeakness,
+      recentWeakness: needsRepair,
       unseen,
     });
     const taskType = scheduledTaskType || (includeFamiliarDeferred && activeFamiliarity ? "retention" : "");
-    const lane = laneForV2Candidate({ taskType, due, unseen, lastAgeDays, recentWeakness });
+    const lane = laneForV2Candidate({ taskType, due, unseen, lastAgeDays, recentWeakness: needsRepair });
     // Hard gating applies to new coverage and transfer acquisition only. A
     // recent failure or a genuinely due Hard still needs a repair path.
-    const hardUnlocked = candidate.difficulty !== "Hard" ||
-      !["learn", "transfer"].includes(lane) ||
-      (candidate.patternKnown && pattern.hardUnlocked);
     const hardLockedForAcquisition = candidate.difficulty === "Hard" &&
       ["learn", "transfer"].includes(lane) &&
-      !(candidate.patternKnown && pattern.hardUnlocked);
+      !patternGateOpen && !learningPathReady;
+    const hardUnlocked = !hardLockedForAcquisition;
     const effectiveTaskType = taskType || "retention";
     const timeBoxMinutes = timeBoxFor(candidate.difficulty, effectiveTaskType);
     const independentCheckpointMinutes = Math.min(timeBoxMinutes, independentCheckpointFor(candidate.difficulty));
@@ -487,9 +655,11 @@
     const futureBlocked = futureOnly;
     const cooldown = exactTitleCooldown({
       ...candidate,
-      nextReview: includeFamiliarDeferred && familiarEligibleAgainAt ? "" : nextReview,
+      nextReview: !useV22 && includeFamiliarDeferred && familiarEligibleAgainAt ? "" : nextReview,
     }, lastAttempt, { today, now });
-    const cooldownBlocked = cooldown.blocked;
+    const scheduledLater = useV22 && lastAttempt && scheduledNextReview > today;
+    const todayWithoutTime = useV22 && lastAgeDays === 0 && !Number.isFinite(attemptOccurrenceTimestamp(lastAttempt));
+    const cooldownBlocked = Boolean(cooldown.blocked || scheduledLater || todayWithoutTime);
     const familiarityBlocked = Boolean(
       !includeFamiliarDeferred && familiarEligibleAgainAt && familiarEligibleAgainAt > today
     );
@@ -505,7 +675,10 @@
       capacityFit: Math.round(Math.min(5, 5 * (requiredMinutes / Math.max(capacityMinutes, 1)))),
       recentTitle: lane === "repair" ? 0 : recentTitlePenalty(candidate, evidence.recentAttempts, today),
     };
-    const reasonCodes = v2ReasonCodes({ lane, taskType, importedOnly, due, daysOverdue, recentWeakness, recentOptimizationGap, hardUnlocked, hardLockedForAcquisition, pattern });
+    if (useV22 && needsRepair && lastAttempt.grade === "red") scoreComponents.unresolved = 4;
+    const reasonCodes = v2ReasonCodes({ lane, taskType, importedOnly, due, daysOverdue, recentWeakness: needsRepair && recentWeakness, recentOptimizationGap, hardUnlocked, hardLockedForAcquisition, pattern });
+    if (useV22 && needsRepair) reasonCodes.push("unresolved-result");
+    if (learningPathReady) reasonCodes.push("hard-learning-path-ready");
 
     return {
       ...candidate,
@@ -521,6 +694,7 @@
       lastAttempt,
       lastAgeDays,
       importedOnly,
+      experience,
       futureOnly,
       unseen,
       hardUnlocked,
@@ -528,7 +702,7 @@
       capacityBlocked,
       futureBlocked,
       cooldownBlocked,
-      cooldownReason: cooldown.reason,
+      cooldownReason: cooldown.reason || (scheduledLater ? "scheduled-review-not-due" : todayWithoutTime ? "same-title-cooldown" : ""),
       familiarityBlocked,
       familiarEligibleAgainAt,
       scoreComponents,
@@ -611,6 +785,757 @@
     };
   }
 
+  function qualifiesForHardUnlockV3(attempt) {
+    if (!qualifiesAsIndependent(attempt) || attempt.approachTier === "brute-force") return false;
+    if (attempt.solutionQuality) return ["expected", "suboptimal"].includes(attempt.solutionQuality);
+    // Older grades can carry a verified approach tier without a separate quality field.
+    return ["better-than-brute", "interview-alternative", "interview-optimal", "stretch"].includes(attempt.approachTier);
+  }
+
+  function buildV3GoalMap(state, scopedProblems, catalog) {
+    const goals = Array.isArray(state.practiceGoals) ? state.practiceGoals : [];
+    const slugByProblemId = new Map();
+    for (const p of state.problems || []) {
+      if (p?.id) slugByProblemId.set(String(p.id), candidateSlug(p));
+    }
+    const goalByKey = new Map();
+    for (const g of goals) {
+      if (!g || g.status !== "active") continue;
+      const pid = String(g.problemId || "");
+      const slug = slugByProblemId.get(pid) || candidateSlug({ id: pid });
+      const existingByPid = pid ? goalByKey.get(`id:${pid}`) : null;
+      const existingBySlug = slug ? goalByKey.get(`slug:${slug}`) : null;
+      if (!existingByPid || String(g.dueDate || "9999-99-99") < String(existingByPid.dueDate || "9999-99-99")) {
+        if (pid) goalByKey.set(`id:${pid}`, g);
+      }
+      if (!existingBySlug || String(g.dueDate || "9999-99-99") < String(existingBySlug.dueDate || "9999-99-99")) {
+        if (slug) goalByKey.set(`slug:${slug}`, g);
+      }
+    }
+    return goalByKey;
+  }
+
+  function buildRecentSkipCounts7d(state, lastAttemptByKey, { today, now }) {
+    const counts = new Map();
+    const nowTime = timestampValue(now);
+    const events = Array.isArray(state.practiceTelemetry) ? state.practiceTelemetry : [];
+    for (const ev of events) {
+      if (!ev || ev.kind !== "choose-another" || ev.restoredAt) continue;
+      const evDate = normalizeDate(ev.date || ev.occurredAt || ev.createdAt);
+      if (!evDate) continue;
+      const ageDays = dateDiffDays(evDate, today);
+      if (ageDays < 0 || ageDays > 7) continue;
+      const pid = String(ev.problemId || "");
+      if (!pid) continue;
+      const skipTime = timestampValue(ev.occurredAt || ev.createdAt);
+      if (skipTime > nowTime) continue;
+      const lastAttempt = lastAttemptByKey.get(pid);
+      if (lastAttempt) {
+        const lastTime = attemptOccurrenceTimestamp(lastAttempt);
+        const afterLastAttempt = Number.isFinite(skipTime) && Number.isFinite(lastTime)
+          ? skipTime > lastTime
+          : evDate > lastAttempt.date;
+        if (!afterLastAttempt) continue;
+      }
+      counts.set(pid, (counts.get(pid) || 0) + 1);
+    }
+    return counts;
+  }
+
+  function v3StudyScope(state, scope) {
+    return scope || state.practicePlan?.studyListScope || state.trainingProfile?.studyListScope || "blind75";
+  }
+
+  function skillsWithEasyFluency(attempts, today) {
+    const bySkill = new Map();
+    for (const attempt of attempts) {
+      if (!attempt.titleKey || dateDiffDays(attempt.date, today) > V3_EASY_EVIDENCE_DAYS) continue;
+      const latestByTitle = bySkill.get(attempt.skillId) || new Map();
+      if (latestByTitle.has(attempt.titleKey)) continue;
+      latestByTitle.set(attempt.titleKey, attempt);
+      bySkill.set(attempt.skillId, latestByTitle);
+    }
+    const fluent = new Set();
+    for (const [skillId, titles] of bySkill) {
+      const latest = [...titles.values()];
+      if (latest.some((attempt) => attempt.difficulty === "Easy" && !qualifiesAsIndependent(attempt))) continue;
+      if (latest.filter(qualifiesAsIndependent).length >= V3_EASY_PROOF_TITLES) fluent.add(skillId);
+    }
+    return fluent;
+  }
+
+  function deriveV3Evidence(stateInput = {}, options = {}) {
+    const state = normalizeState(stateInput);
+    const { today, now } = resolveClock(options);
+    const scope = v3StudyScope(state, options.studyListScope);
+    const catalog = filterCatalogByStudyScope(options.catalog, scope);
+    const scopedProblems = filterProblemsByStudyScope(state.problems, scope, catalog);
+    const scopedSet = new Set(scopedProblems.map((p) => candidateSlug(p)).filter(Boolean));
+    for (const c of catalog) {
+      const s = candidateSlug(c);
+      if (s) scopedSet.add(s);
+    }
+
+    const skills = new Map();
+    const patterns = new Map();
+    const allAttemptsGlobalRaw = [];
+    const scopedAttemptsRaw = [];
+    const lastAttemptByTitle = new Map();
+    const lastAttemptByKey = new Map();
+    const recentSkillCounts = new Map();
+    const catalogMediumsInPattern = new Map();
+
+    for (const planProblem of catalog) {
+      const skillId = skillIdFor(planProblem.topic);
+      const patternId = patternIdFor(planProblem);
+      if (!skills.has(skillId)) skills.set(skillId, createV2SkillEvidence(skillId, planProblem.topic));
+      if (!patterns.has(patternId)) {
+        const pattern = createV2PatternEvidence(patternId, skillId);
+        pattern.patternKnown = hasPatternMetadata(planProblem);
+        patterns.set(patternId, pattern);
+      } else if (hasPatternMetadata(planProblem)) {
+        patterns.get(patternId).patternKnown = true;
+      }
+      if (normalizeDifficulty(planProblem.difficulty) === "Medium") {
+        catalogMediumsInPattern.set(patternId, (catalogMediumsInPattern.get(patternId) || 0) + 1);
+      }
+    }
+
+    // Tag all global attempts across all lists without 30-day truncation for true break & cadence history.
+    for (const problem of state.problems) {
+      const plan = findCatalogMatch(problem, catalog);
+      const evidenceProblem = plan
+        ? {
+          ...plan,
+          ...problem,
+          difficulty: plan.difficulty || problem.difficulty,
+          ...(!hasPatternMetadata(problem) ? { patternId: patternIdFor(plan), patternKnown: true } : {}),
+        }
+        : problem;
+      const slug = plan ? candidateSlug(plan) : candidateSlug(problem);
+      const skillId = skillIdFor(evidenceProblem.topic);
+      const patternId = patternIdFor(evidenceProblem);
+      const attempts = properAttempts(problem, { throughDate: today, throughTimestamp: now });
+      if (attempts.length > 0 && problem.id) {
+        lastAttemptByKey.set(String(problem.id), attempts.at(-1));
+        if (slug) lastAttemptByKey.set(slug, attempts.at(-1));
+      }
+      attempts.forEach((attempt, idx) => {
+        const ageDays = dateDiffDays(attempt.date, today);
+        if (ageDays < 0) return;
+        const prev = idx > 0 ? attempts[idx - 1] : null;
+        const practiceKind = !prev ? "first" : prev.grade === "green" ? "recall" : "repair";
+        const enriched = {
+          ...attempt,
+          problemId: problem.id,
+          title: problem.title,
+          titleKey: slug,
+          skillId,
+          patternId,
+          difficulty: normalizeDifficulty(evidenceProblem.difficulty),
+          practiceKind,
+        };
+        allAttemptsGlobalRaw.push(enriched);
+        if (scopedSet.has(slug) || scopedProblems.includes(problem)) {
+          scopedAttemptsRaw.push(enriched);
+        }
+      });
+    }
+
+    // Track 30-day UI readiness skills + current-independent (latest grade within 180d) Medium tracking for Hards
+    for (const problem of scopedProblems) {
+      const plan = findCatalogMatch(problem, catalog);
+      const evidenceProblem = plan
+        ? {
+          ...plan,
+          ...problem,
+          difficulty: plan.difficulty || problem.difficulty,
+          ...(!hasPatternMetadata(problem) ? { patternId: patternIdFor(plan), patternKnown: true } : {}),
+        }
+        : problem;
+      const skillId = skillIdFor(evidenceProblem.topic);
+      const patternId = patternIdFor(evidenceProblem);
+      const skill = skills.get(skillId) || createV2SkillEvidence(skillId, evidenceProblem.topic);
+      const pattern = patterns.get(patternId) || createV2PatternEvidence(patternId, skillId);
+      if (hasPatternMetadata(evidenceProblem)) pattern.patternKnown = true;
+      const titleKey = plan ? candidateSlug(plan) : candidateSlug(problem);
+      const attempts = properAttempts(problem, { throughDate: today, throughTimestamp: now });
+      const latest = attempts.at(-1) || null;
+      if (latest) lastAttemptByTitle.set(titleKey, { ...latest, difficulty: normalizeDifficulty(evidenceProblem.difficulty), patternId });
+
+      for (const attempt of attempts) {
+        const ageDays = dateDiffDays(attempt.date, today);
+        if (ageDays < 0 || ageDays > EVIDENCE_WINDOW_DAYS) continue;
+        skill.checkedTitles.add(titleKey);
+        pattern.checkedTitles.add(titleKey);
+        skill.lastCheckedAt = maxDate(skill.lastCheckedAt, attempt.date);
+        pattern.lastCheckedAt = maxDate(pattern.lastCheckedAt, attempt.date);
+        if (qualifiesAsIndependent(attempt)) {
+          skill.independentTitles.add(titleKey);
+          pattern.independentTitles.add(titleKey);
+          skill.lastIndependentAt = maxDate(skill.lastIndependentAt, attempt.date);
+          pattern.lastIndependentAt = maxDate(pattern.lastIndependentAt, attempt.date);
+        }
+      }
+
+      // Only latest independent Medium (>= better-than-brute) within 180d keeps pattern & Hard paths unlocked.
+      if (
+        latest &&
+        normalizeDifficulty(evidenceProblem.difficulty) === "Medium" &&
+        dateDiffDays(latest.date, today) <= V3_HARD_MEDIUM_WINDOW_DAYS &&
+        qualifiesForHardUnlockV3(latest)
+      ) {
+        pattern.independentMediumTitles.add(titleKey);
+      }
+
+      skills.set(skillId, skill);
+      patterns.set(patternId, pattern);
+    }
+
+    for (const skill of skills.values()) {
+      skill.checked = skill.checkedTitles.size > 0;
+      skill.independent = skill.independentTitles.size > 0;
+    }
+
+    const independentMediumSlugs = new Set();
+    for (const [slug, latest] of lastAttemptByTitle.entries()) {
+      if (
+        latest.difficulty === "Medium" &&
+        dateDiffDays(latest.date, today) <= V3_HARD_MEDIUM_WINDOW_DAYS &&
+        qualifiesForHardUnlockV3(latest)
+      ) {
+        independentMediumSlugs.add(slug);
+      }
+    }
+
+    for (const pattern of patterns.values()) {
+      pattern.checked = pattern.checkedTitles.size > 0;
+      pattern.independent = pattern.independentTitles.size > 0;
+      const inCatalogMediumCount = catalogMediumsInPattern.get(pattern.id) ?? 99;
+      const blind75SingleMediumOpen =
+        scope === "blind75" &&
+        inCatalogMediumCount === 1 &&
+        pattern.independentMediumTitles.size >= 1 &&
+        independentMediumSlugs.size >= 2;
+      pattern.hardUnlocked =
+        Boolean(pattern.patternKnown) &&
+        (pattern.independentMediumTitles.size >= V2_HARD_MEDIUM_GATE || blind75SingleMediumOpen);
+    }
+
+    allAttemptsGlobalRaw.sort(compareAttemptsNewestFirst);
+    scopedAttemptsRaw.sort(compareAttemptsNewestFirst);
+    const allAttemptsGlobal = uniqueBy(allAttemptsGlobalRaw, (a) => (a.id ? JSON.stringify([a.titleKey, a.id]) : a));
+    const recentAttempts = uniqueBy(scopedAttemptsRaw, (a) => (a.id ? JSON.stringify([a.titleKey, a.id]) : a));
+
+    for (const a of recentAttempts.slice(0, 7)) {
+      recentSkillCounts.set(a.skillId, (recentSkillCounts.get(a.skillId) || 0) + 1);
+    }
+
+    return {
+      today,
+      scope,
+      skills,
+      patterns,
+      recentAttempts,
+      allAttemptsGlobal,
+      independentMediumSlugs,
+      recentSkillCounts,
+      fluentEasySkills: scope === "auto" ? skillsWithEasyFluency(allAttemptsGlobal, today) : new Set(),
+      goalByKey: buildV3GoalMap(state, scopedProblems, catalog),
+      skipCounts7d: buildRecentSkipCounts7d(state, lastAttemptByKey, { today, now }),
+    };
+  }
+
+  function classifyV3Candidate(candidate, context) {
+    const { evidence, today, now, includeFamiliarDeferred = false, catalog = [] } = context;
+    const attempts = properAttempts(candidate.problem, { throughDate: today, throughTimestamp: now });
+    const allAttempts = properAttempts(candidate.problem);
+    const importedEntries = importedAttempts(candidate.problem, { throughDate: today });
+    const importedOnly = attempts.length === 0 && importedEntries.length > 0;
+    const experience = candidateExperience(candidate.problem, { throughDate: today, throughTimestamp: now });
+    const lastAttempt = attempts.at(-1) || null;
+    const prevAttempt = attempts.length >= 2 ? attempts[attempts.length - 2] : null;
+    const lastAgeDays = lastAttempt ? dateDiffDays(lastAttempt.date, today) : null;
+    const skill = evidence.skills.get(candidate.skillId) || createV2SkillEvidence(candidate.skillId, candidate.topic);
+    const pattern = evidence.patterns.get(candidate.patternId) || createV2PatternEvidence(candidate.patternId, candidate.skillId);
+    if (candidate.patternKnown) pattern.patternKnown = true;
+
+    const hasFutureAttempts = attempts.length < allAttempts.length;
+    const futureOnly = attempts.length === 0 && allAttempts.length > 0;
+    const scheduledNextReview = eligibleNextReview(candidate, lastAttempt, hasFutureAttempts);
+    const famTransition = calculateFamiliarityTransition(candidate.problem, { today, now });
+    const activeFamiliarity = latestActiveFamiliarity(candidate.problem, { today, now });
+    const familiarEligibleAgainAt = normalizeDate(activeFamiliarity?.eligibleAgainAt);
+    const nextReview = includeFamiliarDeferred
+      ? scheduledNextReview
+      : maxDate(scheduledNextReview, familiarEligibleAgainAt);
+    const due = Boolean(nextReview && nextReview <= today && attempts.length > 0);
+    const daysOverdue = due ? Math.max(0, dateDiffDays(nextReview, today)) : 0;
+
+    const needsRepair = Boolean(
+      lastAttempt &&
+      ["red", "yellow"].includes(lastAttempt.grade) &&
+      (!scheduledNextReview || scheduledNextReview <= today),
+    );
+
+    const activeGoal =
+      evidence.goalByKey.get(`id:${candidate.id}`) ||
+      evidence.goalByKey.get(`slug:${candidate.slug}`) ||
+      null;
+    const goalDue = Boolean(
+      activeGoal &&
+      (!activeGoal.dueDate || activeGoal.dueDate <= today) &&
+      (!lastAttempt || lastAttempt.date < today),
+    );
+
+    const unseen = attempts.length === 0;
+    const patternGateOpen = candidate.patternKnown && pattern.hardUnlocked;
+    const hardPlan = unseen && candidate.difficulty === "Hard" && !patternGateOpen
+      ? findCatalogMatch(candidate.problem, catalog)
+      : null;
+    const learningPathReady = Boolean(hardPlan && hardLearningPaths?.isReady?.(candidateSlug(hardPlan), evidence.independentMediumSlugs));
+
+    let taskType = "";
+    if (needsRepair) {
+      taskType = "repair";
+    } else if (!unseen && (due || goalDue || (lastAgeDays != null && lastAgeDays >= V2_DELAYED_RETENTION_DAYS && lastAttempt?.grade === "green"))) {
+      taskType = "retention";
+    } else if (learningPathReady) {
+      taskType = "learn";
+    } else if (unseen && skill.independent) {
+      taskType = "transfer";
+    } else if (unseen) {
+      taskType = "learn";
+    }
+
+    if (!taskType && includeFamiliarDeferred && activeFamiliarity) {
+      taskType = "retention";
+    }
+
+    const lane = taskType === "repair"
+      ? "repair"
+      : taskType === "transfer"
+        ? "transfer"
+        : taskType === "learn"
+          ? "learn"
+          : taskType === "retention"
+            ? "retention"
+            : null;
+
+    const hardLockedForAcquisition = candidate.difficulty === "Hard" &&
+      ["learn", "transfer"].includes(lane) &&
+      !patternGateOpen && !learningPathReady;
+    const hardUnlocked = !hardLockedForAcquisition;
+
+    // An active due goal unlocks a recall turn even before the SRS baseline due date arrives.
+    const scheduledLater = Boolean(
+      lastAttempt &&
+      scheduledNextReview &&
+      scheduledNextReview > today &&
+      !goalDue,
+    );
+    const titleCooldown = exactTitleCooldown({ nextReview: scheduledLater ? scheduledNextReview : "" }, lastAttempt, { today, now });
+    const missingTimeSameDay = lastAgeDays === 0 && !Number.isFinite(attemptOccurrenceTimestamp(lastAttempt));
+    const cooldownReason = scheduledLater ? "scheduled-review-not-due"
+      : missingTimeSameDay ? "same-title-cooldown" : titleCooldown.reason;
+    const cooldownBlocked = Boolean(cooldownReason);
+    const familiarityBlocked = Boolean(
+      !includeFamiliarDeferred && familiarEligibleAgainAt && familiarEligibleAgainAt > today && !goalDue,
+    );
+    const available = Boolean(
+      candidate.title && candidate.id && !hardLockedForAcquisition && !cooldownBlocked && !futureOnly,
+    );
+    const eligible = available && Boolean(taskType) && !familiarityBlocked;
+
+    const recentSkillCount = evidence.recentSkillCounts.get(candidate.skillId) || 0;
+    const skipCount7d = evidence.skipCounts7d.get(String(candidate.id)) || evidence.skipCounts7d.get(candidate.slug) || 0;
+    const consecutiveRedRepair = Boolean(
+      needsRepair &&
+      lastAttempt?.grade === "red" &&
+      prevAttempt?.grade === "red" &&
+      lastAgeDays != null &&
+      lastAgeDays <= 3,
+    );
+
+    const goalContext = goalDue && taskType === "retention"
+      ? {
+          id: activeGoal.id,
+          goalType: activeGoal.goalType,
+          targetTier: activeGoal.targetTier,
+          targetComplexity: activeGoal.targetComplexity || "",
+          techniqueHint: activeGoal.techniqueHint || "",
+          dueDate: activeGoal.dueDate || "",
+          attemptCount: Number(activeGoal.attemptCount || 0),
+        }
+      : null;
+
+    const scoreComponents = {
+      lane: lane === "repair" ? 400 : ["learn", "transfer"].includes(lane) ? 200 : lane === "retention" ? 100 : 0,
+      warmRepair: lane === "repair" && lastAgeDays != null && lastAgeDays <= 7 ? 40 : 0,
+      unresolvedSeverity: lane === "repair" && lastAttempt?.grade === "red" ? 8 : 0,
+      repairFatigue: consecutiveRedRepair ? -15 : 0,
+      staleness: due ? Math.min(10, Math.floor(daysOverdue / 14)) : 0,
+      dueBase: due ? 12 : goalDue ? 8 : 0,
+      underTested: Math.min(5, Math.max(0, 5 - pattern.checkedTitles.size)),
+      transferTieBreak: lane === "transfer" ? 10 : 0,
+      unstartedSkill: ["learn", "transfer"].includes(lane) && !skill.checked ? 8 : 0,
+      recentSkillPenalty: ["learn", "transfer"].includes(lane) ? recentSkillCount * -8 : 0,
+      curriculumPreference: evidence.scope === "auto" && unseen
+        ? (CURRICULUM_LISTS.length - 1 - curriculumIndex(candidate)) * 6
+        : 0,
+      goalTypeBias: goalContext && !due
+        ? goalContext.goalType === "stretch"
+          ? -20
+          : goalContext.goalType === "alternative"
+            ? -5
+            : 2
+        : 0,
+      skipSnooze: lane === "repair" && skipCount7d >= 2 ? -30 : 0,
+      catalogPriority: targetPriority(candidate.catalogOrder),
+      recentTitle: lane === "repair" ? 0 : recentTitlePenalty(candidate, evidence.recentAttempts, today),
+    };
+
+    const reasonCodes = v2ReasonCodes({
+      lane,
+      taskType,
+      importedOnly,
+      due,
+      daysOverdue,
+      recentWeakness: needsRepair,
+      recentOptimizationGap: false,
+      hardUnlocked,
+      hardLockedForAcquisition,
+      pattern,
+    });
+    if (needsRepair) reasonCodes.push("unresolved-result");
+    if (learningPathReady) reasonCodes.push("hard-learning-path-ready");
+    if (goalContext) reasonCodes.push(`goal-${goalContext.goalType}`);
+
+    return {
+      ...candidate,
+      lane,
+      taskType,
+      goalContext,
+      familiarityLimitReached: famTransition.familiarityLimitReached,
+      eligible,
+      due,
+      daysOverdue,
+      lastAttempt,
+      lastAgeDays,
+      importedOnly,
+      experience,
+      futureOnly,
+      futureBlocked: futureOnly,
+      unseen,
+      coveredEasy: unseen && candidate.difficulty === "Easy" && evidence.fluentEasySkills.has(candidate.skillId),
+      hardUnlocked,
+      hardLockedForAcquisition,
+      cooldownBlocked,
+      cooldownReason,
+      familiarityBlocked,
+      familiarOverrideEligible: familiarityBlocked && available,
+      familiarEligibleAgainAt,
+      scoreComponents,
+      score: Object.values(scoreComponents).reduce((sum, value) => sum + value, 0),
+      reasonCodes,
+      allAttemptsCount: allAttempts.length,
+    };
+  }
+
+  function applyStruggleAdjustments(candidates) {
+    const dueRepairCount = candidates.filter((candidate) => candidate.lane === "repair").length;
+    if (dueRepairCount < 10) return;
+
+    for (const c of candidates) {
+      if (c.lane === "repair") {
+        c.scoreComponents.easyBacklogBoost = c.difficulty === "Easy" ? 6 : c.difficulty === "Medium" ? 2 : 0;
+        c.score += c.scoreComponents.easyBacklogBoost;
+      } else if (["learn", "transfer"].includes(c.lane) && dueRepairCount >= 12) {
+        c.scoreComponents.struggleEasyBias = c.difficulty === "Easy" ? 20 : c.difficulty === "Medium" ? 0 : -15;
+        c.score += c.scoreComponents.struggleEasyBias;
+      }
+    }
+  }
+
+  function selectV3Candidate(candidates, evidence, input = {}) {
+    const { today, recentAttempts, allAttemptsGlobal } = evidence;
+    const repairs = candidates.filter((item) => item.lane === "repair").sort(compareV2Candidates);
+    const recalls = candidates.filter((item) => item.lane === "retention").sort(compareV2Candidates);
+    const freshes = candidates.filter((item) => item.lane === "transfer" || item.lane === "learn").sort(compareV2Candidates);
+    const recentChecks = recentAttempts.filter((attempt) => attempt.practiceKind !== "first").slice(0, 2);
+    const rotate = repairs.length && recalls.length && recentChecks.length === 2 && recentChecks.every((a) => a.practiceKind === "repair");
+    const check = rotate ? recalls[0] : repairs[0] || recalls[0] || null;
+    const standardFresh = freshes.find((item) => item.difficulty !== "Hard");
+    const foundationFresh = evidence.scope === "auto" && allAttemptsGlobal.length === 0
+      ? freshes.find((item) => item.difficulty !== "Hard" && curriculumIndex(item) === 0)
+      : null;
+    const fresh = foundationFresh || standardFresh || freshes[0] || null;
+
+    // Two consecutive repair skips in this rotation can offer a recall or an unlocked non-Hard.
+    if (input.afterConsecutiveRepairSkips && repairs.length && check === repairs[0] && (recalls.length || standardFresh)) {
+      return { candidate: recalls[0] || standardFresh, reason: "skip-escape-rotation" };
+    }
+    if (!fresh) return { candidate: check, reason: rotate ? "recall-after-two-repairs" : "" };
+    if (!check) return { candidate: fresh, reason: "" };
+
+    const lastGlobal = allAttemptsGlobal[0] || null;
+    if (lastGlobal) {
+      const awayDays = dateDiffDays(lastGlobal.date, today);
+      if (awayDays >= 7) {
+        const gentleCheck = awayDays >= 14 && recalls.length ? recalls[0] : check;
+        return { candidate: gentleCheck, reason: "return-after-break" };
+      }
+    }
+
+    const recentFirsts = recentAttempts.filter((a) => a.practiceKind === "first").slice(0, 5);
+    const weakFirstRate = recentFirsts.length >= 3
+      ? recentFirsts.filter((a) => qualifiesAsIndependent(a)).length / recentFirsts.length
+      : 1;
+    const repeatStreak = repairs.length >= 12 && weakFirstRate < 0.30 ? 3 : 2;
+    const lastRepeats = recentAttempts.slice(0, repeatStreak);
+    if (fresh.difficulty !== "Hard" && lastRepeats.length === repeatStreak && lastRepeats.every((a) => a.practiceKind !== "first")) {
+      return { candidate: fresh, reason: "coverage-after-two-repeats" };
+    }
+
+    const dueCheckCount = repairs.length + recalls.length;
+    const maxFirst = dueCheckCount >= 10 ? 2 : 3;
+    const trailingFirsts = recentAttempts.slice(0, maxFirst);
+    if (trailingFirsts.length === maxFirst && trailingFirsts.every((a) => a.practiceKind === "first")) {
+      return { candidate: check, reason: "due-check-after-three-first-attempts" };
+    }
+
+    const lastScoped = recentAttempts[0] || null;
+    const recentMiss = repairs.find((item) => item.lastAgeDays != null && item.lastAgeDays <= V3_RECENT_MISS_WINDOW_DAYS);
+    if (recentMiss && lastScoped?.practiceKind !== "repair") {
+      return { candidate: recentMiss, reason: "recent-miss-due" };
+    }
+
+    if (fresh.coveredEasy) return { candidate: check, reason: "covered-easy-deferred" };
+
+    if (fresh.difficulty === "Hard") {
+      const warmChecks = recentAttempts.slice(0, 4);
+      const readyForStretch = warmChecks.length === 4 &&
+        warmChecks.every((attempt) => attempt.practiceKind !== "first" && qualifiesAsIndependent(attempt));
+      const stretch = readyForStretch && freshes.find((item) => warmChecks.some((attempt) =>
+        attempt.difficulty === "Medium" && dateDiffDays(attempt.date, today) <= V3_TOPIC_SPACING_DAYS &&
+        (attempt.skillId === item.skillId || attempt.patternId === item.patternId ||
+          hardLearningPaths?.hasFoundation?.(item.slug, attempt.titleKey))
+      ));
+      return stretch
+        ? { candidate: stretch, reason: "hard-after-relevant-recall" }
+        : { candidate: check, reason: "review-before-stretch" };
+    }
+
+    if (lastScoped && lastScoped.practiceKind !== "first") {
+      return { candidate: check, reason: rotate ? "recall-after-two-repairs" : "complete-check-block" };
+    }
+
+    return { candidate: fresh, reason: "" };
+  }
+
+  function diversifyV3Selection(selection, candidates, evidence, skippedSkillId) {
+    const winner = selection.candidate;
+    if (!winner || winner.goalContext || ["recent-miss-due", "hard-after-relevant-recall"].includes(selection.reason)) {
+      return selection;
+    }
+
+    const recent = evidence.allAttemptsGlobal.slice(0, 3)
+      .filter((attempt) => dateDiffDays(attempt.date, evidence.today) <= V3_TOPIC_SPACING_DAYS);
+    const topicHits = (item) => recent.filter((attempt) => attempt.skillId === item.skillId).length;
+    const repeatsPattern = (item) => item.patternKnown &&
+      recent.some((attempt) => item.patternId === attempt.patternId);
+    const immediateRepeat = recent[0]?.skillId === winner.skillId || repeatsPattern(winner);
+    const repeatedTopic = topicHits(winner) >= 2;
+    if (!immediateRepeat && !repeatedTopic && winner.skillId !== skippedSkillId) return selection;
+
+    const alternative = candidates.find((item) =>
+      item.skillId !== winner.skillId && item.skillId !== skippedSkillId && !repeatsPattern(item) && topicHits(item) < 2 &&
+      item.lane === winner.lane && item.difficulty === winner.difficulty &&
+      item.due === winner.due && !item.goalContext &&
+      item.lastAttempt?.grade === winner.lastAttempt?.grade &&
+      item.score >= winner.score - 10 &&
+      Math.abs(item.daysOverdue - winner.daysOverdue) <= V3_TOPIC_SPACING_DAYS
+    );
+    return alternative ? { ...selection, candidate: alternative, interleaved: true } : selection;
+  }
+
+  function adjustFreshEasyScores(candidates, scopedCandidates, evidence, input) {
+    if (evidence.scope !== "auto") return;
+    const findPick = (id) => scopedCandidates.find((candidate) => candidate.id === id || `planned-${candidate.slug}` === id);
+    const feedbackSkill = input.tooEasyProblemId ? findPick(input.tooEasyProblemId)?.skillId : null;
+    const rotations = Array.isArray(input.recentRotationProblemIds) ? input.recentRotationProblemIds.slice(-2).reverse() : [];
+    const rotatedDifficulties = rotations.map((id) => findPick(id)?.difficulty);
+    const completedDifficulties = evidence.allAttemptsGlobal.slice(0, 2)
+      .filter((attempt) => attempt.date === evidence.today)
+      .map((attempt) => qualifiesAsIndependent(attempt) ? attempt.difficulty : "");
+    const recentDifficulties = [...rotatedDifficulties, ...completedDifficulties].slice(0, 2);
+    const easyStreak = recentDifficulties.length === 2 && recentDifficulties.every((difficulty) => difficulty === "Easy");
+
+    for (const candidate of candidates) {
+      if (!candidate.unseen || candidate.difficulty !== "Easy") continue;
+      const penalty = (easyStreak ? 16 : 0) + (feedbackSkill === candidate.skillId ? 24 : 0);
+      if (!penalty) continue;
+      candidate.scoreComponents.freshEasyAdjustment = -penalty;
+      candidate.score -= penalty;
+    }
+  }
+
+  function publicV3Reason(winner) {
+    if (winner.goalContext) {
+      const label = winner.goalContext.targetComplexity
+        ? `Target: ${winner.goalContext.targetComplexity}. `
+        : "";
+      return `${label}You saved this follow-up goal for recall — reconstruct it from scratch.`;
+    }
+    return publicV22Reason(winner.taskType);
+  }
+
+  function findPinnedCandidate(candidates, pinnedProblemId, version, today) {
+    if (!pinnedProblemId) return null;
+    const plannedSlug = pinnedProblemId.startsWith("planned-") ? pinnedProblemId.slice("planned-".length) : "";
+    return candidates.find((candidate) => (
+      String(candidate.id) === pinnedProblemId ||
+      String(candidate.slug) === pinnedProblemId ||
+      (plannedSlug && String(candidate.slug) === plannedSlug) ||
+      buildRecommendationIdFor(version, today, candidate) === pinnedProblemId
+    )) || null;
+  }
+
+  function recommendNextRepV3(input = {}) {
+    const state = normalizeState(input.state);
+    const { today, now } = resolveClock(input);
+    const studyListScope = v3StudyScope(state, input.studyListScope);
+    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
+    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const evidence = deriveV3Evidence(state, { today, now, catalog: input.catalog, studyListScope });
+    const excluded = buildExcludedSet(input);
+    const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
+    const scopedCandidates = buildCandidates(scopedProblems, catalog, studyListScope);
+    const considered = scopedCandidates
+      .filter((candidate) => !excluded.has(String(candidate.id)) && !excluded.has(String(candidate.slug)))
+      .map((candidate) => classifyV3Candidate(candidate, {
+        evidence,
+        today,
+        now,
+        includeFamiliarDeferred,
+        catalog,
+      }));
+    applyStruggleAdjustments(considered);
+    adjustFreshEasyScores(considered, scopedCandidates, evidence, input);
+
+    const candidates = considered
+      .filter((candidate) => candidate.eligible)
+      .sort(compareV2Candidates);
+
+    const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
+    const pinnedCandidates = input.resumingAttempt
+      ? considered.filter((candidate) => candidate.taskType)
+      : candidates;
+    const pinnedWinner = findPinnedCandidate(pinnedCandidates, pinnedProblemId, V3_ALGORITHM_VERSION, today);
+
+    // Keep covered Easy titles as a fallback when the other options would require a new Hard.
+    const priorityCandidates = candidates.some((candidate) => candidate.unseen &&
+      !candidate.coveredEasy && candidate.difficulty !== "Hard")
+      ? candidates.filter((candidate) => !candidate.coveredEasy)
+      : candidates;
+    const skippedSkillId = input.rotateAwayFromProblemId
+      ? scopedCandidates.find((candidate) => candidate.id === input.rotateAwayFromProblemId)?.skillId
+      : undefined;
+    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" }
+      : diversifyV3Selection(selectV3Candidate(priorityCandidates, evidence, input), priorityCandidates, evidence, skippedSkillId);
+    const winner = selection.candidate || candidates[0] || null;
+
+    if (!winner) {
+      const reasonCodes = ["no-eligible-candidate"];
+      if (considered.length === 0) reasonCodes.push("no-candidates-after-exclusions");
+      if (considered.some((candidate) => candidate.futureBlocked)) reasonCodes.push("future-history-only");
+      if (considered.some((candidate) => candidate.cooldownBlocked)) reasonCodes.push("exact-title-cooldown");
+      if (considered.some((candidate) => candidate.hardLockedForAcquisition)) reasonCodes.push("hard-acquisition-gated");
+      const familiarDeferred = considered.filter((candidate) => candidate.familiarityBlocked);
+      if (familiarDeferred.length > 0 && familiarDeferred.length === considered.length) {
+        reasonCodes.push("all-candidates-familiar-deferred");
+      } else if (familiarDeferred.length > 0) {
+        reasonCodes.push("familiarity-deferred");
+      }
+      if (familiarDeferred.some((candidate) => candidate.familiarOverrideEligible)) {
+        reasonCodes.push("familiar-review-available");
+      }
+      return {
+        algorithmVersion: V3_ALGORITHM_VERSION,
+        public: null,
+        private: {
+          taskType: null,
+          lane: null,
+          reasonCodes,
+          rationale: "No candidate fits the current study scope, cooldown, or exclusion set.",
+          consideredCount: considered.length,
+          earliestFamiliarEligibleAt: familiarDeferred
+            .map((candidate) => candidate.familiarEligibleAgainAt)
+            .filter(Boolean)
+            .sort()[0] || "",
+          evidence: summarizeV2Evidence(evidence),
+        },
+      };
+    }
+
+    const recommendationId = buildRecommendationIdFor(V3_ALGORITHM_VERSION, today, winner);
+    const ranked = winner !== candidates[0]
+      ? [winner, ...candidates.filter((candidate) => candidate !== winner)]
+      : candidates;
+
+    return {
+      algorithmVersion: V3_ALGORITHM_VERSION,
+      public: {
+        recommendationId,
+        problemId: winner.id,
+        title: winner.title,
+        url: winner.url,
+        difficulty: winner.difficulty,
+        familiarityLimitReached: Boolean(winner.familiarityLimitReached),
+        ...(studyListScope === "auto" ? { curriculumList: CURRICULUM_LISTS[curriculumIndex(winner)] } : {}),
+        ...(winner.goalContext
+          ? {
+              goalTarget: {
+                id: winner.goalContext.id,
+                goalType: winner.goalContext.goalType,
+                targetTier: winner.goalContext.targetTier,
+                targetComplexity: winner.goalContext.targetComplexity,
+              },
+            }
+          : {}),
+        publicReason: publicV3Reason(winner),
+        evidenceStatus: winner.goalContext
+          ? "Approach upgrade goal is ready for recall."
+          : publicEvidenceStatusFor(winner.taskType),
+      },
+      private: {
+        recommendationId,
+        taskType: winner.taskType,
+        lane: winner.lane,
+        experience: winner.experience,
+        primarySkillIds: [winner.skillId],
+        patternId: winner.patternId,
+        goalContext: winner.goalContext || null,
+        reasonCodes: [
+          ...winner.reasonCodes,
+          ...(selection.reason ? [selection.reason] : []),
+          ...(selection.interleaved ? ["interleaved-topic"] : []),
+          ...(!pinnedWinner && priorityCandidates.length < candidates.length ? ["covered-easy-deferred"] : []),
+        ],
+        score: winner.score,
+        scoreComponents: winner.scoreComponents,
+        rationale: winner.lane === "repair" && winner.lastAttempt
+          ? `The ${winner.lastAttempt.grade} result on ${winner.lastAttempt.date} is ready for another attempt.`
+          : privateRationaleFor(winner),
+        consideredCount: candidates.length,
+        hardUnlocked: winner.hardUnlocked,
+        hardLockedForAcquisition: winner.hardLockedForAcquisition,
+        rankedCandidates: ranked.slice(0, 12).map(toV2PrivateTrace),
+        evidence: summarizeV2Evidence(evidence),
+      },
+    };
+  }
+
   function createV2SkillEvidence(id, label) {
     return { id, label: String(label || id), checkedTitles: new Set(), independentTitles: new Set(), checked: false, independent: false, lastCheckedAt: "", lastIndependentAt: "" };
   }
@@ -626,6 +1551,11 @@
     const catalog = Array.isArray(options.catalog) ? options.catalog : [];
     const skills = new Map();
     const recentAttempts = [];
+
+    for (const planProblem of catalog) {
+      const skillId = skillIdFor(planProblem.topic);
+      if (!skills.has(skillId)) skills.set(skillId, createSkillEvidence(skillId, planProblem.topic));
+    }
 
     for (const problem of state.problems) {
       const skillId = skillIdFor(problem.topic);
@@ -650,11 +1580,6 @@
       }
 
       skills.set(skillId, skill);
-    }
-
-    for (const planProblem of catalog) {
-      const skillId = skillIdFor(planProblem.topic);
-      if (!skills.has(skillId)) skills.set(skillId, createSkillEvidence(skillId, planProblem.topic));
     }
 
     for (const skill of skills.values()) {
@@ -738,8 +1663,15 @@
     return summary;
   }
 
+  function curriculumIndex(candidate) {
+    const index = CURRICULUM_LISTS.findIndex((scope) => candidate.listMemberships?.includes(scope));
+    return index < 0 ? CURRICULUM_LISTS.length - 1 : index;
+  }
+
   function catalogOrderForScope(plan = {}, studyListScope = "all") {
-    const membership = studyListScope === "all" ? "neetcode250" : studyListScope;
+    const membership = studyListScope === "auto"
+      ? CURRICULUM_LISTS[curriculumIndex(plan)]
+      : studyListScope === "all" ? "neetcode250" : studyListScope;
     const rank = Number(plan.listOrders?.[membership] ?? plan.order);
     return Number.isInteger(rank) && rank > 0 ? rank : 9999;
   }
@@ -758,6 +1690,11 @@
       const slug = candidateSlug(plan);
       const existing = bySlug.get(slug) || byTitle.get(normalizeTitle(plan.title));
       if (existing) {
+        // Catalog metadata takes precedence over stale imported difficulty.
+        if (plan.difficulty) {
+          existing.difficulty = normalizeDifficulty(plan.difficulty);
+          existing.problem = { ...existing.problem, difficulty: existing.difficulty };
+        }
         existing.catalogOrder = catalogOrderForScope(plan, studyListScope);
         existing.listMemberships = unique([...(existing.listMemberships || []), ...(plan.listMemberships || [])]);
         if (!existing.topic && plan.topic) existing.topic = plan.topic;
@@ -803,6 +1740,7 @@
     const due = Boolean(effectiveNextReview && effectiveNextReview <= today && attempts.length > 0);
     const daysOverdue = due ? Math.max(0, dateDiffDays(effectiveNextReview, today)) : 0;
     const importedOnly = attempts.length === 0 && importedEntries.length > 0;
+    const experience = candidateExperience(candidate.problem);
     const recentOptimizationGap = Boolean(
       lastAttempt &&
       lastAgeDays >= 0 &&
@@ -872,6 +1810,7 @@
       lastAttempt,
       lastAgeDays,
       importedOnly,
+      experience,
       recentOptimizationGap,
       cooldownReason: cooldown.reason,
       score,
@@ -1028,12 +1967,15 @@
 
     const calculatedDate = addDaysDate(today, intervalDays);
     const priorNextReview = normalizeDate(problem.nextReview);
+    const redYellowPriorDeferrals = ["red", "yellow"].includes(lastAttempt?.grade) ? events.length : 0;
     return {
       intervalDays,
       eligibleAgainAt: maxDate(calculatedDate, priorNextReview),
       familiaritySequence: events.length + 1,
       priorGrade: lastAttempt?.grade || "",
       priorNextReview,
+      redYellowPriorDeferrals,
+      familiarityLimitReached: ["red", "yellow"].includes(lastAttempt?.grade) && events.length >= 1,
     };
   }
 
@@ -1087,7 +2029,7 @@
   function publicReasonFor(taskType) {
     if (taskType === "retention") return "Selected because a spaced recall check is useful now.";
     if (taskType === "repair") return "Selected because another honest attempt will clarify what to practice next.";
-    if (taskType === "learn") return "Selected to build useful interview coverage within today's time.";
+    if (taskType === "learn") return "Selected to build useful interview coverage.";
     return "Selected to measure current independent problem-solving evidence.";
   }
 
@@ -1106,7 +2048,7 @@
     if (candidate.taskType === "repair") return `Recent ${candidate.lastAttempt?.grade || "non-clean"} evidence makes a focused ${skill} follow-up valuable.`;
     if (candidate.taskType === "retention") return `${candidate.title} is ${candidate.daysOverdue} days overdue for exact-title retention.`;
     if (candidate.taskType === "transfer") return `${skill} has independent evidence but still needs a distinct-title transfer result.`;
-    if (candidate.taskType === "learn") return `${skill} needs current coverage and this target-list problem fits the available time.`;
+    if (candidate.taskType === "learn") return `${skill} needs current coverage and this target-list problem is ready next.`;
     return `${skill} needs fresh independent evidence for the current plan.`;
   }
 
@@ -1190,7 +2132,10 @@
   }
 
   function attemptOccurrenceTimestamp(attempt) {
-    const explicitTimestamp = timestampValue(attempt.occurredAt || attempt.completedAt);
+    // The date-only manual form previously wrote noon UTC for every selected day.
+    const syntheticNoon = attempt.backfilled === true && attempt.backfillSource === "manual"
+      && attempt.occurredAt === `${attempt.date}T12:00:00.000Z`;
+    const explicitTimestamp = timestampValue((syntheticNoon ? "" : attempt.occurredAt) || attempt.completedAt);
     if (Number.isFinite(explicitTimestamp)) return explicitTimestamp;
     if (attempt.backfilled || String(attempt.attemptContext || "").includes("backfill")) return NaN;
     return timestampValue(attempt.createdAt);
@@ -1238,7 +2183,18 @@
       ...(input.recentlyCompletedProblemIds || []),
       input.activeProblemId,
     ];
-    return new Set(values.filter(Boolean).map(String));
+    const excluded = new Set();
+    for (const raw of values) {
+      if (!raw) continue;
+      const value = String(raw);
+      excluded.add(value);
+      if (value.startsWith("planned-")) {
+        excluded.add(value.slice("planned-".length));
+      } else {
+        excluded.add(`planned-${value}`);
+      }
+    }
+    return excluded;
   }
 
   function buildRecommendationId(today, candidate) {
@@ -1246,6 +2202,9 @@
   }
 
   function buildRecommendationIdFor(version, today, candidate) {
+    if (version === V3_ALGORITHM_VERSION) {
+      return `rec-${version}-${stableHash([today, candidate.id, candidate.taskType, candidate.goalContext?.id || ""].join("|"))}`;
+    }
     return `rec-${version}-${stableHash([today, candidate.id, candidate.taskType, candidate.timeBoxMinutes].join("|"))}`;
   }
 
@@ -1284,21 +2243,33 @@
   function filterCatalogByStudyScope(catalog, scope) {
     const values = Array.isArray(catalog) ? catalog : [];
     if (!STUDY_LIST_SCOPES.includes(scope) || scope === "all") return values;
-    return values.filter((plan) => (
-      Array.isArray(plan?.listMemberships) && plan.listMemberships.includes(scope)
-    ));
+    return values.filter((plan) => Array.isArray(plan?.listMemberships) &&
+      (scope === "auto" ? CURRICULUM_LISTS.some((list) => plan.listMemberships.includes(list)) : plan.listMemberships.includes(scope))
+    );
   }
 
-  function filterProblemsByStudyScope(problems, scope) {
+  function filterProblemsByStudyScope(problems, scope, catalog = null) {
     const values = Array.isArray(problems) ? problems : [];
     if (!STUDY_LIST_SCOPES.includes(scope) || scope === "all") return values;
-    return values.filter((problem) => (
-      Array.isArray(problem?.listMemberships) && problem.listMemberships.includes(scope)
-    ));
+    return values.filter((problem) => {
+      const explicit = Array.isArray(problem?.listMemberships) ? problem.listMemberships : [];
+      if (scope === "auto" ? CURRICULUM_LISTS.some((list) => explicit.includes(list)) : explicit.includes(scope)) return true;
+      if (Array.isArray(catalog)) {
+        const matched = findCatalogMatch(problem, catalog);
+        const memberships = matched?.listMemberships || [];
+        return scope === "auto" ? CURRICULUM_LISTS.some((list) => memberships.includes(list)) : memberships.includes(scope);
+      }
+      return false;
+    });
   }
 
-  function candidateSlug(problem) {
-    return String(problem.titleSlug || problem.slug || slugFromUrl(problem.url) || slugify(problem.title)).toLowerCase();
+  function candidateSlug(problem = {}) {
+    const raw = String(problem.titleSlug || problem.slug || slugFromUrl(problem.url) || slugify(problem.title))
+      .trim()
+      .toLowerCase()
+      .replace(/\/+$/g, "")
+      .replace(/\bsoduku\b/g, "sudoku");
+    return SLUG_ALIASES[raw] || raw;
   }
 
   function slugFromUrl(value) {
@@ -1310,6 +2281,7 @@
     const id = slugify(topic || "general") || "general";
     return ({
       "math-and-geometry": "math-geometry",
+      "arrays-hashing": "arrays-and-hashing",
     })[id] || id;
   }
 
@@ -1331,11 +2303,11 @@
   }
 
   function slugify(value) {
-    return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return String(value || "").toLowerCase().replace(/\bsoduku\b/g, "sudoku").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   }
 
   function normalizeTitle(value) {
-    return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return String(value || "").toLowerCase().replace(/\bsoduku\b/g, "sudoku").replace(/[^a-z0-9]+/g, " ").trim();
   }
 
   function normalizeDifficulty(value) {
@@ -1349,11 +2321,28 @@
     return { Easy: 0, Medium: 1, Hard: 2 }[normalizeDifficulty(value)];
   }
 
+  function isValidCalendarYmd(year, month, day) {
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+    if (year < 1970 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+    const utc = new Date(Date.UTC(year, month - 1, day));
+    return utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day;
+  }
+
   function normalizeDate(value) {
     if (!value) return "";
-    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      const ymd = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (ymd) {
+        return isValidCalendarYmd(Number(ymd[1]), Number(ymd[2]), Number(ymd[3])) ? trimmed : "";
+      }
+      if (/^\d+$/.test(trimmed)) return "";
+    }
     const date = value instanceof Date ? value : new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : localDateKey(date);
+    if (Number.isNaN(date.getTime())) return "";
+    const formatted = localDateKey(date);
+    const [y, m, d] = formatted.split("-").map(Number);
+    return isValidCalendarYmd(y, m, d) ? formatted : "";
   }
 
   function localDateKey(value = new Date()) {
@@ -1408,6 +2397,51 @@
     return Number.isFinite(number) && number > 0 ? number : fallback;
   }
 
+  function normalizeProblemPreference(value) {
+    return PROBLEM_PREFERENCES.includes(value) ? value : "smart";
+  }
+
+  function candidateExperience(problem = {}, options = {}) {
+    const throughDate = normalizeDate(options.throughDate);
+    const throughTimestamp = timestampValue(options.throughTimestamp);
+    const history = Array.isArray(problem.reviewHistory) ? problem.reviewHistory : [];
+    const hasHistory = history.some((entry) => {
+      if (!entry) return false;
+      if (throughDate) {
+        const entryDate = normalizeDate(entry.date || entry.occurredAt || entry.createdAt);
+        if (entryDate && entryDate > throughDate) return false;
+      }
+      if (Number.isFinite(throughTimestamp)) {
+        const ts = timestampValue(entry.occurredAt || entry.completedAt || entry.createdAt);
+        if (Number.isFinite(ts) && ts > throughTimestamp) return false;
+      }
+      return (
+        ["red", "yellow", "green", "imported"].includes(entry?.grade) ||
+        (entry?.kind === "familiarity" && !entry.revokedAt)
+      );
+    });
+    if (hasHistory) return "review";
+    if (throughDate) return "new";
+    return Number(problem.completionCount || 0) > 0 ||
+      Boolean(problem.firstAttemptAt || problem.lastReviewedAt)
+      ? "review"
+      : "new";
+  }
+
+  function preferenceAllowsCandidate(candidate, preference) {
+    if (preference === "new") return candidate.experience === "new";
+    if (preference === "review") return candidate.experience === "review";
+    return true;
+  }
+
+  function noCandidateReasonCodes(eligibleCandidates, preference) {
+    const reasonCodes = ["no-eligible-candidate"];
+    if (preference !== "smart" && eligibleCandidates.length > 0) {
+      reasonCodes.push("preference-no-candidate", `preference-${preference}`);
+    }
+    return reasonCodes;
+  }
+
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
   }
@@ -1429,21 +2463,28 @@
   return Object.freeze({
     ALGORITHM_VERSION,
     V2_ALGORITHM_VERSION,
+    V22_ALGORITHM_VERSION,
+    V3_ALGORITHM_VERSION,
     EVIDENCE_WINDOW_DAYS,
     EXACT_TITLE_COOLDOWN_HOURS,
     TRANSFER_DEBT_WINDOW,
     INDEPENDENT_CHECKPOINT,
+    PROBLEM_PREFERENCES,
     WEIGHTS,
     recommendNextRep,
     recommendNextRepV2,
+    recommendNextRepV22,
+    recommendNextRepV3,
     deriveEvidence,
     deriveV2Evidence,
+    deriveV3Evidence,
     summarizeStudyListEvidence,
     buildCandidates,
     calculateFamiliarityTransition,
     familiarityEvents,
     localDateKey,
     properAttempts,
+    attemptOccurrenceTimestamp,
     skillIdFor,
     patternIdFor,
     filterCatalogByStudyScope,

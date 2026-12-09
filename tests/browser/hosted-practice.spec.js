@@ -1,0 +1,102 @@
+const { expect, test } = require("@playwright/test");
+const { startIsolatedHosted } = require("../helpers/hosted-server");
+
+test("a fresh hosted account can finish its first rep and read it back in the Library", async ({ page, context }) => {
+  const hosted = await startIsolatedHosted();
+  let laterRelease = null;
+  try {
+    const { cookie } = await hosted.createSession({ id: 1 });
+    const [name, ...value] = cookie.split("=");
+    await context.addCookies([{ name, value: value.join("="), url: hosted.appOrigin, secure: true, httpOnly: true }]);
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== hosted.appOrigin) return route.abort();
+      // The browser uses a disposable HTTPS origin and the test server runs on loopback.
+      const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
+      const response = await route.fetch({ url: `${hosted.origin}${url.pathname}${url.search}`, headers, maxRedirects: 0 });
+      if (url.pathname === "/api/env" && laterRelease) {
+        const env = await response.json();
+        return route.fulfill({ response, json: {
+          ...env,
+          releaseNotes: laterRelease,
+          pastReleaseNotes: [env.releaseNotes, ...env.pastReleaseNotes],
+        } });
+      }
+      return route.fulfill({ response });
+    });
+    await page.goto(`${hosted.appOrigin}/`);
+    await expect(page.locator("#accountLabel")).toHaveText("invited@example.test");
+    await expect(page.getByLabel("Practice scope")).toHaveValue("auto");
+    await expect(page.getByRole("heading", { name: "Already practicing on LeetCode?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Restore a tracker backup" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Bring my LeetCode history" })).toBeVisible();
+    const releaseDialog = page.getByRole("dialog", { name: "What’s new" });
+    await expect(releaseDialog).toBeHidden();
+    const picked = page.locator("#practiceV2ReadyTitle");
+    await expect(picked).toBeVisible();
+    const title = (await picked.textContent()).trim();
+    const begin = page.getByRole("button", { name: "Begin rep", exact: true });
+    await expect(begin).toBeEnabled();
+    await begin.click();
+    await page.getByRole("button", { name: "I finished the attempt" }).click();
+    await page.locator('[data-v2-grade="green"]').click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+    await page.locator("#practiceV2Note").fill("Hosted first rep reflection");
+    await page.getByRole("button", { name: "Save rep" }).click();
+    await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+    await page.reload();
+    await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+    await expect(releaseDialog).toBeHidden();
+    await page.getByRole("button", { name: "Do another rep" }).click();
+    await expect(releaseDialog).toBeVisible();
+    await expect(releaseDialog.getByText("A better mix of difficulty")).toBeVisible();
+    await releaseDialog.getByRole("button", { name: "Got it" }).click();
+    await page.reload();
+    await expect(begin).toBeEnabled();
+    await expect(releaseDialog).toBeHidden();
+    await expect(page.locator("#firstPracticeSetup")).toBeHidden();
+
+    await page.goto(`${hosted.appOrigin}/library`);
+    await page.getByRole("button", { name: `Open details for ${title}` }).click();
+    await page.getByRole("tab", { name: "History" }).click();
+    const history = page.locator("#historyList");
+    await expect(history).toContainText("Hosted first rep reflection");
+    await expect(history.locator(".history-row")).toHaveCount(1);
+
+    await page.goto(`${hosted.appOrigin}/settings`);
+    const releaseButton = page.getByRole("button", { name: "What’s new", exact: true });
+    await page.setViewportSize({ width: 360, height: 540 });
+    await page.getByRole("link", { name: "Changelog", exact: true }).click();
+    await expect(page).toHaveURL(`${hosted.appOrigin}/changelog`);
+    await expect(page.getByRole("heading", { name: "Changelog", level: 1 })).toBeFocused();
+    const changelog = page.locator("#changelogView");
+    await expect(changelog.getByText("A better mix of difficulty")).toBeVisible();
+    await page.goBack();
+    await expect(changelog).toBeHidden();
+    await releaseButton.click();
+    await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
+    const list = releaseDialog.getByRole("list", { name: "Release updates" });
+    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(releaseButton).toBeFocused();
+
+    laterRelease = { id: "test-later-release", label: "Later release", updates: [
+      { area: "Practice", title: "Newer update", description: "Only this release’s update appears here." },
+    ] };
+    await page.goto(`${hosted.appOrigin}/index.html`);
+    await expect(releaseDialog.getByText("Newer update")).toBeVisible();
+    await expect(releaseDialog.getByText("A better mix of difficulty")).toHaveCount(0);
+    await releaseDialog.getByRole("link", { name: "View changelog" }).click();
+    await expect(releaseDialog).toBeHidden();
+    await expect(page).toHaveURL(`${hosted.appOrigin}/changelog`);
+    await expect(changelog.getByRole("heading", { level: 2 })).toHaveText(["Later release", "December 2026 update"]);
+    await page.reload();
+    await expect(changelog.getByText("A better mix of difficulty")).toBeVisible();
+    await page.getByRole("navigation", { name: "App sections" }).getByRole("link", { name: "Practice" }).click();
+    await expect(begin).toBeEnabled();
+    await expect(releaseDialog).toBeHidden();
+  } finally {
+    await hosted.close();
+  }
+});

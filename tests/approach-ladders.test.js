@@ -1,0 +1,56 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const ApproachLadders = require("../data/approach-ladders.js");
+const { loadStudyCatalog } = require("../study-catalog.js");
+const { APPROACH_TIERS } = require("../state-v5.js");
+
+const CATALOG = loadStudyCatalog().catalog;
+
+test("every NeetCode 250 problem has named approaches with time and space complexity", () => {
+  const catalog = CATALOG.filter((item) => item.listMemberships.includes("neetcode250"));
+  assert.equal(catalog.length, 250);
+
+  for (const item of catalog) {
+    const ladder = ApproachLadders.getApproachLadder(item.slug);
+    assert.ok(Array.isArray(ladder) && ladder.length >= 1, `missing ladder for ${item.slug}`);
+    assert.ok(ladder.some((entry) => entry.isExpected), `missing interview approach for ${item.slug}`);
+    const seenKeys = new Set();
+    for (const entry of ladder) {
+      assert.ok(APPROACH_TIERS.includes(entry.tier), `invalid tier ${entry.tier} on ${item.slug}`);
+      assert.ok(!seenKeys.has(entry.tierKey), `duplicate tierKey ${entry.tierKey} on ${item.slug}`);
+      seenKeys.add(entry.tierKey);
+      assert.ok(entry.label.trim(), `missing approach label for ${item.slug}/${entry.tierKey}`);
+      assert.ok(entry.timeComplexity.trim(), `missing time complexity for ${item.slug}/${entry.tierKey}`);
+      assert.ok(entry.spaceComplexity.trim(), `missing space complexity for ${item.slug}/${entry.tierKey}`);
+    }
+  }
+});
+
+test("Longest Increasing Subsequence quadratic DP suggests O(n log n) Patience Sorting follow-up goal", () => {
+  const ladder = ApproachLadders.getApproachLadder("longest-increasing-subsequence");
+  const quad = ladder.find((e) => e.tier === "better-than-brute");
+  assert.equal(quad.timeComplexity, "O(n^2)");
+  const target = ApproachLadders.getSuggestedGoalTarget("longest-increasing-subsequence", quad.tier, quad.tierKey);
+  assert.equal(target.targetTier, "stretch");
+  assert.match(target.targetComplexity, /O\(n log n\)/);
+  assert.match(target.label, /Patience/i);
+  assert.match(target.techniqueHint, /tail|bisect/i);
+});
+
+test("unlisted custom problems fall back cleanly without fabricated complexity claims", () => {
+  assert.equal(ApproachLadders.getApproachLadder("my-custom-unlisted-problem"), null);
+  const fallback = ApproachLadders.getFallbackLadder();
+  assert.equal(fallback.length, 5);
+  assert.equal(fallback.every((x) => x.timeComplexity === ""), true);
+});
+
+test("browser script exposes identical ApproachLadders global", () => {
+  const context = { window: {} };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../catalog-memberships.js"), "utf8"), context);
+  context.CatalogMemberships = context.window.CatalogMemberships;
+  vm.runInNewContext(fs.readFileSync(require.resolve("../data/approach-ladders.js"), "utf8"), context);
+  assert.ok(context.window.ApproachLadders.LADDERS["two-sum"]);
+});

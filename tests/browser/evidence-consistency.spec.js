@@ -1,0 +1,304 @@
+const { test, expect, emptyState, readState } = require("./qa-fixture");
+const { deriveV3Evidence } = require("../../recommendation-engine");
+
+async function openLibraryProblem(page, title) {
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: `Open details for ${title}` }).click();
+}
+
+test.describe("Practice reflection notes", () => {
+  const notes = "My permanent Library reference";
+  const title = "Contains Duplicate";
+  test.use({ seedState: { ...emptyState, problems: [{
+    id: "contains-duplicate", title, titleSlug: "contains-duplicate", listMemberships: ["blind75"],
+    notes,
+  }] } });
+
+  for (const note of ["", "The repeated item can occur far apart."]) {
+    test(`a ${note ? "written" : "blank"} attempt note preserves the Library note`, async ({ page, request, qaOrigin }) => {
+      await expect(page.locator("#practiceV2ReadyTitle")).toHaveText(title);
+      await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+      await page.getByRole("button", { name: "I finished the attempt" }).click();
+      await page.locator('[data-v2-grade="green"]').click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+      if (note) await page.locator("#practiceV2Note").fill(note);
+      await page.getByRole("button", { name: "Save rep" }).click();
+      await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+      const state = await readState(request, qaOrigin);
+      expect(state.problems[0].notes).toBe(notes);
+      expect(state.problems[0].reviewHistory).toHaveLength(1);
+      expect(state.problems[0].reviewHistory[0].note || "").toBe(note);
+      await page.reload();
+      await openLibraryProblem(page, title);
+      await expect(page.locator("#notesInput")).toHaveValue(notes);
+      await page.getByRole("tab", { name: "History", exact: true }).click();
+      const history = page.locator("#historyList");
+      await expect(history).not.toContainText(notes);
+      if (note) await expect(history).toContainText(note);
+    });
+  }
+});
+
+test.describe("Manual backfill evidence", () => {
+  const problem = {
+    id: "anagrams", title: "Group Anagrams", titleSlug: "group-anagrams", topic: "Arrays & Hashing",
+    listMemberships: ["blind75"], difficulty: "Medium",
+  };
+  test.use({ seedState: { ...emptyState, problems: [problem] } });
+
+  test("changing the grade saves only evidence from the submitted branch", async ({ page, request, qaOrigin }) => {
+    const beforeNoonUtc = "2026-12-05T10:15:00.000Z";
+    await page.clock.setFixedTime(new Date(beforeNoonUtc));
+    await openLibraryProblem(page, problem.title);
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    await page.getByRole("button", { name: "Log past attempt" }).click();
+    await page.locator("#backfillGrade").selectOption("yellow");
+    await page.locator("#backfillAssistance").selectOption("hint");
+    await page.locator("#backfillBlocker").selectOption("strategy");
+    await page.locator("#backfillGrade").selectOption("green");
+    await page.locator("#backfillFriction").selectOption("implementation");
+    await page.locator("#backfillSolutionQuality").selectOption("expected");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+    await expect(page.locator("#historyList")).toContainText("Implementation friction");
+    let state = await readState(request, qaOrigin);
+    const green = { grade: "green", assistance: "none", blocker: null, friction: "implementation", solutionQuality: "expected" };
+    expect(state.problems[0].reviewHistory).toMatchObject([green]);
+    expect(state.problems[0].reviewHistory[0]).toMatchObject({ date: "2026-12-05", recordedAt: beforeNoonUtc });
+    expect(state.problems[0].reviewHistory[0].occurredAt).toBeUndefined();
+    expect(state.sessions).toMatchObject([green]);
+    const evidence = deriveV3Evidence(state, { today: "2026-12-05", now: beforeNoonUtc, catalog: [problem], studyListScope: "all" });
+    expect(evidence.independentMediumSlugs.has(problem.titleSlug)).toBe(true);
+
+    await page.getByRole("button", { name: "Log past attempt" }).click();
+    await page.locator("#backfillDate").fill("2026-12-03");
+    await page.locator("#backfillGrade").selectOption("green");
+    await page.locator("#backfillSolutionQuality").selectOption("suboptimal");
+    await page.locator("#backfillFriction").selectOption("optimization");
+    await page.locator("#backfillGrade").selectOption("red");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+    await expect(page.locator("#historyList .history-row")).toHaveCount(2);
+    state = await readState(request, qaOrigin);
+    const red = { grade: "red", assistance: "unknown", blocker: "unknown", friction: null, solutionQuality: "not-applicable" };
+    expect(state.problems[0].reviewHistory.find((entry) => entry.grade === "red")).toMatchObject(red);
+    expect(state.sessions.find((session) => session.grade === "red")).toMatchObject(red);
+
+    await page.reload();
+    const queue = (await readState(request, qaOrigin)).practiceV2Queue;
+    await expect(page.locator("#practiceV2ReadyTitle")).toHaveText(queue.recommendation.title);
+    expect(queue.recommendation.title).not.toBe(problem.title);
+  });
+
+  test("backfilling from Library row supports approaches, decimal duration, preserves complexityKnown, and warns on same-day dates", async ({ page, request, qaOrigin }) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: `Log attempt for ${problem.title}` }).click();
+    const dialog = page.locator("#backfillDialog");
+    await expect(dialog).toBeVisible();
+
+    // First log a solved attempt with explained complexity and an approach.
+    await page.locator("#backfillDate").fill("2026-12-01");
+    await page.locator("#backfillGrade").selectOption("green");
+    await page.locator("#backfillElapsed").fill("12.5");
+    await page.locator("#backfillComplexity").selectOption("explained");
+    await page.locator("#backfillLadderPicker").getByRole("button", { name: /Other approach/ }).click();
+    const titleBox = await page.locator("#backfillApproachTitle").boundingBox();
+    const timeBox = await page.locator("#backfillApproachTime").boundingBox();
+    expect(Math.abs(titleBox.height - timeBox.height)).toBeLessThanOrEqual(1);
+    expect(Math.abs(titleBox.y - timeBox.y)).toBeLessThanOrEqual(1);
+    await page.locator("#backfillApproachTitle").fill("Frequency map grouping");
+    await page.locator("#backfillApproachTime").fill("O(n k)");
+    await page.locator("#backfillApproachSpace").fill("O(n k)");
+    await page.locator("#backfillSolutionQuality").selectOption("expected");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("#libraryActionStatus")).toContainText(`Backfilled solved cleanly for ${problem.title}`);
+
+    // Reopen directly from Library row: selecting the already-graded date warns immediately.
+    await page.getByRole("button", { name: `Log attempt for ${problem.title}` }).click();
+    await page.locator("#backfillDate").fill("2026-12-01");
+    await expect(page.locator("#backfillDateHint")).toBeVisible();
+    await expect(page.locator("#backfillDateHint")).toContainText("already exists");
+
+    // Log a newer attempt leaving complexity at "I don't remember" and brute-force quality: complexityKnown stays true.
+    await page.locator("#backfillDate").fill("2026-12-04");
+    await expect(page.locator("#backfillDateHint")).toBeHidden();
+    await page.locator("#backfillGrade").selectOption("green");
+    await page.locator("#backfillSolutionQuality").selectOption("brute-force");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+    await expect(dialog).toBeHidden();
+
+    const state = await readState(request, qaOrigin);
+    const savedProblem = state.problems[0];
+    expect(savedProblem.complexityKnown).toBe(true);
+    expect(savedProblem.approaches.some((app) => app.title === "Frequency map grouping" && app.timeComplexity === "O(n k)")).toBe(true);
+    expect(savedProblem.reviewHistory.some((entry) => entry.date === "2026-12-01" && entry.elapsedMinutes === 12.5)).toBe(true);
+    expect(savedProblem.reviewHistory.some((entry) => entry.date === "2026-12-04" && entry.solutionQuality === "brute-force")).toBe(true);
+  });
+});
+
+test("curated app hides Seed/Add controls, populates Library from Practice reps, supports historical backfill, and resets filters", async ({ page, request, qaOrigin }) => {
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.locator("#addProblemBtn")).toHaveCount(0);
+  await expect(page.locator("#emptyStateCopy")).toContainText("Save a rep in Practice or import a JSON backup in Settings");
+  await expect(page.getByRole("button", { name: "Import LeetCode history" })).toBeHidden();
+
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#seedBlindBtn, #seedNeetcodeBtn, #seedNeetcode250Btn")).toHaveCount(0);
+
+  // Completing a rep in Practice materializes the curated problem into Library automatically
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Contains Duplicate");
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator('[data-v2-grade="green"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.locator("#problemRows tr")).toHaveCount(1);
+  await page.getByRole("button", { name: "Open details for Contains Duplicate" }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await page.getByRole("button", { name: "Log past attempt" }).click();
+
+  const backfill = page.locator("#backfillDialog");
+  await expect(backfill).toBeVisible();
+  await page.locator("#backfillDate").fill("2026-12-02");
+  await page.locator("#backfillGrade").selectOption("green");
+  await page.locator("#backfillLadderPicker").getByRole("button", { name: /Interview optimal/i }).click();
+  await page.getByRole("button", { name: "Add past attempt" }).click();
+
+  await expect(page.locator("#problemDialogStatus")).toContainText("Backfilled solved cleanly for Contains Duplicate");
+  await expect(page.locator("#historyList .history-row")).toHaveCount(2);
+  const state = await readState(request, qaOrigin);
+  expect(state.problems.some((p) => p.title === "Contains Duplicate" && p.completionCount === 2 && p.approaches.length >= 1)).toBe(true);
+  await page.locator("#closeDialogBtn").click();
+
+  await page.locator("#searchInput").fill("definitely-missing-title");
+  await expect(page.locator("#emptyStateTitle")).toHaveText("No matching problems");
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(page.locator("#problemRows tr")).toHaveCount(1);
+});
+
+test.describe("Diagnostics, imports, responsive layout, and conflict handling", () => {
+  const seedProblem = {
+    id: "anagrams-seeded",
+    title: "Group Anagrams",
+    titleSlug: "group-anagrams",
+    url: "https://leetcode.com/problems/group-anagrams/",
+    topic: "Arrays & Hashing",
+    difficulty: "Medium",
+    listMemberships: ["blind75"],
+    stage: 1,
+    completionCount: 1,
+    nextReview: "2026-11-11",
+    reviewHistory: [{
+      id: "seed-red-1",
+      date: "2026-11-10",
+      occurredAt: "2026-11-10T15:00:00.000Z",
+      grade: "red",
+      assistance: "solution",
+      blocker: "strategy",
+      newStage: 0,
+      intervalDays: 1,
+    }],
+  };
+  test.use({ seedState: { ...emptyState, problems: [seedProblem] } });
+
+  test("Memory priority skills filter Library, mobile layout avoids overflow, and dark theme persists", async ({ page }) => {
+    await page.getByRole("link", { name: "Memory", exact: true }).click();
+    await expect(page.getByRole("progressbar", { name: "Skills checked" })).toHaveAttribute("aria-valuetext", /\d+ of \d+ skills/);
+    await page.locator('#attentionTopics [data-topic-filter="Arrays and Hashing"]').click();
+    await expect(page.locator("#topicFilter")).toHaveValue("Arrays and Hashing");
+    await page.getByRole("link", { name: "Memory", exact: true }).click();
+    await page.locator("#viewAllTopicsBtn").click();
+    const attention = page.locator("#attentionDialog");
+    await expect(attention).toBeVisible();
+    await attention.locator('[data-topic-filter="Arrays and Hashing"]').click();
+
+    await expect(attention).toBeHidden();
+    await expect(page.locator("#libraryView")).toBeVisible();
+    await expect(page.locator("#topicFilter")).toHaveValue("Arrays and Hashing");
+    await expect(page.locator("#problemRows")).toContainText("Group Anagrams");
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    const hasOverflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(hasOverflow).toBe(false);
+
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Theme preference" }).getByText("Dark", { exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("link", { name: "Practice", exact: true }).click();
+    const changeBox = await page.locator("#practiceV2ChangeBtn").boundingBox();
+    expect(changeBox.height).toBeLessThanOrEqual(48);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  test("Settings hides CSV onboarding and extension import preserves completionCount on already-graded problems", async ({ page, request, qaOrigin }) => {
+    await page.route("**/api/env", async (route) => {
+      const response = await route.fetch();
+      const env = await response.json();
+      await route.fulfill({ response, json: { ...env, authRequired: true, storageMode: "cloud", features: { ...env.features, leetcodeImport: true } } });
+    });
+    await page.route("**/api/me", (route) => route.fulfill({ json: {
+      authenticated: true, allowed: true, user: { id: 1, email: "importer@example.test" }, sessionBinding: "importer-binding",
+    } }));
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.goto(`${qaOrigin}/settings`);
+    await expect(page.locator("#csvImportInput")).toHaveCount(0);
+    await expect(page.locator("#importMeta")).toBeHidden();
+    await expect(page.locator("#leetcodeImportCard")).toHaveAttribute("data-ready", "true");
+
+    await page.evaluate(() => window.postMessage({
+      source: "leetcode-progress-extension",
+      type: "LEETCODE_PROGRESS_CAPTURED",
+      captureId: "cap-preserve-count",
+      rows: [
+        { slug: "group-anagrams", title: "Group Anagrams", date: "2026-11-01", result: "Accepted", submissions: 1 },
+        { slug: "contains-duplicate", title: "Contains Duplicate", date: "2026-11-15", result: "Accepted", submissions: 1 },
+      ],
+    }, window.location.origin));
+    const dialog = page.locator("#leetcodeImportDialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Save import" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await expect(page.locator("#problemRows")).toContainText("Contains Duplicate");
+    const state = await readState(request, qaOrigin);
+    const anagrams = state.problems.find((item) => item.titleSlug === "group-anagrams");
+    const duplicate = state.problems.find((item) => item.titleSlug === "contains-duplicate");
+    expect(anagrams.completionCount).toBe(1);
+    expect(duplicate).toBeUndefined();
+    expect(state.leetcodeImportHistory.map((problem) => problem.slug)).toEqual(
+      expect.arrayContaining(["group-anagrams", "contains-duplicate"]),
+    );
+  });
+
+  test("409 save conflict on backfill preserves inputs and shows inline dialog error", async ({ page }) => {
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.route("**/api/state", async (route) => {
+      if (route.request().method() === "POST") {
+        await route.fulfill({ status: 409, json: { currentRevision: 99 } });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: "Log attempt for Group Anagrams" }).click();
+    await page.locator("#backfillDate").fill("2026-12-03");
+    await page.locator("#backfillGrade").selectOption("green");
+    await page.locator("#backfillNote").fill("Keep my conflict draft");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+
+    await expect(page.locator("#backfillDialog")).toBeVisible();
+    await expect(page.locator("#backfillNote")).toHaveValue("Keep my conflict draft");
+    await expect(page.locator("#backfillError")).toBeVisible();
+    await expect(page.locator("#backfillError")).toContainText("Reload before adding this backfill");
+  });
+});

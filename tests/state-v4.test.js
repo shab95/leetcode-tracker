@@ -14,6 +14,27 @@ const {
 } = require("../state-v4.js");
 
 const FIXTURE_PATH = path.join(__dirname, "..", "data", "fixtures", "qa-state.json");
+const { loadStudyCatalog } = require("../study-catalog.js");
+
+test("catalog difficulty repairs imported and restored records without altering history", () => {
+  const source = {
+    version: 4,
+    problems: [
+      { id: "queens", title: "N Queens", titleSlug: "n-queens", difficulty: "Medium", notes: "Keep this", reviewHistory: [{ grade: "yellow", date: "2026-08-01" }] },
+      { id: "queens-ii", url: "https://leetcode.com/problems/n-queens-ii/", difficulty: "Medium" },
+      { id: "custom", title: "Custom Problem", difficulty: "Easy" },
+    ],
+  };
+  const before = structuredClone(source);
+  const options = { catalog: loadStudyCatalog() };
+  const migrated = migrateStateToV4(source, options);
+  assert.equal(migrated.problems[0].difficulty, "Hard");
+  assert.equal(migrated.problems[1].difficulty, "Hard");
+  assert.deepEqual(migrated.problems[0], { ...before.problems[0], difficulty: "Hard" });
+  assert.deepEqual(migrated.problems[2], before.problems[2]);
+  assert.deepEqual(source, before);
+  assert.deepEqual(migrateStateToV4(migrated, options), migrated);
+});
 
 function loadFixture() {
   return JSON.parse(fs.readFileSync(FIXTURE_PATH, "utf8"));
@@ -138,6 +159,22 @@ test("study-list scope preserves explicit values and infers legacy list usage", 
   );
 });
 
+test("practice preference defaults safely and preserves supported choices", () => {
+  assert.equal(migrateStateToV4({}).practicePlan.problemPreference, "smart");
+  assert.equal(
+    migrateStateToV4({ practicePlan: { problemPreference: "new" } }).practicePlan.problemPreference,
+    "new",
+  );
+  assert.equal(
+    migrateStateToV4({ practicePlan: { problemPreference: "review" } }).practicePlan.problemPreference,
+    "review",
+  );
+  assert.equal(
+    migrateStateToV4({ practicePlan: { problemPreference: "surprise-me" } }).practicePlan.problemPreference,
+    "smart",
+  );
+});
+
 test("familiarity history remains lossless without changing the V4 state boundary", () => {
   const event = {
     id: "familiar-1",
@@ -174,6 +211,7 @@ test("choose-another telemetry remains lossless without changing the V4 state bo
     capacityMinutes: 45,
     nextProblemId: "valid-anagram",
     nextRecommendationId: "readiness-v2.1:valid-anagram",
+    skipReasons: ["repeated-topic", "wanted-new"],
     restoredAt: "",
   };
   const migrated = migrateStateToV4({

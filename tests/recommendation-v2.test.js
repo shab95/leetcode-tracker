@@ -11,6 +11,43 @@ const {
 } = require("../recommendation-engine.js");
 
 const TODAY = "2026-08-30";
+const { loadStudyCatalog } = require("../study-catalog.js");
+
+test("mistagged N Queens uses Hard timing and cannot bypass the Hard readiness gate", () => {
+  const queens = problem({ title: "N Queens", titleSlug: "n-queens", patternId: "backtracking", difficulty: "Medium" });
+  const catalog = [loadStudyCatalog().match(queens)];
+  const before = structuredClone(queens);
+  const candidates = buildCandidates([queens], catalog);
+  assert.equal(candidates[0].difficulty, "Hard");
+  assert.equal(candidates[0].problem.difficulty, "Hard");
+  const input = { today: TODAY, state: state([queens]), catalog, capacityMinutes: 45 };
+  assert.equal(recommendNextRepV2(input).public, null);
+  const resumed = recommendNextRepV2({ ...input, capacityMinutes: 30, pinnedProblemId: queens.id, resumingAttempt: true });
+  assert.equal(resumed.public.problemId, queens.id);
+  assert.equal(resumed.public.difficulty, "Hard");
+  assert.equal(resumed.public.independentCheckpointMinutes, 20);
+  assert.equal(resumed.public.timeBoxMinutes, 45);
+  assert.equal(recommendNextRepV2({ ...input, state: state([{ ...queens, difficulty: "Hard" }]), capacityMinutes: 30, pinnedProblemId: queens.id, resumingAttempt: true }).public?.problemId, queens.id);
+  assert.equal(recommendNextRepV2({ ...input, capacityMinutes: 30, pinnedProblemId: queens.id }).public, null);
+
+  const mediums = ["combination-sum", "permutations"].map((slug, index) => problem({
+    id: slug, titleSlug: slug, patternId: "backtracking", topic: "Backtracking", difficulty: "Medium",
+    reviewHistory: [grade(`2026-08-${20 + index}`, "green")],
+  }));
+  const recommendation = recommendNextRepV2({ ...input, state: state([queens, ...mediums]), pinnedProblemId: queens.id });
+  assert.equal(recommendation.public.problemId, queens.id);
+  assert.equal(recommendation.public.difficulty, "Hard");
+  assert.equal(recommendation.public.independentCheckpointMinutes, 20);
+  assert.equal(recommendation.public.timeBoxMinutes, 45);
+  assert.deepEqual(queens, before);
+});
+
+test("mistagged Hard history does not count as Medium evidence toward Hard readiness", () => {
+  const queens = problem({ title: "N Queens", titleSlug: "n-queens", patternId: "backtracking", difficulty: "Medium", reviewHistory: [grade("2026-08-20", "green")] });
+  const evidence = deriveV2Evidence(state([queens]), { today: TODAY, catalog: [loadStudyCatalog().match(queens)] });
+  assert.equal(evidence.recentAttempts[0].difficulty, "Hard");
+  assert.equal(evidence.patterns.get("backtracking").hardUnlocked, false);
+});
 
 function problem(overrides = {}) {
   const title = overrides.title || "Example Problem";
@@ -69,6 +106,202 @@ function familiarity(date, overrides = {}) {
     ...overrides,
   };
 }
+
+test("practice preference can require a new or previously seen problem", () => {
+  const reviewed = problem({
+    id: "reviewed",
+    title: "Reviewed Problem",
+    titleSlug: "reviewed-problem",
+    nextReview: TODAY,
+    completionCount: 1,
+    reviewHistory: [grade("2026-08-01", "green")],
+  });
+  const fresh = problem({
+    id: "fresh",
+    title: "Fresh Problem",
+    titleSlug: "fresh-problem",
+  });
+
+  const newOnly = recommendNextRepV2({
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([reviewed, fresh]),
+    capacityMinutes: 45,
+    problemPreference: "new",
+  });
+  assert.equal(newOnly.public.problemId, "fresh");
+  assert.equal(newOnly.private.experience, "new");
+
+  const reviewOnly = recommendNextRepV2({
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([reviewed, fresh]),
+    capacityMinutes: 45,
+    problemPreference: "review",
+  });
+  assert.equal(reviewOnly.public.problemId, "reviewed");
+  assert.equal(reviewOnly.private.experience, "review");
+});
+
+test("historical exposure counts as previously seen for practice preference", () => {
+  const imported = problem({
+    id: "imported",
+    title: "Imported Problem",
+    titleSlug: "imported-problem",
+    completionCount: 2,
+    reviewHistory: [
+      { date: "2025-10-14", grade: "imported" },
+      { date: "2025-12-20", grade: "imported" },
+    ],
+  });
+
+  const recommendation = recommendNextRepV2({
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([imported]),
+    capacityMinutes: 45,
+    problemPreference: "review",
+  });
+  assert.equal(recommendation.public.problemId, "imported");
+  assert.equal(recommendation.private.experience, "review");
+});
+
+test("familiarity and legacy attempt markers are previously seen after deferral", () => {
+  const seen = [
+    problem({ id: "familiar-only", title: "Familiar Only", reviewHistory: [
+      familiarity("2026-08-01", { eligibleAgainAt: "2026-08-15" }),
+    ] }),
+    problem({ id: "legacy-only", title: "Legacy Only", completionCount: 1, firstAttemptAt: "2025-01-01" }),
+  ];
+  for (const item of seen) {
+    const input = {
+      today: TODAY,
+      now: `${TODAY}T13:00:00.000Z`,
+      state: state([item]),
+      capacityMinutes: 45,
+    };
+    const newOnly = recommendNextRepV2({ ...input, problemPreference: "new" });
+    const reviewOnly = recommendNextRepV2({ ...input, problemPreference: "review" });
+    assert.equal(newOnly.public, null, `${item.id} must not be offered as new`);
+    assert.equal(reviewOnly.public?.problemId, item.id);
+    assert.equal(reviewOnly.private.experience, "review");
+  }
+});
+
+test("preference explains when the requested problem type is unavailable", () => {
+  const reviewed = problem({
+    id: "reviewed-only",
+    nextReview: TODAY,
+    completionCount: 1,
+    reviewHistory: [grade("2026-08-01", "green")],
+  });
+  const recommendation = recommendNextRepV2({
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([reviewed]),
+    capacityMinutes: 45,
+    problemPreference: "new",
+  });
+
+  assert.equal(recommendation.public, null);
+  assert.ok(recommendation.private.reasonCodes.includes("preference-no-candidate"));
+  assert.ok(recommendation.private.reasonCodes.includes("preference-new"));
+  assert.ok(recommendation.private.reasonCodes.includes("no-new-problems-in-scope"));
+});
+
+test("new problems blocked by available time are not reported as exhausted", () => {
+  const recommendation = recommendNextRepV2({
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([problem({ id: "fresh", title: "Fresh Problem" })]),
+    capacityMinutes: 15,
+    problemPreference: "new",
+  });
+
+  assert.equal(recommendation.public, null);
+  assert.ok(recommendation.private.reasonCodes.includes("capacity-too-small-for-candidate"));
+  assert.ok(!recommendation.private.reasonCodes.includes("no-new-problems-in-scope"));
+  assert.equal(recommendation.private.nextAvailableCapacityMinutes, 30);
+});
+
+test("New-only does not bypass the Hard readiness gate", () => {
+  const input = {
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([problem({ id: "new-hard", title: "New Hard", difficulty: "Hard", patternId: "hard-pattern" })]),
+    capacityMinutes: 45,
+    problemPreference: "new",
+  };
+  const recommended = recommendNextRepV2(input);
+  assert.equal(recommended.public, null);
+  assert.ok(recommended.private.reasonCodes.includes("hard-acquisition-gated"));
+  assert.equal(recommendNextRepV2({ ...input, capacityMinutes: 60 }).public, null);
+  assert.equal(recommendNextRepV2({ ...input, problemPreference: "smart" }).public, null);
+});
+
+test("review preference reports deferred familiarity within its own pool", () => {
+  const deferredReview = problem({
+    id: "deferred-review",
+    title: "Deferred Review",
+    reviewHistory: [familiarity(TODAY)],
+  });
+  const fresh = problem({ id: "fresh-option", title: "Fresh Option" });
+  const input = {
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([deferredReview, fresh]),
+    capacityMinutes: 45,
+    problemPreference: "review",
+  };
+  const recommendation = recommendNextRepV2(input);
+  assert.equal(recommendation.public, null);
+  assert.ok(recommendation.private.reasonCodes.includes("all-candidates-familiar-deferred"));
+  assert.ok(!recommendation.private.reasonCodes.includes("preference-no-candidate"));
+  assert.equal(recommendation.private.earliestFamiliarEligibleAt, "2026-09-13");
+
+  const override = recommendNextRepV2({ ...input, includeFamiliarDeferred: true });
+  assert.equal(override.public?.problemId, "deferred-review");
+  assert.equal(override.private.experience, "review");
+});
+
+test("choose-another exclusions do not bypass a restrictive preference", () => {
+  const reviewed = problem({
+    id: "only-review",
+    title: "Only Review",
+    nextReview: TODAY,
+    completionCount: 1,
+    reviewHistory: [grade("2026-08-01", "green")],
+  });
+  const fresh = problem({ id: "fresh", title: "Fresh Problem" });
+  const input = {
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([reviewed, fresh]),
+    capacityMinutes: 45,
+    problemPreference: "review",
+  };
+
+  assert.equal(recommendNextRepV2(input).public?.problemId, "only-review");
+  const afterSkip = recommendNextRepV2({ ...input, skippedProblemIds: ["only-review"] });
+  assert.equal(afterSkip.public, null);
+  assert.ok(afterSkip.private.reasonCodes.includes("preference-no-candidate"));
+});
+
+test("an exhausted candidate pool does not falsely blame the preference", () => {
+  const reviewed = problem({ id: "only-review", title: "Only Review" });
+  const recommendation = recommendNextRepV2({
+    today: TODAY,
+    now: `${TODAY}T13:00:00.000Z`,
+    state: state([reviewed]),
+    capacityMinutes: 45,
+    problemPreference: "new",
+    skippedProblemIds: ["only-review"],
+  });
+
+  assert.equal(recommendation.public, null);
+  assert.ok(recommendation.private.reasonCodes.includes("no-candidates-after-exclusions"));
+  assert.ok(!recommendation.private.reasonCodes.includes("preference-no-candidate"));
+});
 
 test("familiarity uses a separate adaptive ladder without creating grade evidence", () => {
   const unseen = problem();

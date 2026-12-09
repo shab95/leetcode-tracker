@@ -17,10 +17,10 @@ authentication, authorization, safer static serving, per-user storage, and confl
 Hosted mode uses the same frontend and tracker state shape, but changes the trust boundary:
 
 ```text
-Browser -> Express server -> Google OAuth session -> allowlist check -> SQLite state blob
+Browser -> Express server -> Google OAuth session -> allowlist check -> per-user SQLite records
 ```
 
-The app still saves one full tracker document:
+The browser exchanges a v5 JSON document for saves and exports:
 
 ```text
 version
@@ -32,18 +32,22 @@ trainingProfile
 practicePlan
 problems
 sessions
+practiceGoals
+practiceV2Queue
+practiceTelemetry
 ```
 
-The current document schema is v4 and the recommendation engine identifies itself separately
-(currently `readiness-v1.9`). `sessions` is a legacy internal name for saved graded activity
-events; the Practice UI no longer asks the user to start or end a study session.
+Hosted SQLite stores the problems, attempts, approaches, and goals in per-user tables. The
+tracker's revision, preferences, and shared recommendation queue live in its state row. The
+server reassembles the JSON document when a client reads state. The rules engine identifies
+itself separately as `readiness-v3.0`. `sessions` holds saved graded activity events.
 
-The difference is that the blob is scoped to a signed-in Google user instead of a local JSON
-file. Local and hosted state are not automatically synced.
+Local mode stores the document as JSON. Move progress between local and hosted mode with a
+JSON export and import.
 
 ## Required Environment
 
-Hosted mode starts only when all required variables are present:
+Hosted mode requires Node.js 22.13 or newer and the following environment variables:
 
 ```text
 NODE_ENV=production
@@ -63,6 +67,9 @@ MAX_STATE_BYTES=5000000
 BACKUP_RETENTION=20
 FEATURE_PRACTICE_V2=true
 FEATURE_PRACTICE_V2_SHADOW=true
+FEATURE_RECOMMENDATION_V3=true
+FEATURE_RECOMMENDATION_V22=true
+FEATURE_RECOMMENDATION_V2=true
 FEATURE_LIST_PROGRESS=true
 SQLITE_STARTUP_SNAPSHOT=pre-release-snapshot-name
 VAPID_PUBLIC_KEY
@@ -71,10 +78,8 @@ VAPID_SUBJECT=https://your-hosted-app.example.com
 NOTIFICATION_CHECK_INTERVAL_MS=60000
 ```
 
-Practice V2 and list-progress surfaces are independently flaggable so the hosted release can
-fall back without rewriting tracker data. QA enables them automatically. Reminder, pact,
-Recovery Lane, and leaderboard navigation features have their own flags/preferences and are not
-required for the core adaptive practice flow.
+Practice V2, recommendation V3, and list progress have feature flags. QA enables the Practice V2
+shadow comparison. Reminders, pacts, and the LeetCode import extension are optional features.
 
 `ALLOWED_EMAILS` is comma-separated:
 
@@ -83,6 +88,8 @@ you@example.com,friend@example.com
 ```
 
 `SQLITE_PATH` must point to durable storage. On Railway, put it under the mounted volume.
+Set `SESSION_SECRET` to a random value of at least 32 bytes. Terminate HTTPS at the trusted
+proxy one hop in front of the app and configure the callback URL on the same origin that users open.
 
 Phone reminders are optional. Generate Web Push VAPID keys locally:
 
@@ -107,13 +114,8 @@ private key.
 https://YOUR-APP.up.railway.app/auth/google/callback
 ```
 
-6. For local smoke testing, you can also add:
-
-```text
-http://127.0.0.1:5173/auth/google/callback
-```
-
-7. Copy the client ID and secret into environment variables.
+6. Copy the client ID and secret into environment variables. Use a separate HTTPS staging
+   callback to check Google sign-in. Local QA binds to loopback and uses its synthetic fixture.
 
 ## Railway Deployment
 
@@ -130,7 +132,7 @@ HOST=0.0.0.0
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 GOOGLE_CALLBACK_URL=https://YOUR-APP.up.railway.app/auth/google/callback
-SESSION_SECRET=use-a-long-random-secret
+SESSION_SECRET=<random value of at least 32 bytes>
 ALLOWED_EMAILS=you@example.com
 SQLITE_PATH=/path/to/railway/volume/tracker.sqlite
 FEATURE_PRACTICE_V2=true
@@ -141,22 +143,36 @@ VAPID_PRIVATE_KEY=...
 VAPID_SUBJECT=https://your-hosted-app.example.com
 ```
 
-For a major state-schema rollout, an operator may also set a one-time snapshot name before
-deploying:
+For a major state-schema rollout, set a fresh one-time snapshot name before deploying:
 
 ```text
 SQLITE_STARTUP_SNAPSHOT=pre-release-snapshot-name
 ```
 
 On startup, the server creates `<snapshot-name>.sqlite` beside the active database with
-SQLite's transactional `VACUUM INTO`, verifies it with `PRAGMA integrity_check`, and refuses
-to start if the snapshot is invalid. Reusing the same name is idempotent. Remove the variable
-after the release is verified; normal per-user rolling backups continue independently.
+SQLite's transactional `VACUUM INTO`, before schema changes. It verifies the snapshot with
+`PRAGMA integrity_check` and stops startup if verification fails. Reusing a name verifies the
+existing file from that earlier point in time. Record the snapshot's creation time and the
+matching server release, then clear the variable once the snapshot is verified. Per-user
+rolling backups continue independently.
 
 5. Use one app replica while SQLite is the database.
-6. Deploy.
-7. Open the app, sign in with an allowlisted email, then import a JSON backup or seed built-in
-   lists from Settings.
+6. Run `npm run check:release` and confirm the repository checks pass. The hosted tests use a
+   temporary SQLite database and synthetic sessions.
+7. Check the actual HTTPS staging origin with an invited Google account. Verify a first save,
+   reload, sign-out, and access after removing a staging invitation. For services using phone
+   reminders, send a test notification to a staging device and verify its Practice link.
+8. Verify the snapshot and health check during release. Check that a fresh invited account
+   can finish a Practice rep and find it in the Library. Use Settings to import an existing
+   JSON backup when checking a returning account.
+
+Before a user-facing production push, prepend an entry to `release-notes.js` with a unique
+`id` and short notes covering that release. The tracker shows the latest notes on a returning
+user's next visit to Practice when no rep or import flow is active. Settings → Changelog lists
+every entry, newest first. Keep existing entries and reuse the ID on redeploys of the same
+release. Set `FEATURE_LEETCODE_IMPORT=true`
+explicitly when rolling out hosted import, and verify the published Chrome Web Store version
+and an actual hosted scan and save.
 
 ## Phone Reminders
 
@@ -173,6 +189,11 @@ To use reminders on iPhone:
 
 The app uses an in-process reminder loop, SQLite, and Web Push subscriptions, so keep the
 Railway service at one replica for this version.
+Each account can register eight devices and send one test per minute. The scheduler attempts
+one reminder per device per local day. A temporary provider error leaves the subscription
+in place for the next day. Reminder settings, tests, and disable actions apply to the browser
+where the user opens Settings. After a push key rotation, the browser asks before replacing
+the old local registration.
 
 ## First User Flow
 
@@ -201,6 +222,43 @@ The easiest personal recovery path is still:
 
 The server-side backups are there for operator recovery and accidental import protection.
 
+### Fallback within v5
+
+Keep the v5 server and its SQLite volume together. For a Practice workflow problem, set
+`FEATURE_PRACTICE_V2=false` and reload the browser to use the earlier daily review and new
+problem cards. The v5 storage still holds saved attempts, approaches, recall goals, and the
+shared queue. Practice V2 drafts are available in their original tabs when that workflow is
+enabled again, subject to the usual revision check.
+
+To change the policy that generates adaptive recommendations, set
+`FEATURE_RECOMMENDATION_V3=false` and reload the browser. V2.2 is next in the selection order,
+followed by V2 and the original policy as each preceding flag is disabled. The active policy
+rechecks today's queued problem and keeps it if it is still eligible. A pick from a previous day
+requires a refresh before starting. An already-started attempt keeps the policy it began with.
+
+### Restore the pre-v5 service
+
+The v5 upgrade moves hosted progress into normalized tables and clears the legacy
+`tracker_state.state_json` blob. The v4 server reads that blob and fails to load migrated
+accounts even when its health endpoint returns `200`. A whole-database restore is required
+when returning to the v4 artifact.
+
+1. Pause traffic and stop the app so all writes have stopped. Keep a separate, verified SQLite
+   backup of the current v5 database using SQLite's backup API or `VACUUM INTO`. Keep the exact
+   v5 release and its configuration available with that backup.
+2. Identify the named snapshot taken before the upgrade. Run `PRAGMA integrity_check` on the
+   snapshot and confirm it returns `ok`. Check that the `tracker_state` rows have the legacy
+   versions and populated JSON expected by that artifact. Copy the snapshot to a fresh database
+   path on the durable volume, separate from the active database and its WAL files.
+3. Point `SQLITE_PATH` at the restored copy and start the matching v4 release. Verify an invited
+   staging or operator account can sign in, read its state, save, and reload before reopening
+   traffic.
+
+The restored service contains the data as of the snapshot's creation time. Later attempts,
+settings, and other writes remain in the archived v5 database and are absent from the restored
+v4 service. The app has no automatic merge between these databases. Keep the v5 archive for a
+forward recovery or for reconciling those writes before making v4 the source of truth again.
+
 ## Stale Save Protection
 
 Every hosted state has a `revision`.
@@ -214,30 +272,15 @@ The frontend also serializes state-changing requests so rapid actions cannot reu
 revision. It reports success only after acknowledgement. Idle tabs may refresh newer state when
 they regain focus, but never while a save is queued or an active Practice V2 attempt is open.
 Active stale attempts stay visible for recovery and are blocked from saving until recalculated.
-
-This is not real-time collaboration. It is a guardrail for one person using multiple tabs or
-devices.
+Hosted requests also carry the session binding from `/api/me`. If the account changes in
+another tab, the current tab pauses and keeps the original account's practice draft for recovery.
 
 ## Static File Safety
 
-Hosted mode only serves app assets:
-
-```text
-index.html
-app.js
-state-v4.js
-recommendation-engine.js
-practice-v2-workflow.js
-styles.css
-manifest.webmanifest
-pwa-icon.svg
-service-worker.js
-data/blind-75.js
-data/neetcode-150.js
-```
-
-It does not serve runtime JSON state, backups, SQLite files, `.env`, Git internals, package
-metadata, or arbitrary repo files.
+Local and hosted servers use a fixed app asset allowlist. The hosted app requires a verified,
+currently invited Google account for data access. Browser writes come from the configured HTTPS
+origin and use the current account binding. The sign-in session cookie is Secure, HttpOnly,
+and SameSite=Lax.
 
 ## API Summary
 
@@ -250,6 +293,7 @@ GET  /auth/google/callback
 POST /auth/logout
 GET  /api/state
 POST /api/state
+PUT  /api/practice-queue
 ```
 
 `/api/reset-qa` is local/QA only and is unavailable in hosted production.
@@ -262,7 +306,6 @@ gain access to another user's private tracker document.
 
 - Multi-replica SQLite writes. Keep Railway replicas at one.
 - Public self-service signup. Access is allowlist-only.
-- Relational analytics queries. Tracker state is still stored as a blob.
 - Automatic local-to-cloud sync. Use JSON export/import intentionally.
 - Server-side synchronization of an in-progress Practice V2 draft. Drafts are deliberately
   scoped to one browser tab; only completed evidence is shared across tabs and devices.

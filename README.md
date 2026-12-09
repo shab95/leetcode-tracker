@@ -15,8 +15,8 @@ hosted mode with Google OAuth and per-user SQLite storage.
   and same-title recall pressure when Practice V2 is enabled.
 - Records durable “already know this” familiarity events that defer exact-title repeats without
   creating Green solves or mastery evidence.
-- Lets you backfill real graded attempts from the edit modal's History tab.
-- Supports Blind 75 and NeetCode 150 as shared built-in coverage lists.
+- Lets you log a past attempt from the Library row or the problem's History tab.
+- Supports Blind 75, NeetCode 150, and NeetCode 250 as shared built-in coverage lists.
 - Uses evidence-oriented outcomes after an attempt:
   - `Could not solve`
   - `Solved with help or heavy friction`
@@ -26,7 +26,7 @@ hosted mode with Google OAuth and per-user SQLite storage.
 - Hides notes and solution references before grading so they do not become hints.
 - Shows Memory for checked, independent, and transfer-supported skill evidence plus recent
   outcomes and evidence gaps.
-- Provides a Settings page for CSV import, JSON backup/restore, list seeding, and optional experiments.
+- Provides a Settings page for JSON backup and restore, LeetCode history import, and optional features.
 - Includes QA mode with disposable fixture data.
 - Supports an optional private-beta cloud mode for invited Google accounts.
 - Keeps experimental motivation features behind flags so the default app stays focused.
@@ -41,7 +41,7 @@ The concise implementation handoff and current invariants live in
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.13 or newer
 - A modern browser
 
 Install Node from [nodejs.org](https://nodejs.org/) or with Homebrew:
@@ -90,29 +90,16 @@ progress, notes, and solution references.
 
 A fresh clone does not include personal tracker state. That is intentional.
 
-On first run, if `data/tracker-state.json` does not exist, the app starts with an empty
-state. The file is created automatically the first time you save data, import data, seed a
-study list, grade a problem, or edit a problem.
+On first run, the tracker starts with an empty Library and a Practice recommendation from
+the built-in catalog. Save a rep to add its problem and history to the Library. To restore a
+previous backup, open Settings and choose Import JSON. The first save creates
+`data/tracker-state.json` automatically.
 
-To populate the app:
-
-1. Open `Settings`.
-2. Choose one or more setup actions:
-   - `Seed Blind 75` to add the built-in Blind 75 list.
-   - `Seed NeetCode 150` to add the built-in NeetCode 150 list.
-   - `Import CSV once` if you already have historical tracker data.
-   - `Import JSON` if you are restoring from a previous app export.
-3. Return to `Practice`.
-
-You do not need to seed both lists. Seed only the study lists you want to track. If you seed
-both Blind 75 and NeetCode 150, overlapping problems are merged into one row with both
-badges and one shared review history.
-
-When Practice V2 is enabled, the adaptive plan follows the selected Practice scope: Blind 75
-only, NeetCode 150 only, or all study lists. The plan uses current evidence, available time,
-exact-title recall pressure, transfer need, and recent work to choose one rep. List progress
-remains visible in Memory; changing scope does not delete problems or history, and seeding a
-list does not make imported exposure count as trusted evidence.
+The adaptive plan offers one recommendation using current evidence, due reviews, transfer
+opportunities, and recent topics. Auto favors Blind 75 for fresh work and expands through
+NeetCode 150 and 250 as eligible inventory runs low. You can also select a specific list
+or all study lists. Memory shows list progress and Library History shows saved approaches,
+feedback, and recall goals when present.
 
 ## Run QA Mode
 
@@ -152,43 +139,19 @@ Use `Settings -> Reset QA data` to restore QA to the fixture state.
 
 Open `Settings` in the top navigation for rare/admin actions:
 
-- `Import CSV once`: migrates an existing tracker CSV into app state.
-- `Import from LeetCode history`: reviews progress rows captured by the optional Chrome
-  extension and imports them as historical context.
-- `Seed Blind 75`: adds/merges built-in Blind 75 problems.
-- `Seed NeetCode 150`: adds/merges built-in NeetCode 150 problems.
+- `Bring your LeetCode history`: on the hosted tracker, review a scan from the [Chrome extension](https://github.com/shab95/leetcode-history-import)
+  and save it to the Library of your signed-in tracker account.
 - `Export JSON`: downloads a full backup of the current state.
 - `Import JSON`: restores a previously exported state.
 
-Imported solved CSV rows count as prior exposure, not automatic mastery or trusted review
-evidence. Until a real grade is recorded, Library labels them `Seen, unverified` and keeps
-them out of the due-review backlog.
-LeetCode progress imports follow the same idea: Accepted submissions are not treated as
-`Solved cleanly`, failed submissions are not treated as real missed solves, and no imported
-row counts toward Minimum Practice, Friend Pulse, leaderboard weekly stats, or mastery
-green streaks.
+Older JSON backups can contain historical CSV imports. Those rows remain prior exposure until
+a real grade is recorded. The Chrome extension adds separate LeetCode history to the Library.
+Tracker reps drive recommendations, Minimum Practice, Friend Pulse, leaderboards, and mastery.
 
-During import review, LeetCode rows can carry a provisional confidence level and you can
-remove rows you do not want to track. Under Practice V2, imported-only titles appear as
-`Assessment pending`; the adaptive plan decides when an honest assessment is the best next
-rep. In the legacy V0 fallback, `Library -> Practice now` launches the older cold-check
-workflow. Imported history remains exposure-only in either mode.
-The Practice card shows two timing landmarks before you begin:
-
-| Difficulty | Independent checkpoint | Full attempt ceiling |
-| --- | ---: | ---: |
-| Easy | 10 minutes | 20 minutes |
-| Medium | 15 minutes | 30 minutes |
-| Hard | 20 minutes | 45 minutes |
-
-At the checkpoint, stop and learn when no coherent approach has formed. When the approach
-is making real progress, continue up to the full ceiling. These are guides rather than a
-solution lock. The timer itself is LeetCode's stopwatch; the tracker records its final
-minute value after the grade.
-
-The available-time control is not a session timer. Changing it recalculates the next adaptive
-rep and may select a different problem. After saving one honest rep, you can stop or choose
-`Do another rep`; there is no separate session to end.
+The import preview shows which problems have dated activity or timed sessions. In Practice V2,
+`Assessment pending` includes imported problems with no tracker grade. The recommendation uses
+tracker practice evidence and the study list selection. After saving a rep, choose `Do another rep`
+to get the next recommendation.
 
 You can also backfill individual attempts from a problem's `Edit -> History` tab. Choose
 `Log past attempt`, provide the date and a real grade, and leave historical details as unknown
@@ -203,23 +166,12 @@ the schedule immediately because they reveal weakness.
 
 ### Optional Chrome Extension Import
 
-The unpacked extension in `extension/leetcode-history/` can capture LeetCode submission
-history while you are already logged in to LeetCode. You can click it from any Chrome tab.
-It first reads LeetCode's signed-in submissions API, then falls back to briefly opening
-LeetCode progress pages in the background if the API is unavailable.
+1. Add [DSA Tracker LeetCode Import](https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige) to desktop Chrome.
+2. Sign in to LeetCode, open **Progress**, then choose **Scan my history** in the extension.
+3. Choose **Review in DSA Tracker**. Sign in to your hosted tracker account if prompted, then reopen the extension to review the scan.
+4. Choose **Save import** to add the summary to your Library.
 
-To install it locally:
-
-1. Open Chrome at `chrome://extensions`.
-2. Enable `Developer mode`.
-3. Choose `Load unpacked`.
-4. Select `extension/leetcode-history`.
-5. Sign in to LeetCode in that Chrome profile.
-6. Click the extension's `Capture Practice History` action from any Chrome tab.
-7. Open tracker `Settings`, review the captured rows, remove anything irrelevant, choose
-   the starting stage if needed, and import them.
-
-The extension does not ask for LeetCode credentials and does not capture submitted code.
+Your LeetCode credentials and submitted code stay in LeetCode. Importing saves practice history in the hosted tracker. Reps logged in DSA Tracker guide recommendations.
 
 ## Safety Notes
 
@@ -283,25 +235,31 @@ FEATURE_RECOMMENDATION_V2=false
 FEATURE_LIST_PROGRESS=false
 ```
 
+State and practice-queue writes are limited to 5 MB by default (`MAX_STATE_BYTES`). The
+server also bounds work per save while allowing room for imports well above the bundled
+4,000-title catalog: at most 10,000 problems, 100,000 sessions, 100,000 total history
+entries (5,000 per problem), 25,000 approaches (100 per problem), and 25,000 practice
+goals. Telemetry is limited to 500 entries; queue skip and rotation lists allow up to
+10,000 entries each. JSON nesting is limited to 32 levels and 500,000 values overall.
+Oversized requests receive HTTP 413, and states with invalid shapes or exceeded item
+limits receive HTTP 400 before migration or database writes.
+
 ### Experimental Feature Flags
 
-The default hosted app keeps the main practice loop clean. These experiments are hidden
-unless explicitly enabled:
+These flags control the hosted and local tracker features listed below.
 
 - `FEATURE_PHONE_REMINDERS=true`: hosted push reminders when today's honest rep is still open.
   Requires valid `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
 - `FEATURE_FRIEND_PULSE=true`: the `Pacts` tab, exact-handle search, pact requests, and
   Friend Pulse panel.
-- `FEATURE_LEETCODE_IMPORT=true`: the Settings card and review flow for importing LeetCode
-  progress captured by the Chrome extension.
+- `FEATURE_LEETCODE_IMPORT=true`: enables LeetCode imports for invited users on the hosted tracker. The default is off.
+- `FEATURE_LEETCODE_IMPORT_WEB_STORE=false`: uses the beta archive in the import guide instead of the Chrome Web Store listing.
 - `FEATURE_RECOVERY_LANE=true`: the manual Recovery Lane focus list and its priority rule.
 - `FEATURE_PRACTICE_V2_SHADOW=true`: computes a developer comparison recommendation without
   changing the visible pick or persisted state. QA enables this automatically.
-- `FEATURE_PRACTICE_V2=true`: enables the visible single-rep Practice V2 workflow. QA enables
-  it automatically. Local and hosted production use V0 only when this flag is absent or false;
-  the current private-beta deployment enables it explicitly.
-- `FEATURE_RECOMMENDATION_V2=true`: enables the v2 recommendation policy while leaving the
-  current Practice UI unchanged. This can be rolled out independently from the visible workflow.
+- `FEATURE_PRACTICE_V2=false`: switches to the earlier daily review and new problem cards.
+- `FEATURE_RECOMMENDATION_V3=false`: uses the next enabled recommendation policy after a
+  browser reload. V2.2 takes priority over V2 and the original policy.
 - `FEATURE_LIST_PROGRESS=true`: shows current-evidence progress for Blind 75 and NeetCode 150.
   QA enables it automatically. Imported-only and stale evidence do not color these bars.
 
@@ -381,8 +339,24 @@ npm run start:hosted
 npm run check
 ```
 
-`npm run check` runs JavaScript syntax checks for the app, server, state migration,
-recommendation engine, and workflow, then runs the Node regression suite.
+`npm run check` runs syntax checks and the Node suite for recommendation rules, workflow
+transitions, migrations, and concurrent state writes. To run the browser regressions, install
+the test browser once and run the suite.
+
+```bash
+npx playwright install chromium
+npm run check:browser
+```
+
+The tests that start a server use temporary synthetic data. Build the Chrome extension ZIP with
+`npm run package:extension`. The browser suite loads that ZIP in a temporary Chromium profile
+and exercises a disposable hosted account. `npm run check:release` runs both
+suites and checks dependencies for known vulnerabilities. To replay the recommendation
+rules with the bundled QA fixture, run:
+
+```bash
+REPLAY_STATE=data/fixtures/qa-state.json npm run simulate:recommendations
+```
 
 ## Online Version
 

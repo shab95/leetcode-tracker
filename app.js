@@ -8,13 +8,19 @@ const COLD_WORKFLOW_SESSION_KEY = "leetcode-tracker.cold-workflow.v1";
 const NOTIFICATION_BANNER_KEY = "leetcode-tracker.notification-banner-seen.v1";
 const THEME_KEY = "leetcode-tracker.theme.v1";
 const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
-const STATE_V4 = window.TrackerStateV4;
+const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
+const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
+const STATE_V5 = window.TrackerStateV5 || window.TrackerStateV4;
+const STATE_V4 = STATE_V5;
+const APPROACH_LADDERS = window.ApproachLadders || null;
 const PRACTICE_V2_ENGINE = window.PracticeV2Engine;
 const PRACTICE_V2_WORKFLOW = window.PracticeV2Workflow;
 const MILESTONE_CELEBRATIONS = window.MilestoneCelebrations;
 const PRACTICE_V2_EVIDENCE_WINDOW_DAYS = PRACTICE_V2_ENGINE?.EVIDENCE_WINDOW_DAYS || 30;
-const EXPORT_VERSION = STATE_V4?.STATE_VERSION || 4;
+const PRACTICE_FEEDBACK_FORM_VERSION = 3;
+const EXPORT_VERSION = STATE_V5?.STATE_VERSION || 5;
 const API_STATE_URL = "/api/state";
+const API_PRACTICE_QUEUE_URL = "/api/practice-queue";
 const API_ENV_URL = "/api/env";
 const API_RESET_QA_URL = "/api/reset-qa";
 const API_LEADERBOARD_URL = "/api/leaderboard";
@@ -31,10 +37,14 @@ const DEFAULT_FEATURES = {
   friendPulse: false,
   leetcodeImport: false,
   phoneReminders: false,
-  practiceV2: false,
+  practiceV2: true,
   practiceV2Shadow: false,
-  recommendationV2: false,
-  listProgress: false,
+  recommendationV2: true,
+  recommendationV22: true,
+  recommendationV22Shadow: false,
+  recommendationV3: true,
+  practiceFocus: true,
+  listProgress: true,
   recoveryLane: false,
 };
 
@@ -53,8 +63,12 @@ const STUDY_LISTS = {
 };
 const SLUG_ALIASES = {
   "generate-parenthesis": "generate-parentheses",
+  "implement-trie": "implement-trie-prefix-tree",
+  "valid-parenthesis": "valid-parentheses",
+  "valid-soduku": "valid-sudoku",
 };
 const GRADED_ATTEMPT_GRADES = ["red", "yellow", "green"];
+const MEMORY_ACTIVITY_OUTCOMES = ["Independent", "With help or friction", "Needs repair"];
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
 const STATUSES = ["todo", "solving", "solved", "review"];
 const STAGES = [
@@ -89,13 +103,17 @@ const LEARNING_SIGNAL_LABELS = {
 const LEARNING_SIGNAL_KEYS = Object.keys(LEARNING_SIGNAL_LABELS);
 
 const els = {
-  addProblemBtn: document.querySelector("#addProblemBtn"),
   applyLeetcodeImportBtn: document.querySelector("#applyLeetcodeImportBtn"),
   accountLabel: document.querySelector("#accountLabel"),
   accountMenu: document.querySelector("#accountMenu"),
   appTopbar: document.querySelector("#appTopbar"),
+  workspaceHeading: document.querySelector("#workspaceHeading"),
+  workspaceTitle: document.querySelector("#workspaceTitle"),
+  practiceDate: document.querySelector("#practiceDate"),
+  themeShortcut: document.querySelector("#themeShortcut"),
   appStatusStrip: document.querySelector("#appStatusStrip"),
   authView: document.querySelector("#authView"),
+  authFailureStatus: document.querySelector("#authFailureStatus"),
   attentionDialog: document.querySelector("#attentionDialog"),
   backfillDialog: document.querySelector("#backfillDialog"),
   openBackfillBtn: document.querySelector("#openBackfillBtn"),
@@ -103,18 +121,24 @@ const els = {
   backfillProblemContext: document.querySelector("#backfillProblemContext"),
   backfillError: document.querySelector("#backfillError"),
   backfillDate: document.querySelector("#backfillDate"),
+  backfillDateHint: document.querySelector("#backfillDateHint"),
   backfillGrade: document.querySelector("#backfillGrade"),
   backfillReflection: document.querySelector("#backfillReflection"),
   backfillElapsed: document.querySelector("#backfillElapsed"),
-  backfillTimeUntracked: document.querySelector("#backfillTimeUntracked"),
   backfillAssistanceField: document.querySelector("#backfillAssistanceField"),
   backfillAssistance: document.querySelector("#backfillAssistance"),
   backfillBlockerField: document.querySelector("#backfillBlockerField"),
   backfillBlocker: document.querySelector("#backfillBlocker"),
   backfillFrictionField: document.querySelector("#backfillFrictionField"),
   backfillFriction: document.querySelector("#backfillFriction"),
+  backfillApproachGroup: document.querySelector("#backfillApproachGroup"),
+  backfillLadderPicker: document.querySelector("#backfillLadderPicker"),
   backfillSolutionQualityField: document.querySelector("#backfillSolutionQualityField"),
   backfillSolutionQuality: document.querySelector("#backfillSolutionQuality"),
+  backfillCustomApproachDetails: document.querySelector("#backfillCustomApproachDetails"),
+  backfillApproachTitle: document.querySelector("#backfillApproachTitle"),
+  backfillApproachTime: document.querySelector("#backfillApproachTime"),
+  backfillApproachSpace: document.querySelector("#backfillApproachSpace"),
   backfillComplexity: document.querySelector("#backfillComplexity"),
   backfillNote: document.querySelector("#backfillNote"),
   backfillSaveBtn: document.querySelector("#backfillSaveBtn"),
@@ -143,8 +167,8 @@ const els = {
   completionInput: document.querySelector("#completionInput"),
   completionField: document.querySelector("#completionField"),
   complexityInput: document.querySelector("#complexityInput"),
-  complexityHelper: document.querySelector("#complexityHelper"),
-  csvImportInput: document.querySelector("#csvImportInput"),
+  problemComplexityField: document.querySelector("#problemComplexityField"),
+  problemCatalogLock: document.querySelector("#problemCatalogLock"),
   dashboardQaTools: document.querySelector("#dashboardQaTools"),
   dashboardView: document.querySelector("#dashboardView"),
   dataBackupDir: document.querySelector("#dataBackupDir"),
@@ -154,11 +178,21 @@ const els = {
   deleteBtn: document.querySelector("#deleteBtn"),
   diagnosticsView: document.querySelector("#diagnosticsView"),
   dialogTitle: document.querySelector("#dialogTitle"),
+  dialogProblemName: document.querySelector("#dialogProblemName"),
   difficultyFilter: document.querySelector("#difficultyFilter"),
   difficultyInput: document.querySelector("#difficultyInput"),
   emptyState: document.querySelector("#emptyState"),
+  emptyStateTitle: document.querySelector("#emptyStateTitle"),
+  emptyStateCopy: document.querySelector("#emptyStateCopy"),
+  emptyLibraryImportBtn: document.querySelector("#emptyLibraryImportBtn"),
+  resetLibraryFiltersBtn: document.querySelector("#resetLibraryFiltersBtn"),
   enableNotificationsBtn: document.querySelector("#enableNotificationsBtn"),
   exportBtn: document.querySelector("#exportBtn"),
+  releaseNotesBtn: document.querySelector("#releaseNotesBtn"),
+  releaseNotesDialog: document.querySelector("#releaseNotesDialog"),
+  releaseNotesLabel: document.querySelector("#releaseNotesLabel"),
+  releaseNotesUpdates: document.querySelector("#releaseNotesUpdates"),
+  changelogView: document.querySelector("#changelogView"),
   filterBanner: document.querySelector("#filterBanner"),
   filterBannerText: document.querySelector("#filterBannerText"),
   importMeta: document.querySelector("#importMeta"),
@@ -173,14 +207,30 @@ const els = {
   leaderboardOptInHelp: document.querySelector("#leaderboardOptInHelp"),
   leaderboardProfileHelp: document.querySelector("#leaderboardProfileHelp"),
   leaderboardRows: document.querySelector("#leaderboardRows"),
+  leaderboardPosition: document.querySelector("#leaderboardPosition"),
+  leaderboardPositionRank: document.querySelector("#leaderboardPositionRank"),
+  leaderboardPositionContext: document.querySelector("#leaderboardPositionContext"),
+  leaderboardPositionStats: document.querySelector("#leaderboardPositionStats"),
+  leaderboardStandings: document.querySelector("#leaderboardStandings"),
+  leaderboardVisibility: document.querySelector("#leaderboardVisibility"),
   leaderboardSortSelect: document.querySelector("#leaderboardSortSelect"),
   leaderboardTabStatus: document.querySelector("#leaderboardTabStatus"),
   leaderboardTabToggle: document.querySelector("#leaderboardTabToggle"),
   leaderboardView: document.querySelector("#leaderboardView"),
   leaderboardViewNote: document.querySelector("#leaderboardViewNote"),
   leetcodeImportDialog: document.querySelector("#leetcodeImportDialog"),
+  leetcodeImportBody: document.querySelector("#leetcodeImportBody"),
   leetcodeImportCard: document.querySelector("#leetcodeImportCard"),
+  leetcodeImportCardLibraryLink: document.querySelector("#leetcodeImportCardLibraryLink"),
+  leetcodeImportTitle: document.querySelector("#leetcodeImportTitle"),
+  leetcodeImportDestination: document.querySelector("#leetcodeImportDestination"),
+  leetcodeImportError: document.querySelector("#leetcodeImportError"),
+  leetcodeImportGuide: document.querySelector("#leetcodeImportGuide"),
+  leetcodeImportGuideBtn: document.querySelector("#leetcodeImportGuideBtn"),
+  leetcodeImportLibraryLink: document.querySelector("#leetcodeImportLibraryLink"),
+  leetcodeImportPracticeLink: document.querySelector("#leetcodeImportPracticeLink"),
   leetcodeImportPreview: document.querySelector("#leetcodeImportPreview"),
+  leetcodeImportResumeHint: document.querySelector("#leetcodeImportResumeHint"),
   leetcodeImportReviewBtn: document.querySelector("#leetcodeImportReviewBtn"),
   leetcodeImportStatus: document.querySelector("#leetcodeImportStatus"),
   leetcodeImportSummary: document.querySelector("#leetcodeImportSummary"),
@@ -251,45 +301,75 @@ const els = {
   practiceV2Experience: document.querySelector("#practiceV2Experience"),
   practiceV2ReadyTitle: document.querySelector("#practiceV2ReadyTitle"),
   practiceV2Difficulty: document.querySelector("#practiceV2Difficulty"),
-  practiceV2IndependentTime: document.querySelector("#practiceV2IndependentTime"),
-  practiceV2TimeBox: document.querySelector("#practiceV2TimeBox"),
+  practiceV2GoalBadgeWrap: document.querySelector("#practiceV2GoalBadgeWrap"),
+  practiceV2GoalBadge: document.querySelector("#practiceV2GoalBadge"),
   practiceV2Evidence: document.querySelector("#practiceV2Evidence"),
   practiceV2Reason: document.querySelector("#practiceV2Reason"),
   practiceV2Scope: document.querySelector("#practiceV2Scope"),
-  practiceV2Capacity: document.querySelector("#practiceV2Capacity"),
-  practiceV2CapacityHint: document.querySelector("#practiceV2CapacityHint"),
+  practiceStudyList: document.querySelector("#practiceStudyList"),
+  practiceScopeHint: document.querySelector("#practiceScopeHint"),
+  practiceV2Source: document.querySelector("#practiceV2Source"),
   practiceV2ActionStatus: document.querySelector("#practiceV2ActionStatus"),
   practiceV2BeginBtn: document.querySelector("#practiceV2BeginBtn"),
   practiceV2RefreshBtn: document.querySelector("#practiceV2RefreshBtn"),
-  practiceV2FamiliarBtn: document.querySelector("#practiceV2FamiliarBtn"),
+  practiceV2DismissGoalBtn: document.querySelector("#practiceV2DismissGoalBtn"),
   practiceV2ChangeBtn: document.querySelector("#practiceV2ChangeBtn"),
+  practiceV2SkipDialog: document.querySelector("#practiceV2SkipDialog"),
+  practiceV2SkipForm: document.querySelector("#practiceV2SkipForm"),
+  practiceV2SkipFamiliarReason: document.querySelector("#practiceV2SkipFamiliarReason"),
+  practiceV2SkipSubmitBtn: document.querySelector("#practiceV2SkipSubmitBtn"),
+  practiceV2SkipOtherField: document.querySelector("#practiceV2SkipOtherField"),
+  practiceV2SkipFitHint: document.querySelector("#practiceV2SkipFitHint"),
+  practiceV2SkipOtherInput: document.querySelector("#practiceV2SkipOtherInput"),
   practiceV2RestoreBtn: document.querySelector("#practiceV2RestoreBtn"),
   practiceV2ReviewDeferredBtn: document.querySelector("#practiceV2ReviewDeferredBtn"),
   practiceV2AttemptTitle: document.querySelector("#practiceV2AttemptTitle"),
-  practiceV2LockedIndependentTime: document.querySelector("#practiceV2LockedIndependentTime"),
-  practiceV2LockedTime: document.querySelector("#practiceV2LockedTime"),
+  practiceV2AttemptGoalBanner: document.querySelector("#practiceV2AttemptGoalBanner"),
   practiceV2OpenLink: document.querySelector("#practiceV2OpenLink"),
   practiceV2FinishBtn: document.querySelector("#practiceV2FinishBtn"),
   practiceV2CancelBtn: document.querySelector("#practiceV2CancelBtn"),
+  practiceV2GradeElapsed: document.querySelector("#practiceV2GradeElapsed"),
+  practiceV2GradeTiming: document.querySelector("#practiceV2GradeTiming"),
+  practiceV2YellowTimeHint: document.querySelector("#practiceV2YellowTimeHint"),
+  practiceV2GreenTimeHint: document.querySelector("#practiceV2GreenTimeHint"),
   practiceV2ContinueGradeBtn: document.querySelector("#practiceV2ContinueGradeBtn"),
-  practiceV2GradeTimeBox: document.querySelector("#practiceV2GradeTimeBox"),
   practiceV2BackAttemptBtn: document.querySelector("#practiceV2BackAttemptBtn"),
   practiceV2ReflectionForm: document.querySelector("#practiceV2ReflectionForm"),
+  practiceV2PickFeedback: document.querySelector("#practiceV2PickFeedback"),
+  practiceV2PickOtherField: document.querySelector("#practiceV2PickOtherField"),
+  practiceV2PickOtherInput: document.querySelector("#practiceV2PickOtherInput"),
+  practiceV2PickEnergy: document.querySelector("#practiceV2PickEnergy"),
   practiceV2SelectedGrade: document.querySelector("#practiceV2SelectedGrade"),
-  practiceV2Elapsed: document.querySelector("#practiceV2Elapsed"),
-  practiceV2TimeUntracked: document.querySelector("#practiceV2TimeUntracked"),
-  practiceV2TimingFeedback: document.querySelector("#practiceV2TimingFeedback"),
+  practiceV2GoalOutcomeField: document.querySelector("#practiceV2GoalOutcomeField"),
+  practiceV2GoalOutcome: document.querySelector("#practiceV2GoalOutcome"),
+  practiceV2GoalRevealHint: document.querySelector("#practiceV2GoalRevealHint"),
   practiceV2AssistanceField: document.querySelector("#practiceV2AssistanceField"),
   practiceV2Assistance: document.querySelector("#practiceV2Assistance"),
   practiceV2BlockerField: document.querySelector("#practiceV2BlockerField"),
   practiceV2Blocker: document.querySelector("#practiceV2Blocker"),
   practiceV2FrictionField: document.querySelector("#practiceV2FrictionField"),
   practiceV2Friction: document.querySelector("#practiceV2Friction"),
+  practiceV2LadderPicker: document.querySelector("#practiceV2LadderPicker"),
   practiceV2SolutionQualityField: document.querySelector("#practiceV2SolutionQualityField"),
   practiceV2SolutionQuality: document.querySelector("#practiceV2SolutionQuality"),
+  practiceV2SaveGoalBox: document.querySelector("#practiceV2SaveGoalBox"),
+  practiceV2SaveGoalToggle: document.querySelector("#practiceV2SaveGoalToggle"),
+  practiceV2SaveGoalLabel: document.querySelector("#practiceV2SaveGoalLabel"),
+  practiceV2SaveGoalTarget: document.querySelector("#practiceV2SaveGoalTarget"),
+  practiceV2CustomApproachDetails: document.querySelector("#practiceV2CustomApproachDetails"),
+  practiceV2ApproachTitle: document.querySelector("#practiceV2ApproachTitle"),
+  practiceV2ApproachTime: document.querySelector("#practiceV2ApproachTime"),
+  practiceV2ApproachSpace: document.querySelector("#practiceV2ApproachSpace"),
   practiceV2Note: document.querySelector("#practiceV2Note"),
   practiceV2Complexity: document.querySelector("#practiceV2Complexity"),
+  practiceV2Elapsed: document.querySelector("#practiceV2Elapsed"),
+  practiceV2ElapsedAutoHint: document.querySelector("#practiceV2ElapsedAutoHint"),
+  practiceV2GradeOmitTime: document.querySelector("#practiceV2GradeOmitTime"),
+  practiceV2OmitTime: document.querySelector("#practiceV2OmitTime"),
+  practiceV2StaleBanner: document.querySelector("#practiceV2StaleBanner"),
+  practiceV2ResetStaleBtn: document.querySelector("#practiceV2ResetStaleBtn"),
   practiceV2Error: document.querySelector("#practiceV2Error"),
+  practiceV2ErrorResetBtn: document.querySelector("#practiceV2ErrorResetBtn"),
   practiceV2SaveBtn: document.querySelector("#practiceV2SaveBtn"),
   practiceV2BackGradeBtn: document.querySelector("#practiceV2BackGradeBtn"),
   practiceV2CompleteTitle: document.querySelector("#practiceV2CompleteTitle"),
@@ -297,13 +377,27 @@ const els = {
   practiceV2CompleteSkill: document.querySelector("#practiceV2CompleteSkill"),
   practiceV2CompleteEvidence: document.querySelector("#practiceV2CompleteEvidence"),
   practiceV2CompleteReview: document.querySelector("#practiceV2CompleteReview"),
+  practiceV2CompleteGoalRow: document.querySelector("#practiceV2CompleteGoalRow"),
+  practiceV2CompleteGoal: document.querySelector("#practiceV2CompleteGoal"),
   practiceV2NextBtn: document.querySelector("#practiceV2NextBtn"),
   practiceV2UndoBtn: document.querySelector("#practiceV2UndoBtn"),
+  toggleFiltersBtn: document.querySelector("#toggleFiltersBtn"),
+  secondaryFiltersRow: document.querySelector("#secondaryFiltersRow"),
+  approachDepthCount: document.querySelector("#approachDepthCount"),
+  approachDepthCopy: document.querySelector("#approachDepthCopy"),
+  problemApproachesList: document.querySelector("#problemApproachesList"),
+  problemGoalsList: document.querySelector("#problemGoalsList"),
+  problemLadderList: document.querySelector("#problemLadderList"),
+  solutionTabPanel: document.querySelector("#solutionTabPanel"),
+  solutionTierInput: document.querySelector("#solutionTierInput"),
   problemDialog: document.querySelector("#problemDialog"),
+  problemDialogStatus: document.querySelector("#problemDialogStatus"),
+  catalogProblemList: document.querySelector("#catalogProblemList"),
   problemForm: document.querySelector("#problemForm"),
   problemId: document.querySelector("#problemId"),
   problemRows: document.querySelector("#problemRows"),
   problemsPanel: document.querySelector("#problemsPanel"),
+  libraryActionStatus: document.querySelector("#libraryActionStatus"),
   qaTools: document.querySelector("#qaTools"),
   resultCount: document.querySelector("#resultCount"),
   resetQaBtn: document.querySelector("#resetQaBtn"),
@@ -326,8 +420,18 @@ const els = {
   reviewSummaryHint: document.querySelector("#reviewSummaryHint"),
   reviewSummaryLabel: document.querySelector("#reviewSummaryLabel"),
   reviewTitle: document.querySelector("#reviewTitle"),
-  recentGradeChart: document.querySelector("#recentGradeChart"),
-  recentGradeEmpty: document.querySelector("#recentGradeEmpty"),
+  memoryActivityPeriod: document.querySelector("#memoryActivityPeriod"),
+  memoryActivityDates: document.querySelector("#memoryActivityDates"),
+  memoryActivityRepCount: document.querySelector("#memoryActivityRepCount"),
+  memoryActivityIndependent: document.querySelector("#memoryActivityIndependent"),
+  memoryActivityDayCount: document.querySelector("#memoryActivityDayCount"),
+  memoryActivityPeak: document.querySelector("#memoryActivityPeak"),
+  memoryActivityMidpoint: document.querySelector("#memoryActivityMidpoint"),
+  memoryActivityPlot: document.querySelector("#memoryActivityPlot"),
+  memoryActivityBars: document.querySelector("#memoryActivityBars"),
+  memoryActivityLabels: document.querySelector("#memoryActivityLabels"),
+  memoryActivityEmpty: document.querySelector("#memoryActivityEmpty"),
+  memoryActivityDetail: document.querySelector("#memoryActivityDetail"),
   masteryBlockers: document.querySelector("#masteryBlockers"),
   savePostGradeNoteBtn: document.querySelector("#savePostGradeNoteBtn"),
   saveLeaderboardOnlyProfileBtn: document.querySelector("#saveLeaderboardOnlyProfileBtn"),
@@ -335,19 +439,22 @@ const els = {
   saveProblemBtn: document.querySelector("#saveProblemBtn"),
   saveStatus: document.querySelector("#saveStatus"),
   searchInput: document.querySelector("#searchInput"),
-  seedBlindBtn: document.querySelector("#seedBlindBtn"),
-  seedNeetcodeBtn: document.querySelector("#seedNeetcodeBtn"),
   settingsNotificationNudge: document.querySelector("#settingsNotificationNudge"),
   setupImportJsonBtn: document.querySelector("#setupImportJsonBtn"),
-  setupSeedBlindBtn: document.querySelector("#setupSeedBlindBtn"),
-  setupSeedNeetcodeBtn: document.querySelector("#setupSeedNeetcodeBtn"),
-  hostedSetup: document.querySelector("#hostedSetup"),
+  firstPracticeSetup: document.querySelector("#firstPracticeSetup"),
+  firstPracticeTitle: document.querySelector("#firstPracticeTitle"),
+  firstPracticeCopy: document.querySelector("#firstPracticeCopy"),
+  firstPracticeImportBtn: document.querySelector("#firstPracticeImportBtn"),
+  firstPracticeTip: document.querySelector("#firstPracticeTip"),
   habitActionBtn: document.querySelector("#habitActionBtn"),
   habitCopy: document.querySelector("#habitCopy"),
   habitRhythm: document.querySelector("#habitRhythm"),
   habitTitle: document.querySelector("#habitTitle"),
   habitToday: document.querySelector("#habitToday"),
   habitWeek: document.querySelector("#habitWeek"),
+  practiceWeekDays: document.querySelector("#practiceWeekDays"),
+  recentPracticeRows: document.querySelector("#recentPracticeRows"),
+  recentPracticeEmpty: document.querySelector("#recentPracticeEmpty"),
   solutionApproachInput: document.querySelector("#solutionApproachInput"),
   solutionExplanationInput: document.querySelector("#solutionExplanationInput"),
   skipNewBtn: document.querySelector("#skipNewBtn"),
@@ -358,7 +465,6 @@ const els = {
   stageReference: document.querySelector("#stageReference"),
   stageReferenceSummary: document.querySelector("#stageReferenceSummary"),
   stageSortBtn: document.querySelector("#stageSortBtn"),
-  evidenceChart: document.querySelector("#evidenceChart"),
   statusFilter: document.querySelector("#statusFilter"),
   statusField: document.querySelector("#statusField"),
   statusFilterLabel: document.querySelector("#statusFilterLabel"),
@@ -375,14 +481,13 @@ const els = {
   undoGradeBtn: document.querySelector("#undoGradeBtn"),
   urlInput: document.querySelector("#urlInput"),
   viewAllTopicsBtn: document.querySelector("#viewAllTopicsBtn"),
-  weeklySolved: document.querySelector("#weeklySolved"),
   spaceComplexityInput: document.querySelector("#spaceComplexityInput"),
   listFilterLabel: document.querySelector("#listFilterLabel"),
   legacyProblemTableHead: document.querySelector("#legacyProblemTableHead"),
   practiceV2ProblemTableHead: document.querySelector("#practiceV2ProblemTableHead"),
 };
 const routeLinks = document.querySelectorAll("[data-route]");
-const dialogTabButtons = document.querySelectorAll("[data-dialog-tab]");
+const dialogTabButtons = [...document.querySelectorAll("[data-dialog-tab]")];
 const dialogTabPanels = document.querySelectorAll("[data-dialog-panel]");
 const tableSortButtons = document.querySelectorAll("[data-table-sort]");
 const tableSortHeaders = document.querySelectorAll("[data-sort-column]");
@@ -391,12 +496,14 @@ const themeModeInputs = document.querySelectorAll("input[name='themeMode']");
 let problems = [];
 let importMeta = null;
 let sessions = [];
+let practiceGoals = [];
+let migratedFromRevision = 0;
 let practiceTelemetry = [];
 let practiceV2Queue = null;
 let recoveryProblemIds = [];
 let algorithmVersion = PRACTICE_V2_ENGINE?.ALGORITHM_VERSION || STATE_V4?.ALGORITHM_VERSION || "readiness-v1";
-let trainingProfile = cloneState(STATE_V4?.DEFAULT_TRAINING_PROFILE || {});
-let practicePlan = cloneState(STATE_V4?.DEFAULT_PRACTICE_PLAN || {});
+let trainingProfile = cloneState(STATE_V5?.DEFAULT_TRAINING_PROFILE || {});
+let practicePlan = cloneState(STATE_V5?.DEFAULT_PRACTICE_PLAN || {});
 let trackerStateExtras = {};
 let dailyPicks = { review: null, newProblem: null };
 let skippedDailyPicks = { review: new Set(), new: new Set() };
@@ -405,9 +512,15 @@ let currentRevision = 0;
 let remoteSaveTail = Promise.resolve();
 let remoteSavePendingCount = 0;
 let remoteStateRefreshInFlight = false;
+let authoritativeStateLoaded = false;
+let hostedSessionBinding = "";
+let sessionChanged = false;
+let isPageUnloading = false;
 let lastRemoteStateRefreshAt = 0;
 let appEnv = { env: "prod", isQa: false, authRequired: false, storageMode: "local", features: { ...DEFAULT_FEATURES } };
 let currentUser = null;
+const dismissedReleaseNotes = new Set();
+let pendingReleaseNotes = false;
 let isHostedAllowed = true;
 let diagnosticsTopicFilter = "";
 let pendingNoteProblemId = "";
@@ -426,9 +539,11 @@ let milestoneDismissTimer = 0;
 let problemDialogInitialValues = null;
 let backfillProblemId = "";
 let backfillDraft = null;
+let backfillReturnTarget = "history";
+let catalogOptionsRendered = false;
 let practiceV2Runtime = PRACTICE_V2_WORKFLOW?.createRuntime() || null;
 let practiceV2FamiliarMutationInFlight = false;
-let practiceV2QueueSyncInFlight = false;
+let practiceV2QueueSyncInFlight = null;
 let currentNewSourceId = els.newSourceSelect.value || "blind75";
 let tableSort = { column: "nextReview", direction: "asc" };
 let leaderboardProfile = {
@@ -450,45 +565,87 @@ let friendPulseData = {
 };
 let friendSearchNonce = 0;
 let leaderboardViewMode = "weekly";
-let pendingLeetcodeImportRows = [];
-let pendingLeetcodeImportPlan = null;
-let pendingLeetcodeImportStages = {};
-let pendingLeetcodeImportExcluded = new Set();
+let pendingLeetcodeImport = null;
+let savingLeetcodeImport = false;
 let leaderboardSort = {
   weekly: { column: "practiceDays", direction: "desc" },
   readiness: { column: "independentSkills", direction: "desc" },
   lifetime: { column: "uniqueGradedProblems", direction: "desc" },
 };
+let memoryActivityDays = 30;
 let notificationConfig = { available: false, configured: false, vapidPublicKey: "", settings: null, reason: "" };
 let currentPushSubscription = null;
+let notificationMutationInFlight = false;
 const themeMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
 
 applyThemePreference(loadThemePreference());
 
-els.addProblemBtn.addEventListener("click", () => openDialog());
-els.openBackfillBtn?.addEventListener("click", openBackfillDialog);
+els.openBackfillBtn?.addEventListener("click", () => openBackfillDialog());
 els.backfillForm?.addEventListener("submit", saveBackfillAttempt);
 els.backfillGrade?.addEventListener("change", () => {
-  updateBackfillReflectionFields();
+  if (backfillDraft && !["green", "yellow"].includes(els.backfillGrade.value)) {
+    Object.assign(backfillDraft, {
+      approachTier: "",
+      ladderTierKey: "",
+      approachTitle: "",
+      timeComplexity: "",
+      spaceComplexity: "",
+      solutionQuality: "unknown",
+    });
+    if (els.backfillSolutionQuality) els.backfillSolutionQuality.value = "unknown";
+    if (els.backfillApproachTitle) els.backfillApproachTitle.value = "";
+    if (els.backfillApproachTime) els.backfillApproachTime.value = "";
+    if (els.backfillApproachSpace) els.backfillApproachSpace.value = "";
+  }
   syncBackfillDraft();
+  updateBackfillReflectionFields();
 });
-els.backfillTimeUntracked?.addEventListener("change", () => {
-  updateBackfillReflectionFields();
+els.backfillLadderPicker?.addEventListener("click", handleBackfillLadderPick);
+els.backfillSolutionQuality?.addEventListener("change", () => {
+  if (backfillDraft && PRACTICE_V2_WORKFLOW) {
+    const selectedQuality = PRACTICE_V2_WORKFLOW.qualityFromApproachTier(backfillDraft.approachTier);
+    if (
+      backfillDraft.approachTier &&
+      backfillDraft.ladderTierKey !== PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY &&
+      selectedQuality !== els.backfillSolutionQuality.value
+    ) {
+      Object.assign(backfillDraft, {
+        approachTier: "",
+        ladderTierKey: "",
+        approachTitle: "",
+        timeComplexity: "",
+        spaceComplexity: "",
+      });
+      if (els.backfillApproachTitle) els.backfillApproachTitle.value = "";
+      if (els.backfillApproachTime) els.backfillApproachTime.value = "";
+      if (els.backfillApproachSpace) els.backfillApproachSpace.value = "";
+    }
+  }
   syncBackfillDraft();
+  updateBackfillReflectionFields();
 });
 [
   els.backfillDate,
   els.backfillElapsed,
-  els.backfillTimeUntracked,
   els.backfillAssistance,
   els.backfillBlocker,
   els.backfillFriction,
-  els.backfillSolutionQuality,
   els.backfillComplexity,
+  els.backfillApproachTitle,
+  els.backfillApproachTime,
+  els.backfillApproachSpace,
   els.backfillNote,
 ].filter(Boolean).forEach((element) => {
-  element.addEventListener("input", syncBackfillDraft);
-  element.addEventListener("change", syncBackfillDraft);
+  element.addEventListener("input", () => {
+    setBackfillError("");
+    syncBackfillDraft();
+    if (element === els.backfillDate) updateBackfillDateHint();
+  });
+  element.addEventListener("change", () => {
+    setBackfillError("");
+    syncBackfillDraft();
+    if (element === els.backfillDate) updateBackfillDateHint();
+  });
 });
 els.backfillCancelBtn?.addEventListener("click", closeBackfillDialogAndReturn);
 els.closeBackfillDialogBtn?.addEventListener("click", closeBackfillDialogAndReturn);
@@ -496,31 +653,87 @@ els.backfillDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeBackfillDialogAndReturn();
 });
+els.titleInput?.addEventListener("input", maybeAutofillNewProblemFromCatalog);
+els.titleInput?.addEventListener("change", maybeAutofillNewProblemFromCatalog);
+els.problemRows?.addEventListener("click", (event) => {
+  const importedHistory = event.target.closest("[data-imported-history]");
+  if (importedHistory) {
+    openImportedLeetcodeProblem(importedHistory.dataset.importedHistory);
+    return;
+  }
+  const editButton = event.target.closest("[data-edit]");
+  if (editButton) {
+    openDialog(editButton.dataset.edit);
+    return;
+  }
+  const backfillButton = event.target.closest("[data-backfill]");
+  if (backfillButton) {
+    void openBackfillDialog(backfillButton.dataset.backfill, "library");
+    return;
+  }
+  const recoveryButton = event.target.closest("[data-recovery-add]");
+  if (recoveryButton) {
+    addToRecoveryLane(recoveryButton.dataset.recoveryAdd);
+    return;
+  }
+  const coldButton = event.target.closest("[data-cold-practice]");
+  if (coldButton) {
+    startColdPractice(coldButton.dataset.coldPractice);
+  }
+});
 els.applyLeetcodeImportBtn?.addEventListener("click", applyLeetcodeProgressImport);
 els.cancelBtn.addEventListener("click", () => els.problemDialog.close());
 els.cancelLeetcodeImportBtn?.addEventListener("click", () => els.leetcodeImportDialog?.close());
 els.closeAttentionDialogBtn.addEventListener("click", () => els.attentionDialog.close());
 els.closeLeetcodeImportDialogBtn?.addEventListener("click", () => els.leetcodeImportDialog?.close());
 els.clearFilterBtn.addEventListener("click", clearDiagnosticsTopicFilter);
+els.resetLibraryFiltersBtn?.addEventListener("click", () => {
+  diagnosticsTopicFilter = "";
+  if (els.searchInput) els.searchInput.value = "";
+  if (els.statusFilter) els.statusFilter.value = "all";
+  if (els.difficultyFilter) els.difficultyFilter.value = "all";
+  if (els.topicFilter) els.topicFilter.value = "all";
+  if (els.listFilter) els.listFilter.value = "all";
+  renderRows(getFilteredProblems());
+});
 els.closeDialogBtn.addEventListener("click", () => els.problemDialog.close());
-els.csvImportInput.addEventListener("change", importCsv);
 els.deleteBtn.addEventListener("click", deleteCurrentProblem);
 els.disableNotificationsBtn?.addEventListener("click", disableNotifications);
 els.enableNotificationsBtn?.addEventListener("click", enableNotifications);
 els.exportBtn.addEventListener("click", exportJson);
+els.releaseNotesBtn?.addEventListener("click", openReleaseNotes);
+els.releaseNotesDialog?.addEventListener("submit", rememberReleaseNotes);
+els.releaseNotesDialog?.addEventListener("cancel", rememberReleaseNotes);
 els.historyList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-delete-history-key]");
   if (button) deleteHistoryEntry(button.dataset.deleteHistoryKey);
 });
 els.habitActionBtn?.addEventListener("click", startMinimumPractice);
 els.jsonImportInput.addEventListener("change", importJson);
-els.leetcodeImportPreview?.addEventListener("click", handleLeetcodeImportPreviewClick);
-els.leetcodeImportPreview?.addEventListener("change", handleLeetcodeImportPreviewChange);
 els.notificationSettingsBtn?.addEventListener("click", openNotificationSettings);
 els.leaderboardHead?.addEventListener("click", (event) => {
+  const infoButton = event.target.closest(".leaderboard-info-btn");
+  if (infoButton) {
+    event.stopPropagation();
+    const opening = infoButton.getAttribute("aria-expanded") !== "true";
+    closeLeaderboardTooltips(infoButton);
+    if (opening) delete infoButton.dataset.tooltipDismissed;
+    else infoButton.dataset.tooltipDismissed = "true";
+    infoButton.setAttribute("aria-expanded", String(opening));
+    infoButton.classList.toggle("is-open", opening);
+    return;
+  }
   const button = event.target.closest("[data-leaderboard-sort]");
   if (button) sortLeaderboard(button.dataset.leaderboardSort);
 });
+for (const eventName of ["pointerleave", "focusout"]) {
+  els.leaderboardHead?.addEventListener(eventName, (event) => {
+    const infoButton = event.target.closest?.(".leaderboard-info-btn");
+    if (infoButton && infoButton.getAttribute("aria-expanded") !== "true") {
+      delete infoButton.dataset.tooltipDismissed;
+    }
+  }, true);
+}
 els.leaderboardDisplayNameInput?.addEventListener("input", () => {
   if (els.pactDisplayNameInput) els.pactDisplayNameInput.value = els.leaderboardDisplayNameInput.value;
   markLeaderboardProfileDirty();
@@ -533,7 +746,18 @@ els.leaderboardSortSelect?.addEventListener("change", () => {
   };
   renderLeaderboard();
 });
-els.leetcodeImportReviewBtn?.addEventListener("click", openLeetcodeImportReview);
+els.leetcodeImportReviewBtn?.addEventListener("click", () => openLeetcodeImportReview());
+els.leetcodeImportGuideBtn?.addEventListener("click", () => openLeetcodeImportReview(true));
+els.emptyLibraryImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
+els.firstPracticeImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
+document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
+  if (!canUseLeetcodeImport() || !isLeetcodeImportEntry()) return;
+  try {
+    sessionStorage.setItem(LEETCODE_IMPORT_SIGN_IN_KEY, "pending");
+  } catch {
+    // The extension can still reopen the import after sign-in.
+  }
+});
 els.pactDisplayNameInput?.addEventListener("input", () => {
   if (els.leaderboardDisplayNameInput) els.leaderboardDisplayNameInput.value = els.pactDisplayNameInput.value;
   markLeaderboardProfileDirty();
@@ -597,14 +821,8 @@ els.recoveryList?.addEventListener("click", (event) => {
 });
 els.reviewRecoveryBtn?.addEventListener("click", () => addToRecoveryLane(dailyPicks.review?.id));
 els.reviewStartAttemptBtn?.addEventListener("click", () => startAttempt("review"));
-els.seedBlindBtn.addEventListener("click", seedBlind75);
-els.seedNeetcodeBtn.addEventListener("click", seedNeetcode150);
-els.seedNeetcode250Btn?.addEventListener("click", seedNeetcode250);
 els.milestoneCloseBtn?.addEventListener("click", hideMilestoneCelebration);
 els.setupImportJsonBtn?.addEventListener("click", () => els.jsonImportInput.click());
-els.setupSeedBlindBtn?.addEventListener("click", seedBlind75);
-els.setupSeedNeetcodeBtn?.addEventListener("click", seedNeetcode150);
-els.setupSeedNeetcode250Btn?.addEventListener("click", seedNeetcode250);
 els.savePostGradeNoteBtn.addEventListener("click", savePostGradeNote);
 els.skipNewBtn.addEventListener("click", () => skipDailyPick("new"));
 els.skipPostGradeNoteBtn.addEventListener("click", clearPostGradeNote);
@@ -613,30 +831,46 @@ els.newStartAttemptBtn?.addEventListener("click", () => startAttempt("new"));
 els.undoGradeBtn.addEventListener("click", handlePostGradeUndo);
 els.practiceV2BeginBtn?.addEventListener("click", beginPracticeV2Rep);
 els.practiceV2RefreshBtn?.addEventListener("click", refreshPracticeV2Recommendation);
-els.practiceV2FamiliarBtn?.addEventListener("click", markPracticeV2Familiar);
-els.practiceV2ChangeBtn?.addEventListener("click", chooseAnotherPracticeV2Rep);
+els.practiceV2DismissGoalBtn?.addEventListener("click", dismissActivePracticeV2Goal);
+els.practiceV2ChangeBtn?.addEventListener("click", openPracticeV2Skip);
+els.practiceV2SkipForm?.addEventListener("input", updatePracticeV2SkipSubmit);
+els.practiceV2SkipForm?.addEventListener("submit", confirmPracticeV2Skip);
+document.querySelector("#practiceV2SkipCancelBtn")?.addEventListener("click", () => els.practiceV2SkipDialog?.close());
 els.practiceV2RestoreBtn?.addEventListener("click", restorePreviousPracticeV2Pick);
 els.practiceV2ReviewDeferredBtn?.addEventListener("click", reviewDeferredPracticeV2Problem);
 els.practiceV2Scope?.addEventListener("input", changePracticeV2Scope);
 els.practiceV2FinishBtn?.addEventListener("click", () => movePracticeV2("finish"));
 els.practiceV2CancelBtn?.addEventListener("click", () => movePracticeV2("cancel"));
+els.practiceV2GradeElapsed?.addEventListener("input", capturePracticeV2GradeElapsed);
+els.practiceV2GradeOmitTime?.addEventListener("change", setPracticeV2OmitTime);
+els.practiceV2OmitTime?.addEventListener("change", setPracticeV2OmitTime);
 els.practiceV2BackAttemptBtn?.addEventListener("click", () => movePracticeV2("back"));
 els.practiceV2ContinueGradeBtn?.addEventListener("click", continuePracticeV2Grade);
 els.practiceV2BackGradeBtn?.addEventListener("click", () => movePracticeV2("back"));
+els.practiceV2ResetStaleBtn?.addEventListener("click", resetStalePracticeV2Rep);
+els.practiceV2ErrorResetBtn?.addEventListener("click", resetStalePracticeV2Rep);
 els.practiceV2ReflectionForm?.addEventListener("submit", savePracticeV2Rep);
+els.practiceV2PickFeedback?.addEventListener("change", capturePracticeV2Reflection);
+els.practiceV2PickOtherInput?.addEventListener("input", capturePracticeV2Reflection);
 els.practiceV2NextBtn?.addEventListener("click", getNextPracticeV2Rep);
 els.practiceV2UndoBtn?.addEventListener("click", undoPracticeV2Rep);
-els.practiceV2Capacity?.addEventListener("change", changePracticeV2Capacity);
-els.practiceV2TimeUntracked?.addEventListener("change", capturePracticeV2Reflection);
+els.practiceV2LadderPicker?.addEventListener("click", handlePracticeV2LadderPick);
+els.practiceV2SaveGoalToggle?.addEventListener("change", capturePracticeV2Reflection);
 [
-  els.practiceV2Elapsed,
+  els.practiceV2GoalOutcome,
   els.practiceV2Assistance,
   els.practiceV2Blocker,
   els.practiceV2Friction,
   els.practiceV2SolutionQuality,
+  els.practiceV2ApproachTitle,
+  els.practiceV2ApproachTime,
+  els.practiceV2ApproachSpace,
   els.practiceV2Note,
   els.practiceV2Complexity,
+  els.practiceV2Elapsed,
 ].forEach((control) => control?.addEventListener("input", capturePracticeV2Reflection));
+els.toggleFiltersBtn?.addEventListener("click", toggleLibrarySecondaryFilters);
+els.solutionTabPanel?.addEventListener("click", handleDialogApproachOrGoalAction);
 document.querySelectorAll("[data-v2-grade]").forEach((button) => {
   button.addEventListener("click", () => selectPracticeV2Grade(button.dataset.v2Grade));
 });
@@ -647,25 +881,81 @@ document.querySelectorAll("[data-leaderboard-view]").forEach((button) => {
     renderLeaderboard();
   });
 });
-dialogTabButtons.forEach((button) => {
+dialogTabButtons.forEach((button, index) => {
   button.addEventListener("click", () => setProblemDialogTab(button.dataset.dialogTab));
-});
-els.attentionTopicRows.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-topic-filter]");
-  if (!button) return;
-  filterDashboardByTopic(button.dataset.topicFilter);
-});
-routeLinks.forEach((link) => {
-  link.addEventListener("click", (event) => {
+  button.addEventListener("keydown", (event) => {
+    const lastIndex = dialogTabButtons.length - 1;
+    const destinations = {
+      ArrowLeft: index === 0 ? lastIndex : index - 1,
+      ArrowRight: index === lastIndex ? 0 : index + 1,
+      Home: 0,
+      End: lastIndex,
+    };
+    if (!Object.hasOwn(destinations, event.key)) return;
     event.preventDefault();
-    navigateToRoute(link.dataset.route);
+    const next = dialogTabButtons[destinations[event.key]];
+    setProblemDialogTab(next.dataset.dialogTab);
+    next.focus();
   });
 });
+for (const list of [els.attentionTopicRows, els.attentionTopics]) {
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-topic-filter]");
+    if (button) filterDashboardByTopic(button.dataset.topicFilter);
+  });
+}
+els.memoryActivityPeriod.addEventListener("click", (event) => {
+  const control = event.target.closest("[data-memory-days]");
+  if (!control || control.getAttribute("aria-pressed") === "true") return;
+  memoryActivityDays = Number(control.dataset.memoryDays);
+  renderMemoryActivity();
+});
+els.memoryActivityBars.addEventListener("click", (event) => {
+  const day = event.target.closest("[data-memory-date]");
+  if (day) selectMemoryActivityDay(day);
+});
+els.memoryActivityBars.addEventListener("keydown", (event) => {
+  const day = event.target.closest("[data-memory-date]");
+  if (!day) return;
+  const next = {
+    ArrowLeft: day.previousElementSibling,
+    ArrowRight: day.nextElementSibling,
+    Home: els.memoryActivityBars.firstElementChild,
+    End: els.memoryActivityBars.lastElementChild,
+  }[event.key];
+  if (!next) return;
+  event.preventDefault();
+  selectMemoryActivityDay(next);
+  next.focus();
+});
+[...routeLinks, ...document.querySelectorAll("[data-workspace-route]")].forEach((link) => {
+  link.addEventListener("click", (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (els.releaseNotesDialog?.contains(link)) {
+      rememberReleaseNotes();
+      els.releaseNotesDialog.close();
+    }
+    navigateToRoute(link.dataset.route || link.dataset.workspaceRoute);
+  });
+});
+els.themeShortcut?.addEventListener("click", () => {
+  setThemePreference(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+});
+window.addEventListener("pagehide", () => { isPageUnloading = true; });
+window.addEventListener("beforeunload", () => { isPageUnloading = true; });
+window.addEventListener("pageshow", () => { isPageUnloading = false; });
 window.addEventListener("popstate", renderAppRoute);
 window.addEventListener("message", handleLeetcodeExtensionMessage);
-window.addEventListener("focus", refreshHostedStateIfIdle);
+window.addEventListener("focus", checkHostedSessionThenRefresh);
+document.addEventListener("click", (event) => {
+  if (!event.target.closest?.(".leaderboard-info-btn")) closeLeaderboardTooltips();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeLeaderboardTooltips(null, { dismissActive: true });
+});
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") refreshHostedStateIfIdle();
+  if (document.visibilityState === "visible") checkHostedSessionThenRefresh();
 });
 
 document.querySelectorAll(".grade-actions").forEach((group) => {
@@ -720,6 +1010,8 @@ if (themeMedia?.addEventListener) {
   themeMedia.addListener(handleSystemThemeChange);
 }
 
+document.querySelector("#sessionChangedRetryBtn").addEventListener("click", () => window.location.reload());
+document.querySelector("#startupRetryBtn").addEventListener("click", () => window.location.reload());
 initApp();
 
 function loadThemePreference() {
@@ -747,6 +1039,11 @@ function applyThemePreference(mode) {
   document.documentElement.dataset.themePreference = preference;
   document.documentElement.dataset.theme = resolvedTheme;
   document.documentElement.style.colorScheme = resolvedTheme;
+  if (els.themeShortcut) {
+    const label = `Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`;
+    els.themeShortcut.setAttribute("aria-label", label);
+    els.themeShortcut.title = label;
+  }
 
   const metaTheme = document.querySelector("meta[name='theme-color']");
   if (metaTheme) metaTheme.setAttribute("content", resolvedTheme === "dark" ? "#0c1110" : "#f7f8f6");
@@ -795,7 +1092,7 @@ function syncLeaderboardTabPreference() {
       ? "Leaderboard is available in hosted and QA mode."
       : showTab
         ? "Leaderboard is visible in navigation."
-        : "Leaderboard is hidden from navigation. Your opt-in setting is unchanged.";
+        : "Hidden from navigation. Turn on above to view rankings or edit your Leaderboard profile.";
   }
 }
 
@@ -805,33 +1102,65 @@ function canShowLeaderboardTab() {
 
 async function initApp() {
   setSaveStatus("loading", "Loading saved data...");
-  appEnv = await loadAppEnv();
-  const sessionInfo = await loadSessionInfo();
+  try {
+    appEnv = await loadAppEnv();
+  } catch {
+    showStartupError("Could not load tracker configuration. Check your connection and try again.");
+    return;
+  }
+  let sessionInfo;
+  try {
+    sessionInfo = await loadSessionInfo();
+  } catch {
+    showStartupError("Could not verify your signed-in session. Please try again.");
+    return;
+  }
   currentUser = sessionInfo.user || null;
   isHostedAllowed = !appEnv.authRequired || Boolean(sessionInfo.allowed);
-  renderAuthState(sessionInfo);
-  if (appEnv.authRequired && (!sessionInfo.authenticated || !sessionInfo.allowed)) return;
+  if (appEnv.authRequired && sessionInfo.authenticated &&
+      (typeof sessionInfo.sessionBinding !== "string" || !sessionInfo.sessionBinding.trim())) {
+    showStartupError("Could not verify your signed-in session. Please try again.");
+    return;
+  }
+  hostedSessionBinding = sessionInfo.sessionBinding || "";
+  if (appEnv.authRequired && (!sessionInfo.authenticated || !sessionInfo.allowed)) {
+    renderAuthState(sessionInfo);
+    return;
+  }
   await loadLeaderboardProfile();
   if (canUseFriendPulse()) await loadFriendPulseData();
   if (canUsePhoneReminders()) await loadNotificationConfig();
 
+  if (sessionChanged) return;
   renderQaTools();
   renderDataManagementInfo();
   syncLeaderboardTabPreference();
   const localProblems = appEnv.authRequired ? [] : loadProblemsFromStorage();
   const localImportMeta = appEnv.authRequired ? null : loadJson(IMPORT_META_KEY, null);
   const localSessions = appEnv.authRequired ? [] : loadJson(SESSION_KEY, []);
+  const localPracticeGoals = appEnv.authRequired ? [] : loadJson("leetcode-tracker.practice-goals.v1", []);
   const localPracticeTelemetry = appEnv.authRequired ? [] : loadJson(PRACTICE_TELEMETRY_KEY, []);
   const localRecoveryProblemIds = appEnv.authRequired ? [] : loadJson(RECOVERY_LANE_KEY, []);
-  const remoteState = await loadRemoteState();
+  let remoteState;
+  try {
+    remoteState = await loadRemoteState();
+  } catch {
+    if (!sessionChanged) showStartupError("Could not load your tracker data. Check your connection and try again.");
+    return;
+  }
+  if (sessionChanged) return;
+  authoritativeStateLoaded = true;
+  renderAuthState(sessionInfo);
 
   const hasRemoteData =
     remoteState &&
     (
       remoteState.savedAt ||
       remoteState.importMeta ||
+      remoteState.leetcodeImportHistory?.length > 0 ||
       remoteState.problems?.length > 0 ||
       remoteState.sessions?.length > 0 ||
+      remoteState.practiceGoals?.length > 0 ||
       remoteState.practiceTelemetry?.length > 0 ||
       remoteState.practicePlan?.onboardingComplete
     );
@@ -843,6 +1172,7 @@ async function initApp() {
     problems = localProblems;
     importMeta = localImportMeta;
     sessions = Array.isArray(localSessions) ? localSessions : [];
+    practiceGoals = Array.isArray(localPracticeGoals) ? localPracticeGoals : [];
     practiceTelemetry = Array.isArray(localPracticeTelemetry) ? localPracticeTelemetry : [];
     recoveryProblemIds = normalizeRecoveryProblemIds(localRecoveryProblemIds);
     if (appEnv.authRequired) {
@@ -855,10 +1185,19 @@ async function initApp() {
     }
   }
 
+  pendingReleaseNotes = Boolean(appEnv.authRequired && (practicePlan.onboardingComplete || importMeta ||
+    getLeetcodeHistory().length || sessions.some((entry) => isProperGrade(entry.grade)) || problems.some(hasProperGradeHistory)));
   restoreColdWorkflowSession();
   restorePracticeV2Runtime();
+  resumeLeetcodeImportSignIn();
+  renderLeetcodeImportControls();
   render();
   renderAppRoute();
+}
+
+function showStartupError(message) {
+  document.querySelector("#startupErrorMessage").textContent = message;
+  document.querySelector("#startupError").hidden = false;
 }
 
 function applyRemoteState(state) {
@@ -866,20 +1205,28 @@ function applyRemoteState(state) {
   problems = cloneState(migrated.problems);
   importMeta = cloneState(migrated.importMeta);
   sessions = cloneState(migrated.sessions);
+  practiceGoals = cloneState(migrated.practiceGoals || []);
   practiceTelemetry = cloneState(migrated.practiceTelemetry);
   practiceV2Queue = normalizeSharedPracticeV2Queue(migrated.practiceV2Queue);
   recoveryProblemIds = normalizeRecoveryProblemIds(migrated.recoveryProblemIds);
   algorithmVersion = migrated.algorithmVersion || activePracticeAlgorithmVersion();
   trainingProfile = cloneState(migrated.trainingProfile);
-  practicePlan = cloneState(migrated.practicePlan);
+  practicePlan = { ...cloneState(migrated.practicePlan), problemPreference: "smart" };
   trackerStateExtras = extractTrackerStateExtras(migrated);
+  if (trackerStateExtras.leetcodeImportHistory !== undefined) {
+    trackerStateExtras.leetcodeImportHistory = window.LeetcodeSessionHistory.mergeEntries([], trackerStateExtras.leetcodeImportHistory);
+  }
   lastServerSavedAt = migrated.savedAt || "";
   currentRevision = Number(migrated.revision || 0);
+  migratedFromRevision = Number(state?.migratedFromRevision || migrated.migratedFromRevision || 0);
 }
 
 function migrateTrackerState(state) {
-  if (!STATE_V4) throw new Error("Tracker state migration module is unavailable");
-  return STATE_V4.migrateStateToV4(state, { timezone: browserTimezone() });
+  if (!STATE_V5) throw new Error("Tracker state migration module is unavailable");
+  if (typeof STATE_V5.migrateStateToV5 === "function") {
+    return STATE_V5.migrateStateToV5(state, { timezone: browserTimezone(), catalog: BUILT_IN_CATALOG });
+  }
+  return STATE_V5.migrateStateToV4(state, { timezone: browserTimezone(), catalog: BUILT_IN_CATALOG });
 }
 
 function browserTimezone() {
@@ -895,9 +1242,11 @@ function extractTrackerStateExtras(state) {
     "version",
     "savedAt",
     "revision",
+    "migratedFromRevision",
     "importMeta",
     "problems",
     "sessions",
+    "practiceGoals",
     "practiceTelemetry",
     "practiceV2Queue",
     "recoveryProblemIds",
@@ -913,15 +1262,18 @@ function extractTrackerStateExtras(state) {
   );
 }
 
-function buildTrackerStatePayload(overrides = {}) {
+function buildTrackerStatePayload(overrides = {}, { includeImportHistory = true } = {}) {
+  const { leetcodeImportHistory, ...extras } = trackerStateExtras;
   const migrated = migrateTrackerState({
-    ...trackerStateExtras,
+    ...extras,
+    ...(includeImportHistory && leetcodeImportHistory ? { leetcodeImportHistory } : {}),
     version: EXPORT_VERSION,
     savedAt: overrides.savedAt ?? lastServerSavedAt ?? null,
     revision: overrides.revision ?? currentRevision,
     importMeta,
     problems,
     sessions,
+    practiceGoals,
     practiceTelemetry,
     practiceV2Queue,
     recoveryProblemIds,
@@ -974,9 +1326,13 @@ function coldWorkflowOwner() {
   return currentUser?.id || currentUser?.email || (appEnv.isQa ? "qa" : "local");
 }
 
+function coldWorkflowStorageKey() {
+  return `${COLD_WORKFLOW_SESSION_KEY}.${coldWorkflowOwner()}`;
+}
+
 function persistColdWorkflowSession() {
   try {
-    sessionStorage.setItem(COLD_WORKFLOW_SESSION_KEY, JSON.stringify({
+    sessionStorage.setItem(coldWorkflowStorageKey(), JSON.stringify({
       owner: coldWorkflowOwner(),
       selectedProblemId: coldPracticeProblemId || "",
       activeAttempt: activeAttempt || null,
@@ -991,7 +1347,15 @@ function persistColdWorkflowSession() {
 function restoreColdWorkflowSession() {
   let saved = null;
   try {
-    saved = JSON.parse(sessionStorage.getItem(COLD_WORKFLOW_SESSION_KEY) || "null");
+    saved = JSON.parse(sessionStorage.getItem(coldWorkflowStorageKey()) || "null");
+    if (!saved) {
+      const legacy = JSON.parse(sessionStorage.getItem(COLD_WORKFLOW_SESSION_KEY) || "null");
+      if (legacy?.owner === coldWorkflowOwner()) {
+        saved = legacy;
+        sessionStorage.setItem(coldWorkflowStorageKey(), JSON.stringify(legacy));
+        sessionStorage.removeItem(COLD_WORKFLOW_SESSION_KEY);
+      }
+    }
   } catch {
     saved = null;
   }
@@ -1053,7 +1417,7 @@ function clearColdWorkflowSession() {
   activeAttempt = null;
   coldGradeDraft = null;
   try {
-    sessionStorage.removeItem(COLD_WORKFLOW_SESSION_KEY);
+    sessionStorage.removeItem(coldWorkflowStorageKey());
   } catch {
     // Nothing else to clear.
   }
@@ -1077,6 +1441,7 @@ function persist() {
 }
 
 function blockTrackerMutationWhileSaving() {
+  if (!authoritativeStateLoaded || sessionChanged) return true;
   if (remoteSavePendingCount <= 0) return false;
   setSaveStatus(
     "saving",
@@ -1092,6 +1457,7 @@ function captureTrackerMutationState() {
     problems: cloneState(problems),
     importMeta: importMeta ? cloneState(importMeta) : null,
     sessions: cloneState(sessions),
+    practiceGoals: cloneState(practiceGoals),
     practiceTelemetry: cloneState(practiceTelemetry),
     practiceV2Queue: practiceV2Queue ? cloneState(practiceV2Queue) : null,
     recoveryProblemIds: cloneState(recoveryProblemIds),
@@ -1114,6 +1480,7 @@ function restoreTrackerMutationState(snapshot) {
   problems = snapshot.problems;
   importMeta = snapshot.importMeta;
   sessions = snapshot.sessions;
+  practiceGoals = Array.isArray(snapshot.practiceGoals) ? snapshot.practiceGoals : [];
   practiceTelemetry = snapshot.practiceTelemetry;
   practiceV2Queue = snapshot.practiceV2Queue;
   recoveryProblemIds = snapshot.recoveryProblemIds;
@@ -1151,12 +1518,10 @@ function setProblemMutationBusy(busy, label = "Saving...") {
 
 function setSettingsDataMutationBusy(busy) {
   settingsDataMutationInFlight = busy;
-  [els.seedBlindBtn, els.seedNeetcodeBtn, els.setupSeedBlindBtn, els.setupSeedNeetcodeBtn, els.applyLeetcodeImportBtn]
-    .filter(Boolean)
-    .forEach((button) => {
-      button.disabled = busy;
-    });
-  if (els.csvImportInput) els.csvImportInput.disabled = busy;
+  if (els.applyLeetcodeImportBtn) {
+    els.applyLeetcodeImportBtn.disabled = busy;
+    els.applyLeetcodeImportBtn.textContent = savingLeetcodeImport ? "Saving…" : "Save import";
+  }
   if (els.jsonImportInput) els.jsonImportInput.disabled = busy;
 }
 
@@ -1171,44 +1536,96 @@ function setPostGradeMutationBusy(busy) {
 }
 
 function writeBrowserFallbackState() {
-  if (!appEnv.authRequired) {
+  if (!authoritativeStateLoaded || appEnv.authRequired) return;
+  try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(problems));
     localStorage.setItem(SESSION_KEY, JSON.stringify(sessions));
+    localStorage.setItem("leetcode-tracker.practice-goals.v1", JSON.stringify(practiceGoals));
     localStorage.setItem(PRACTICE_TELEMETRY_KEY, JSON.stringify(practiceTelemetry));
     localStorage.setItem(RECOVERY_LANE_KEY, JSON.stringify(recoveryProblemIds));
     if (importMeta) localStorage.setItem(IMPORT_META_KEY, JSON.stringify(importMeta));
     else localStorage.removeItem(IMPORT_META_KEY);
+  } catch {
+    // The local server can save even when the browser cache is full or disabled.
+  }
+}
+
+function lockChangedSession() {
+  if (sessionChanged) return;
+  // Keep the original owner and its local draft while disabling this tab.
+  if (authoritativeStateLoaded) {
+    if (practiceV2Runtime && ["reflecting", "saving"].includes(practiceV2Runtime.phase)) capturePracticeV2Reflection();
+    persistColdWorkflowSession();
+    persistPracticeV2Runtime();
+  }
+  sessionChanged = true;
+  authoritativeStateLoaded = false;
+  isHostedAllowed = false;
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  document.documentElement.classList.add("session-changed");
+  document.querySelector("#sessionChangedView").hidden = false;
+  document.querySelector("#sessionChangedRetryBtn").focus();
+}
+
+async function trackerFetch(input, options = {}) {
+  const url = new URL(input, window.location.origin);
+  if (url.origin !== window.location.origin) throw new Error("Cross-origin tracker request rejected");
+  if (sessionChanged) throw new Error("Session changed");
+  const headers = new Headers(options.headers || {});
+  if (appEnv.authRequired) {
+    if (!hostedSessionBinding) throw new Error("Missing session binding");
+    headers.set("X-Tracker-Session", hostedSessionBinding);
+  }
+  const response = await fetch(url.href, { ...options, headers });
+  if (sessionChanged) throw new Error("Session changed");
+  if (appEnv.authRequired && response.status === 401) {
+    lockChangedSession();
+    throw new Error("Session changed");
+  }
+  if (appEnv.authRequired && (response.status === 409 || response.status === 403)) {
+    const body = await response.clone().json().catch(() => null);
+    if (body?.code === "session_changed" ||
+        (response.status === 403 && body?.error === "This account is not invited to the private beta")) {
+      lockChangedSession();
+      throw new Error("Session changed");
+    }
+  }
+  return response;
+}
+
+async function checkHostedSessionThenRefresh() {
+  if (!appEnv.authRequired || !hostedSessionBinding || sessionChanged) return;
+  try {
+    const response = await fetch("/api/me", { cache: "no-store" });
+    if (!response.ok) return;
+    const session = await response.json();
+    if (!session.authenticated || !session.allowed || session.sessionBinding !== hostedSessionBinding) {
+      lockChangedSession();
+      return;
+    }
+    await refreshHostedStateIfIdle();
+  } catch {
+    // Network failures do not authorize switching accounts or discarding work.
   }
 }
 
 async function loadRemoteState() {
-  try {
-    const response = await fetch(API_STATE_URL, { cache: "no-store" });
-    if (!response.ok) return null;
-    const state = await response.json();
-    return Array.isArray(state.problems) ? state : null;
-  } catch {
-    return null;
-  }
+  const response = await trackerFetch(API_STATE_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error("Tracker state unavailable");
+  const state = await response.json();
+  if (!state || !Array.isArray(state.problems)) throw new Error("Invalid tracker state");
+  return state;
 }
 
 async function refreshHostedStateIfIdle() {
-  if (!appEnv.authRequired || !isHostedAllowed || remoteStateRefreshInFlight || remoteSavePendingCount > 0) return;
+  if (!appEnv.authRequired || remoteStateRefreshInFlight || !canApplyHostedRefresh()) return;
   if (Date.now() - lastRemoteStateRefreshAt < 1000) return;
-
-  const practiceV2Phase = practiceV2Runtime?.phase || "ready";
-  const hasUnfinishedWork = ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Phase)
-    || Boolean(activeAttempt)
-    || Boolean(coldGradeDraft)
-    || Boolean(els.problemDialog?.open)
-    || Boolean(els.leetcodeImportDialog?.open);
-  if (hasUnfinishedWork) return;
 
   remoteStateRefreshInFlight = true;
   lastRemoteStateRefreshAt = Date.now();
   try {
     const remoteState = await loadRemoteState();
-    if (remoteSavePendingCount > 0) return;
+    if (!canApplyHostedRefresh()) return;
     const remoteRevision = Number(remoteState?.revision || 0);
     if (!remoteState || remoteRevision <= currentRevision) return;
 
@@ -1221,19 +1638,28 @@ async function refreshHostedStateIfIdle() {
     }
     setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
     render();
+  } catch {
+    // Keep the currently loaded state and any in-progress work on refresh failure.
   } finally {
     remoteStateRefreshInFlight = false;
   }
 }
 
+function canApplyHostedRefresh() {
+  return isHostedAllowed && authoritativeStateLoaded && !sessionChanged && remoteSavePendingCount === 0
+    && !["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime?.phase)
+    && !activeAttempt && !coldGradeDraft && !pendingNoteProblemId
+    && ![els.problemDialog, els.backfillDialog, els.leetcodeImportDialog, els.practiceV2SkipDialog].some((dialog) => dialog?.open);
+}
+
 async function loadAppEnv() {
-  try {
-    const response = await fetch(API_ENV_URL, { cache: "no-store" });
-    if (!response.ok) throw new Error("Environment unavailable");
-    return normalizeAppEnv(await response.json());
-  } catch {
-    return normalizeAppEnv({ env: "prod", isQa: false });
-  }
+  const response = await fetch(API_ENV_URL, { cache: "no-store" });
+  if (!response.ok) throw new Error("Environment unavailable");
+  const env = await response.json();
+  if (!env || typeof env.authRequired !== "boolean" || typeof env.isQa !== "boolean" ||
+      !["local", "cloud"].includes(env.storageMode) ||
+      (env.storageMode === "cloud") !== env.authRequired) throw new Error("Invalid environment");
+  return normalizeAppEnv(env);
 }
 
 function normalizeAppEnv(env) {
@@ -1242,6 +1668,8 @@ function normalizeAppEnv(env) {
     isQa: Boolean(env?.isQa),
     authRequired: Boolean(env?.authRequired),
     storageMode: env?.storageMode || "local",
+    releaseNotes: env?.releaseNotes || null,
+    pastReleaseNotes: Array.isArray(env?.pastReleaseNotes) ? env.pastReleaseNotes : [],
     features: {
       ...DEFAULT_FEATURES,
       ...(env?.features || {}),
@@ -1258,7 +1686,31 @@ function canUseFriendPulse() {
 }
 
 function canUseLeetcodeImport() {
-  return isFeatureEnabled("leetcodeImport");
+  return appEnv.authRequired && isFeatureEnabled("leetcodeImport");
+}
+
+function isLeetcodeImportEntry(url = new URL(window.location.href)) {
+  return url.searchParams.get("from") === "leetcode-import";
+}
+
+function hasLeetcodeImportSignIn() {
+  try {
+    return sessionStorage.getItem(LEETCODE_IMPORT_SIGN_IN_KEY) === "pending";
+  } catch {
+    return false;
+  }
+}
+
+function resumeLeetcodeImportSignIn() {
+  if (!appEnv.authRequired || !hasLeetcodeImportSignIn()) return;
+  try {
+    sessionStorage.removeItem(LEETCODE_IMPORT_SIGN_IN_KEY);
+  } catch {
+    // The same tab can still show the import instructions.
+  }
+  if (canUseLeetcodeImport() && ["/", "/index.html"].includes(window.location.pathname)) {
+    window.history.replaceState({}, "", "/settings?from=leetcode-import");
+  }
 }
 
 function canUsePhoneReminders() {
@@ -1272,13 +1724,13 @@ function canUseRecoveryLane() {
 async function loadSessionInfo() {
   if (!appEnv.authRequired) return { authRequired: false, authenticated: true, allowed: true, user: null };
 
-  try {
-    const response = await fetch("/api/me", { cache: "no-store" });
-    if (!response.ok) throw new Error("Session unavailable");
-    return await response.json();
-  } catch {
-    return { authRequired: true, authenticated: false, allowed: false, user: null };
+  const response = await fetch("/api/me", { cache: "no-store" });
+  if (!response.ok) throw new Error("Session unavailable");
+  const info = await response.json();
+  if (typeof info?.authenticated !== "boolean" || typeof info?.allowed !== "boolean") {
+    throw new Error("Invalid session response");
   }
+  return info;
 }
 
 function renderAuthState(sessionInfo) {
@@ -1287,10 +1739,16 @@ function renderAuthState(sessionInfo) {
   const showApp = !needsLogin && !denied;
 
   els.authView.hidden = !needsLogin;
+  els.authFailureStatus.hidden = !needsLogin || new URLSearchParams(window.location.search).get("auth") !== "failed";
+  const importSignInHint = document.querySelector("#authLeetcodeImportHint");
+  if (importSignInHint) {
+    importSignInHint.hidden = !needsLogin || !canUseLeetcodeImport() ||
+      (!isLeetcodeImportEntry() && !hasLeetcodeImportSignIn());
+  }
   els.notInvitedView.hidden = !denied;
   els.appTopbar.hidden = !showApp;
+  if (els.workspaceHeading) els.workspaceHeading.hidden = !showApp;
   if (els.appStatusStrip) els.appStatusStrip.hidden = !showApp;
-  els.hostedSetup.hidden = true;
   els.dashboardView.hidden = !showApp;
   if (els.libraryView) els.libraryView.hidden = true;
   els.diagnosticsView.hidden = true;
@@ -1314,9 +1772,11 @@ function renderAuthState(sessionInfo) {
 async function logout() {
   if (!appEnv.authRequired) return;
   try {
-    await fetch("/auth/logout", { method: "POST" });
-  } finally {
+    const response = await trackerFetch("/auth/logout", { method: "POST" });
+    if (!response.ok) throw new Error("Logout failed");
     window.location.href = "/index.html";
+  } catch {
+    if (!sessionChanged) window.alert("Could not sign out. Please try again.");
   }
 }
 
@@ -1333,7 +1793,7 @@ async function resetQaData() {
   setSaveStatus("saving", "Resetting QA data...");
 
   try {
-    const response = await fetch(API_RESET_QA_URL, { method: "POST" });
+    const response = await trackerFetch(API_RESET_QA_URL, { method: "POST" });
     if (!response.ok) throw new Error("QA reset failed");
     const state = await response.json();
     applyRemoteState(state);
@@ -1348,10 +1808,15 @@ async function resetQaData() {
 }
 
 function saveRemoteState() {
+  if (!authoritativeStateLoaded || sessionChanged) return Promise.resolve({ ok: false, conflict: false, revision: currentRevision });
   const stateSnapshot = buildTrackerStatePayload({ savedAt: new Date().toISOString() });
+  return enqueueRemoteSave(() => performRemoteStateSave(stateSnapshot));
+}
+
+function enqueueRemoteSave(write) {
   remoteSavePendingCount += 1;
   const operation = remoteSaveTail
-    .then(() => performRemoteStateSave(stateSnapshot))
+    .then(write)
     .finally(() => {
       remoteSavePendingCount = Math.max(0, remoteSavePendingCount - 1);
     });
@@ -1368,13 +1833,13 @@ async function performRemoteStateSave(stateSnapshot) {
 
   setSaveStatus("saving", appEnv.authRequired ? "Saving to your cloud account..." : "Saving to local file...");
   try {
-    const response = await fetch(API_STATE_URL, {
+    const response = await trackerFetch(API_STATE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     if (response.status === 409) {
-      setSaveStatus("warning", "Cloud save conflict. Another tab or device saved newer data. Export if needed, then reload.");
+      setSaveStatus("warning", "Another tab or device saved newer tracker data. Reload before saving again.");
       return { ok: false, conflict: true, revision: currentRevision };
     }
     if (!response.ok) throw new Error("Save failed");
@@ -1392,13 +1857,16 @@ async function performRemoteStateSave(stateSnapshot) {
     if (practiceV2Runtime?.phase === "ready") renderPracticeV2();
     if (canUseFriendPulse()) loadFriendPulseData().then(renderFriendPulse);
     return { ok: true, revision: currentRevision, savedAt: lastServerSavedAt };
-  } catch {
+  } catch (error) {
+    if (isPageUnloading || error?.name === "AbortError") {
+      return { ok: false, conflict: false, aborted: true, revision: currentRevision };
+    }
     setSaveStatus(
       "warning",
       appEnv.authRequired ? "Cloud save failed. Your account was not updated." : "Local file save failed. The change was not kept.",
     );
     console.warn("Could not save tracker data to the server.");
-    return { ok: false, conflict: false, revision: currentRevision };
+    return { ok: false, conflict: false, aborted: false, revision: currentRevision };
   }
 }
 
@@ -1424,18 +1892,24 @@ function navigateToRoute(route) {
     leaderboard: "/leaderboard",
     pacts: "/pacts",
     data: "/settings",
+    changelog: "/changelog",
   };
   const path = paths[targetRoute] || paths.dashboard;
-  if (window.location.pathname !== path) window.history.pushState({}, "", path);
+  const changed = window.location.pathname !== path;
+  if (changed) window.history.pushState({}, "", path);
   renderAppRoute();
+  if (changed && targetRoute === "changelog") els.workspaceTitle?.focus({ preventScroll: true });
+  if (changed) window.scrollTo(0, 0);
 }
 
 function getCurrentRoute() {
-  if (window.location.pathname === "/leaderboard") return canShowLeaderboardTab() ? "leaderboard" : "dashboard";
-  if (window.location.pathname === "/pacts") return canUseFriendPulse() ? "pacts" : "dashboard";
-  if (window.location.pathname === "/library") return "library";
-  if (window.location.pathname === "/diagnostics" || window.location.pathname === "/memory") return "diagnostics";
-  return window.location.pathname === "/data-management" || window.location.pathname === "/settings" ? "data" : "dashboard";
+  const route = window.location.pathname.replace(/\/$/, "");
+  if (route === "/leaderboard") return canShowLeaderboardTab() ? "leaderboard" : "dashboard";
+  if (route === "/pacts") return canUseFriendPulse() ? "pacts" : "dashboard";
+  if (route === "/library") return "library";
+  if (route === "/changelog") return "changelog";
+  if (route === "/diagnostics" || route === "/memory") return "diagnostics";
+  return route === "/data-management" || route === "/settings" ? "data" : "dashboard";
 }
 
 function renderAppRoute() {
@@ -1447,18 +1921,26 @@ function renderAppRoute() {
     window.history.replaceState({}, "", "/index.html");
   }
   const route = getCurrentRoute();
+  const isChangelogRoute = route === "changelog";
+  const activeNav = [...routeLinks].find((link) => link.dataset.route === route);
+  if (els.workspaceTitle) els.workspaceTitle.textContent = isChangelogRoute ? "Changelog" : activeNav?.firstElementChild?.textContent || "Practice";
+  if (els.practiceDate) {
+    els.practiceDate.hidden = route !== "dashboard";
+    els.practiceDate.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  }
   const isLibraryRoute = route === "library";
   const isDataRoute = route === "data";
   const isDiagnosticsRoute = route === "diagnostics";
   const isLeaderboardRoute = route === "leaderboard";
   const isPactsRoute = route === "pacts";
 
-  els.dashboardView.hidden = isLibraryRoute || isDataRoute || isDiagnosticsRoute || isLeaderboardRoute || isPactsRoute;
+  els.dashboardView.hidden = route !== "dashboard";
   if (els.libraryView) els.libraryView.hidden = !isLibraryRoute;
   els.diagnosticsView.hidden = !isDiagnosticsRoute;
   if (els.leaderboardView) els.leaderboardView.hidden = !isLeaderboardRoute;
   if (els.pactsView) els.pactsView.hidden = !isPactsRoute;
   els.dataManagementView.hidden = !isDataRoute;
+  if (els.changelogView) els.changelogView.hidden = !isChangelogRoute;
   if (isLeaderboardRoute || isPactsRoute) {
     const loaders = [loadLeaderboardData()];
     if (canUseFriendPulse()) loaders.push(loadFriendPulseData());
@@ -1469,29 +1951,104 @@ function renderAppRoute() {
     });
   }
 
-  let activeRouteLink = null;
   routeLinks.forEach((link) => {
     const isActive = link.dataset.route === route;
     link.classList.toggle("active", isActive);
     if (isActive) {
       link.setAttribute("aria-current", "page");
-      activeRouteLink = link;
     } else {
       link.removeAttribute("aria-current");
     }
   });
-  if (activeRouteLink) {
+  if (activeNav) {
     requestAnimationFrame(() => {
-      activeRouteLink.scrollIntoView({ block: "nearest", inline: "center" });
+      activeNav.scrollIntoView({ block: "nearest", inline: "center" });
     });
   }
+  if (isLibraryRoute) renderRows(getFilteredProblems());
+  if (isDataRoute) updateLeetcodeImportStatus();
+  if (isChangelogRoute && els.changelogView) renderChangelog();
   if (route === "dashboard") {
-    if (coldGradeDraft) resumeColdGradeDraft();
-    else resumePendingColdBenchmark();
+    if (!isFeatureEnabled("practiceV2")) {
+      if (coldGradeDraft) resumeColdGradeDraft();
+      else resumePendingColdBenchmark();
+    }
+    maybeShowReleaseNotes();
+  }
+}
+
+function releaseNotesStorageKey() {
+  return `${SEEN_RELEASE_NOTES_KEY}.${coldWorkflowOwner()}.${appEnv.releaseNotes.id}`;
+}
+
+function maybeShowReleaseNotes() {
+  if (!pendingReleaseNotes || !appEnv.releaseNotes?.id || !authoritativeStateLoaded || sessionChanged ||
+      getCurrentRoute() !== "dashboard" || els.dashboardView.hidden ||
+      !isHostedAllowed || isLeetcodeImportEntry() || hasLeetcodeImportSignIn() ||
+      pendingNoteProblemId || activeAttempt || coldGradeDraft || practiceV2FamiliarMutationInFlight ||
+      (isFeatureEnabled("practiceV2") && practiceV2Runtime?.phase !== "ready")) return;
+  const key = releaseNotesStorageKey();
+  if (dismissedReleaseNotes.has(key) || loadJson(key, false)) pendingReleaseNotes = false;
+  else openReleaseNotes();
+}
+
+function openReleaseNotes() {
+  const release = appEnv.releaseNotes;
+  if (!els.releaseNotesDialog || !release?.id || !release.updates?.length || document.querySelector("dialog[open]")) return;
+  els.releaseNotesLabel.textContent = release.label;
+  els.releaseNotesUpdates.replaceChildren(...buildReleaseUpdates(release));
+  els.releaseNotesDialog.showModal();
+}
+
+function buildReleaseUpdates(release) {
+  return release.updates.map(({ area, title, description }) => {
+    const item = document.createElement("li");
+    const label = document.createElement("p");
+    const content = document.createElement("div");
+    const heading = document.createElement("h3");
+    const detail = document.createElement("p");
+    label.textContent = area;
+    heading.textContent = title;
+    detail.textContent = description;
+    content.append(heading, detail);
+    item.append(label, content);
+    return item;
+  });
+}
+
+function renderChangelog() {
+  const releases = [appEnv.releaseNotes, ...(appEnv.pastReleaseNotes || [])].filter((release) => release?.updates?.length);
+  if (!releases.length) {
+    els.changelogView.textContent = "No release notes yet.";
+    return;
+  }
+  els.changelogView.replaceChildren(...releases.map((release) => {
+    const card = document.createElement("article");
+    card.className = "panel changelog-release";
+    const heading = document.createElement("h2");
+    heading.textContent = release.label;
+    const updates = document.createElement("ul");
+    updates.className = "release-notes-updates";
+    updates.setAttribute("role", "list");
+    updates.append(...buildReleaseUpdates(release));
+    card.append(heading, updates);
+    return card;
+  }));
+}
+
+function rememberReleaseNotes() {
+  pendingReleaseNotes = false;
+  const key = releaseNotesStorageKey();
+  dismissedReleaseNotes.add(key);
+  try {
+    localStorage.setItem(key, "true");
+  } catch {
+    // The dialog can still be dismissed when browser storage is unavailable.
   }
 }
 
 function renderDataManagementInfo() {
+  if (els.releaseNotesBtn) els.releaseNotesBtn.hidden = !appEnv.releaseNotes?.id;
   if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? "Private beta cloud" : appEnv.isQa ? "QA" : "Production";
   if (els.dataStateFile) {
     els.dataStateFile.textContent = appEnv.authRequired
@@ -1511,14 +2068,18 @@ function renderDataManagementInfo() {
 }
 
 function renderLeetcodeImportControls() {
-  if (els.leetcodeImportCard) els.leetcodeImportCard.hidden = !canUseLeetcodeImport();
+  if (els.leetcodeImportCard) {
+    els.leetcodeImportCard.hidden = !canUseLeetcodeImport();
+    els.leetcodeImportCard.dataset.ready = String(authoritativeStateLoaded && !sessionChanged);
+  }
+  updateLeetcodeImportStatus();
 }
 
 async function loadLeaderboardProfile() {
   if (!canUseLeaderboard()) return;
 
   try {
-    const response = await fetch(API_SOCIAL_PROFILE_URL, { cache: "no-store" });
+    const response = await trackerFetch(API_SOCIAL_PROFILE_URL, { cache: "no-store" });
     if (!response.ok) throw new Error("Leaderboard profile unavailable");
     leaderboardProfile = normalizeSocialProfile(await response.json());
   } catch {
@@ -1540,7 +2101,7 @@ async function loadFriendPulseData() {
   }
 
   try {
-    const response = await fetch(API_FRIEND_PULSE_URL, { cache: "no-store" });
+    const response = await trackerFetch(API_FRIEND_PULSE_URL, { cache: "no-store" });
     if (!response.ok) throw new Error("Friend Pulse unavailable");
     friendPulseData = await response.json();
   } catch {
@@ -1559,7 +2120,7 @@ async function loadLeaderboardData() {
   if (!canUseLeaderboard()) return;
 
   try {
-    const response = await fetch(API_LEADERBOARD_URL, { cache: "no-store" });
+    const response = await trackerFetch(API_LEADERBOARD_URL, { cache: "no-store" });
     if (!response.ok) throw new Error("Leaderboard unavailable");
     leaderboardData = await response.json();
   } catch {
@@ -1602,13 +2163,13 @@ async function saveLeaderboardProfile() {
       payload.handle = handle;
       payload.pactsOptedIn = pactsOptedIn;
     }
-    const response = await fetch(API_SOCIAL_PROFILE_URL, {
+    const response = await trackerFetch(API_SOCIAL_PROFILE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Profile save failed");
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || `Profile save failed (${response.status})`);
     leaderboardProfile = normalizeSocialProfile(result);
     setSocialProfileHelp(canUseFriendPulse()
       ? leaderboardProfile.pactsOptedIn
@@ -1679,7 +2240,10 @@ function normalizeClientHandle(value) {
 
 async function loadNotificationConfig() {
   try {
-    const response = await fetch(API_NOTIFICATIONS_CONFIG_URL, { cache: "no-store" });
+    const registration = supportsPushNotifications() ? await navigator.serviceWorker.getRegistration() : null;
+    currentPushSubscription = await registration?.pushManager.getSubscription() || null;
+    const headers = currentPushSubscription ? { "X-Tracker-Push-Endpoint": currentPushSubscription.endpoint } : {};
+    const response = await trackerFetch(API_NOTIFICATIONS_CONFIG_URL, { cache: "no-store", headers });
     if (!response.ok) throw new Error("Notifications unavailable");
     notificationConfig = await response.json();
   } catch {
@@ -1710,11 +2274,15 @@ function renderNotificationControls() {
     els.notificationTimeInput.value = settings.reminderTime;
   }
 
-  const enabled = Boolean(settings.enabled && settings.subscriptionCount > 0);
+  const enabled = Boolean(settings.enabled && currentPushSubscription);
   els.enableNotificationsBtn.hidden = enabled;
   els.testNotificationBtn.hidden = !enabled;
   els.disableNotificationsBtn.hidden = !enabled;
-  els.notificationTimeInput.disabled = !browserSupported || !canUseNotifications || !notificationConfig.configured;
+  const cannotConfigure = !browserSupported || !canUseNotifications || !notificationConfig.configured;
+  els.enableNotificationsBtn.disabled = cannotConfigure || notificationMutationInFlight;
+  els.disableNotificationsBtn.disabled = notificationMutationInFlight;
+  els.testNotificationBtn.disabled = cannotConfigure || notificationMutationInFlight;
+  els.notificationTimeInput.disabled = cannotConfigure || notificationMutationInFlight;
   if (els.notificationBanner) {
     els.notificationBanner.hidden = enabled || notificationBannerRecentlySeen();
   }
@@ -1766,84 +2334,109 @@ function notificationBannerStorageKey() {
 }
 
 async function enableNotifications() {
+  if (notificationMutationInFlight) return;
   if (!supportsPushNotifications() || !notificationConfig.configured) {
     renderNotificationControls();
     return;
   }
 
+  notificationMutationInFlight = true;
+  renderNotificationControls();
+  let message = "";
   els.notificationStatus.textContent = "Setting up reminders...";
   try {
     const permission = await Notification.requestPermission();
     if (permission !== "granted") {
-      els.notificationStatus.textContent = "Notifications were not allowed.";
+      message = "Notifications were not allowed.";
       return;
     }
 
-    const registration = await navigator.serviceWorker.register("/service-worker.js");
-    const existing = await registration.pushManager.getSubscription();
-    if (existing) await existing.unsubscribe();
-
-    const subscription = await registration.pushManager.subscribe({
+    await navigator.serviceWorker.register("/service-worker.js");
+    const registration = await navigator.serviceWorker.ready;
+    let existing = await registration.pushManager.getSubscription();
+    let previousEndpoint;
+    const key = urlBase64ToUint8Array(notificationConfig.vapidPublicKey);
+    const existingKey = existing?.options?.applicationServerKey;
+    if (existingKey && new Uint8Array(existingKey).toString() !== key.toString()) {
+      if (!window.confirm("Replace the older reminder registration on this device? This stops notifications from that registration.")) {
+        message = "Reminder setup cancelled.";
+        return;
+      }
+      previousEndpoint = existing.endpoint;
+      await existing.unsubscribe();
+      existing = null;
+      currentPushSubscription = null;
+    }
+    const subscription = existing || await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(notificationConfig.vapidPublicKey),
+      applicationServerKey: key,
     });
     currentPushSubscription = subscription;
 
-    const response = await fetch(API_NOTIFICATIONS_SUBSCRIBE_URL, {
+    const response = await trackerFetch(API_NOTIFICATIONS_SUBSCRIBE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         subscription,
+        previousEndpoint,
         reminderTime: els.notificationTimeInput.value || "20:30",
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
         enabled: true,
       }),
     });
-    if (!response.ok) throw new Error("Subscription save failed");
-
     const result = await response.json();
+    if (!response.ok) {
+      if (!existing) {
+        await subscription.unsubscribe().catch(() => {});
+        currentPushSubscription = null;
+      }
+      message = result.error || "Could not enable reminders.";
+      return;
+    }
     notificationConfig.settings = result.settings;
+  } catch {
+    message = "Could not enable reminders. Try again from the installed phone app.";
+  } finally {
+    notificationMutationInFlight = false;
     renderNotificationControls();
-  } catch (error) {
-    console.error(error);
-    els.notificationStatus.textContent = "Could not enable reminders. Try again from the installed phone app.";
+    if (message) els.notificationStatus.textContent = message;
   }
 }
 
 async function disableNotifications() {
+  const subscription = currentPushSubscription;
+  if (!subscription || !notificationConfig.settings?.enabled || notificationMutationInFlight) return;
+  notificationMutationInFlight = true;
+  renderNotificationControls();
+  let message = "";
   try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = await registration?.pushManager.getSubscription();
-    const endpoint = subscription?.endpoint || currentPushSubscription?.endpoint || "";
-    if (subscription) await subscription.unsubscribe();
-
-    const response = await fetch(API_NOTIFICATIONS_UNSUBSCRIBE_URL, {
+    const response = await trackerFetch(API_NOTIFICATIONS_UNSUBSCRIBE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ endpoint }),
+      body: JSON.stringify({ endpoint: subscription.endpoint }),
     });
-    if (response.ok) {
-      const result = await response.json();
-      notificationConfig.settings = result.settings;
-    }
+    if (!response.ok) throw new Error("Reminder removal failed");
+    notificationConfig.settings = (await response.json()).settings;
+    await subscription.unsubscribe().catch(() => {});
     currentPushSubscription = null;
-  } catch (error) {
-    console.warn(error);
+  } catch {
+    message = "Could not disable reminders on this device.";
+  } finally {
+    notificationMutationInFlight = false;
+    renderNotificationControls();
+    if (message) els.notificationStatus.textContent = message;
   }
-  renderNotificationControls();
 }
 
 async function saveNotificationSettings() {
-  if (!notificationConfig.settings?.enabled || !notificationConfig.configured) return;
+  if (!currentPushSubscription || !notificationConfig.settings?.enabled || !notificationConfig.configured || notificationMutationInFlight) return;
 
   try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = await registration?.pushManager.getSubscription();
-    const response = await fetch(API_NOTIFICATIONS_SETTINGS_URL, {
+    const response = await trackerFetch(API_NOTIFICATIONS_SETTINGS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        endpoint: subscription?.endpoint || currentPushSubscription?.endpoint || "",
+        endpoint: currentPushSubscription.endpoint,
         reminderTime: els.notificationTimeInput.value || "20:30",
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
         enabled: true,
@@ -1859,24 +2452,28 @@ async function saveNotificationSettings() {
 }
 
 async function sendTestNotification() {
+  const subscription = currentPushSubscription;
+  if (!subscription || !notificationConfig.settings?.enabled) return;
   els.notificationStatus.textContent = "Sending test notification...";
   try {
-    const response = await fetch(API_NOTIFICATIONS_TEST_URL, { method: "POST" });
+    const response = await trackerFetch(API_NOTIFICATIONS_TEST_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: subscription.endpoint }),
+    });
+    if (response.status === 429) {
+      els.notificationStatus.textContent = "Wait a minute before sending another test notification.";
+      return;
+    }
     if (!response.ok) throw new Error("Test notification failed");
     const result = await response.json();
     if ((result.sent || 0) > 0) {
-      if ((result.stale || 0) > 0) {
-        const label = result.stale === 1 ? "subscription was" : "subscriptions were";
-        els.notificationStatus.textContent = `Test sent. ${result.stale} old phone ${label} cleared.`;
-      } else {
-        els.notificationStatus.textContent = result.failed
-          ? "Test sent, but one phone endpoint failed."
-          : "Test sent. Check your phone.";
-      }
+      els.notificationStatus.textContent = "Test sent. Check this device.";
       return;
     }
 
     if ((result.stale || 0) > 0) {
+      await subscription.unsubscribe().catch(() => {});
       await loadNotificationConfig();
       renderNotificationControls();
       els.notificationStatus.textContent = "The old phone subscription was cleared. Tap Enable again to create a fresh one.";
@@ -1900,9 +2497,9 @@ function urlBase64ToUint8Array(value) {
 
 function render() {
   if (appEnv.authRequired && !isHostedAllowed) return;
-  if (els.hostedSetup) els.hostedSetup.hidden = !(appEnv.authRequired && problems.length === 0);
   renderTopicOptions();
   renderImportMeta();
+  updateLeetcodeImportStatus();
   renderNotificationControls();
   renderStats();
   renderDailyPicks();
@@ -1947,6 +2544,7 @@ function renderLibraryTerminology() {
     `;
     els.listFilter.innerHTML = `
       <option value="all">All problems</option>
+      <option value="due">Due exact-title reviews</option>
       <option value="blind75">Blind 75</option>
       <option value="neetcode150">NeetCode 150</option>
       <option value="neetcode250">NeetCode 250</option>
@@ -2011,11 +2609,14 @@ function renderLeaderboard() {
   if (els.leaderboardOptInHelp) {
     els.leaderboardOptInHelp.textContent = leaderboardProfile.leaderboardOptedIn
       ? "Leaderboard is on. Your aggregate practice stats are visible."
-      : "Show aggregate practice stats with your display name. Problem names, grades, notes, and history stay private.";
+      : "Opt in to share your display name and aggregate practice stats.";
   }
+  els.leaderboardVisibility.textContent = leaderboardProfile.leaderboardOptedIn ? "Visible" : "Private";
 
   document.querySelectorAll("[data-leaderboard-view]").forEach((button) => {
-    button.classList.toggle("is-active", button.dataset.leaderboardView === leaderboardViewMode);
+    const active = button.dataset.leaderboardView === leaderboardViewMode;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
   });
 
   renderFriendPactManager();
@@ -2031,16 +2632,31 @@ function renderLeaderboard() {
     els.leaderboardViewNote.textContent = notes[leaderboardViewMode] || notes.weekly;
   }
   const rows = sortedLeaderboardRows();
+  const sort = leaderboardSort[leaderboardViewMode];
+  const rank = rows.findIndex((row) => row.isCurrentUser);
+  els.leaderboardPosition.hidden = rank < 0;
+  if (rank >= 0) {
+    const sortLabel = columns.find((column) => column.key === sort.column)?.label;
+    els.leaderboardPositionRank.textContent = `#${rank + 1}`;
+    els.leaderboardPositionContext.textContent = `Of ${rows.length} ranked ${rows.length === 1 ? "profile" : "profiles"}${sortLabel ? ` · ${sortLabel}` : ""}`;
+    els.leaderboardPositionStats.innerHTML = columns.slice(0, 3).map((column) => `
+      <div><dt>${escapeHtml(column.label)}</dt><dd>${escapeHtml(formatLeaderboardValue(column, leaderboardMetricValue(rows[rank], column.key)))}</dd></div>
+    `).join("");
+  } else {
+    els.leaderboardPositionRank.textContent = "";
+    els.leaderboardPositionContext.textContent = "";
+    els.leaderboardPositionStats.replaceChildren();
+  }
   els.leaderboardHead.innerHTML = `
     <tr>
       <th>Rank</th>
       <th>Name</th>
       ${columns
         .map((column) => `
-          <th>
+          <th scope="col"${sort.column === column.key ? ` aria-sort="${sort.direction === "asc" ? "ascending" : "descending"}"` : ""}>
             <span class="leaderboard-header">
               <button class="sort-header" type="button" data-leaderboard-sort="${column.key}">
-                ${column.label}${leaderboardSort[leaderboardViewMode].column === column.key ? sortArrow(leaderboardSort[leaderboardViewMode].direction) : ""}
+                ${column.label}${sort.column === column.key ? `<span aria-hidden="true">${sortArrow(sort.direction)}</span>` : ""}
               </button>
               ${column.description ? renderInfoButton(column.description) : ""}
             </span>
@@ -2055,6 +2671,7 @@ function renderLeaderboard() {
       <tr class="${row.isCurrentUser ? "leaderboard-current-user" : ""}">
         <td class="leaderboard-rank" data-label="Rank"><span>#${index + 1}</span></td>
         <td class="leaderboard-person" data-label="Name">
+          <span class="leaderboard-avatar" aria-hidden="true">${escapeHtml(row.displayName.trim().split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0] || "").join("").toUpperCase())}</span>
           <strong>${escapeHtml(row.displayName)}</strong>
           ${canUseFriendPulse() && row.handle ? `<span class="leaderboard-handle">@${escapeHtml(row.handle)}</span>` : ""}
           ${row.isCurrentUser ? `<span class="leaderboard-you">You</span>` : ""}
@@ -2073,6 +2690,7 @@ function renderLeaderboard() {
     .join("");
 
   els.leaderboardEmpty.hidden = rows.length > 0;
+  els.leaderboardStandings.hidden = rows.length === 0;
 }
 
 function canUseLeaderboard() {
@@ -2206,28 +2824,34 @@ function leaderboardMetricValue(row, key) {
     if (key === "repsCompleted") {
       return Number(row?.weekly?.reviewsCompleted || 0) + Number(row?.weekly?.newAttempts || 0);
     }
-    if (key === "skillBreadth" || key === "independentReps") return 0;
+    return 0;
   }
 
   if (leaderboardViewMode === "readiness") {
-    if (key === "checkedSkills") return Number(row?.lifetime?.durablePlus || 0);
-    if (key === "independentSkills") return Number(row?.lifetime?.mastered || 0);
-    if (key === "transferSkills") return 0;
     if (key === "blind75CurrentEvidence") return Number(row?.lifetime?.blind75Evidence || 0);
     if (key === "neetcode150CurrentEvidence") return Number(row?.lifetime?.neetcode150Evidence || 0);
+    return 0;
   }
 
   if (leaderboardViewMode === "lifetime") {
-    if (key === "uniqueGradedProblems") return Number(row?.lifetime?.totalGradedAttempts || 0);
-    if (key === "independentProblems") return Number(row?.lifetime?.mastered || 0);
     if (key === "totalRealReps") return Number(row?.lifetime?.totalGradedAttempts || 0);
-    if (key === "blind75Graded") return Number(row?.lifetime?.blind75Evidence || 0);
-    if (key === "neetcode150Graded") return Number(row?.lifetime?.neetcode150Evidence || 0);
     if (key === "neetcode250Graded") return Number(row?.lifetime?.neetcode250Evidence || 0);
     if (key === "otherGraded") return Number(row?.lifetime?.otherEvidence || 0);
+    return 0;
   }
 
   return 0;
+}
+
+function closeLeaderboardTooltips(except = null, { dismissActive = false } = {}) {
+  els.leaderboardHead?.querySelectorAll(".leaderboard-info-btn").forEach((button) => {
+    if (button === except) return;
+    if (dismissActive && (button.getAttribute("aria-expanded") === "true" || button.matches(":hover, :focus-visible"))) {
+      button.dataset.tooltipDismissed = "true";
+    }
+    button.setAttribute("aria-expanded", "false");
+    button.classList.remove("is-open");
+  });
 }
 
 function renderInfoButton(description) {
@@ -2236,8 +2860,8 @@ function renderInfoButton(description) {
       class="info-btn leaderboard-info-btn"
       type="button"
       aria-label="${escapeAttr(description)}"
+      aria-expanded="false"
       data-tooltip="${escapeAttr(description)}"
-      tabindex="-1"
     >
       i
     </button>
@@ -2256,12 +2880,14 @@ function sortedLeaderboardRows() {
 
 function sortLeaderboard(column) {
   const current = leaderboardSort[leaderboardViewMode];
+  const focusedSort = document.activeElement?.matches("[data-leaderboard-sort]");
   leaderboardSort[leaderboardViewMode] = {
     column,
     direction: current.column === column && current.direction === "desc" ? "asc" : "desc",
   };
   if (els.leaderboardSortSelect) els.leaderboardSortSelect.value = column;
   renderLeaderboard();
+  if (focusedSort) els.leaderboardHead.querySelector("[aria-sort] .sort-header")?.focus({ preventScroll: true });
 }
 
 function formatLeaderboardValue(column, value) {
@@ -2391,7 +3017,7 @@ async function searchFriendPact() {
 
   els.friendSearchResult.innerHTML = `<p class="friend-pulse-empty">Searching @${escapeHtml(handle)}...</p>`;
   try {
-    const response = await fetch(`${API_FRIEND_PULSE_SEARCH_URL}?handle=${encodeURIComponent(handle)}`, { cache: "no-store" });
+    const response = await trackerFetch(`${API_FRIEND_PULSE_SEARCH_URL}?handle=${encodeURIComponent(handle)}`, { cache: "no-store" });
     if (!response.ok) throw new Error("Search failed");
     const result = await response.json();
     if (nonce !== friendSearchNonce) return;
@@ -2458,7 +3084,7 @@ async function handleFriendPulseAction(event) {
     actionButton.disabled = true;
     actionButton.setAttribute("aria-busy", "true");
     const body = requestButton ? JSON.stringify({ handle: requestButton.dataset.friendRequest }) : null;
-    const response = await fetch(url, {
+    const response = await trackerFetch(url, {
       method: "POST",
       headers: body ? { "Content-Type": "application/json" } : {},
       body,
@@ -2490,16 +3116,6 @@ function sortArrow(direction) {
 }
 
 function renderStats() {
-  const today = dateOnly(new Date());
-  const weekStart = addDays(today, -6);
-  const recentReps = getActivitySessions()
-    .filter((session) => isProperGrade(session.grade))
-    .filter((session) => {
-      const normalized = normalizeDate(session.date);
-      if (!normalized) return false;
-      const date = dateOnly(parseIsoDate(normalized));
-      return date >= weekStart && date <= today;
-    });
   const blindAttempted = BLIND_75.filter((planProblem) => {
     const row = findProblemByPlan(planProblem);
     return row && hasProperGradeHistory(row);
@@ -2512,21 +3128,15 @@ function renderStats() {
     const row = findProblemByPlan(planProblem);
     return row && hasProperGradeHistory(row);
   }).length;
-  const evidence = buildMemoryEvidenceModel();
-
   els.blindAttempted.textContent = `${blindAttempted}/${BLIND_75.length}`;
   els.neetcodeAttempted.textContent = `${neetcodeAttempted}/${NEETCODE_150.length}`;
   if (els.neetcode250Attempted) els.neetcode250Attempted.textContent = `${neetcode250Attempted}/${NEETCODE_250.length}`;
-  els.checkedSkillCount.textContent = `${evidence.checkedCount}/${evidence.skillCount}`;
-  els.independentSkillCount.textContent = `${evidence.independentCount}/${evidence.skillCount}`;
-  els.transferSkillCount.textContent = `${evidence.transferCount}/${evidence.skillCount}`;
-  els.weeklySolved.textContent = recentReps.length;
 }
 
 function buildMemoryEvidenceModel() {
   const now = new Date();
   const evidence = PRACTICE_V2_ENGINE?.deriveEvidence
-    ? PRACTICE_V2_ENGINE.deriveEvidence(buildTrackerStatePayload(), {
+    ? PRACTICE_V2_ENGINE.deriveEvidence(buildTrackerStatePayload({}, { includeImportHistory: false }), {
       today: toIsoDate(now),
       now: now.toISOString(),
       catalog: practiceV2Catalog(),
@@ -2555,20 +3165,78 @@ function buildMemoryEvidenceModel() {
 function renderMinimumPractice() {
   if (!els.habitToday) return;
 
-  const habit = buildMinimumPracticeState();
+  renderFirstPracticeSetup();
+  const activity = getActivitySessions().filter(isHistoryEntryAtOrBeforeNow);
+  const habit = buildMinimumPracticeState(activity);
   const hasPracticePick = hasActionablePracticePick();
   els.habitToday.textContent = habit.todayComplete ? "Complete" : "Open";
-  els.habitWeek.textContent = `${habit.weekPracticeDays}/${WEEKLY_PRACTICE_TARGET} rhythm days`;
+  els.habitWeek.textContent = `${habit.weekPracticeDays} of ${WEEKLY_PRACTICE_TARGET} practice days`;
+  const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+  if (els.practiceWeekDays) {
+    els.practiceWeekDays.innerHTML = habit.weekDays.map(({ date, complete, today }) => `
+      <li${today ? ' aria-current="date"' : ""}>
+        <span>${escapeHtml(dayLabel.format(date))}</span>
+        <span class="practice-day" data-complete="${complete}">
+          <span aria-hidden="true">${complete ? "&#10003;" : "&middot;"}</span>
+          <span class="workspace-sr-only">${complete ? "Practice completed" : "No practice logged"}</span>
+        </span>
+      </li>
+    `).join("");
+  }
   els.habitRhythm.textContent = `${habit.rhythmDays} ${habit.rhythmDays === 1 ? "day" : "days"}`;
-  els.habitTitle.textContent = habit.todayComplete ? "Minimum day complete" : "One honest attempt completes today";
+  els.habitTitle.textContent = habit.todayComplete ? "Today's goal complete" : "One honest attempt completes today";
   els.habitCopy.textContent = habit.comeback
-    ? "Comeback day logged. The loop is alive again."
+    ? "Comeback day logged. You're back in the rhythm."
     : habit.todayComplete
-      ? "Minimum day complete. Momentum protected."
+      ? "Today's goal complete. Momentum protected."
       : "One real grade is enough to keep the loop alive.";
-  els.habitActionBtn.textContent = hasPracticePick
-    ? isFeatureEnabled("practiceV2") ? "Start today's rep" : "Start with today's picks"
-    : "Find a problem to backfill";
+  els.habitActionBtn.textContent = hasPracticePick ? "Start with today's picks" : "Log a past attempt";
+  renderRecentPractice(activity);
+}
+
+function renderFirstPracticeSetup() {
+  const adaptivePractice = isFeatureEnabled("practiceV2");
+  const firstRun = authoritativeStateLoaded && !sessionChanged && !practicePlan.onboardingComplete &&
+    !sessions.length && !importMeta &&
+    !problems.some((problem) => isAttempted(problem) || hasProperGradeHistory(problem));
+  const ready = adaptivePractice ? practiceV2Runtime?.phase === "ready" : !activeAttempt && !coldGradeDraft;
+  els.firstPracticeSetup.hidden = !firstRun || !ready;
+  if (els.firstPracticeSetup.hidden) return;
+
+  const hasLeetcodeHistory = getLeetcodeHistory().length > 0;
+  const canImport = canUseLeetcodeImport() && !hasLeetcodeHistory;
+  els.firstPracticeTitle.textContent = canImport ? "Already practicing on LeetCode?" : "Start with one rep";
+  if (canImport) {
+    els.firstPracticeCopy.textContent = "Bring your past submissions into your Library. You can start a rep anytime.";
+  } else if (hasLeetcodeHistory) {
+    els.firstPracticeCopy.textContent = "Your LeetCode history is in your Library. Log one rep here to start shaping your next pick.";
+  } else {
+    els.firstPracticeCopy.textContent = "Try the suggested problem, then log how it went. That gives your next pick a starting point.";
+  }
+  els.firstPracticeImportBtn.hidden = !canImport;
+  els.firstPracticeTip.hidden = !adaptivePractice;
+  els.setupImportJsonBtn.hidden = !appEnv.authRequired;
+}
+
+function renderRecentPractice(activity) {
+  if (!els.recentPracticeRows || !els.recentPracticeEmpty) return;
+  const occurrence = (entry) => PRACTICE_V2_ENGINE?.attemptOccurrenceTimestamp?.(entry) || 0;
+  const recent = activity.filter((entry) => isProperGrade(entry.grade)).sort((a, b) =>
+    b.date.localeCompare(a.date) || (occurrence(b) - occurrence(a))
+  ).slice(0, 4);
+  els.recentPracticeRows.innerHTML = recent.map((entry) => {
+    const outcome = entry.grade === "red" ? "red" : isIndependentHistoryEntry(entry) ? "green" : "yellow";
+    const label = { green: "Independent", yellow: "With help or friction", red: "Needs repair" }[outcome];
+    return `
+    <li>
+      <strong>${escapeHtml(entry.title || "Practice rep")}</strong>
+      <span class="recent-practice-grade" data-grade="${outcome}">${label}</span>
+      <time datetime="${escapeAttr(entry.date)}">${escapeHtml(formatDate(entry.date))}</time>
+    </li>
+  `;
+  }).join("");
+  els.recentPracticeRows.hidden = recent.length === 0;
+  els.recentPracticeEmpty.hidden = recent.length > 0;
 }
 
 function hasActionablePracticePick() {
@@ -2578,13 +3246,13 @@ function hasActionablePracticePick() {
   return Boolean(dailyPicks.review || dailyPicks.newProblem);
 }
 
-function buildMinimumPracticeState() {
-  const today = toIsoDate(new Date());
-  const weekStart = toIsoDate(startOfWeekMonday(dateOnly(new Date())));
-  const weekEnd = toIsoDate(addDays(parseIsoDate(weekStart), 6));
+function buildMinimumPracticeState(activity) {
+  const currentDate = dateOnly(new Date());
+  const today = toIsoDate(currentDate);
+  const weekStart = startOfWeekMonday(currentDate);
   const practiceDates = [
     ...new Set(
-      getActivitySessions()
+      activity
         .filter((session) => isProperGrade(session.grade))
         .map((session) => normalizeDate(session.date))
         .filter(Boolean),
@@ -2592,7 +3260,12 @@ function buildMinimumPracticeState() {
   ].sort((a, b) => a.localeCompare(b));
 
   const todayComplete = practiceDates.includes(today);
-  const weekPracticeDays = practiceDates.filter((date) => date >= weekStart && date <= weekEnd).length;
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(weekStart, index);
+    const key = toIsoDate(date);
+    return { date, complete: key <= today && practiceDates.includes(key), today: key === today };
+  });
+  const weekPracticeDays = weekDays.filter((day) => day.complete).length;
   const rhythmDays = currentPracticeRhythm(practiceDates, today);
   const previousPracticeDate = practiceDates.filter((date) => date < today).at(-1) || "";
   const daysSincePrevious = previousPracticeDate
@@ -2601,6 +3274,7 @@ function buildMinimumPracticeState() {
 
   return {
     todayComplete,
+    weekDays,
     weekPracticeDays,
     rhythmDays,
     comeback: todayComplete && daysSincePrevious >= 3,
@@ -2680,7 +3354,7 @@ function renderRecoveryLane() {
           <span>${escapeHtml(stageName(problem.stage))} · ${escapeHtml(reviewTimingLabel(problem.nextReview))} · ${Number(problem.completionCount || 0)} ${Number(problem.completionCount || 0) === 1 ? "attempt" : "attempts"}</span>
         </div>
         <div class="recovery-actions">
-          ${problem.url ? `<a class="ghost-btn small-btn" href="${escapeAttr(problem.url)}" target="_blank" rel="noreferrer">Open</a>` : ""}
+          ${safeUrl(problem.url) ? `<a class="ghost-btn small-btn" href="${escapeAttr(safeUrl(problem.url))}" target="_blank" rel="noreferrer">Open</a>` : ""}
           <button class="ghost-btn small-btn" type="button" data-recovery-remove="${escapeAttr(problem.id)}">Remove</button>
         </div>
       </article>
@@ -2796,10 +3470,34 @@ function renderMemoryHealth() {
   els.uncheckedSkillCount.textContent = evidence.uncheckedCount;
   els.independentGapCount.textContent = evidence.independentGapCount;
   els.transferGapCount.textContent = evidence.transferGapCount;
+  renderApproachDepthCard();
 
   renderAttentionTopics(evidence);
   renderEvidenceChart(evidence);
-  renderRecentGradeChart();
+  renderMemoryActivity();
+}
+
+function renderApproachDepthCard() {
+  if (!els.approachDepthCount) return;
+  const solvedProblems = problems.filter((problem) =>
+    (problem.reviewHistory || []).some((entry) => ["green", "yellow"].includes(entry.grade))
+  );
+  const optimalOrStretch = solvedProblems.filter((problem) =>
+    (problem.reviewHistory || []).some((entry) =>
+      ["green", "yellow"].includes(entry.grade) && (
+        entry.solutionQuality === "expected" ||
+        (!entry.solutionQuality && ["interview-alternative", "interview-optimal", "stretch"].includes(entry.approachTier))
+      )
+    )
+  ).length;
+  const activeGoals = (practiceGoals || []).filter((g) => g.status === "active").length;
+  els.approachDepthCount.textContent = `${optimalOrStretch}/${solvedProblems.length}`;
+  if (els.approachDepthCopy) {
+    const goals = activeGoals ? ` · ${activeGoals} active recall ${activeGoals === 1 ? "goal" : "goals"}` : "";
+    els.approachDepthCopy.textContent = solvedProblems.length === 0
+      ? `Solve a problem to track expected efficiency${goals}`
+      : `Solved problems with expected efficiency recorded${goals}`;
+  }
 }
 
 function renderStudyListProgress() {
@@ -2870,21 +3568,17 @@ function renderAttentionTopics(evidence = buildMemoryEvidenceModel()) {
     return;
   }
 
-  const maxScore = Math.max(...topics.map((topic) => topic.score), 1);
   els.attentionTopics.innerHTML = topics
-    .map((topic) => {
-      const width = Math.max(8, Math.round((topic.score / maxScore) * 100));
-      return `
-        <div class="attention-item">
-          <div class="attention-row">
+    .map((topic) => `
+        <button class="memory-priority-row" type="button" data-topic-filter="${escapeAttr(topic.topic)}">
+          <span>
             <strong>${escapeHtml(topic.topic)}</strong>
-            <span class="attention-level ${attentionLevelClass(topic)}">${attentionLevel(topic)} priority</span>
-          </div>
-          <div class="memory-bar" aria-hidden="true"><span style="width: ${width}%"></span></div>
-          <p>${escapeHtml(topic.reasons.join(" · "))}</p>
-        </div>
-      `;
-    })
+            <small>${escapeHtml(topic.reasons.join(" · "))}</small>
+          </span>
+          <span class="attention-level ${attentionLevelClass(topic)}">${attentionLevel(topic)}</span>
+          <span aria-hidden="true">&#8594;</span>
+        </button>
+    `)
     .join("");
 }
 
@@ -2905,7 +3599,7 @@ function renderAttentionTopicRows() {
       <button class="attention-topic-row" type="button" data-topic-filter="${escapeAttr(topic.topic)}">
         <span>
           <strong>${escapeHtml(topic.topic)}</strong>
-          <em>${attentionLevel(topic)} priority</em>
+          <em>${attentionLevel(topic)} · Score ${topic.score}</em>
         </span>
         <small>${escapeHtml(topic.reasons.join(" · "))}</small>
       </button>
@@ -2914,11 +3608,19 @@ function renderAttentionTopicRows() {
 }
 
 function filterDashboardByTopic(topic) {
-  if (!topic) return;
+  const targetTopic = canonicalTopic(topic);
+  if (!targetTopic) return;
   els.attentionDialog.close();
-  diagnosticsTopicFilter = topic;
+  diagnosticsTopicFilter = targetTopic;
   navigateToRoute("library");
-  els.topicFilter.value = topic;
+  renderTopicOptions();
+  if (![...els.topicFilter.options].some((option) => option.value === targetTopic)) {
+    const opt = document.createElement("option");
+    opt.value = targetTopic;
+    opt.textContent = targetTopic;
+    els.topicFilter.appendChild(opt);
+  }
+  els.topicFilter.value = targetTopic;
   render();
   scrollProblemsIntoView();
 }
@@ -2996,70 +3698,89 @@ function attentionLevelClass(topic) {
 
 function renderEvidenceChart(evidence = buildMemoryEvidenceModel()) {
   const rows = [
-    { label: "Checked recently", count: evidence.checkedCount },
-    { label: "Independent", count: evidence.independentCount },
-    { label: "Transfer supported", count: evidence.transferCount },
+    [els.checkedSkillCount, evidence.checkedCount],
+    [els.independentSkillCount, evidence.independentCount],
+    [els.transferSkillCount, evidence.transferCount],
   ];
-  const denominator = Math.max(evidence.skillCount, 1);
-
-  els.evidenceChart.innerHTML = rows
-    .map((row) => {
-      const width = row.count === 0 ? 0 : Math.max(6, Math.round((row.count / denominator) * 100));
-      return `
-        <div class="stage-chart-row evidence-chart-row">
-          <span>${escapeHtml(row.label)}</span>
-          <div class="memory-bar" aria-hidden="true"><span style="width: ${width}%"></span></div>
-          <strong>${row.count}/${evidence.skillCount}</strong>
-        </div>
-      `;
-    })
-    .join("");
+  for (const [counter, count] of rows) {
+    counter.textContent = `${count}/${evidence.skillCount}`;
+    const progress = counter.closest(".evidence-meter").querySelector("progress");
+    progress.max = Math.max(evidence.skillCount, 1);
+    progress.value = count;
+    progress.setAttribute("aria-valuetext", `${count} of ${evidence.skillCount} skills`);
+  }
 }
 
-function renderRecentGradeChart() {
-  const weekStart = addDays(dateOnly(new Date()), -6);
-  const recent = getActivitySessions().filter((session) => {
-    const date = session.date ? parseIsoDate(session.date) : null;
-    return date && date >= weekStart && date <= dateOnly(new Date()) && ["green", "yellow", "red"].includes(session.grade);
-  });
-  const counts = {
-    green: recent.filter((session) => session.grade === "green").length,
-    yellow: recent.filter((session) => session.grade === "yellow").length,
-    red: recent.filter((session) => session.grade === "red").length,
-  };
-  const total = counts.green + counts.yellow + counts.red;
+function renderMemoryActivity() {
+  const today = dateOnly(new Date());
+  const first = addDays(today, 1 - memoryActivityDays);
+  const days = new Map(Array.from({ length: memoryActivityDays }, (_, index) => [toIsoDate(addDays(first, index)), [0, 0, 0]]));
+  for (const entry of getActivitySessions()) {
+    const counts = days.get(entry.date);
+    if (!counts || !isProperGrade(entry.grade) || !isHistoryEntryAtOrBeforeNow(entry)) continue;
+    const outcome = entry.grade === "red" ? 2 : isIndependentHistoryEntry(entry) ? 0 : 1;
+    counts[outcome] += 1;
+  }
 
-  els.recentGradeEmpty.hidden = total > 0;
-  els.recentGradeChart.hidden = total === 0;
-  if (total === 0) {
-    els.recentGradeChart.innerHTML = "";
+  const dates = [...days.keys()];
+  const totals = [...days.values()].map(([independent, assisted, repair]) => independent + assisted + repair);
+  const reps = totals.reduce((sum, total) => sum + total, 0);
+  const peak = Math.max(2, 2 * Math.ceil(Math.max(...totals) / 2));
+  const label = (date) => parseIsoDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  els.memoryActivityDates.textContent = `${label(dates[0])} – ${label(dates.at(-1))}`;
+  els.memoryActivityRepCount.textContent = reps;
+  els.memoryActivityIndependent.textContent = [...days.values()].reduce((sum, counts) => sum + counts[0], 0);
+  els.memoryActivityDayCount.textContent = totals.filter(Boolean).length;
+  els.memoryActivityPeriod.querySelectorAll("[data-memory-days]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.memoryDays) === memoryActivityDays));
+  });
+  els.memoryActivityPlot.hidden = reps === 0;
+  els.memoryActivityLabels.hidden = reps === 0;
+  els.memoryActivityDetail.hidden = reps === 0;
+  els.memoryActivityEmpty.hidden = reps > 0;
+  if (!reps) {
+    els.memoryActivityBars.replaceChildren();
     return;
   }
 
-  const grades = [
-    { key: "green", label: "Independent", className: "grade-green" },
-    { key: "yellow", label: "Assisted", className: "grade-yellow" },
-    { key: "red", label: "Needs repair", className: "grade-red" },
-  ];
+  const activeDay = els.memoryActivityBars.querySelector('[aria-pressed="true"]');
+  const restoreFocus = els.memoryActivityBars.contains(document.activeElement);
+  const selectedDate = days.has(activeDay?.dataset.memoryDate) ? activeDay.dataset.memoryDate : dates.at(-1);
+  els.memoryActivityPeak.textContent = peak;
+  els.memoryActivityMidpoint.textContent = peak / 2;
+  els.memoryActivityLabels.innerHTML = [dates[0], dates[Math.floor(dates.length / 2)], dates.at(-1)]
+    .map((date) => `<span>${escapeHtml(label(date))}</span>`).join("");
+  els.memoryActivityBars.style.setProperty("--activity-days", memoryActivityDays);
+  els.memoryActivityBars.innerHTML = [...days].map(([date, counts], index) => {
+    const description = counts.map((count, grade) => `${count} ${MEMORY_ACTIVITY_OUTCOMES[grade].toLowerCase()}`).join(", ");
+    const selected = date === selectedDate;
+    const stack = totals[index] ? counts.map((count, grade) => count > 0
+      ? `<i class="memory-activity-grade-${grade}" style="height:${count / peak * 100}%"></i>`
+      : "").join("") : '<i class="memory-activity-zero"></i>';
+    return `<button type="button" data-memory-date="${date}" data-counts="${counts.join(",")}" aria-label="${escapeAttr(`${label(date)}: ${description}`)}" aria-pressed="${selected}" tabindex="${selected ? 0 : -1}"><span aria-hidden="true">${stack}</span></button>`;
+  }).join("");
+  const selected = els.memoryActivityBars.querySelector('[aria-pressed="true"]');
+  selectMemoryActivityDay(selected);
+  if (restoreFocus) selected.focus({ preventScroll: true });
+}
 
-  els.recentGradeChart.innerHTML = grades
-    .map((grade) => {
-      const count = counts[grade.key];
-      const width = count === 0 ? 0 : Math.max(8, Math.round((count / total) * 100));
-      return `
-        <div class="grade-chart-row ${grade.className}">
-          <div class="attention-row">
-            <strong>${grade.label}</strong>
-            <span>${count}</span>
-          </div>
-          <div class="memory-bar" aria-hidden="true"><span style="width: ${width}%"></span></div>
-        </div>
-      `;
-    })
-    .join("");
+function selectMemoryActivityDay(day) {
+  const previous = els.memoryActivityBars.querySelector('[aria-pressed="true"]');
+  if (previous && previous !== day) {
+    previous.setAttribute("aria-pressed", "false");
+    previous.tabIndex = -1;
+  }
+  day.setAttribute("aria-pressed", "true");
+  day.tabIndex = 0;
+  const label = parseIsoDate(day.dataset.memoryDate).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const counts = day.dataset.counts.split(",").map(Number);
+  els.memoryActivityDetail.innerHTML = `<strong>${escapeHtml(label)}</strong>${counts.map((count, index) => `
+    <span><i class="memory-activity-grade-${index}" aria-hidden="true"></i>${count} ${MEMORY_ACTIVITY_OUTCOMES[index].toLowerCase()}</span>
+  `).join("")}`;
 }
 
 function renderDailyPicks(options = {}) {
+  if (els.practiceStudyList) els.practiceStudyList.hidden = !isFeatureEnabled("practiceV2");
   if (isFeatureEnabled("practiceV2")) {
     if (els.practiceV0Content) els.practiceV0Content.hidden = true;
     if (els.practiceV2Experience) els.practiceV2Experience.hidden = false;
@@ -3067,13 +3788,14 @@ function renderDailyPicks(options = {}) {
     const dailyIntent = els.todayPanel?.querySelector(".daily-intent");
     if (pickOptions) pickOptions.hidden = true;
     if (dailyIntent) dailyIntent.textContent = "One adaptive rep. The plan decides what matters now.";
-    if (els.todaySummary) els.todaySummary.textContent = "Your evidence, available time, and recent work are already considered.";
+    if (els.todaySummary) els.todaySummary.textContent = "Your evidence and recent work guide every pick.";
     renderPracticeV2();
     runPracticeV2Shadow();
     return;
   }
   if (els.practiceV0Content) els.practiceV0Content.hidden = false;
   if (els.practiceV2Experience) els.practiceV2Experience.hidden = true;
+  els.habitActionBtn.hidden = false;
   const pickOptions = els.todayPanel?.querySelector(".pick-options");
   const dailyIntent = els.todayPanel?.querySelector(".daily-intent");
   if (pickOptions) pickOptions.hidden = false;
@@ -3128,10 +3850,10 @@ function sharedPracticeV2QueueFromRuntime() {
 
 function hydrateSharedPracticeV2Queue(runtime, queue = practiceV2Queue) {
   if (!queue) return runtime;
-  if (queue.algorithmVersion && queue.algorithmVersion !== activePracticeV2AlgorithmVersion()) return runtime;
-  const hydrated = PRACTICE_V2_WORKFLOW.normalizeRuntime({
+  return PRACTICE_V2_WORKFLOW.normalizeRuntime({
     ...runtime,
     phase: "ready",
+    capacityMinutes: queue.capacityMinutes,
     recommendation: { public: queue.recommendation, algorithmVersion: queue.algorithmVersion },
     recommendationDate: queue.recommendationDate,
     expectedRevision: currentRevision,
@@ -3140,8 +3862,6 @@ function hydrateSharedPracticeV2Queue(runtime, queue = practiceV2Queue) {
     familiarOverrideProblemId: queue.familiarOverrideProblemId,
     staleRevision: false,
   });
-  const restored = restorePrivatePracticeV2Recommendation(hydrated.recommendation.public, hydrated);
-  return restored ? { ...hydrated, recommendation: restored } : runtime;
 }
 
 function stageSharedPracticeV2Queue() {
@@ -3154,26 +3874,73 @@ function sharedPracticeV2QueueMatchesRuntime() {
   return JSON.stringify({ ...next, updatedAt: "" }) === JSON.stringify({ ...practiceV2Queue, updatedAt: "" });
 }
 
-async function syncSharedPracticeV2Queue() {
-  if (practiceV2QueueSyncInFlight || !practiceV2Runtime || practiceV2Runtime.phase !== "ready") return;
+function syncSharedPracticeV2Queue() {
+  if (practiceV2QueueSyncInFlight || !practiceV2Runtime || practiceV2Runtime.phase !== "ready") return practiceV2QueueSyncInFlight;
   const queueBeforeSync = practiceV2Queue ? cloneState(practiceV2Queue) : null;
-  practiceV2QueueSyncInFlight = true;
   stageSharedPracticeV2Queue();
   writeBrowserFallbackState();
-  const result = await saveRemoteState();
-  practiceV2QueueSyncInFlight = false;
-  if (!result.ok) {
-    practiceV2Queue = queueBeforeSync;
-    if (result.conflict) {
-      lastRemoteStateRefreshAt = 0;
-      await refreshHostedStateIfIdle();
+  const queue = practiceV2Queue;
+  practiceV2QueueSyncInFlight = enqueueRemoteSave(() => writeSharedPracticeV2Queue(queue))
+    .then(async (result) => {
+      if (!result.ok) {
+        practiceV2Queue = queueBeforeSync;
+        if (result.conflict) {
+          lastRemoteStateRefreshAt = 0;
+          await refreshHostedStateIfIdle();
+        }
+      }
+      return result;
+    })
+    .finally(() => {
+      practiceV2QueueSyncInFlight = null;
+    });
+  return practiceV2QueueSyncInFlight;
+}
+
+async function writeSharedPracticeV2Queue(queue) {
+  try {
+    const response = await trackerFetch(API_PRACTICE_QUEUE_URL, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        revision: currentRevision,
+        practiceV2Queue: queue,
+      }),
+    });
+    if (response.status === 409) {
+      return { ok: false, conflict: true, revision: currentRevision };
+    } else if (!response.ok) {
+      // A new hosted account has no envelope until its first full save.
+      if (response.status === 404 || response.status === 405) {
+        return performRemoteStateSave(buildTrackerStatePayload({ practiceV2Queue: queue }));
+      }
+      return { ok: false, conflict: false, revision: currentRevision };
+    } else {
+      const data = await response.json();
+      lastServerSavedAt = data.savedAt || lastServerSavedAt;
+      currentRevision = Number(data.revision || currentRevision);
+      if (practiceV2Runtime?.phase === "ready") {
+        practiceV2Runtime.expectedRevision = currentRevision;
+        practiceV2Runtime.staleRevision = false;
+      }
+      return { ok: true, revision: currentRevision };
     }
+  } catch {
+    return { ok: false, conflict: false, revision: currentRevision };
   }
 }
 
 function publicPracticeV2Recommendation(value) {
   const source = value?.public && typeof value.public === "object" ? value.public : value;
   if (!source || typeof source !== "object" || !source.problemId || !source.title) return null;
+  const goalTarget = source.goalTarget && typeof source.goalTarget === "object"
+    ? {
+        id: String(source.goalTarget.id || ""),
+        goalType: String(source.goalTarget.goalType || ""),
+        targetTier: String(source.goalTarget.targetTier || ""),
+        targetComplexity: String(source.goalTarget.targetComplexity || ""),
+      }
+    : undefined;
   return {
     recommendationId: String(source.recommendationId || ""),
     algorithmVersion: String(source.algorithmVersion || value?.algorithmVersion || ""),
@@ -3181,8 +3948,12 @@ function publicPracticeV2Recommendation(value) {
     title: String(source.title),
     url: String(source.url || ""),
     difficulty: String(source.difficulty || ""),
-    independentCheckpointMinutes: Number(source.independentCheckpointMinutes || 0),
-    timeBoxMinutes: Number(source.timeBoxMinutes || 0),
+    ...(Object.hasOwn(STUDY_LISTS, source.curriculumList) ? { curriculumList: source.curriculumList } : {}),
+    ...(Number.isFinite(Number(source.timeBoxMinutes)) && Number(source.timeBoxMinutes) >= 1
+      ? { timeBoxMinutes: Math.round(Number(source.timeBoxMinutes)) }
+      : {}),
+    familiarityLimitReached: Boolean(source.familiarityLimitReached),
+    ...(goalTarget ? { goalTarget } : {}),
     evidenceStatus: String(source.evidenceStatus || ""),
     publicReason: String(source.publicReason || ""),
   };
@@ -3207,26 +3978,52 @@ function sanitizePersistedPracticeV2Runtime(value) {
   };
 }
 
+function startedPracticeV2Scope(runtime = practiceV2Runtime) {
+  if (!runtime?.attemptId) return null;
+  const started = practiceTelemetry.findLast((event) => event.kind === "practice-started" && event.attemptId === runtime.attemptId);
+  return started?.studyListScope || null;
+}
+
 function restorePrivatePracticeV2Recommendation(publicRecommendation, runtime = practiceV2Runtime) {
-  if (!publicRecommendation?.problemId || !PRACTICE_V2_ENGINE) return null;
-  const recommender = activePracticeV2Recommender();
+  const publicPick = publicPracticeV2Recommendation(publicRecommendation);
+  if (!publicPick?.problemId || !PRACTICE_V2_ENGINE) return null;
+  const resumingAttempt = ["attempting", "grading", "reflecting", "saving"].includes(runtime?.phase)
+    && Boolean(runtime?.attemptId && runtime?.startedAt);
+  const recommender = practiceRecommenderForVersion(publicPick.algorithmVersion)
+    || (resumingAttempt ? activePracticeV2Recommender() : null);
   if (!recommender) return null;
-  const generated = recommender({
-    state: buildTrackerStatePayload(),
+  const startTime = resumingAttempt ? Date.parse(runtime.startedAt) : NaN;
+  // A saved attempt keeps the rules and evidence that applied when it started.
+  const at = Number.isFinite(startTime) ? new Date(startTime) : new Date();
+  const startScope = resumingAttempt ? startedPracticeV2Scope(runtime) : null;
+  const input = {
+    state: buildTrackerStatePayload({}, { includeImportHistory: false }),
     catalog: practiceV2Catalog(),
-    today: toIsoDate(new Date()),
-    now: new Date().toISOString(),
-    capacityMinutes: Number(runtime?.capacityMinutes || trainingProfile.defaultSessionMinutes || 45),
-    pinnedProblemId: publicRecommendation.problemId,
-    pinnedRecommendationId: publicRecommendation.recommendationId,
+    studyListScope: startScope || practiceScopeValue(),
+    capacityMinutes: runtime?.capacityMinutes,
+    today: resumingAttempt ? runtime.recommendationDate || toIsoDate(at) : toIsoDate(at),
+    now: at.toISOString(),
+    pinnedProblemId: publicPick.problemId,
+    pinnedRecommendationId: publicPick.recommendationId,
+    resumingAttempt,
     includeFamiliarDeferred: Boolean(runtime?.familiarOverrideProblemId),
     activeProblemId: "",
     skippedProblemIds: runtime?.skippedProblemIds || [],
-  });
+    problemPreference: "smart",
+  };
+  let generated = recommender(input);
+  if (resumingAttempt && generated?.public?.problemId !== publicPick.problemId && input.studyListScope !== "all") {
+    // An in-progress title may be outside a scope selected after the attempt began.
+    generated = recommender({ ...input, studyListScope: "all" });
+  }
   if (
-    generated?.public?.problemId !== publicRecommendation.problemId ||
-    generated.algorithmVersion !== publicRecommendation.algorithmVersion
+    generated?.public?.problemId !== publicPick.problemId ||
+    (!resumingAttempt && generated.algorithmVersion !== publicPick.algorithmVersion)
   ) return null;
+  if (resumingAttempt && publicPick.recommendationId) {
+    generated.public.recommendationId = publicPick.recommendationId;
+    generated.private.recommendationId = publicPick.recommendationId;
+  }
   return generated;
 }
 
@@ -3258,12 +4055,17 @@ function restorePracticeV2Runtime() {
     practiceV2Runtime = hydrateSharedPracticeV2Queue(practiceV2Runtime);
   }
   reconcilePracticeV2RuntimeRevision();
-  const activePhase = ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime.phase);
-  if (practiceV2Runtime.recommendation) {
+  const { phase, recommendation } = practiceV2Runtime;
+  if (recommendation && (phase === "ready" || phase === "completed")) {
+    // Ready picks are evaluated with the enabled policy when rendered. A
+    // completed pick only needs its original policy if the user chooses Undo.
+    const publicPick = publicPracticeV2Recommendation(recommendation);
+    practiceV2Runtime.recommendation = { public: publicPick, algorithmVersion: publicPick?.algorithmVersion };
+  } else if (recommendation) {
     const restoredRecommendation = restorePrivatePracticeV2Recommendation(practiceV2Runtime.recommendation);
     if (restoredRecommendation) {
-      practiceV2Runtime.recommendation = restoredRecommendation;
-    } else if (activePhase) {
+      practiceV2Runtime = PRACTICE_V2_WORKFLOW.refreshRuntimeRecommendation(practiceV2Runtime, restoredRecommendation);
+    } else {
       practiceV2Runtime = {
         ...practiceV2Runtime,
         phase: "ready",
@@ -3273,11 +4075,9 @@ function restorePracticeV2Runtime() {
         startedAt: "",
         lockedTimeBoxMinutes: null,
         provisionalGrade: "",
-        staleRevision: true,
+        expectedRevision: currentRevision,
+        staleRevision: false,
       };
-    } else {
-      practiceV2Runtime.recommendation = null;
-      practiceV2Runtime.recommendationDate = "";
     }
   }
   if (practiceV2Runtime.undoReceipt && practiceV2Runtime.phase === "completed") {
@@ -3296,7 +4096,9 @@ function reconcilePracticeV2RuntimeRevision() {
   }
   const previousRevision = Number(practiceV2Runtime.expectedRevision || 0);
   const wasStale = Boolean(practiceV2Runtime.staleRevision);
-  practiceV2Runtime = PRACTICE_V2_WORKFLOW.reconcileRuntimeRevision(practiceV2Runtime, currentRevision);
+  practiceV2Runtime = PRACTICE_V2_WORKFLOW.reconcileRuntimeRevision(practiceV2Runtime, currentRevision, {
+    migratedFromRevision,
+  });
   if (
     Number(practiceV2Runtime.expectedRevision || 0) !== previousRevision ||
     Boolean(practiceV2Runtime.staleRevision) !== wasStale
@@ -3311,8 +4113,8 @@ function persistPracticeV2Runtime() {
     // Persist the workflow so a reload can resume, but keep lane, pattern, and
     // rationale private. Those fields are regenerated from the current state.
     const persistable = {
-      capacityMinutes: Number(practiceV2Runtime.capacityMinutes || trainingProfile.defaultSessionMinutes || 45),
-      expectedRevision: Number(practiceV2Runtime.expectedRevision || currentRevision),
+      expectedRevision: Number(practiceV2Runtime.expectedRevision ?? currentRevision),
+      capacityMinutes: practiceV2Runtime.capacityMinutes,
       skippedProblemIds: Array.isArray(practiceV2Runtime.skippedProblemIds) ? practiceV2Runtime.skippedProblemIds : [],
       rotationHistory: Array.isArray(practiceV2Runtime.rotationHistory) ? cloneState(practiceV2Runtime.rotationHistory) : [],
       familiarOverrideProblemId: String(practiceV2Runtime.familiarOverrideProblemId || ""),
@@ -3321,9 +4123,10 @@ function persistPracticeV2Runtime() {
       phase: practiceV2Runtime.phase,
       attemptId: String(practiceV2Runtime.attemptId || ""),
       startedAt: String(practiceV2Runtime.startedAt || ""),
-      lockedTimeBoxMinutes: practiceV2Runtime.lockedTimeBoxMinutes,
+      attemptEndedAt: String(practiceV2Runtime.attemptEndedAt || ""),
       provisionalGrade: String(practiceV2Runtime.provisionalGrade || ""),
       reflectionDrafts: cloneState(practiceV2Runtime.reflectionDrafts),
+      approachDraft: cloneState(practiceV2Runtime.approachDraft || {}),
       recommendation: publicPracticeV2Recommendation(practiceV2Runtime.recommendation),
       recommendationDate: String(practiceV2Runtime.recommendationDate || ""),
       completion: sanitizePracticeV2Completion(practiceV2Runtime.completion),
@@ -3337,7 +4140,6 @@ function persistPracticeV2Runtime() {
 
 function clearPracticeV2Runtime() {
   practiceV2Runtime = PRACTICE_V2_WORKFLOW?.createRuntime({
-    capacityMinutes: Number(trainingProfile.defaultSessionMinutes || 45),
     expectedRevision: currentRevision,
   }) || null;
   try {
@@ -3353,27 +4155,44 @@ function practiceV2Catalog() {
 }
 
 function activePracticeV2AlgorithmVersion() {
+  if (isFeatureEnabled("recommendationV3") && PRACTICE_V2_ENGINE?.recommendNextRepV3) {
+    return PRACTICE_V2_ENGINE.V3_ALGORITHM_VERSION;
+  }
+  if (isFeatureEnabled("recommendationV22") && PRACTICE_V2_ENGINE?.recommendNextRepV22) {
+    return PRACTICE_V2_ENGINE.V22_ALGORITHM_VERSION;
+  }
   return isFeatureEnabled("recommendationV2")
     ? PRACTICE_V2_ENGINE?.V2_ALGORITHM_VERSION || "readiness-v2.1"
     : PRACTICE_V2_ENGINE?.ALGORITHM_VERSION || algorithmVersion;
 }
 
 function activePracticeAlgorithmVersion() {
-  return isFeatureEnabled("practiceV2") && isFeatureEnabled("recommendationV2")
+  return isFeatureEnabled("practiceV2")
     ? activePracticeV2AlgorithmVersion()
     : PRACTICE_V2_ENGINE?.ALGORITHM_VERSION || algorithmVersion;
 }
 
 function activePracticeV2Recommender() {
-  return isFeatureEnabled("recommendationV2") && PRACTICE_V2_ENGINE?.recommendNextRepV2
-    ? PRACTICE_V2_ENGINE.recommendNextRepV2
-    : PRACTICE_V2_ENGINE?.recommendNextRep;
+  return practiceRecommenderForVersion(activePracticeV2AlgorithmVersion());
+}
+
+function practiceRecommenderForVersion(version) {
+  if (!version || !PRACTICE_V2_ENGINE) return null;
+  if (version === PRACTICE_V2_ENGINE.V3_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV3;
+  if (version === PRACTICE_V2_ENGINE.V22_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV22;
+  if (version === PRACTICE_V2_ENGINE.V2_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV2;
+  if (version === PRACTICE_V2_ENGINE.ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRep;
+  return null;
 }
 
 function getPracticeV2Recommendation({
   resetExclusions = false,
   pinnedProblemId = "",
   includeFamiliarDeferred = null,
+  allowExclusionReset = true,
+  rotateAwayFromProblemId = "",
+  afterConsecutiveRepairSkips = false,
+  tooEasyProblemId = "",
 } = {}) {
   if (!PRACTICE_V2_ENGINE || !practiceV2Runtime) return null;
   if (resetExclusions) {
@@ -3385,49 +4204,125 @@ function getPracticeV2Recommendation({
     ? Boolean(practiceV2Runtime.familiarOverrideProblemId)
     : Boolean(includeFamiliarDeferred);
   const input = {
-    state: buildTrackerStatePayload(),
+    state: buildTrackerStatePayload({}, { includeImportHistory: false }),
     catalog: practiceV2Catalog(),
+    studyListScope: practiceScopeValue(),
+    capacityMinutes: practiceV2Runtime.capacityMinutes,
     today: toIsoDate(new Date()),
     now: new Date().toISOString(),
-    capacityMinutes: Number(practiceV2Runtime.capacityMinutes || trainingProfile.defaultSessionMinutes || 45),
     activeProblemId: ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime.phase)
       ? practiceV2Runtime.recommendation?.public?.problemId || ""
       : "",
     skippedProblemIds: practiceV2Runtime.skippedProblemIds,
+    recentRotationProblemIds: practiceV2Runtime.rotationHistory.slice(-2).map((action) => action.problemId),
+    rotateAwayFromProblemId,
+    afterConsecutiveRepairSkips,
+    tooEasyProblemId,
     includeFamiliarDeferred: shouldIncludeFamiliarDeferred,
     pinnedProblemId: pinnedProblemId || practiceV2Runtime.familiarOverrideProblemId || "",
+    problemPreference: "smart",
   };
   const recommender = activePracticeV2Recommender();
   if (!recommender) return null;
   let recommendation = recommender(input);
-  if (!recommendation.public && practiceV2Runtime.skippedProblemIds.length > 0) {
+  if (allowExclusionReset && !recommendation.public && practiceV2Runtime.skippedProblemIds.length > 0) {
     practiceV2Runtime.skippedProblemIds = [];
     practiceV2Runtime.rotationHistory = (practiceV2Runtime.rotationHistory || [])
       .filter((action) => action.type === "familiarity");
-    recommendation = recommender({ ...input, skippedProblemIds: [] });
+    input.skippedProblemIds = [];
+    input.recentRotationProblemIds = practiceV2Runtime.rotationHistory.slice(-2).map((action) => action.problemId);
+    recommendation = recommender(input);
+  }
+  if (isFeatureEnabled("recommendationV22Shadow") && PRACTICE_V2_ENGINE.recommendNextRepV22) {
+    const baseline = recommendation.algorithmVersion === PRACTICE_V2_ENGINE.V2_ALGORITHM_VERSION
+      ? recommendation : PRACTICE_V2_ENGINE.recommendNextRepV2(input);
+    const candidate = recommendation.algorithmVersion === PRACTICE_V2_ENGINE.V22_ALGORITHM_VERSION
+      ? recommendation : PRACTICE_V2_ENGINE.recommendNextRepV22(input);
+    window.__practiceV22Shadow = {
+      baselineId: baseline.public?.problemId || null,
+      candidateId: candidate.public?.problemId || null,
+      baselineLane: baseline.private?.lane || null,
+      candidateLane: candidate.private?.lane || null,
+      capacityMinutes: input.capacityMinutes,
+    };
   }
   return recommendation;
 }
 
-function ensurePracticeV2Recommendation() {
-  if (!practiceV2Runtime || practiceV2Runtime.phase !== "ready") return;
-  const today = toIsoDate(new Date());
-  if (
-    practiceV2Runtime.phase === "ready" &&
-    practiceV2Runtime.recommendation &&
-    practiceV2Runtime.recommendation.algorithmVersion === activePracticeV2AlgorithmVersion() &&
-    Number(practiceV2Runtime.expectedRevision || 0) === currentRevision
-  ) {
-    if (!sharedPracticeV2QueueMatchesRuntime()) void syncSharedPracticeV2Queue();
+function isPracticeV2RuntimeStale(runtime = practiceV2Runtime) {
+  if (!runtime) return false;
+  return Boolean(runtime.staleRevision) || Number(runtime.expectedRevision ?? 0) !== currentRevision;
+}
+
+async function resetStalePracticeV2Rep() {
+  if (!isPracticeV2RuntimeStale() || practiceV2Runtime.phase === "saving"
+    || practiceV2FamiliarMutationInFlight || blockTrackerMutationWhileSaving()) return;
+  const staleRuntime = practiceV2Runtime;
+  const capacity = staleRuntime.capacityMinutes || Number(trainingProfile.defaultSessionMinutes || 45);
+  practiceV2FamiliarMutationInFlight = true;
+  renderPracticeV2();
+  let remoteState;
+  try {
+    remoteState = await loadRemoteState();
+  } catch {
+    if (!sessionChanged) setSaveStatus("warning", "Couldn’t load the latest tracker data. Your rep is still here.");
+  } finally {
+    practiceV2FamiliarMutationInFlight = false;
+  }
+  if (sessionChanged) return;
+  if (!remoteState || practiceV2Runtime !== staleRuntime || blockTrackerMutationWhileSaving()) {
+    renderPracticeV2();
     return;
   }
-  if (practiceV2Runtime.phase === "ready") practiceV2Runtime.recommendation = null;
-  practiceV2Runtime.recommendation = getPracticeV2Recommendation();
-  practiceV2Runtime.expectedRevision = currentRevision;
-  practiceV2Runtime.recommendationDate = today;
-  practiceV2Runtime.staleRevision = false;
+  const reloadedRemote = Number(remoteState.revision || 0) > currentRevision;
+  if (reloadedRemote) applyRemoteState(remoteState);
+  practiceV2Runtime = PRACTICE_V2_WORKFLOW.createRuntime({
+    capacityMinutes: capacity,
+    expectedRevision: currentRevision,
+    actionNotice: "Started fresh with your latest tracker data.",
+  });
+  if (practiceV2Queue) {
+    practiceV2Runtime = hydrateSharedPracticeV2Queue(practiceV2Runtime);
+    practiceV2Runtime.actionNotice = "Started fresh with your latest tracker data.";
+  }
+  if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   persistPracticeV2Runtime();
-  if (!sharedPracticeV2QueueMatchesRuntime()) void syncSharedPracticeV2Queue();
+  setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+  if (reloadedRemote) {
+    render();
+    return;
+  }
+  renderPracticeV2({ focusStep: true });
+  renderMinimumPractice();
+}
+
+function ensurePracticeV2Recommendation() {
+  if (practiceV2Runtime?.phase !== "ready") return;
+  const today = toIsoDate(new Date());
+  const atCurrentRevision = !practiceV2Runtime.staleRevision
+    && Number(practiceV2Runtime.expectedRevision ?? 0) === currentRevision;
+  const { recommendation, recommendationDate } = practiceV2Runtime;
+  // Keep a past day's stored pick visible until the user refreshes it.
+  if (atCurrentRevision && recommendationDate && recommendationDate !== today) return;
+
+  if (
+    !atCurrentRevision ||
+    !recommendation?.private ||
+    recommendation.algorithmVersion !== activePracticeV2AlgorithmVersion()
+  ) {
+    const pinnedProblemId = atCurrentRevision ? recommendation?.public?.problemId || "" : "";
+    practiceV2Runtime.recommendation = getPracticeV2Recommendation({
+      pinnedProblemId,
+      allowExclusionReset: !pinnedProblemId,
+    });
+    practiceV2Runtime.expectedRevision = currentRevision;
+    practiceV2Runtime.recommendationDate = today;
+    practiceV2Runtime.staleRevision = false;
+    persistPracticeV2Runtime();
+  }
+  if (practiceV2Runtime.recommendation?.public && !sharedPracticeV2QueueMatchesRuntime()) {
+    void syncSharedPracticeV2Queue();
+  }
 }
 
 function invalidateReadyPracticeV2Recommendation() {
@@ -3442,7 +4337,7 @@ function invalidateReadyPracticeV2Recommendation() {
   persistPracticeV2Runtime();
 }
 
-function renderPracticeV2() {
+function renderPracticeV2({ focusStep = false } = {}) {
   if (!practiceV2Runtime || !els.practiceV2Experience) return;
   ensurePracticeV2Recommendation();
   const phase = practiceV2Runtime.phase === "saving" ? "reflecting" : practiceV2Runtime.phase;
@@ -3450,6 +4345,13 @@ function renderPracticeV2() {
   const publicPick = recommendation?.public;
   const noRecommendationReasons = recommendation?.private?.reasonCodes || [];
   const allFamiliarDeferred = noRecommendationReasons.includes("all-candidates-familiar-deferred");
+  const canReviewDeferred = recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION
+    ? noRecommendationReasons.includes("familiar-review-available") : allFamiliarDeferred;
+  const hardAcquisitionGated = noRecommendationReasons.includes("hard-acquisition-gated");
+  const outgoingState = document.activeElement?.closest("[data-v2-state]");
+  const focusNextStep = !els.dashboardView.hidden
+    && (focusStep || (outgoingState && outgoingState.dataset.v2State !== phase));
+  els.habitActionBtn.hidden = Boolean(publicPick) || phase !== "ready";
 
   els.practiceV2Experience.querySelectorAll("[data-v2-state]").forEach((state) => {
     state.hidden = state.dataset.v2State !== phase;
@@ -3458,64 +4360,84 @@ function renderPracticeV2() {
   els.practiceV2Experience.querySelectorAll("[data-v2-step]").forEach((step, index) => {
     step.classList.toggle("active", index === activeStep);
     step.classList.toggle("complete", index < activeStep);
+    if (index === activeStep) step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
   });
 
-  if (els.practiceV2Capacity) {
-    els.practiceV2Capacity.value = String(practiceV2Runtime.capacityMinutes || 45);
-    els.practiceV2Capacity.disabled = phase !== "ready" || practiceV2FamiliarMutationInFlight;
-  }
   if (els.practiceV2Scope) {
-    els.practiceV2Scope.value = practiceScopeValue();
+    const scope = practiceScopeValue();
+    const autoOption = els.practiceV2Scope.querySelector('option[value="auto"]');
+    if (autoOption) autoOption.hidden = scope !== "auto" && activePracticeV2AlgorithmVersion() !== PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION;
+    els.practiceV2Scope.value = scope;
     els.practiceV2Scope.disabled = phase !== "ready" || practiceV2FamiliarMutationInFlight;
+    if (els.practiceScopeHint) {
+      els.practiceScopeHint.textContent = phase !== "ready"
+        ? "You can change the study list when your next rep is ready."
+        : scope === "auto"
+          ? "Blind 75 first, expanding into NeetCode 150 & 250 as you go."
+          : "Uses this study list for your next rep (topics stay hidden until reflection).";
+    }
   }
+  const goalTarget = publicPick?.goalTarget || null;
   if (publicPick) {
     els.practiceV2ReadyTitle.textContent = publicPick.title;
     els.practiceV2Difficulty.textContent = publicPick.difficulty;
-    els.practiceV2IndependentTime.textContent = `${publicPick.independentCheckpointMinutes} minutes`;
-    els.practiceV2TimeBox.textContent = `${publicPick.timeBoxMinutes} minutes`;
+    if (els.practiceV2GoalBadgeWrap && els.practiceV2GoalBadge) {
+      els.practiceV2GoalBadgeWrap.hidden = !goalTarget;
+      els.practiceV2GoalBadge.hidden = !goalTarget;
+      els.practiceV2GoalBadge.textContent = goalTarget
+        ? goalTarget.targetComplexity || approachTierLabel(goalTarget.targetTier)
+        : "";
+    }
     els.practiceV2Evidence.textContent = publicPick.evidenceStatus;
-    els.practiceV2Reason.textContent = publicPick.publicReason;
+    const sourceLabel = STUDY_LISTS[publicPick.curriculumList]?.label;
+    els.practiceV2Source.hidden = !sourceLabel;
+    els.practiceV2Source.textContent = sourceLabel || "";
+    els.practiceV2Reason.textContent = publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
-    els.practiceV2LockedIndependentTime.textContent = String(publicPick.independentCheckpointMinutes);
-    els.practiceV2LockedTime.textContent = String(practiceV2Runtime.lockedTimeBoxMinutes || publicPick.timeBoxMinutes);
-    els.practiceV2OpenLink.href = publicPick.url || "#";
-    els.practiceV2OpenLink.hidden = !publicPick.url;
+    if (els.practiceV2AttemptGoalBanner) {
+      els.practiceV2AttemptGoalBanner.hidden = !goalTarget;
+      els.practiceV2AttemptGoalBanner.textContent = goalTarget
+        ? `Follow-up recall goal: ${goalTarget.targetComplexity || approachTierLabel(goalTarget.targetTier)}`
+        : "";
+    }
+    const openUrl = safeUrl(publicPick.url);
+    els.practiceV2OpenLink.href = openUrl || "#";
+    els.practiceV2OpenLink.hidden = !openUrl;
+    els.practiceV2OpenLink.textContent = problemLinkLabel(openUrl);
   } else if (phase === "ready") {
-    els.practiceV2ReadyTitle.textContent = allFamiliarDeferred
-      ? "No useful rep is due."
-      : "No rep fits the time available.";
+    els.practiceV2ReadyTitle.textContent = "No rep is ready right now.";
     els.practiceV2Difficulty.textContent = "-";
-    els.practiceV2IndependentTime.textContent = "-";
-    els.practiceV2TimeBox.textContent = "-";
+    els.practiceV2Source.hidden = true;
+    if (els.practiceV2GoalBadgeWrap) els.practiceV2GoalBadgeWrap.hidden = true;
     const earliestFamiliarDate = recommendation?.private?.earliestFamiliarEligibleAt;
     els.practiceV2Evidence.textContent = allFamiliarDeferred
       ? earliestFamiliarDate
         ? `Your familiar problems are deferred. The next exact-title check is after ${formatDate(earliestFamiliarDate)}.`
         : "Your familiar problems are deferred until a later check."
-      : "Choose more available time or return when you have room for a focused attempt.";
-    els.practiceV2Reason.textContent = allFamiliarDeferred
-      ? "You can stop here or deliberately review a deferred problem."
-      : "Stopping without penalty is always valid.";
+      : hardAcquisitionGated
+        ? "Some Hard problems need more foundation practice before they’re eligible."
+        : "Reviews in this scope are scheduled for later.";
+    els.practiceV2Reason.textContent = canReviewDeferred
+      ? "You can review a deferred problem now."
+      : "You can change your practice scope or come back when a review is due.";
   }
   const refreshRequired = phase === "ready"
     && Boolean(practiceV2Runtime.recommendationDate)
     && practiceV2Runtime.recommendationDate !== toIsoDate(new Date());
   els.practiceV2BeginBtn.hidden = refreshRequired;
   els.practiceV2BeginBtn.disabled = !publicPick || practiceV2FamiliarMutationInFlight || refreshRequired;
+  els.practiceV2BeginBtn.textContent = practiceV2FamiliarMutationInFlight ? "Saving..." : "Begin rep";
   if (els.practiceV2RefreshBtn) {
     els.practiceV2RefreshBtn.hidden = !refreshRequired;
     els.practiceV2RefreshBtn.disabled = practiceV2FamiliarMutationInFlight;
   }
-  if (els.practiceV2FamiliarBtn) {
-    els.practiceV2FamiliarBtn.disabled = !publicPick || practiceV2FamiliarMutationInFlight || refreshRequired;
-    els.practiceV2FamiliarBtn.textContent = practiceV2FamiliarMutationInFlight
-      ? "Saving familiarity..."
-      : "I already know how to do this";
+  if (els.practiceV2DismissGoalBtn) {
+    els.practiceV2DismissGoalBtn.hidden = !publicPick || !goalTarget || phase !== "ready";
+    els.practiceV2DismissGoalBtn.disabled = !publicPick || !goalTarget || practiceV2FamiliarMutationInFlight || refreshRequired;
   }
   els.practiceV2ChangeBtn.disabled = !publicPick || practiceV2FamiliarMutationInFlight || refreshRequired;
-  els.practiceV2ChangeBtn.textContent = practiceV2FamiliarMutationInFlight
-    ? "Saving..."
-    : "Choose another";
+  els.practiceV2ChangeBtn.textContent = practiceV2FamiliarMutationInFlight ? "Saving..." : "Choose another";
   const canRestorePreviousPick = phase === "ready"
     && Array.isArray(practiceV2Runtime.rotationHistory)
     && practiceV2Runtime.rotationHistory.length > 0
@@ -3524,24 +4446,49 @@ function renderPracticeV2() {
   els.practiceV2RestoreBtn.hidden = !canRestorePreviousPick;
   els.practiceV2RestoreBtn.disabled = !canRestorePreviousPick;
   if (els.practiceV2ReviewDeferredBtn) {
-    els.practiceV2ReviewDeferredBtn.hidden = phase !== "ready" || !allFamiliarDeferred;
-    els.practiceV2ReviewDeferredBtn.disabled = practiceV2FamiliarMutationInFlight;
+    els.practiceV2ReviewDeferredBtn.hidden = phase !== "ready" || !canReviewDeferred;
+    els.practiceV2ReviewDeferredBtn.disabled = practiceV2FamiliarMutationInFlight || refreshRequired;
   }
   if (els.practiceV2ActionStatus) {
     els.practiceV2ActionStatus.textContent = refreshRequired
       ? "A new-day refresh is ready. Refresh before changing or starting this recommendation."
       : String(practiceV2Runtime.actionNotice || "");
   }
+  const showStaleRecovery = ["attempting", "grading", "reflecting"].includes(phase) && isPracticeV2RuntimeStale();
+  if (els.practiceV2StaleBanner) els.practiceV2StaleBanner.hidden = !showStaleRecovery;
+  if (els.practiceV2ResetStaleBtn) els.practiceV2ResetStaleBtn.disabled = practiceV2FamiliarMutationInFlight || practiceV2Runtime.phase === "saving";
+  if (els.practiceV2ErrorResetBtn) {
+    els.practiceV2ErrorResetBtn.hidden = !showStaleRecovery || phase !== "reflecting";
+    els.practiceV2ErrorResetBtn.disabled = practiceV2FamiliarMutationInFlight || practiceV2Runtime.phase === "saving";
+  }
 
   renderPracticeV2Grade();
   renderPracticeV2Reflection();
   renderPracticeV2Completion();
   clearPracticeV2Spoilers(phase);
+  if (isFeatureEnabled("practiceFocus")) {
+    window.PracticeReadyLayout?.render({
+      phase,
+      hasPick: Boolean(publicPick),
+      refreshRequired,
+      isGoalRep: Boolean(goalTarget),
+    });
+  }
+  if (focusNextStep) {
+    const heading = els.practiceV2Experience.querySelector('[data-v2-state]:not([hidden]) .practice-v2-title');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      const bounds = heading.getBoundingClientRect();
+      if (bounds.top < 0 || bounds.top >= window.innerHeight) els.todayPanel.scrollIntoView({ block: "start" });
+    }
+  }
+  maybeShowReleaseNotes();
 }
 
 function practiceScopeValue() {
-  const scope = practicePlan?.studyListScope;
-  return STATE_V4?.STUDY_LIST_SCOPES?.includes(scope) ? scope : "blind75";
+  const scope = practicePlan?.studyListScope || trainingProfile?.studyListScope;
+  return STATE_V5?.STUDY_LIST_SCOPES?.includes(scope) ? scope : "auto";
 }
 
 function changePracticeV2Scope() {
@@ -3557,49 +4504,134 @@ function changePracticeV2Scope() {
   practiceV2Runtime.actionNotice = "";
   persistPracticeV2Runtime();
   renderPracticeV2();
+  renderMinimumPractice();
   void persist();
 }
 
 function clearPracticeV2Spoilers(phase) {
+  if (phase !== "reflecting" && els.practiceV2LadderPicker) {
+    els.practiceV2LadderPicker.replaceChildren();
+    delete els.practiceV2LadderPicker.dataset.problemId;
+  }
+  if (phase !== "reflecting" && els.practiceV2GoalRevealHint) {
+    els.practiceV2GoalRevealHint.textContent = "";
+  }
+  if (phase !== "reflecting" && els.practiceV2SaveGoalTarget) {
+    els.practiceV2SaveGoalTarget.textContent = "";
+  }
   if (phase === "completed") return;
   if (els.practiceV2CompleteSkill) els.practiceV2CompleteSkill.textContent = "";
   if (els.practiceV2CompleteEvidence) els.practiceV2CompleteEvidence.textContent = "";
   if (els.practiceV2CompleteReview) els.practiceV2CompleteReview.textContent = "";
   if (els.practiceV2CompleteSummary) els.practiceV2CompleteSummary.textContent = "";
+  if (els.practiceV2CompleteGoal) els.practiceV2CompleteGoal.textContent = "";
 }
 
 function movePracticeV2(event) {
   if (!practiceV2Runtime || !PRACTICE_V2_WORKFLOW) return;
+  const previousPhase = practiceV2Runtime.phase;
   const result = PRACTICE_V2_WORKFLOW.transition(practiceV2Runtime, event);
   if (!result.ok) return;
   practiceV2Runtime = result.runtime;
-  if (event === "cancel") {
+  if (els.practiceV2Error) els.practiceV2Error.textContent = "";
+  if (event === "finish") {
+    practiceV2Runtime.attemptEndedAt = new Date().toISOString();
+  } else if (event === "back" && previousPhase === "grading") {
+    practiceV2Runtime.attemptEndedAt = "";
+  } else if (event === "cancel") {
     practiceV2Runtime.startedAt = "";
+    practiceV2Runtime.attemptEndedAt = "";
     practiceV2Runtime.attemptId = "";
     practiceV2Runtime.lockedTimeBoxMinutes = null;
+    practiceV2Runtime.actionNotice = "";
+    if (isPracticeV2RuntimeStale()) {
+      invalidateReadyPracticeV2Recommendation();
+      practiceV2Runtime.expectedRevision = currentRevision;
+      practiceV2Runtime.staleRevision = false;
+    }
+    if (appEnv.authRequired) void refreshHostedStateIfIdle();
   }
   persistPracticeV2Runtime();
+  renderPracticeV2({ focusStep: true });
+  renderMinimumPractice();
+}
+
+async function displayedPickSurvivesQueueSave() {
+  const displayed = practiceV2Runtime?.recommendation?.public?.recommendationId;
+  const result = await practiceV2QueueSyncInFlight;
+  // Scope changes can enqueue a full state save behind the lightweight queue write.
+  await remoteSaveTail;
+  return result?.ok && Boolean(displayed) && practiceV2Runtime?.phase === "ready"
+    && displayed === practiceV2Runtime.recommendation?.public?.recommendationId;
+}
+
+function rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, { conflictMessage, failureMessage }) {
+  restoreTrackerMutationState(stateBeforeMutation);
+  // Navigation/reload aborts should not persist an error banner into localStorage.
+  if (!saveResult?.aborted) {
+    practiceV2Runtime.actionNotice = saveResult?.conflict ? conflictMessage : failureMessage;
+    persistPracticeV2Runtime();
+  }
   renderPracticeV2();
 }
 
-function beginPracticeV2Rep() {
-  if (!practiceV2Runtime?.recommendation?.public || practiceV2FamiliarMutationInFlight) return;
+async function beginPracticeV2Rep() {
+  if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  if (
+    !practiceV2Runtime?.recommendation?.public ||
+    practiceV2FamiliarMutationInFlight ||
+    blockTrackerMutationWhileSaving()
+  ) return;
   if (practiceV2Runtime.recommendationDate !== toIsoDate(new Date())) {
     renderPracticeV2();
     return;
   }
-  if (
-    practiceV2Runtime.recommendationDate !== toIsoDate(new Date()) ||
-    Number(practiceV2Runtime.expectedRevision || 0) !== currentRevision
-  ) {
+  if (isPracticeV2RuntimeStale()) {
     invalidateReadyPracticeV2Recommendation();
+    practiceV2Runtime.expectedRevision = currentRevision;
+    practiceV2Runtime.staleRevision = false;
+    persistPracticeV2Runtime();
     renderPracticeV2();
     return;
   }
-  practiceV2Runtime.attemptId = crypto.randomUUID();
-  practiceV2Runtime.startedAt = new Date().toISOString();
-  practiceV2Runtime.lockedTimeBoxMinutes = practiceV2Runtime.recommendation.public.timeBoxMinutes;
+  const stateBeforeMutation = captureTrackerMutationState();
+  const recommendation = cloneState(practiceV2Runtime.recommendation);
+  const attemptId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
+    ...practiceTelemetry,
+    {
+      id: crypto.randomUUID(),
+      kind: "practice-started",
+      date: toIsoDate(new Date()),
+      occurredAt: now,
+      source: "practice-v2",
+      attemptId,
+      problemId: recommendation.public.problemId,
+      recommendationId: recommendation.public.recommendationId,
+      algorithmVersion: recommendation.algorithmVersion,
+      experience: recommendation.private?.experience || "",
+      taskType: recommendation.private?.taskType || "",
+      studyListScope: practicePlan.studyListScope || "",
+    },
+  ], now);
+  practiceV2FamiliarMutationInFlight = true;
+  renderPracticeV2();
+  writeBrowserFallbackState();
+  const saveResult = await saveRemoteState();
+  practiceV2FamiliarMutationInFlight = false;
+  if (!saveResult.ok) {
+    rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+      conflictMessage: "Another tab or device changed your tracker. Reload before starting this rep.",
+      failureMessage: "This start could not be recorded. Try again when your connection is stable.",
+    });
+    return;
+  }
+  practiceV2Runtime.attemptId = attemptId;
+  practiceV2Runtime.startedAt = now;
+  practiceV2Runtime.attemptEndedAt = "";
   practiceV2Runtime.expectedRevision = currentRevision;
+  practiceV2Runtime.staleRevision = false;
   movePracticeV2("begin");
 }
 
@@ -3617,12 +4649,10 @@ async function refreshPracticeV2Recommendation() {
   const saveResult = await saveRemoteState();
   practiceV2FamiliarMutationInFlight = false;
   if (!saveResult.ok) {
-    restoreTrackerMutationState(stateBeforeMutation);
-    practiceV2Runtime.actionNotice = saveResult.conflict
-      ? "Another device changed your tracker. Reload before refreshing."
-      : "The refreshed recommendation could not be saved. Your previous pick is still here.";
-    persistPracticeV2Runtime();
-    renderPracticeV2();
+    rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+      conflictMessage: "Another device changed your tracker. Reload before refreshing.",
+      failureMessage: "The refreshed recommendation could not be saved. Your previous pick is still here.",
+    });
     return;
   }
   practiceV2Runtime.expectedRevision = currentRevision;
@@ -3634,26 +4664,62 @@ async function refreshPracticeV2Recommendation() {
   render();
 }
 
-async function markPracticeV2Familiar() {
-  const currentId = practiceV2Runtime?.recommendation?.public?.problemId;
+async function dismissActivePracticeV2Goal() {
+  if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  const publicPick = practiceV2Runtime?.recommendation?.public;
+  const goalTarget = publicPick?.goalTarget;
   if (
-    !currentId ||
+    !publicPick?.problemId ||
+    !goalTarget?.id ||
     practiceV2Runtime?.phase !== "ready" ||
     practiceV2FamiliarMutationInFlight ||
     blockTrackerMutationWhileSaving()
   ) return;
-  const today = toIsoDate(new Date());
-  if (
-    practiceV2Runtime.recommendationDate !== today ||
-    Number(practiceV2Runtime.expectedRevision || 0) !== currentRevision
-  ) {
-    invalidateReadyPracticeV2Recommendation();
-    renderPracticeV2();
-    return;
-  }
 
   const stateBeforeMutation = captureTrackerMutationState();
+  const now = new Date().toISOString();
+  practiceGoals = (practiceGoals || []).map((goal) => (
+    goal.id === goalTarget.id ? { ...goal, status: "dismissed", resolvedAt: now, updatedAt: now } : goal
+  ));
+  practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
+    ...practiceTelemetry,
+    {
+      id: crypto.randomUUID(),
+      kind: "goal-dismissed",
+      date: toIsoDate(new Date()),
+      occurredAt: now,
+      problemId: publicPick.problemId,
+      goalId: goalTarget.id,
+      source: "practice-v2",
+    },
+  ], now);
+  practiceV2Runtime.recommendation = getPracticeV2Recommendation();
+  practiceV2Runtime.recommendationDate = toIsoDate(new Date());
+  practiceV2Runtime.staleRevision = false;
+  stageSharedPracticeV2Queue();
+  practiceV2FamiliarMutationInFlight = true;
+  practiceV2Runtime.actionNotice = "";
+  renderPracticeV2();
+  writeBrowserFallbackState();
+  const saveResult = await saveRemoteState();
+  practiceV2FamiliarMutationInFlight = false;
+  if (!saveResult.ok) {
+    rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+      conflictMessage: "Another tab or device changed your tracker. Reload before dismissing this goal.",
+      failureMessage: "Could not dismiss the goal right now. Your current pick is unchanged.",
+    });
+    return;
+  }
+  practiceV2Runtime.expectedRevision = currentRevision;
+  practiceV2Runtime.actionNotice = "Follow-up goal dismissed.";
+  persistPracticeV2Runtime();
+  render();
+}
+
+async function markPracticeV2Familiar(today, skipReasons, skipFeedback) {
+  const stateBeforeMutation = captureTrackerMutationState();
   const recommendation = cloneState(practiceV2Runtime.recommendation);
+  const currentId = recommendation.public.problemId;
   const eventId = crypto.randomUUID();
   const { problem } = materializeFamiliarPracticeV2Problem();
   if (!problem || !PRACTICE_V2_ENGINE?.calculateFamiliarityTransition) {
@@ -3697,9 +4763,35 @@ async function markPracticeV2Familiar() {
     : item);
 
   practiceV2Runtime = result.runtime;
-  practiceV2Runtime.recommendation = getPracticeV2Recommendation();
+  practiceV2Runtime.recommendation = getPracticeV2Recommendation({
+    rotateAwayFromProblemId: skipReasons.includes("repeated-topic") ? problem.id : "",
+    tooEasyProblemId: skipReasons.includes("too-easy") && !skipReasons.includes("too-hard") ? problem.id : "",
+  });
   practiceV2Runtime.recommendationDate = today;
   practiceV2Runtime.staleRevision = false;
+  const nextRecommendation = practiceV2Runtime.recommendation;
+  practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
+    ...practiceTelemetry,
+    {
+      id: eventId,
+      kind: "choose-another-familiar",
+      date: today,
+      occurredAt: now,
+      source: "practice-v2",
+      problemId: currentId,
+      recommendationId: recommendation.public.recommendationId,
+      algorithmVersion: recommendation.algorithmVersion,
+      studyListScope: practicePlan.studyListScope || "",
+      nextProblemId: nextRecommendation?.public?.problemId || "",
+      nextRecommendationId: nextRecommendation?.public?.recommendationId || "",
+      priorTaskType: recommendation.private?.taskType || "",
+      nextTaskType: nextRecommendation?.private?.taskType || "",
+      rotationOutcome: nextRecommendation?.public ? "rotated" : "no-alternative",
+      skipReasons,
+      skipFeedback,
+      restoredAt: "",
+    },
+  ], now);
   stageSharedPracticeV2Queue();
   practiceV2FamiliarMutationInFlight = true;
   practiceV2Runtime.actionNotice = "";
@@ -3708,12 +4800,10 @@ async function markPracticeV2Familiar() {
   const saveResult = await saveRemoteState();
   practiceV2FamiliarMutationInFlight = false;
   if (!saveResult.ok) {
-    restoreTrackerMutationState(stateBeforeMutation);
-    practiceV2Runtime.actionNotice = saveResult.conflict
-      ? "Another tab or device changed your tracker. Reload before marking this problem familiar."
-      : "Familiarity could not be saved. This recommendation is still here so you can try again.";
-    persistPracticeV2Runtime();
-    renderPracticeV2();
+    rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+      conflictMessage: "Another tab or device changed your tracker. Reload before marking this problem familiar.",
+      failureMessage: "Familiarity could not be saved. This recommendation is still here so you can try again.",
+    });
     return;
   }
 
@@ -3723,10 +4813,69 @@ async function markPracticeV2Familiar() {
   render();
 }
 
-async function chooseAnotherPracticeV2Rep() {
-  const currentId = practiceV2Runtime?.recommendation?.public?.problemId;
+function openPracticeV2Skip() {
+  const pick = practiceV2Runtime?.recommendation?.public;
+  if (!pick || practiceV2Runtime.phase !== "ready" || !els.practiceV2SkipDialog || !els.practiceV2SkipForm) return;
+  els.practiceV2SkipForm.reset();
+  els.practiceV2SkipForm.dataset.recommendationId = pick.recommendationId;
+  const familiarReason = els.practiceV2SkipFamiliarReason;
+  familiarReason.disabled = !canMarkPracticeV2Familiar(pick);
+  familiarReason.closest("label").hidden = familiarReason.disabled;
+  updatePracticeV2SkipSubmit();
+  els.practiceV2SkipDialog.showModal();
+}
+
+function canMarkPracticeV2Familiar(pick) {
+  return Boolean(pick && !pick.goalTarget && !pick.familiarityLimitReached);
+}
+
+function readPracticeV2SkipFeedback(form) {
+  const formData = new FormData(form);
+  return PRACTICE_V2_WORKFLOW.validateSkipFeedback({
+    reasons: formData.getAll("skipReasons"),
+    energy: formData.get("feedbackEnergy"),
+    otherExplanation: formData.get("feedbackExplanation"),
+  });
+}
+
+function updatePracticeV2SkipSubmit() {
+  const { ok, feedback } = readPracticeV2SkipFeedback(els.practiceV2SkipForm);
+  const showOther = feedback.reasons.includes("other");
+  if (els.practiceV2SkipFitHint) {
+    els.practiceV2SkipFitHint.hidden = !feedback.reasons.includes("too-easy");
+    const adaptsDifficulty = practiceScopeValue() === "auto" && !feedback.reasons.includes("too-hard") &&
+      practiceV2Runtime?.recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION;
+    els.practiceV2SkipFitHint.textContent = adaptsDifficulty
+      ? "We’ll use the reasons you choose and your practice history to look for a better next pick. An Easy from a different topic can still be a good fit."
+      : "We’ll save this feedback with your skip.";
+  }
+  els.practiceV2SkipOtherField.hidden = !showOther;
+  els.practiceV2SkipOtherInput.disabled = !showOther;
+  if (!showOther) els.practiceV2SkipOtherInput.value = "";
+  els.practiceV2SkipSubmitBtn.disabled = !ok;
+  els.practiceV2SkipSubmitBtn.textContent = feedback.reasons.includes("mark-familiar")
+    ? "Skip and review later"
+    : "Skip problem";
+}
+
+function confirmPracticeV2Skip(event) {
+  if (event.submitter?.value !== "skip") return;
+  event.preventDefault();
+  const form = event.currentTarget;
+  const { ok, feedback } = readPracticeV2SkipFeedback(form);
+  if (!ok) return;
+  const clock = PRACTICE_V2_WORKFLOW.feedbackTimestamp(new Date(), browserTimezone());
+  els.practiceV2SkipDialog.close();
+  void chooseAnotherPracticeV2Rep(form.dataset.recommendationId, feedback, clock);
+}
+
+async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
+  if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  const displayedPick = practiceV2Runtime?.recommendation?.public;
+  const currentId = displayedPick?.problemId;
   if (
     !currentId ||
+    displayedPick.recommendationId !== recommendationId ||
     practiceV2Runtime?.phase !== "ready" ||
     practiceV2FamiliarMutationInFlight ||
     blockTrackerMutationWhileSaving()
@@ -3741,26 +4890,78 @@ async function chooseAnotherPracticeV2Rep() {
     return;
   }
 
+  const { reasons: skipReasons, ...context } = feedback;
+  const skipFeedback = { ...context, ...clock, formVersion: PRACTICE_FEEDBACK_FORM_VERSION };
+  if (skipReasons.includes("mark-familiar")) {
+    if (canMarkPracticeV2Familiar(displayedPick)) await markPracticeV2Familiar(today, skipReasons, skipFeedback);
+    return;
+  }
+
   const stateBeforeMutation = captureTrackerMutationState();
   const currentRecommendation = cloneState(practiceV2Runtime.recommendation);
   const telemetryEventId = crypto.randomUUID();
+  const previousRotation = practiceV2Runtime.rotationHistory.at(-1);
   const result = PRACTICE_V2_WORKFLOW.chooseAnother(practiceV2Runtime, currentId, telemetryEventId);
   if (!result.ok) return;
   practiceV2Runtime = result.runtime;
-  const nextRecommendation = getPracticeV2Recommendation();
-  const rotationHistory = [...practiceV2Runtime.rotationHistory];
-  const latestRotation = rotationHistory.at(-1);
-  if (latestRotation?.type === "choose-another" && latestRotation.telemetryEventId === telemetryEventId) {
-    rotationHistory[rotationHistory.length - 1] = {
-      ...latestRotation,
-      rotationOutcome: nextRecommendation?.public ? "rotated" : "cycled",
-    };
+  const nextRecommendation = getPracticeV2Recommendation({
+    allowExclusionReset: false,
+    rotateAwayFromProblemId: skipReasons.includes("repeated-topic") ? currentId : "",
+    tooEasyProblemId: skipReasons.includes("too-easy") && !skipReasons.includes("too-hard") ? currentId : "",
+    afterConsecutiveRepairSkips: currentRecommendation.private?.taskType === "repair"
+      && previousRotation?.type === "choose-another"
+      && practiceTelemetry.some((event) => event.id === previousRotation.telemetryEventId
+        && event.kind === "choose-another" && event.priorTaskType === "repair" && !event.restoredAt),
+  });
+  if (!nextRecommendation?.public) {
+    practiceV2Runtime = stateBeforeMutation.practiceV2Runtime;
+    const canRestore = practiceV2Runtime.rotationHistory.length > 0;
+    const notice = canRestore
+      ? "Keep this pick or restore a previous one until another problem is ready."
+      : "This is the only problem ready in your practice scope. You can change the scope for more options.";
+    const now = new Date().toISOString();
+    practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
+      ...practiceTelemetry,
+      {
+        id: telemetryEventId,
+        kind: "choose-another-unavailable",
+        date: today,
+        occurredAt: now,
+        source: "practice-v2",
+        problemId: currentId,
+        recommendationId: currentRecommendation.public.recommendationId,
+        algorithmVersion: currentRecommendation.algorithmVersion,
+        studyListScope: practicePlan.studyListScope || "",
+        priorTaskType: currentRecommendation.private?.taskType || "",
+        rotationOutcome: "no-alternative",
+        reason: "no-alternative",
+        skipReasons,
+        skipFeedback,
+      },
+    ], now);
+    stageSharedPracticeV2Queue();
+    practiceV2FamiliarMutationInFlight = true;
+    practiceV2Runtime.actionNotice = notice;
+    renderPracticeV2();
+    writeBrowserFallbackState();
+    const saveResult = await saveRemoteState();
+    practiceV2FamiliarMutationInFlight = false;
+    if (!saveResult.ok) {
+      rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+        conflictMessage: "Another tab or device changed your tracker. Reload before choosing another problem.",
+        failureMessage: "That choice could not be recorded. Your current pick is unchanged.",
+      });
+      return;
+    }
+    practiceV2Runtime.expectedRevision = currentRevision;
+    practiceV2Runtime.staleRevision = false;
+    persistPracticeV2Runtime();
+    render();
+    return;
   }
   practiceV2Runtime.recommendation = nextRecommendation;
   practiceV2Runtime.recommendationDate = today;
-  practiceV2Runtime.rotationHistory = rotationHistory;
   const now = new Date().toISOString();
-  const rotationOutcome = nextRecommendation?.public ? "rotated" : "cycled";
   practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
     ...practiceTelemetry,
     {
@@ -3773,13 +4974,14 @@ async function chooseAnotherPracticeV2Rep() {
       algorithmVersion: currentRecommendation.algorithmVersion,
       source: "practice-v2",
       studyListScope: practicePlan.studyListScope || "",
-      capacityMinutes: Number(practiceV2Runtime.capacityMinutes || 45),
-      nextProblemId: nextRecommendation?.public?.problemId || "",
-      nextRecommendationId: nextRecommendation?.public?.recommendationId || "",
+      nextProblemId: nextRecommendation.public.problemId,
+      nextRecommendationId: nextRecommendation.public.recommendationId,
       reason: "user-requested-alternative",
+      skipReasons,
+      skipFeedback,
       priorTaskType: currentRecommendation.private?.taskType || "",
       nextTaskType: nextRecommendation?.private?.taskType || "",
-      rotationOutcome,
+      rotationOutcome: "rotated",
       restoredAt: "",
     },
   ], now);
@@ -3791,19 +4993,15 @@ async function chooseAnotherPracticeV2Rep() {
   const saveResult = await saveRemoteState();
   practiceV2FamiliarMutationInFlight = false;
   if (!saveResult.ok) {
-    restoreTrackerMutationState(stateBeforeMutation);
-    practiceV2Runtime.actionNotice = saveResult.conflict
-      ? "Another tab or device changed your tracker. Reload before choosing another problem."
-      : "Choose another could not be recorded. Your current recommendation is still here.";
-    persistPracticeV2Runtime();
-    renderPracticeV2();
+    rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+      conflictMessage: "Another tab or device changed your tracker. Reload before choosing another problem.",
+      failureMessage: "Choose another could not be recorded. Your current recommendation is still here.",
+    });
     return;
   }
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
-  practiceV2Runtime.actionNotice = nextRecommendation?.public
-    ? "Choose another recorded."
-    : "Choose another recorded. No additional candidate is available right now.";
+  practiceV2Runtime.actionNotice = "Different problem selected.";
   persistPracticeV2Runtime();
   render();
 }
@@ -3840,6 +5038,11 @@ async function restorePreviousPracticeV2Pick() {
       renderPracticeV2();
       return;
     }
+    practiceTelemetry = PRACTICE_V2_WORKFLOW.restoreChooseAnotherTelemetry(
+      practiceTelemetry,
+      previousAction.familiarityEventId,
+      now,
+    ).events;
   } else if (previousAction.telemetryEventId) {
     const restoredAt = new Date().toISOString();
     const restoredTelemetry = PRACTICE_V2_WORKFLOW.restoreChooseAnotherTelemetry(
@@ -3857,8 +5060,17 @@ async function restorePreviousPracticeV2Pick() {
     practiceTelemetry = restoredTelemetry.events;
   }
   practiceV2Runtime = result.runtime;
-  practiceV2Runtime.recommendation = getPracticeV2Recommendation({ pinnedProblemId: previousAction.problemId });
+  practiceV2Runtime.recommendation = getPracticeV2Recommendation({
+    pinnedProblemId: previousAction.problemId,
+  });
   practiceV2Runtime.recommendationDate = toIsoDate(new Date());
+  if (practiceV2Runtime.recommendation?.public?.problemId !== previousAction.problemId) {
+    restoreTrackerMutationState(stateBeforeMutation);
+    practiceV2Runtime.actionNotice = "That previous problem is no longer available. Your current pick was kept.";
+    persistPracticeV2Runtime();
+    renderPracticeV2();
+    return;
+  }
   if (practiceV2Runtime.recommendation?.public?.problemId === currentProblemId) {
     restoreTrackerMutationState(stateBeforeMutation);
     practiceV2Runtime.actionNotice = "The previous rotation also led to this problem, so nothing was restored.";
@@ -3866,6 +5078,22 @@ async function restorePreviousPracticeV2Pick() {
     renderPracticeV2();
     return;
   }
+  const now = new Date().toISOString();
+  practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
+    ...practiceTelemetry,
+    {
+      id: crypto.randomUUID(),
+      kind: "restore-previous-pick",
+      date: toIsoDate(new Date()),
+      occurredAt: now,
+      source: "practice-v2",
+      problemId: currentProblemId,
+      restoredProblemId: practiceV2Runtime.recommendation.public.problemId,
+      restorationType: previousAction.type,
+      studyListScope: practicePlan.studyListScope || "",
+      capacityMinutes: Number(practiceV2Runtime.capacityMinutes || 45),
+    },
+  ], now);
   stageSharedPracticeV2Queue();
   practiceV2FamiliarMutationInFlight = true;
   renderPracticeV2();
@@ -3873,12 +5101,10 @@ async function restorePreviousPracticeV2Pick() {
   const saveResult = await saveRemoteState();
   practiceV2FamiliarMutationInFlight = false;
   if (!saveResult.ok) {
-    restoreTrackerMutationState(stateBeforeMutation);
-    practiceV2Runtime.actionNotice = saveResult.conflict
-      ? "Another tab or device changed your tracker. Reload before restoring this pick."
-      : "The previous pick could not be restored. Your current recommendation was kept.";
-    persistPracticeV2Runtime();
-    renderPracticeV2();
+    rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, {
+      conflictMessage: "Another tab or device changed your tracker. Reload before restoring this pick.",
+      failureMessage: "The previous pick could not be restored. Your current recommendation was kept.",
+    });
     return;
   }
   practiceV2Runtime.expectedRevision = currentRevision;
@@ -3887,6 +5113,7 @@ async function restorePreviousPracticeV2Pick() {
     : "Previous pick restored.";
   persistPracticeV2Runtime();
   renderPracticeV2();
+  renderMinimumPractice();
 }
 
 function reviewDeferredPracticeV2Problem() {
@@ -3903,25 +5130,15 @@ function reviewDeferredPracticeV2Problem() {
   renderPracticeV2();
 }
 
-function changePracticeV2Capacity() {
-  if (!practiceV2Runtime || practiceV2Runtime.phase !== "ready" || practiceV2FamiliarMutationInFlight) return;
-  const previousTitle = practiceV2Runtime.recommendation?.public?.title || "";
-  practiceV2Runtime.capacityMinutes = Number(els.practiceV2Capacity.value || 45);
-  practiceV2Runtime.recommendation = null;
-  practiceV2Runtime.skippedProblemIds = [];
-  practiceV2Runtime.rotationHistory = [];
-  practiceV2Runtime.familiarOverrideProblemId = "";
-  practiceV2Runtime.actionNotice = "";
-  persistPracticeV2Runtime();
-  renderPracticeV2();
-  const nextTitle = practiceV2Runtime.recommendation?.public?.title || "";
-  if (els.practiceV2CapacityHint) {
-    els.practiceV2CapacityHint.textContent = nextTitle && nextTitle !== previousTitle
-      ? `With ${practiceV2Runtime.capacityMinutes} minutes available, your next rep is now ${nextTitle}.`
-      : nextTitle
-        ? `${nextTitle} is still the strongest rep within ${practiceV2Runtime.capacityMinutes} minutes.`
-        : `No rep currently fits within ${practiceV2Runtime.capacityMinutes} minutes.`;
-  }
+function approachTierLabel(tier) {
+  return APPROACH_LADDERS?.APPROACH_TIER_META?.[tier]?.label || ({
+    "brute-force": "Brute force",
+    "better-than-brute": "Better than brute",
+    "interview-alternative": "Interview alternative",
+    "interview-optimal": "Interview optimal",
+    stretch: "Stretch / follow-up",
+    unverified: "Efficiency unverified",
+  })[tier] || "Optimal";
 }
 
 function selectPracticeV2Grade(grade) {
@@ -3931,43 +5148,324 @@ function selectPracticeV2Grade(grade) {
   renderPracticeV2Grade();
 }
 
+function gradingTargetMinutesForRecommendation() {
+  const rec = practiceV2Runtime?.recommendation;
+  const explicitTimeBox = Number(rec?.public?.timeBoxMinutes);
+  if (Number.isFinite(explicitTimeBox) && explicitTimeBox >= 1) return Math.round(explicitTimeBox);
+  const problem = practiceV2ProblemForRecommendation();
+  const difficulty = rec?.public?.difficulty || problem?.difficulty || "Medium";
+  const normalized = ["Easy", "Medium", "Hard"].includes(difficulty) ? difficulty : "Medium";
+  const taskType = rec?.private?.taskType || "";
+  const isReview = taskType
+    ? ["repair", "retention"].includes(taskType)
+    : Boolean(problem && latestProperGradeEntry(problem));
+  return isReview
+    ? { Easy: 10, Medium: 15, Hard: 20 }[normalized]
+    : { Easy: 20, Medium: 30, Hard: 45 }[normalized];
+}
+
+function capturePracticeV2GradeElapsed() {
+  if (practiceV2Runtime?.phase !== "grading" || !els.practiceV2GradeElapsed ||
+      practiceV2Runtime.reflectionDrafts.shared.omitElapsedTime) return;
+  const raw = String(els.practiceV2GradeElapsed.value || "").trim();
+  practiceV2Runtime.reflectionDrafts.shared.elapsedMinutes = raw;
+  practiceV2Runtime.reflectionDrafts.shared.timeTracked = raw !== "";
+  persistPracticeV2Runtime();
+  renderPracticeV2Grade();
+}
+
+function setPracticeV2OmitTime(event) {
+  const phase = practiceV2Runtime?.phase;
+  if (phase !== "grading" && phase !== "reflecting") return;
+  practiceV2Runtime.reflectionDrafts.shared.omitElapsedTime = event.target.checked;
+  persistPracticeV2Runtime();
+  if (phase === "grading") renderPracticeV2Grade();
+  else renderPracticeV2Reflection();
+}
+
 function renderPracticeV2Grade() {
   const grade = practiceV2Runtime?.provisionalGrade || "";
-  const timeBoxMinutes = Number(
-    practiceV2Runtime?.lockedTimeBoxMinutes
-      || practiceV2Runtime?.recommendation?.public?.timeBoxMinutes
-      || 0
-  );
-  if (els.practiceV2GradeTimeBox) {
-    els.practiceV2GradeTimeBox.textContent = timeBoxMinutes
-      ? `${timeBoxMinutes} minutes`
-      : "Assigned time box";
-  }
   document.querySelectorAll("[data-v2-grade]").forEach((button) => {
     const selected = button.dataset.v2Grade === grade;
     button.setAttribute("aria-checked", String(selected));
     button.classList.toggle("selected", selected);
   });
-  if (els.practiceV2ContinueGradeBtn) els.practiceV2ContinueGradeBtn.disabled = !grade;
+  const omitElapsedTime = Boolean(practiceV2Runtime?.reflectionDrafts?.shared?.omitElapsedTime);
+  const autoDuration = omitElapsedTime ? null : PRACTICE_V2_WORKFLOW?.computeAutoAttemptDuration?.(
+    practiceV2Runtime?.startedAt,
+    practiceV2Runtime?.attemptEndedAt,
+  );
+  const timeBox = gradingTargetMinutesForRecommendation();
+  const hasTimeBox = !omitElapsedTime && Number.isFinite(timeBox) && timeBox >= 1;
+  const manualRaw = omitElapsedTime ? "" : String(practiceV2Runtime?.reflectionDrafts?.shared?.elapsedMinutes ?? "").trim();
+  const manualNum = manualRaw !== "" ? Number(manualRaw) : NaN;
+  const hasInvalidManual = manualRaw !== "" && (!Number.isFinite(manualNum) || manualNum < 0.1 || manualNum > 180);
+  const validManual = manualRaw !== "" && !hasInvalidManual;
+  const effectiveMinutes = validManual ? manualNum : (autoDuration?.elapsedMinutes ?? null);
+
+  if (els.practiceV2GradeOmitTime) els.practiceV2GradeOmitTime.checked = omitElapsedTime;
+  if (els.practiceV2GradeElapsed) {
+    els.practiceV2GradeElapsed.disabled = omitElapsedTime;
+    if (document.activeElement !== els.practiceV2GradeElapsed) {
+      els.practiceV2GradeElapsed.value = manualRaw;
+    }
+    els.practiceV2GradeElapsed.placeholder = autoDuration?.elapsedMinutes != null
+      ? `${autoDuration.elapsedMinutes}`
+      : omitElapsedTime ? "Not tracked" : "Optional";
+    els.practiceV2GradeElapsed.setAttribute("aria-invalid", hasInvalidManual ? "true" : "false");
+  }
+
+  if (els.practiceV2GreenTimeHint) {
+    els.practiceV2GreenTimeHint.hidden = !hasTimeBox;
+    if (hasTimeBox) {
+      const within = effectiveMinutes != null && effectiveMinutes <= timeBox;
+      els.practiceV2GreenTimeHint.dataset.paceMatch = within ? "true" : "false";
+      els.practiceV2GreenTimeHint.textContent = within
+        ? `Within ${timeBox} min target`
+        : `Target: ≤ ${timeBox} min`;
+    }
+  }
+
+  if (els.practiceV2YellowTimeHint) {
+    els.practiceV2YellowTimeHint.hidden = !hasTimeBox;
+    if (hasTimeBox) {
+      const overTarget = effectiveMinutes != null && effectiveMinutes > timeBox;
+      const overMinutes = overTarget ? Math.round((effectiveMinutes - timeBox) * 10) / 10 : 0;
+      els.practiceV2YellowTimeHint.dataset.paceMatch = overTarget ? "true" : "false";
+      els.practiceV2YellowTimeHint.textContent = overTarget && overMinutes > 0
+        ? `Past ${timeBox} min target (+${overMinutes} min)`
+        : `Past ${timeBox} min target`;
+    }
+  }
+
+  if (els.practiceV2GradeTiming) {
+    if (omitElapsedTime) {
+      els.practiceV2GradeTiming.hidden = false;
+      els.practiceV2GradeTiming.dataset.timingState = "neutral";
+      els.practiceV2GradeTiming.textContent = "Elapsed time will be left blank for this rep.";
+    } else if (hasInvalidManual) {
+      els.practiceV2GradeTiming.hidden = false;
+      els.practiceV2GradeTiming.dataset.timingState = "invalid";
+      els.practiceV2GradeTiming.textContent = "Enter 0.1–180 minutes, or leave blank.";
+    } else if (effectiveMinutes != null && hasTimeBox) {
+      els.practiceV2GradeTiming.hidden = false;
+      const over = Math.round((effectiveMinutes - timeBox) * 10) / 10;
+      els.practiceV2GradeTiming.dataset.timingState = over > 0 ? "over" : "within";
+      if (validManual) {
+        els.practiceV2GradeTiming.textContent = over > 0
+          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target (passive · helps you choose)`
+          : `${effectiveMinutes} min entered · within ${timeBox} min target (passive · does not affect scheduling)`;
+      } else {
+        els.practiceV2GradeTiming.textContent = over > 0
+          ? `Attempt time: ${effectiveMinutes} min · ${over} min over ${timeBox} min target (passive · does not affect scheduling)`
+          : `Attempt time: ${effectiveMinutes} min · target time box ${timeBox} min (passive · does not affect scheduling)`;
+      }
+    } else if (effectiveMinutes != null) {
+      els.practiceV2GradeTiming.hidden = false;
+      els.practiceV2GradeTiming.dataset.timingState = "neutral";
+      els.practiceV2GradeTiming.textContent = validManual
+        ? `${effectiveMinutes} min entered (passive · does not affect scheduling)`
+        : `Attempt time: ${effectiveMinutes} min (passive · does not affect scheduling)`;
+    } else if (hasTimeBox) {
+      els.practiceV2GradeTiming.hidden = false;
+      els.practiceV2GradeTiming.dataset.timingState = "neutral";
+      els.practiceV2GradeTiming.textContent = `Target time box: ${timeBox} min — enter your minutes above to check your pace.`;
+    } else {
+      els.practiceV2GradeTiming.hidden = true;
+      els.practiceV2GradeTiming.dataset.timingState = "";
+      els.practiceV2GradeTiming.textContent = "";
+    }
+  }
+  if (els.practiceV2ContinueGradeBtn) els.practiceV2ContinueGradeBtn.disabled = !grade || hasInvalidManual;
 }
 
 function continuePracticeV2Grade() {
-  if (!practiceV2Runtime?.provisionalGrade) return;
+  if (!practiceV2Runtime?.provisionalGrade || els.practiceV2ContinueGradeBtn?.disabled) return;
   movePracticeV2("continue");
 }
 
-function capturePracticeV2Reflection() {
+function currentPracticeV2ProblemMeta() {
+  const pub = practiceV2Runtime?.recommendation?.public;
+  if (!pub) return null;
+  const prob = practiceV2ProblemForRecommendation();
+  return prob || findBuiltInPlan(slugFromUrl(pub.url), pub.title) || { title: pub.title, url: pub.url };
+}
+
+function activeLadderEntriesForReflection() {
+  const meta = currentPracticeV2ProblemMeta();
+  const slug = slugFromUrl(meta?.url || "") || slugifyTitle(meta?.title || "");
+  return APPROACH_LADDERS?.getApproachLadder(slug) || APPROACH_LADDERS?.getFallbackLadder() || [];
+}
+
+function renderApproachLadderButtons(picker, {
+  problemKey = "",
+  entries = [],
+  draft = {},
+  customKey = PRACTICE_V2_WORKFLOW?.CUSTOM_APPROACH_KEY || "custom",
+  disabled = false,
+  customDetails = null,
+} = {}) {
+  if (!picker) return;
+  const customSelected = draft.ladderTierKey === customKey ||
+    (!draft.ladderTierKey && Boolean(draft.approachTitle || draft.timeComplexity || draft.spaceComplexity));
+  if (picker.dataset.problemId !== problemKey) {
+    picker.dataset.problemId = problemKey;
+    picker.innerHTML = entries.map((entry) => {
+      const tierName = approachTierLabel(entry.tier);
+      const hideDuplicateTier = tierName.toLowerCase() === String(entry.label || "").trim().toLowerCase();
+      const complexity = [entry.timeComplexity, entry.spaceComplexity].filter(Boolean).join(" / ");
+      const fallbackDesc = hideDuplicateTier ? (APPROACH_LADDERS?.APPROACH_TIER_META?.[entry.tier]?.description || "") : "";
+      const detailLine = complexity || fallbackDesc;
+      return `
+        <button
+          type="button"
+          class="ladder-chip"
+          data-ladder-tier="${escapeAttr(entry.tier)}"
+          data-ladder-key="${escapeAttr(entry.tierKey)}"
+        >
+          ${hideDuplicateTier ? "" : `<span class="ladder-chip-tier">${escapeHtml(tierName)}</span>`}
+          <strong>${escapeHtml(entry.label)}</strong>
+          ${detailLine ? `<small>${escapeHtml(detailLine)}</small>` : ""}
+        </button>
+      `;
+    }).join("") + `
+      <button type="button" class="ladder-chip" data-ladder-key="${escapeAttr(customKey)}">
+        <strong>Other approach</strong>
+        <small>Enter your time and space complexity</small>
+      </button>
+    `;
+  }
+  for (const button of picker.children) {
+    const key = button.dataset.ladderKey;
+    const selected = customSelected ? key === customKey : key === draft.ladderTierKey ||
+      (!draft.ladderTierKey && key.startsWith("fallback-") && button.dataset.ladderTier === draft.approachTier);
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+    button.disabled = disabled;
+  }
+  if (customDetails) customDetails.hidden = !customSelected;
+}
+
+function renderPracticeV2LadderPicker() {
+  const picker = els.practiceV2LadderPicker;
+  if (!picker || !["reflecting", "saving"].includes(practiceV2Runtime?.phase)) return;
+  picker.hidden = practiceV2Runtime.provisionalGrade === "red";
+  if (picker.hidden) return;
+
+  renderApproachLadderButtons(picker, {
+    problemKey: practiceV2Runtime.recommendation?.public?.problemId || "",
+    entries: activeLadderEntriesForReflection(),
+    draft: practiceV2Runtime.approachDraft || {},
+    customKey: PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY,
+    disabled: practiceV2Runtime.phase === "saving",
+    customDetails: els.practiceV2CustomApproachDetails,
+  });
+}
+
+function handlePracticeV2LadderPick(event) {
+  const btn = event.target.closest("[data-ladder-key]");
+  if (!btn || !practiceV2Runtime || practiceV2Runtime.phase !== "reflecting") return;
+  const tierKey = btn.dataset.ladderKey;
+  const ad = practiceV2Runtime.approachDraft || (practiceV2Runtime.approachDraft = {});
+  const custom = tierKey === PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY;
+  const entry = activeLadderEntriesForReflection().find((item) => item.tierKey === tierKey);
+  if (!entry && !custom) return;
+  const changingApproach = tierKey !== ad.ladderTierKey;
+  if (changingApproach) {
+    ad.saveGoalForRecall = false;
+  }
+  if (entry || changingApproach) {
+    Object.assign(ad, {
+      approachTier: entry?.tier || "",
+      ladderTierKey: tierKey,
+      approachTitle: entry?.label || "",
+      timeComplexity: entry?.timeComplexity || "",
+      spaceComplexity: entry?.spaceComplexity || "",
+    });
+    practiceV2Runtime.reflectionDrafts.shared.solutionQuality = custom
+      ? "unknown"
+      : PRACTICE_V2_WORKFLOW.qualityFromApproachTier(entry.tier);
+  }
+  persistPracticeV2Runtime();
+  renderPracticeV2Reflection();
+  if (custom) els.practiceV2ApproachTitle.focus();
+}
+
+function practiceV2GoalSuggestion() {
+  if (practiceV2Runtime.provisionalGrade === "red" || practiceV2Runtime.recommendation?.private?.goalContext) return null;
+  const ad = practiceV2Runtime.approachDraft || {};
+  const meta = currentPracticeV2ProblemMeta();
+  if (meta?.id && practiceGoals.some((goal) => goal.problemId === meta.id && goal.status === "active")) return null;
+  const slug = slugFromUrl(meta?.url || "") || slugifyTitle(meta?.title || "");
+  const practiced = APPROACH_LADDERS?.getApproachLadder(slug)?.find((item) => item.tierKey === ad.ladderTierKey);
+  if (!practiced || PRACTICE_V2_WORKFLOW.qualityFromApproachTier(practiced.tier) !== practiceV2Runtime.reflectionDrafts.shared.solutionQuality) return null;
+  return APPROACH_LADDERS.getSuggestedGoalTarget(slug, practiced.tier, practiced.tierKey);
+}
+
+function refreshSaveGoalTargetPreview() {
+  if (!els.practiceV2SaveGoalBox || !practiceV2Runtime) return;
+  const suggestion = practiceV2GoalSuggestion();
+  els.practiceV2SaveGoalBox.hidden = !suggestion;
+  els.practiceV2SaveGoalToggle.checked = Boolean(suggestion && practiceV2Runtime.approachDraft?.saveGoalForRecall);
+  if (!suggestion) return;
+  if (els.practiceV2SaveGoalLabel) {
+    els.practiceV2SaveGoalLabel.textContent = suggestion.goalType === "stretch"
+      ? "Review the stretch approach in 7 days"
+      : suggestion.goalType === "alternative"
+        ? "Review the alternative approach in 7 days"
+        : "Review the faster approach in 7 days";
+  }
+  if (els.practiceV2SaveGoalTarget) {
+    els.practiceV2SaveGoalTarget.textContent = suggestion.targetComplexity
+      ? `Target: ${suggestion.targetComplexity} (${suggestion.label})`
+      : suggestion.label;
+  }
+}
+
+function capturePracticeV2Reflection(event) {
   if (!practiceV2Runtime || !["reflecting", "saving"].includes(practiceV2Runtime.phase)) return;
+  if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   const drafts = practiceV2Runtime.reflectionDrafts;
-  drafts.shared.elapsedMinutes = els.practiceV2Elapsed.value;
-  drafts.shared.timeTracked = !els.practiceV2TimeUntracked.checked;
-  drafts.shared.note = els.practiceV2Note.value;
-  drafts.shared.complexityStatus = els.practiceV2Complexity.value;
+  const ad = practiceV2Runtime.approachDraft || (practiceV2Runtime.approachDraft = {});
+  drafts.shared.note = els.practiceV2Note?.value || "";
+  drafts.shared.complexityStatus = els.practiceV2Complexity?.value || "not-checked";
   drafts.shared.complexityKnown = drafts.shared.complexityStatus === "explained";
-  drafts.shared.solutionQuality = els.practiceV2SolutionQuality.value;
-  drafts.nonIndependent.assistance = els.practiceV2Assistance.value;
-  drafts.nonIndependent.blocker = els.practiceV2Blocker.value;
-  drafts.independent.friction = els.practiceV2Friction.value;
+  drafts.shared.solutionQuality = els.practiceV2SolutionQuality?.value || "";
+  if (els.practiceV2PickFeedback) {
+    const feedback = new FormData(els.practiceV2ReflectionForm);
+    const rating = feedback.get("pickRating") || "";
+    const sameRating = rating === drafts.shared.pickFeedback?.rating;
+    drafts.shared.pickFeedback = PRACTICE_V2_WORKFLOW.normalizePickFeedback({
+      rating,
+      reasons: sameRating ? feedback.getAll("pickReasons") : [],
+      energy: feedback.get("feedbackEnergy"),
+      otherExplanation: sameRating ? feedback.get("feedbackExplanation") : "",
+    });
+  }
+  if (els.practiceV2Elapsed && !drafts.shared.omitElapsedTime) {
+    const rawElapsed = String(els.practiceV2Elapsed.value || "").trim();
+    drafts.shared.elapsedMinutes = rawElapsed;
+    drafts.shared.timeTracked = rawElapsed !== "";
+  }
+  drafts.nonIndependent.assistance = els.practiceV2Assistance?.value || "";
+  drafts.nonIndependent.blocker = els.practiceV2Blocker?.value || "";
+  drafts.independent.friction = els.practiceV2Friction?.value || "none";
+  if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
+  if (els.practiceV2ApproachTime) ad.timeComplexity = els.practiceV2ApproachTime.value;
+  if (els.practiceV2ApproachSpace) ad.spaceComplexity = els.practiceV2ApproachSpace.value;
+  if (els.practiceV2SaveGoalToggle) ad.saveGoalForRecall = Boolean(els.practiceV2SaveGoalToggle.checked);
+  if (els.practiceV2GoalOutcome) ad.goalOutcome = els.practiceV2GoalOutcome.value || "";
+  if (
+    event?.target === els.practiceV2SolutionQuality &&
+    ad.approachTier && ad.ladderTierKey !== PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY &&
+    PRACTICE_V2_WORKFLOW.qualityFromApproachTier(ad.approachTier) !== drafts.shared.solutionQuality
+  ) {
+    ad.approachTier = "";
+    ad.saveGoalForRecall = false;
+    if (ad.ladderTierKey) {
+      Object.assign(ad, { ladderTierKey: "", approachTitle: "", timeComplexity: "", spaceComplexity: "" });
+    }
+  }
   persistPracticeV2Runtime();
   renderPracticeV2Reflection();
 }
@@ -3977,15 +5475,12 @@ function renderPracticeV2Reflection() {
   const saving = practiceV2Runtime.phase === "saving";
   const grade = practiceV2Runtime.provisionalGrade;
   const drafts = practiceV2Runtime.reflectionDrafts;
+  const ad = practiceV2Runtime.approachDraft || {};
+  const goalContext = practiceV2Runtime.recommendation?.private?.goalContext || null;
   const labels = { red: "Could not solve", yellow: "Solved with help or heavy friction", green: "Solved independently" };
-  if (els.practiceV2SelectedGrade) els.practiceV2SelectedGrade.textContent = labels[grade] || "";
-  if (els.practiceV2Elapsed) {
-    els.practiceV2Elapsed.value = drafts.shared.elapsedMinutes;
-    els.practiceV2Elapsed.disabled = saving || !drafts.shared.timeTracked;
-  }
-  if (els.practiceV2TimeUntracked) {
-    els.practiceV2TimeUntracked.checked = !drafts.shared.timeTracked;
-    els.practiceV2TimeUntracked.disabled = saving;
+  if (els.practiceV2SelectedGrade) {
+    els.practiceV2SelectedGrade.textContent = labels[grade] || "";
+    els.practiceV2SelectedGrade.dataset.grade = grade;
   }
   if (els.practiceV2Assistance) els.practiceV2Assistance.value = drafts.nonIndependent.assistance;
   if (els.practiceV2Blocker) els.practiceV2Blocker.value = drafts.nonIndependent.blocker;
@@ -3995,19 +5490,94 @@ function renderPracticeV2Reflection() {
   }
   if (els.practiceV2Note) els.practiceV2Note.value = drafts.shared.note;
   if (els.practiceV2Complexity) els.practiceV2Complexity.value = drafts.shared.complexityStatus || "not-checked";
-  renderPracticeV2TimingFeedback();
+  if (els.practiceV2PickFeedback) {
+    const feedback = drafts.shared.pickFeedback;
+    els.practiceV2PickFeedback.disabled = saving;
+    for (const input of els.practiceV2PickFeedback.querySelectorAll('input[name="pickRating"]')) {
+      input.checked = input.value === (feedback?.rating || "");
+    }
+    for (const reasons of els.practiceV2PickFeedback.querySelectorAll("[data-pick-reasons]")) {
+      const active = reasons.dataset.pickReasons === feedback?.rating;
+      reasons.hidden = !active;
+      reasons.disabled = !active;
+      for (const input of reasons.querySelectorAll('input[name="pickReasons"]')) {
+        input.checked = active && feedback.reasons.includes(input.value);
+      }
+    }
+    const showOther = Boolean(feedback?.reasons.includes("other"));
+    els.practiceV2PickOtherField.hidden = !showOther;
+    els.practiceV2PickOtherInput.disabled = saving || !showOther;
+    els.practiceV2PickOtherInput.value = feedback?.otherExplanation || "";
+    els.practiceV2PickEnergy.value = feedback?.energy || "";
+  }
+  const omitElapsedTime = drafts.shared.omitElapsedTime === true;
+  const autoDuration = omitElapsedTime ? null : PRACTICE_V2_WORKFLOW.computeAutoAttemptDuration?.(
+    practiceV2Runtime.startedAt,
+    practiceV2Runtime.attemptEndedAt,
+  );
+  if (els.practiceV2OmitTime) {
+    els.practiceV2OmitTime.checked = omitElapsedTime;
+    els.practiceV2OmitTime.disabled = saving;
+  }
+  if (els.practiceV2Elapsed) {
+    els.practiceV2Elapsed.disabled = omitElapsedTime || saving;
+    els.practiceV2Elapsed.value = omitElapsedTime ? "" : drafts.shared.elapsedMinutes ?? "";
+    els.practiceV2Elapsed.placeholder = autoDuration?.elapsedMinutes != null
+      ? `${autoDuration.elapsedMinutes}`
+      : omitElapsedTime ? "Not tracked" : "Optional";
+  }
+  if (els.practiceV2ElapsedAutoHint) {
+    els.practiceV2ElapsedAutoHint.textContent = omitElapsedTime
+      ? "Elapsed time will be left blank for this rep."
+      : autoDuration?.elapsedMinutes != null
+      ? `Auto-captured ${autoDuration.elapsedMinutes} min · optional override`
+      : "Optional · does not affect scheduling";
+  }
+  if (els.practiceV2ApproachTitle) els.practiceV2ApproachTitle.value = ad.approachTitle || "";
+  if (els.practiceV2ApproachTime) els.practiceV2ApproachTime.value = ad.timeComplexity || "";
+  if (els.practiceV2ApproachSpace) els.practiceV2ApproachSpace.value = ad.spaceComplexity || "";
+
+  if (els.practiceV2GoalOutcomeField) {
+    els.practiceV2GoalOutcomeField.hidden = !goalContext;
+    if (els.practiceV2GoalOutcome) {
+      const canConfirm = grade === "green" && ["expected", "suboptimal"].includes(drafts.shared.solutionQuality);
+      els.practiceV2GoalOutcome.querySelector('option[value="achieved"]').disabled = !canConfirm;
+      els.practiceV2GoalOutcome.value = ad.goalOutcome === "achieved" && !canConfirm ? "" : ad.goalOutcome || "";
+    }
+    if (els.practiceV2GoalRevealHint) {
+      els.practiceV2GoalRevealHint.textContent = goalContext?.techniqueHint
+        ? `Hint revealed: ${goalContext.techniqueHint}`
+        : goalContext?.targetComplexity
+          ? `Target: ${goalContext.targetComplexity}`
+          : "";
+    }
+  }
+
   const independent = grade === "green";
   if (els.practiceV2AssistanceField) els.practiceV2AssistanceField.hidden = independent;
   if (els.practiceV2BlockerField) els.practiceV2BlockerField.hidden = independent;
   if (els.practiceV2FrictionField) els.practiceV2FrictionField.hidden = !independent;
+  const outcomeGroup = document.getElementById("practiceV2OutcomeGroup");
+  if (outcomeGroup) outcomeGroup.hidden = independent && !goalContext;
   if (els.practiceV2SolutionQualityField) {
     els.practiceV2SolutionQualityField.hidden = grade === "red";
   }
+  const approachGroup = document.getElementById("practiceV2ApproachGroup");
+  if (approachGroup) approachGroup.hidden = grade === "red";
+
+  renderPracticeV2LadderPicker();
+  refreshSaveGoalTargetPreview();
+
   [
+    els.practiceV2GoalOutcome,
     els.practiceV2Assistance,
     els.practiceV2Blocker,
     els.practiceV2Friction,
     els.practiceV2SolutionQuality,
+    els.practiceV2SaveGoalToggle,
+    els.practiceV2ApproachTitle,
+    els.practiceV2ApproachTime,
+    els.practiceV2ApproachSpace,
     els.practiceV2Note,
     els.practiceV2Complexity,
   ].filter(Boolean).forEach((control) => {
@@ -4018,28 +5588,6 @@ function renderPracticeV2Reflection() {
     els.practiceV2SaveBtn.textContent = saving ? "Saving..." : "Save rep";
   }
   if (els.practiceV2BackGradeBtn) els.practiceV2BackGradeBtn.disabled = saving;
-}
-
-function renderPracticeV2TimingFeedback() {
-  if (!els.practiceV2TimingFeedback || !practiceV2Runtime) return;
-  const elapsed = practiceV2Runtime.reflectionDrafts.shared.timeTracked
-    ? Number(practiceV2Runtime.reflectionDrafts.shared.elapsedMinutes)
-    : null;
-  const timing = PRACTICE_V2_WORKFLOW.timingSignal({
-    elapsedMinutes: elapsed,
-    lockedTimeBoxMinutes: practiceV2Runtime.lockedTimeBoxMinutes,
-  });
-  if (timing.status === "untracked") {
-    els.practiceV2TimingFeedback.hidden = true;
-    els.practiceV2TimingFeedback.textContent = "";
-    return;
-  }
-  const target = Number(practiceV2Runtime.lockedTimeBoxMinutes);
-  els.practiceV2TimingFeedback.hidden = false;
-  els.practiceV2TimingFeedback.dataset.timingStatus = timing.status;
-  els.practiceV2TimingFeedback.textContent = timing.status === "over-target"
-    ? `${timing.minutesOverTarget} ${timing.minutesOverTarget === 1 ? "minute" : "minutes"} over the ${target}-minute target. This can still be independent if you used no meaningful help; speed will remain an improvement signal.`
-    : `Within the ${target}-minute target. Timing supports current speed evidence.`;
 }
 
 function practiceV2ProblemForRecommendation() {
@@ -4073,21 +5621,33 @@ async function savePracticeV2Rep(event) {
   event.preventDefault();
   if (!practiceV2Runtime || practiceV2Runtime.phase !== "reflecting") return;
   capturePracticeV2Reflection();
+  const autoDuration = PRACTICE_V2_WORKFLOW.computeAutoAttemptDuration?.(
+    practiceV2Runtime.startedAt,
+    practiceV2Runtime.attemptEndedAt,
+  );
   const validation = PRACTICE_V2_WORKFLOW.validateReflection({
     grade: practiceV2Runtime.provisionalGrade,
-    draft: practiceV2Runtime.reflectionDrafts,
-    lockedTimeBoxMinutes: practiceV2Runtime.lockedTimeBoxMinutes,
+    draft: {
+      ...practiceV2Runtime.reflectionDrafts,
+      approach: practiceV2Runtime.approachDraft,
+    },
+    lockedTimeBoxMinutes: null,
+    autoElapsedMinutes: autoDuration?.elapsedMinutes ?? null,
+    autoDurationSeconds: autoDuration?.durationSeconds ?? null,
   });
   if (!validation.ok) {
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
+    if (validation.errors.assistance) els.practiceV2Assistance?.focus();
+    else if (validation.errors.blocker) els.practiceV2Blocker?.focus();
+    else if (validation.errors.solutionQuality) els.practiceV2SolutionQuality?.focus();
+    else if (validation.errors.elapsedMinutes) els.practiceV2Elapsed?.focus();
+    else if (validation.errors.pickFeedback) els.practiceV2PickOtherInput?.focus();
     return;
   }
   els.practiceV2Error.textContent = "";
-  if (
-    practiceV2Runtime.staleRevision ||
-    Number(practiceV2Runtime.expectedRevision || 0) !== currentRevision
-  ) {
-    els.practiceV2Error.textContent = "Tracker data changed after this rep started. Go back and choose a fresh recommendation before saving.";
+  if (isPracticeV2RuntimeStale()) {
+    els.practiceV2Error.textContent = "Tracker data changed after this rep started. Choose a fresh recommendation before saving.";
+    renderPracticeV2();
     return;
   }
   const { problem, created } = materializePracticeV2Problem();
@@ -4098,16 +5658,33 @@ async function savePracticeV2Rep(event) {
 
   const problemSnapshot = created ? null : cloneState(problem);
   const recommendation = cloneState(practiceV2Runtime.recommendation);
+  const attemptType = isAttempted(problemSnapshot || problem) ? "review" : "new";
+  const goalContext = recommendation.private?.goalContext || null;
+  const goalSuggestion = validation.metadata.saveGoalForRecall ? practiceV2GoalSuggestion() : null;
   const metadata = {
     ...validation.metadata,
+    saveGoalForRecall: Boolean(goalSuggestion),
+    ...(validation.metadata.pickFeedback ? {
+      pickFeedback: {
+        ...validation.metadata.pickFeedback,
+        ...PRACTICE_V2_WORKFLOW.feedbackTimestamp(new Date(), browserTimezone()),
+        formVersion: PRACTICE_FEEDBACK_FORM_VERSION,
+      },
+    } : {}),
     attemptId: practiceV2Runtime.attemptId,
     recommendationId: recommendation.public.recommendationId,
     algorithmVersion: recommendation.algorithmVersion,
+    attemptType,
     taskType: recommendation.private.taskType,
-    startedAt: practiceV2Runtime.startedAt,
-    lockedTimeBoxMinutes: practiceV2Runtime.lockedTimeBoxMinutes,
+    studyListScope: startedPracticeV2Scope() || practiceScopeValue(),
+    recommendationExperience: recommendation.private.experience || "",
+    ...(!practiceV2Runtime.reflectionDrafts.shared.omitElapsedTime ? {
+      startedAt: practiceV2Runtime.startedAt,
+      attemptEndedAt: practiceV2Runtime.attemptEndedAt || "",
+    } : {}),
+    lockedTimeBoxMinutes: null,
+    ...(goalContext?.id ? { goalId: goalContext.id } : {}),
   };
-  const attemptType = isAttempted(problemSnapshot || problem) ? "review" : "new";
   const queueBeforeGrade = practiceV2Queue ? cloneState(practiceV2Queue) : null;
   // A completed grade changes the recommendation inputs. Do not let another
   // device begin the now-stale Ready pick while this grade is being saved.
@@ -4115,21 +5692,24 @@ async function savePracticeV2Rep(event) {
   practiceV2Runtime.phase = "saving";
   persistPracticeV2Runtime();
   renderPracticeV2();
+  renderMinimumPractice();
   const gradeResult = await applyGrade(problem.id, practiceV2Runtime.provisionalGrade, {
     createdProblemId: created ? problem.id : "",
     problemSnapshot,
     attemptType,
     attemptContext: "practice-v2",
     attemptMetadata: metadata,
-    note: validation.metadata.note,
-    complexityKnown: validation.metadata.complexityKnown,
+    goalContext,
+    goalSuggestion,
+    complexityKnown: validation.metadata.complexityStatus === "not-checked" ? null : validation.metadata.complexityKnown,
     suppressPostGradePrompt: true,
   });
   if (!gradeResult.ok) {
     practiceV2Queue = queueBeforeGrade;
     practiceV2Runtime.phase = "reflecting";
+    if (gradeResult.saveResult?.conflict) practiceV2Runtime.staleRevision = true;
     els.practiceV2Error.textContent = gradeResult.saveResult?.conflict
-      ? "Another tab or device saved newer tracker data. Reload before saving this rep."
+      ? "Another tab or device saved newer tracker data after this rep started. Copy any notes you want to keep, then choose a fresh recommendation."
       : "This rep could not be saved. Your reflection is still here so you can try again.";
     persistPracticeV2Runtime();
     renderPracticeV2();
@@ -4139,33 +5719,46 @@ async function savePracticeV2Rep(event) {
   const savedProblem = problems.find((item) => item.id === problem.id);
   const savedEntry = [...(savedProblem?.reviewHistory || [])].reverse().find((entry) => entry.attemptId === metadata.attemptId);
   const savedSolutionQuality = savedEntry?.solutionQuality || validation.metadata.solutionQuality;
+  const resolvedGoalOutcome = savedEntry?.goalOutcome || gradeResult.resolvedGoalOutcome || "";
+  const createdOrUpdatedGoal = gradeResult.goalRecord ? cloneState(gradeResult.goalRecord) : null;
   practiceV2Runtime.phase = "completed";
   practiceV2Runtime.completion = {
     problemId: problem.id,
+    attemptId: metadata.attemptId,
     title: savedProblem?.title || recommendation.public.title,
     topic: savedProblem?.topic || "General",
     grade: practiceV2Runtime.provisionalGrade,
     recommendationRationale: recommendation.private.rationale,
     nextReview: savedEntry?.nextReview || savedProblem?.nextReview || "",
-    scheduleReason: savedEntry?.heldForEarly
-      ? "early-clean-hold"
-      : savedEntry?.heldForOverdue
-        ? "overdue-hold"
-        : practiceV2Runtime.provisionalGrade === "red"
-          ? "reset"
-          : "rescheduled",
+    scheduleReason: gradeResult.preserveBaselineForGoal
+      ? "baseline-preserved"
+      : savedEntry?.heldForEarly
+        ? "early-clean-hold"
+        : savedEntry?.heldForOverdue
+          ? "overdue-hold"
+          : practiceV2Runtime.provisionalGrade === "red"
+            ? "reset"
+            : "rescheduled",
     taskType: recommendation.private.taskType,
     elapsedMinutes: validation.metadata.elapsedMinutes,
     solutionQuality: savedSolutionQuality,
+    approachTier: savedEntry?.approachTier || validation.metadata.approachTier || "",
+    approachTitle: savedEntry?.approachTitle || validation.metadata.approachTitle || "",
+    timeComplexity: savedEntry?.timeComplexity || validation.metadata.timeComplexity || "",
+    spaceComplexity: savedEntry?.spaceComplexity || validation.metadata.spaceComplexity || "",
     timingStatus: validation.metadata.timingStatus,
     minutesOverTarget: validation.metadata.minutesOverTarget,
+    goalOutcome: resolvedGoalOutcome,
+    goalCreated: Boolean(gradeResult.goalCreated),
+    goalRecord: createdOrUpdatedGoal,
   };
   practiceV2Runtime.undoReceipt = cloneState(lastGradeUndo);
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
   practiceV2Runtime.skippedProblemIds = [...new Set([...practiceV2Runtime.skippedProblemIds, recommendation.public.problemId])];
   persistPracticeV2Runtime();
-  renderPracticeV2();
+  renderPracticeV2({ focusStep: true });
+  renderMinimumPractice();
 }
 
 function renderPracticeV2Completion() {
@@ -4176,30 +5769,51 @@ function renderPracticeV2Completion() {
     yellow: ["Partial independence recorded.", "The next rep can reinforce the weak point before testing transfer."],
     green: ["Independent evidence recorded.", "The plan can spend less time proving this exact answer and look for broader transfer."],
   }[completion.grade];
-  const solutionQualityCopy = completion.solutionQuality === "suboptimal"
-    ? " Your independent work counts, and an optimization gap remains in the plan."
-    : completion.solutionQuality === "unknown"
-      ? " Solution efficiency remains unverified."
-      : "";
+  const solutionQualityCopy = completion.solutionQuality === "brute-force"
+    ? " Working brute-force credit saved; a faster approach keeps advancing."
+    : completion.solutionQuality === "suboptimal"
+      ? " An independent working solution keeps its credit, with faster complexity open."
+      : completion.solutionQuality === "unknown"
+        ? " Solution efficiency remains unverified."
+        : "";
   els.practiceV2CompleteTitle.textContent = copy?.[0] || "That rep changed the plan.";
   els.practiceV2CompleteSummary.textContent = `${copy?.[1] || "The saved result will guide the next recommendation."}${solutionQualityCopy}`;
   els.practiceV2CompleteSkill.textContent = completion.topic;
   els.practiceV2CompleteEvidence.textContent = PRACTICE_V2_WORKFLOW.completionPlanUpdate(completion);
   els.practiceV2CompleteReview.textContent = completion.nextReview
-    ? `${["early-clean-hold", "overdue-hold"].includes(completion.scheduleReason) ? "Still due" : "Next"} ${formatDate(completion.nextReview)}`
+    ? `${completion.scheduleReason === "baseline-preserved" ? "Baseline kept · " : ["early-clean-hold", "overdue-hold"].includes(completion.scheduleReason) ? "Still due " : "Next "}${formatDate(completion.nextReview)}`
     : "No exact-title review scheduled";
+
+  if (els.practiceV2CompleteGoalRow && els.practiceV2CompleteGoal) {
+    let goalSummary = "";
+    if (completion.goalCreated && completion.goalRecord) {
+      goalSummary = `Due ${formatDate(completion.goalRecord.dueDate)}: ${completion.goalRecord.targetComplexity || approachTierLabel(completion.goalRecord.targetTier)}`;
+    } else if (completion.goalOutcome === "achieved") {
+      goalSummary = `Target achieved (${approachTierLabel(completion.approachTier)})`;
+    } else if (completion.goalOutcome === "in-progress") {
+      goalSummary = `Queued +7d${completion.goalRecord?.dueDate ? ` (${formatDate(completion.goalRecord.dueDate)})` : ""}`;
+    } else if (completion.goalOutcome === "skipped") {
+      goalSummary = "Baseline kept; follow-up dismissed";
+    }
+    els.practiceV2CompleteGoalRow.hidden = !goalSummary;
+    els.practiceV2CompleteGoal.textContent = goalSummary;
+  }
+
 }
 
 function getNextPracticeV2Rep() {
   if (!practiceV2Runtime) return;
+  const fresh = PRACTICE_V2_WORKFLOW.createRuntime();
   practiceV2Runtime.phase = "ready";
   practiceV2Runtime.recommendation = null;
   practiceV2Runtime.recommendationDate = "";
   practiceV2Runtime.attemptId = "";
   practiceV2Runtime.startedAt = "";
+  practiceV2Runtime.attemptEndedAt = "";
   practiceV2Runtime.lockedTimeBoxMinutes = null;
   practiceV2Runtime.provisionalGrade = "";
-  practiceV2Runtime.reflectionDrafts = PRACTICE_V2_WORKFLOW.createRuntime().reflectionDrafts;
+  practiceV2Runtime.reflectionDrafts = fresh.reflectionDrafts;
+  practiceV2Runtime.approachDraft = fresh.approachDraft;
   practiceV2Runtime.completion = null;
   practiceV2Runtime.undoReceipt = null;
   practiceV2Runtime.rotationHistory = [];
@@ -4208,8 +5822,10 @@ function getNextPracticeV2Rep() {
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
   if (els.gradeResult) els.gradeResult.textContent = "";
+  if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   persistPracticeV2Runtime();
-  renderPracticeV2();
+  renderPracticeV2({ focusStep: true });
+  renderMinimumPractice();
 }
 
 async function undoPracticeV2Rep() {
@@ -4218,6 +5834,14 @@ async function undoPracticeV2Rep() {
     if (!window.confirm("Discard this unsaved attempt and undo the last saved rep?")) return;
   }
   const receipt = cloneState(practiceV2Runtime.undoReceipt);
+  const problem = problems.find((item) => item.id === receipt.problemId);
+  const entry = problem?.reviewHistory?.find((item) => item.id === receipt.historyEntryId);
+  const pick = publicPracticeV2Recommendation(practiceV2Runtime.recommendation) || (problem && {
+    problemId: receipt.createdProblemId ? `planned-${problem.titleSlug || slugFromUrl(problem.url)}` : problem.id,
+    title: problem.title,
+    recommendationId: entry?.recommendationId,
+    algorithmVersion: entry?.algorithmVersion,
+  });
   const result = await undoLastGrade({ receipt, suppressMessage: true });
   if (!result.ok) {
     window.alert(result.reason || "That rep could not be undone safely.");
@@ -4228,9 +5852,17 @@ async function undoPracticeV2Rep() {
   practiceV2Runtime.undoReceipt = null;
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
+  practiceV2Runtime.skippedProblemIds = practiceV2Runtime.skippedProblemIds.filter((id) => id !== pick?.problemId);
+  practiceV2Runtime.recommendation = restorePrivatePracticeV2Recommendation(pick);
+  if (!practiceV2Runtime.recommendation) {
+    practiceV2Runtime.phase = "ready";
+    practiceV2Runtime.actionNotice = "Rep undone. The earlier recommendation is no longer available in this scope.";
+  }
   if (els.gradeResult) els.gradeResult.textContent = "";
+  if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   persistPracticeV2Runtime();
   renderPracticeV2();
+  renderMinimumPractice();
 }
 
 function runPracticeV2Shadow() {
@@ -4242,7 +5874,7 @@ function runPracticeV2Shadow() {
     ...skippedDailyPicks.new,
   ];
   const input = {
-    state: buildTrackerStatePayload(),
+    state: buildTrackerStatePayload({}, { includeImportHistory: false }),
     catalog,
     today: toIsoDate(new Date()),
     now: new Date().toISOString(),
@@ -4381,8 +6013,10 @@ function renderRecommendationCard(type, item) {
     els.reviewReason.textContent = explainReviewPick(item);
     setReviewReasonVisibility(Boolean(els.reviewReason.textContent));
   }
-  if (item.url) {
-    openLink.href = item.url;
+  const openUrl = safeUrl(item.url);
+  if (openUrl) {
+    openLink.href = openUrl;
+    openLink.textContent = problemLinkLabel(openUrl);
     openLink.hidden = false;
   } else {
     openLink.hidden = true;
@@ -4529,10 +6163,37 @@ function renderRows(rows) {
   renderSortHeaders();
   els.problemRows.innerHTML = "";
   els.resultCount.textContent = `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
-  els.emptyState.style.display = problems.length === 0 ? "block" : "none";
+  const libraryIsEmpty = problems.length === 0 && getLeetcodeHistory().length === 0;
+  els.emptyLibraryImportBtn.hidden = !libraryIsEmpty || !canUseLeetcodeImport();
+  if (libraryIsEmpty) {
+    els.emptyState.style.display = "block";
+    if (els.emptyStateTitle) els.emptyStateTitle.textContent = "No problems yet";
+    if (els.emptyStateCopy) els.emptyStateCopy.textContent = canUseLeetcodeImport()
+      ? "Save a rep in Practice or bring over your LeetCode history."
+      : "Save a rep in Practice or import a JSON backup in Settings to see problems here.";
+    if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = true;
+  } else if (rows.length === 0) {
+    els.emptyState.style.display = "block";
+    if (els.emptyStateTitle) els.emptyStateTitle.textContent = "No matching problems";
+    if (els.emptyStateCopy) {
+      els.emptyStateCopy.textContent = diagnosticsTopicFilter
+        ? `No problems logged for ${diagnosticsTopicFilter} yet — Practice will introduce it as you progress.`
+        : "No problems match the current search or filters.";
+    }
+    if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = false;
+  } else {
+    els.emptyState.style.display = "none";
+    if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = true;
+  }
 
   rows.forEach((problem) => {
     const tr = document.createElement("tr");
+    if (problem.leetcodeLibraryOnly) {
+      tr.innerHTML = renderImportedLeetcodeLibraryRow(problem);
+      if (isFeatureEnabled("practiceV2")) tr.className = "library-v2-row";
+      els.problemRows.appendChild(tr);
+      return;
+    }
     if (isFeatureEnabled("practiceV2")) {
       tr.className = "library-v2-row";
       tr.innerHTML = renderPracticeV2LibraryRow(problem);
@@ -4545,9 +6206,10 @@ function renderRows(rows) {
     const displayStage = problemDisplayStage(problem);
     const displayReview = problemDisplayReview(problem);
     const reviewClass = !seenUnverified && isReviewDue(problem.nextReview) ? "review-due" : "";
-    const titleNode = `<button type="button" data-edit="${problem.id}">${escapeHtml(problem.title)}</button>`;
-    const openNode = problem.url
-      ? `<a class="icon-btn row-open-link row-action-btn row-action-primary" href="${escapeAttr(problem.url)}" target="_blank" rel="noreferrer" aria-label="Open ${escapeAttr(problem.title)} on LeetCode">LeetCode</a>`
+    const titleNode = `<button type="button" data-edit="${escapeAttr(problem.id)}">${escapeHtml(problem.title)}</button>`;
+    const openUrl = safeUrl(problem.url);
+    const openNode = openUrl
+      ? `<a class="icon-btn row-open-link row-action-btn row-action-primary" href="${escapeAttr(openUrl)}" target="_blank" rel="noreferrer" aria-label="${escapeAttr(problemLinkLabel(openUrl))}: ${escapeAttr(problem.title)}">${escapeHtml(problemLinkLabel(openUrl))}</a>`
       : "";
     const recoveryNode =
       canUseRecoveryLane() && clampStage(problem.stage) < RECOVERY_GRADUATION_STAGE && !recoveryProblemIds.includes(problem.id)
@@ -4580,6 +6242,7 @@ function renderRows(rows) {
           <span class="problem-meta-compact">${compactMeta}</span>
           <span class="notes-preview">${escapeHtml(problem.notes || "No notes yet")}</span>
           ${memberships}
+          ${renderLeetcodeHistoryBadge(problem.leetcodeImported)}
           <span class="row-mobile-signals">${compactSignals}</span>
         </div>
       </td>
@@ -4594,46 +6257,62 @@ function renderRows(rows) {
           ${openNode}
           ${practiceNode}
           ${recoveryNode}
-          <button class="icon-btn row-action-btn" type="button" data-edit="${problem.id}" aria-label="Edit ${escapeAttr(problem.title)}">Details</button>
+          <button class="ghost-btn row-action-btn library-backfill-btn" type="button" data-backfill="${escapeAttr(problem.id)}" aria-label="Log attempt for ${escapeAttr(problem.title)}">Log attempt</button>
+          <button class="icon-btn row-action-btn" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Edit ${escapeAttr(problem.title)}">Details</button>
         </div>
       </td>
     `;
 
     els.problemRows.appendChild(tr);
   });
-
-  els.problemRows.querySelectorAll("[data-edit]").forEach((button) => {
-    button.addEventListener("click", () => openDialog(button.dataset.edit));
-  });
-  els.problemRows.querySelectorAll("[data-recovery-add]").forEach((button) => {
-    button.addEventListener("click", () => addToRecoveryLane(button.dataset.recoveryAdd));
-  });
-  els.problemRows.querySelectorAll("[data-cold-practice]").forEach((button) => {
-    button.addEventListener("click", () => startColdPractice(button.dataset.coldPractice));
-  });
 }
 
 function renderPracticeV2LibraryRow(problem) {
   const activeAttempt = isPracticeV2LibraryAttemptActive(problem);
+  const phase = practiceV2Runtime?.phase || "ready";
   const evidence = activeAttempt
     ? {
         key: "active",
-        label: "Attempt in progress",
-        detail: "Finish or cancel the attempt to reveal evidence.",
+        label: phase === "ready" ? "Active recommendation" : "Attempt in progress",
+        detail: phase === "ready"
+          ? "Topic & spoilers hidden until reflection."
+          : "Finish or cancel the attempt to reveal evidence.",
         stale: false,
       }
     : getProblemEvidenceSummary(problem);
   const exactReview = activeAttempt
-    ? { label: "Hidden during attempt", detail: "Your exact-title schedule is unchanged." }
+    ? { label: phase === "ready" ? "Hidden while queued" : "Hidden during attempt", detail: "Your exact-title schedule is unchanged." }
     : getExactReviewSummary(problem);
   const titleNode = activeAttempt
     ? `<strong class="library-problem-title is-locked">${escapeHtml(problem.title)}</strong>`
     : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
-  const topic = activeAttempt ? "Topic hidden during attempt" : problem.topic || "General";
+  const topic = activeAttempt ? "Topic hidden during active rep" : problem.topic || "General";
   const memberships = renderMembershipBadges(problem);
-  const openNode = problem.url
-    ? `<a class="library-external-link" href="${escapeAttr(problem.url)}" target="_blank" rel="noreferrer" aria-label="Open ${escapeAttr(problem.title)} on LeetCode">LeetCode <span aria-hidden="true">&#8599;</span></a>`
+  const approaches = !activeAttempt && Array.isArray(problem.approaches) ? problem.approaches : [];
+  const activeGoal = !activeAttempt
+    ? (practiceGoals || []).filter((goal) => goal.problemId === problem.id && goal.status === "active")
+      .sort((a, b) => (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99"))[0]
+    : null;
+  const tierRank = { "brute-force": 1, "better-than-brute": 2, "interview-alternative": 3, "interview-optimal": 4, stretch: 5 };
+  const topApproach = approaches.length > 0
+    ? [...approaches].sort((a, b) => (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0))[0]
+    : null;
+  const extraBadges = [
+    topApproach
+      ? `<span class="library-approach-chip">${escapeHtml(approachTierLabel(topApproach.tier))}${approaches.length > 1 ? ` · ${approaches.length}` : ""}</span>`
+      : "",
+    activeGoal
+      ? `<span class="library-goal-chip">${escapeHtml(activeGoal.targetComplexity || "Recall goal")}</span>`
+      : "",
+  ].filter(Boolean).join("");
+  const openUrl = safeUrl(problem.url);
+  const inActiveRep = activeAttempt && ["attempting", "grading", "reflecting", "saving"].includes(phase);
+  const openNode = openUrl
+    ? `<a class="library-external-link" href="${escapeAttr(openUrl)}" target="_blank" rel="noreferrer" aria-label="${escapeAttr(problemLinkLabel(openUrl))}: ${escapeAttr(problem.title)}">${escapeHtml(problemLinkLabel(openUrl))} <span aria-hidden="true">&#8599;</span></a>`
     : `<span class="library-action-unavailable">No link</span>`;
+  const backfillNode = inActiveRep
+    ? ""
+    : `<button class="ghost-btn small-btn library-backfill-btn" type="button" data-backfill="${escapeAttr(problem.id)}" aria-label="Log attempt for ${escapeAttr(problem.title)}">Log attempt</button>`;
 
   return `
     <td class="library-problem-cell">
@@ -4644,7 +6323,7 @@ function renderPracticeV2LibraryRow(problem) {
           <span aria-hidden="true">&middot;</span>
           <span>${escapeHtml(topic)}</span>
         </p>
-        ${memberships ? `<div class="library-memberships">${memberships}</div>` : ""}
+        ${memberships || extraBadges || problem.leetcodeImported ? `<div class="library-memberships">${memberships}${extraBadges}${renderLeetcodeHistoryBadge(problem.leetcodeImported)}</div>` : ""}
       </div>
     </td>
     <td class="library-evidence-cell">
@@ -4661,21 +6340,37 @@ function renderPracticeV2LibraryRow(problem) {
       </div>
     </td>
     <td class="library-action-cell">
-      ${openNode}
+      <div class="library-v2-actions">
+        ${backfillNode}
+        ${openNode}
+      </div>
     </td>
   `;
 }
 
 function isPracticeV2LibraryAttemptActive(problem) {
   if (!isFeatureEnabled("practiceV2") || !practiceV2Runtime) return false;
+  if (!["ready", "attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime.phase)) return false;
+  return practiceV2ProblemForRecommendation()?.id === problem.id;
+}
+
+function isPracticeV2MidAttempt(problem) {
+  if (!isFeatureEnabled("practiceV2") || !practiceV2Runtime) return false;
   if (!["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime.phase)) return false;
   return practiceV2ProblemForRecommendation()?.id === problem.id;
+}
+
+function toggleLibrarySecondaryFilters() {
+  if (!els.secondaryFiltersRow || !els.toggleFiltersBtn) return;
+  const open = els.secondaryFiltersRow.classList.toggle("is-open");
+  els.toggleFiltersBtn.setAttribute("aria-expanded", String(open));
+  els.toggleFiltersBtn.textContent = open ? "Hide filters" : "More filters";
 }
 
 function getProblemEvidenceSummary(problem) {
   const latestGrade = latestProperGradeEntry(problem);
   if (!latestGrade) {
-    const hasPriorContext = isSeenUnverified(problem) || isAttempted(problem);
+    const hasPriorContext = Boolean(problem.leetcodeImported) || isSeenUnverified(problem) || isAttempted(problem);
     return hasPriorContext
       ? {
           key: "unverified",
@@ -4715,20 +6410,39 @@ function isIndependentHistoryEntry(entry) {
 }
 
 function latestProperGradeEntry(problem) {
-  const latestHistoryEntry = (problem.reviewHistory || [])
-    .filter((entry) => isProperGrade(entry.grade))
-    .map((entry, index) => ({ entry, index, value: libraryHistoryDateValue(entry.date) }))
-    .sort((a, b) => a.value - b.value || a.index - b.index)
-    .at(-1)?.entry;
+  const today = toIsoDate(new Date());
+  const now = new Date().toISOString();
+  const latestHistoryEntry = PRACTICE_V2_ENGINE?.properAttempts
+    ? PRACTICE_V2_ENGINE.properAttempts(problem, {
+        throughDate: today,
+        throughTimestamp: now,
+      }).at(-1) || null
+    : (problem.reviewHistory || [])
+      .filter((entry) => isProperGrade(entry.grade) && isHistoryEntryAtOrBeforeNow(entry))
+      .map((entry, index) => ({ entry, index, value: libraryHistoryDateValue(entry.date) }))
+      .sort((a, b) => a.value - b.value || a.index - b.index)
+      .at(-1)?.entry;
 
   if (latestHistoryEntry) return latestHistoryEntry;
   if (!isProperGrade(problem.lastGrade)) return null;
 
+  const fallbackDate = normalizeDate(problem.lastReviewedAt || problem.firstAttemptAt);
+  if (fallbackDate && fallbackDate > today) return null;
+
   return {
     grade: problem.lastGrade,
-    date: normalizeDate(problem.lastReviewedAt || problem.firstAttemptAt),
+    date: fallbackDate,
     source: "legacy-summary",
   };
+}
+
+function isHistoryEntryAtOrBeforeNow(entry) {
+  const today = toIsoDate(new Date());
+  const date = normalizeDate(entry?.date || entry?.occurredAt || entry?.completedAt || entry?.createdAt);
+  if (!date || date > today) return false;
+
+  const timestamp = PRACTICE_V2_ENGINE?.attemptOccurrenceTimestamp?.(entry);
+  return !Number.isFinite(timestamp) || timestamp <= Date.now();
 }
 
 function libraryHistoryDateValue(value) {
@@ -4737,15 +6451,26 @@ function libraryHistoryDateValue(value) {
 }
 
 function latestLibraryActivityValue(problem) {
-  return Math.max(0, ...(problem.reviewHistory || []).map((entry) => libraryHistoryDateValue(entry.date)));
+  return Math.max(
+    libraryHistoryDateValue(problem.leetcodeImported?.lastSubmitted),
+    ...(problem.reviewHistory || [])
+      .filter(isHistoryEntryAtOrBeforeNow)
+      .map((entry) => libraryHistoryDateValue(entry.date || entry.occurredAt || entry.completedAt || entry.createdAt)),
+  );
 }
 
 function getExactReviewSummary(problem) {
   const familiarity = latestActiveFamiliarityEntry(problem);
-  if (familiarity?.eligibleAgainAt && familiarity.eligibleAgainAt > toIsoDate(new Date())) {
+  const familiarReview = normalizeDate(familiarity?.eligibleAgainAt);
+  const nextReview = getPracticeV2EffectiveReviewDate(problem);
+  if (
+    familiarReview &&
+    familiarReview > toIsoDate(new Date()) &&
+    familiarReview === nextReview
+  ) {
     return {
       label: "Marked familiar",
-      detail: `${formatDate(familiarity.eligibleAgainAt)} · next exact-title eligibility`,
+      detail: `${formatDate(familiarReview)} · next exact-title eligibility`,
     };
   }
   if (!hasProperGradeHistory(problem)) {
@@ -4755,12 +6480,21 @@ function getExactReviewSummary(problem) {
     };
   }
 
-  const nextReview = normalizeDate(problem.nextReview);
   if (!nextReview) return { label: "Not scheduled", detail: "No exact-title date set." };
   return {
     label: isReviewDue(nextReview) ? "Due now" : "Scheduled",
     detail: `${formatDate(nextReview)} · same-title recall`,
   };
+}
+
+function getPracticeV2EffectiveReviewDate(problem) {
+  const scheduledReview = normalizeDate(problem?.nextReview);
+  if (!isFeatureEnabled("practiceV2")) return scheduledReview;
+
+  const familiarReview = normalizeDate(latestActiveFamiliarityEntry(problem)?.eligibleAgainAt);
+  if (!scheduledReview) return familiarReview;
+  if (!familiarReview) return scheduledReview;
+  return familiarReview > scheduledReview ? familiarReview : scheduledReview;
 }
 
 function latestActiveFamiliarityEntry(problem) {
@@ -4825,11 +6559,14 @@ function getKnownTopics(extraTopic = "") {
 }
 
 function renderImportMeta() {
+  if (!els.importMeta) return;
   if (!importMeta) {
-    els.importMeta.textContent = "No CSV imported yet.";
+    els.importMeta.textContent = "";
+    els.importMeta.hidden = true;
     return;
   }
 
+  els.importMeta.hidden = false;
   els.importMeta.textContent = `Imported ${importMeta.rowCount} rows from ${importMeta.sourceFileName} on ${formatDate(importMeta.importedAt)}. Saved to the local server file; imported solved problems count as prior attempts.`;
 }
 
@@ -4841,9 +6578,15 @@ function getFilteredProblems() {
   const list = els.listFilter.value;
   const usesAdaptivePractice = isFeatureEnabled("practiceV2");
 
-  return problems
+  return problemsWithLeetcodeLibraryHistory()
     .filter((problem) => {
-      const evidence = usesAdaptivePractice ? getProblemEvidenceSummary(problem) : null;
+      const activeAttempt = usesAdaptivePractice && isPracticeV2LibraryAttemptActive(problem);
+      const midAttempt = usesAdaptivePractice && isPracticeV2MidAttempt(problem);
+      const evidence = usesAdaptivePractice
+        ? (activeAttempt
+            ? { key: "active", label: "Active rep", stale: false }
+            : getProblemEvidenceSummary(problem))
+        : null;
       const derivedStatus = usesAdaptivePractice
         ? evidence.key
         : isSeenUnverified(problem)
@@ -4851,25 +6594,27 @@ function getFilteredProblems() {
           : problem.status;
       const haystack = [
         problem.title,
-        problem.topic,
+        activeAttempt ? "" : problem.topic,
         usesAdaptivePractice ? "" : problem.notes,
         problem.difficulty,
-        derivedStatus,
+        activeAttempt ? "" : derivedStatus,
         usesAdaptivePractice ? evidence.label : problemDisplayStage(problem),
       ]
         .join(" ")
         .toLowerCase();
       return (
         (!query || haystack.includes(query)) &&
-        (status === "all" || (usesAdaptivePractice ? evidenceFilterMatches(evidence, status) : derivedStatus === status)) &&
+        (status === "all" || (!midAttempt && (usesAdaptivePractice ? evidenceFilterMatches(usesAdaptivePractice ? getProblemEvidenceSummary(problem) : evidence, status) : derivedStatus === status))) &&
         (difficulty === "all" || problem.difficulty === difficulty) &&
-        (topic === "all" || problem.topic === topic) &&
+        (topic === "all" || (!midAttempt && canonicalTopic(problem.topic) === canonicalTopic(topic))) &&
         (list === "all" ||
           (list === "blind75" && effectiveMemberships(problem).includes("blind75")) ||
           (list === "neetcode150" && effectiveMemberships(problem).includes("neetcode150")) ||
           (list === "neetcode250" && effectiveMemberships(problem).includes("neetcode250")) ||
           (list === "other" && effectiveMemberships(problem).length === 0) ||
-          (list === "due" && hasProperGradeHistory(problem) && isReviewDue(problem.nextReview)))
+          (list === "due" && hasProperGradeHistory(problem) && isReviewDue(
+            usesAdaptivePractice ? getPracticeV2EffectiveReviewDate(problem) : problem.nextReview,
+          )))
       );
     })
     .sort(sortProblems);
@@ -4888,8 +6633,8 @@ function sortProblems(a, b) {
   let result = 0;
 
   if (tableSort.column === "nextReview") {
-    const aReviewDate = isSeenUnverified(a) ? "" : a.nextReview;
-    const bReviewDate = isSeenUnverified(b) ? "" : b.nextReview;
+    const aReviewDate = isSeenUnverified(a) ? "" : getPracticeV2EffectiveReviewDate(a);
+    const bReviewDate = isSeenUnverified(b) ? "" : getPracticeV2EffectiveReviewDate(b);
     result = compareReviewDates(aReviewDate, bReviewDate, tableSort.direction);
   } else if (tableSort.column === "updated") {
     result = new Date(a.updatedAt || 0) - new Date(b.updatedAt || 0);
@@ -5096,10 +6841,7 @@ function getRecentTopics(days) {
 }
 
 function getActivitySessions() {
-  const projected = problems.flatMap((problem) => getBackfillSessionsForProblem(problem));
-  const projectedKeys = new Set(projected.map(sessionActivityKey));
-  const persisted = sessions.filter((session) => !projectedKeys.has(sessionActivityKey(session)));
-  return [...persisted, ...projected].sort((a, b) => dateValue(b.date) - dateValue(a.date));
+  return STATE_V5.projectActivitySessions({ problems, sessions }).sort((a, b) => dateValue(b.date) - dateValue(a.date));
 }
 
 function getBackfillSessionsForProblem(problem) {
@@ -5123,10 +6865,15 @@ function getBackfillSessionsForProblem(problem) {
       timeTracked: entry.timeTracked !== false,
       timingStatus: entry.timingStatus || "untracked",
       minutesOverTarget: entry.minutesOverTarget ?? null,
-      assistance: entry.assistance || "unknown",
-      blocker: entry.blocker || "unknown",
-      friction: entry.friction || "none",
+      assistance: entry.assistance || (entry.grade === "green" ? "none" : "unknown"),
+      blocker: entry.grade === "green" ? null : entry.blocker || "unknown",
+      friction: entry.grade === "green" ? entry.friction || "none" : null,
       solutionQuality: entry.solutionQuality || "unknown",
+      approachTier: entry.approachTier || "",
+      ladderTierKey: entry.ladderTierKey || "",
+      approachTitle: entry.approachTitle || "",
+      timeComplexity: entry.timeComplexity || "",
+      spaceComplexity: entry.spaceComplexity || "",
       complexityStatus: entry.complexityStatus || "not-checked",
       complexityKnown: Boolean(entry.complexityKnown),
       note: entry.note || "",
@@ -5209,6 +6956,173 @@ function beginColdGradeDraft(problem, grade) {
   showColdGradeDraftPrompt(problem);
 }
 
+function upsertProblemApproachEntry(problem, {
+  ladderTierKey = "",
+  tier = "",
+  title = "",
+  timeComplexity = "",
+  spaceComplexity = "",
+  explanation = "",
+  solutionQuality = "",
+  now = new Date().toISOString(),
+} = {}) {
+  const existingList = Array.isArray(problem?.approaches) ? cloneState(problem.approaches) : [];
+  const classifiedTier = APPROACH_LADDERS?.APPROACH_TIER_META?.[tier]
+    ? tier
+    : STATE_V5?.APPROACH_TIERS?.includes(tier)
+      ? tier
+      : solutionQuality === "brute-force"
+        ? "brute-force"
+        : solutionQuality === "suboptimal"
+          ? "better-than-brute"
+          : "interview-optimal";
+  const normalizedTier = solutionQuality === "unknown" ? "unverified" : classifiedTier;
+  const cleanTitle = String(title || "").trim() || approachTierLabel(normalizedTier);
+  const cleanTime = String(timeComplexity || "").trim();
+  const cleanSpace = String(spaceComplexity || "").trim();
+  const cleanExpl = String(explanation || "").trim();
+  const cleanKey = String(ladderTierKey || "").trim();
+
+  if (
+    !tier &&
+    !title &&
+    !cleanTime &&
+    !cleanSpace &&
+    !cleanExpl &&
+    !cleanKey &&
+    !["expected", "suboptimal", "brute-force"].includes(solutionQuality)
+  ) {
+    return existingList;
+  }
+
+  const candidate = STATE_V5?.normalizeProblemApproach
+    ? STATE_V5.normalizeProblemApproach({
+        ladderTierKey: cleanKey,
+        tier: normalizedTier,
+        title: cleanTitle,
+        timeComplexity: cleanTime,
+        spaceComplexity: cleanSpace,
+        explanation: cleanExpl,
+        achieved: true,
+        achievedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      }, problem?.id || "")
+    : {
+        id: `app-${Date.now()}`,
+        problemId: problem?.id || "",
+        ladderTierKey: cleanKey,
+        tier: normalizedTier,
+        title: cleanTitle,
+        timeComplexity: cleanTime,
+        spaceComplexity: cleanSpace,
+        isExpected: normalizedTier === "interview-optimal" || normalizedTier === "stretch",
+        explanation: cleanExpl,
+        achieved: true,
+        achievedAt: now,
+        attemptCount: 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+  if (!candidate) return existingList;
+
+  const matchIdx = existingList.findIndex((item) => (
+    (cleanKey && item.ladderTierKey && item.ladderTierKey === cleanKey) ||
+    (item.tier === candidate.tier && String(item.title || "").trim().toLowerCase() === candidate.title.trim().toLowerCase())
+  ));
+
+  if (matchIdx >= 0) {
+    const prev = existingList[matchIdx];
+    existingList[matchIdx] = {
+      ...prev,
+      ladderTierKey: cleanKey || prev.ladderTierKey || "",
+      tier: candidate.tier,
+      title: cleanTitle || prev.title,
+      timeComplexity: cleanTime || prev.timeComplexity || "",
+      spaceComplexity: cleanSpace || prev.spaceComplexity || "",
+      explanation: cleanExpl || prev.explanation || "",
+      achieved: true,
+      achievedAt: now,
+      attemptCount: Number(prev.attemptCount || 1) + 1,
+      updatedAt: now,
+    };
+    return existingList;
+  }
+  return [...existingList, candidate];
+}
+
+function createOrActivatePracticeGoal({
+  problemId,
+  goalType = "optimize",
+  targetTier = "interview-optimal",
+  targetComplexity = "",
+  techniqueHint = "",
+  sourceAttemptId = "",
+  sourceApproachId = "",
+  dueInDays = 7,
+  now = new Date().toISOString(),
+} = {}) {
+  if (!problemId) return { goal: null, created: false };
+  const today = toIsoDate(new Date());
+  const dueDate = toIsoDate(addDays(parseIsoDate(today), dueInDays));
+  const list = Array.isArray(practiceGoals) ? cloneState(practiceGoals) : [];
+  const activeIdx = list.findIndex((g) => g.problemId === problemId && g.status === "active" && g.goalType === goalType);
+  if (activeIdx >= 0) {
+    const updated = STATE_V5?.normalizePracticeGoal
+      ? STATE_V5.normalizePracticeGoal({
+          ...list[activeIdx],
+          targetTier,
+          targetComplexity: targetComplexity || list[activeIdx].targetComplexity,
+          techniqueHint: techniqueHint || list[activeIdx].techniqueHint,
+          sourceAttemptId: sourceAttemptId || list[activeIdx].sourceAttemptId,
+          sourceApproachId: sourceApproachId || list[activeIdx].sourceApproachId,
+          dueDate,
+          updatedAt: now,
+        })
+      : { ...list[activeIdx], targetTier, targetComplexity, techniqueHint, dueDate, updatedAt: now };
+    list[activeIdx] = updated;
+    practiceGoals = list;
+    return { goal: updated, created: true };
+  }
+  const newGoal = STATE_V5?.normalizePracticeGoal
+    ? STATE_V5.normalizePracticeGoal({
+        id: `goal-${crypto.randomUUID()}`,
+        problemId,
+        goalType,
+        targetTier,
+        targetComplexity,
+        techniqueHint,
+        sourceAttemptId,
+        sourceApproachId,
+        dueDate,
+        status: "active",
+        attemptCount: 0,
+        lastAttemptedAt: "",
+        resolvedAt: "",
+        createdAt: now,
+        updatedAt: now,
+      })
+    : {
+        id: `goal-${crypto.randomUUID()}`,
+        problemId,
+        goalType,
+        targetTier,
+        targetComplexity,
+        techniqueHint,
+        sourceAttemptId,
+        sourceApproachId,
+        dueDate,
+        status: "active",
+        attemptCount: 0,
+        lastAttemptedAt: "",
+        resolvedAt: "",
+        createdAt: now,
+        updatedAt: now,
+      };
+  practiceGoals = [newGoal, ...list];
+  return { goal: newGoal, created: true };
+}
+
 async function applyGrade(id, grade, undoContext = {}) {
   if (blockTrackerMutationWhileSaving()) {
     return { ok: false, saveResult: { ok: false, busy: true, conflict: false }, receipt: null };
@@ -5218,14 +7132,39 @@ async function applyGrade(id, grade, undoContext = {}) {
   const previousUndo = lastGradeUndo;
   const wasInRecoveryBefore = recoveryProblemIds.includes(id);
   const milestoneBefore = MILESTONE_CELEBRATIONS?.buildSnapshot(problems, BUILT_IN_CATALOG) || null;
+  const goalsSnapshot = cloneState(practiceGoals);
+  const meta = undoContext.attemptMetadata || {};
+  const goalContext = undoContext.goalContext || null;
+  const approachTier = meta.approachTier || "";
+  const solutionQuality = meta.solutionQuality || "";
+
+  let resolvedGoalOutcome = "";
+  if (goalContext?.id) {
+    if (meta.goalOutcome === "skipped") resolvedGoalOutcome = "skipped";
+    else if (meta.goalOutcome === "achieved" && grade === "green" && ["expected", "suboptimal"].includes(solutionQuality)) {
+      resolvedGoalOutcome = "achieved";
+    } else {
+      resolvedGoalOutcome = "in-progress";
+    }
+  }
 
   let gradeTransition = null;
+  let preserveBaselineForGoal = false;
+  let savedApproachesAfter = null;
 
   problems = problems.map((problem) => {
     if (problem.id !== id) return problem;
 
     const previousCount = Number(problem.completionCount || 0);
     const coldStart = isSeenUnverified(problem);
+    const prevProper = [...(problem.reviewHistory || [])].reverse().find((item) => isProperGrade(item?.grade));
+    const prevDate = normalizeDate(prevProper?.date || prevProper?.occurredAt || "");
+    const consecutiveRedRepair = Boolean(
+      grade === "red" &&
+      prevProper?.grade === "red" &&
+      prevDate &&
+      (parseIsoDate(today) - parseIsoDate(prevDate)) <= 3 * 86400000
+    );
     const transition = getGradeTransition({
       grade,
       currentStage: problem.stage,
@@ -5233,7 +7172,37 @@ async function applyGrade(id, grade, undoContext = {}) {
       scheduledReview: problem.nextReview,
       attemptDate: today,
       coldStart,
+      solutionQuality,
+      approachTier,
+      consecutiveRedRepair,
     });
+    const keepBaseline = Boolean(
+      goalContext &&
+      isAttempted(problem) &&
+      grade !== "green" &&
+      (["alternative", "stretch"].includes(goalContext.goalType) || resolvedGoalOutcome === "in-progress")
+    );
+    preserveBaselineForGoal = keepBaseline;
+
+    const updatedApproaches = grade !== "red"
+      ? upsertProblemApproachEntry(problem, {
+          ladderTierKey: meta.ladderTierKey,
+          tier: approachTier,
+          title: meta.approachTitle,
+          timeComplexity: meta.timeComplexity,
+          spaceComplexity: meta.spaceComplexity,
+          solutionQuality,
+          now,
+        })
+      : (Array.isArray(problem.approaches) ? problem.approaches : []);
+    savedApproachesAfter = updatedApproaches;
+
+    const nextStageValue = keepBaseline ? clampStage(problem.stage) : transition.newStage;
+    const nextIntervalValue = keepBaseline ? Number(problem.currentIntervalDays || STAGES[nextStageValue].intervalDays) : transition.intervalDays;
+    const nextReviewValue = keepBaseline ? (problem.nextReview || "") : transition.nextReview;
+    const nextGreenStreak = keepBaseline ? Number(problem.greenStreak || 0) : transition.greenStreak;
+    const nextLastGrade = keepBaseline ? (problem.lastGrade || grade) : grade;
+
     const reviewEntry = {
       date: today,
       occurredAt: now,
@@ -5242,13 +7211,14 @@ async function applyGrade(id, grade, undoContext = {}) {
       id: crypto.randomUUID(),
       scheduledReview: problem.nextReview || "",
       previousStage: transition.previousStage,
-      newStage: transition.newStage,
+      newStage: nextStageValue,
       wasOverdue: transition.daysOverdue > 0,
       daysOverdue: transition.daysOverdue,
       heldForEarly: transition.heldForEarly,
       heldForOverdue: transition.heldForOverdue,
-      intervalDays: transition.intervalDays,
-      nextReview: transition.nextReview,
+      baselinePreserved: keepBaseline,
+      intervalDays: nextIntervalValue,
+      nextReview: nextReviewValue,
       attemptContext: undoContext.attemptContext || (coldStart ? "cold" : undoContext.attemptType || ""),
       benchmarkPending:
         coldStart &&
@@ -5257,28 +7227,80 @@ async function applyGrade(id, grade, undoContext = {}) {
       ...(undoContext.note != null ? { note: undoContext.note } : {}),
       ...(Array.isArray(undoContext.tags) ? { tags: undoContext.tags } : {}),
       ...(undoContext.attemptMetadata || {}),
+      ...(resolvedGoalOutcome ? { goalOutcome: resolvedGoalOutcome } : {}),
     };
-    gradeTransition = transition;
+    gradeTransition = keepBaseline
+      ? { ...transition, newStage: nextStageValue, intervalDays: nextIntervalValue, nextReview: nextReviewValue }
+      : transition;
+
+    const latestApp = updatedApproaches.at(-1);
+    const updatedSolution = latestApp && (!problem.solution?.approach || meta.approachTitle)
+      ? {
+          ...problem.solution,
+          approach: latestApp.title || problem.solution?.approach || "",
+          timeComplexity: latestApp.timeComplexity || problem.solution?.timeComplexity || "",
+          spaceComplexity: latestApp.spaceComplexity || problem.solution?.spaceComplexity || "",
+        }
+      : problem.solution;
+
     const nextProblem = normalizeProblem({
       ...problem,
-      status: "review",
+      status: keepBaseline && problem.status ? problem.status : "review",
       completionCount: previousCount + 1,
-      stage: transition.newStage,
-      currentIntervalDays: transition.intervalDays,
-      greenStreak: transition.greenStreak,
-      lastGrade: grade,
+      stage: nextStageValue,
+      currentIntervalDays: nextIntervalValue,
+      greenStreak: nextGreenStreak,
+      lastGrade: nextLastGrade,
       lastReviewedAt: today,
       firstAttemptAt: problem.firstAttemptAt || today,
-      nextReview: transition.nextReview,
+      nextReview: nextReviewValue,
+      approaches: updatedApproaches,
+      solution: updatedSolution,
       reviewHistory: [...(problem.reviewHistory || []), reviewEntry],
       solvedAt: grade === "green" ? problem.solvedAt || now : problem.solvedAt || "",
-      notes: undoContext.note != null ? undoContext.note : problem.notes,
       complexityKnown: undoContext.complexityKnown == null ? problem.complexityKnown : undoContext.complexityKnown,
       updatedAt: now,
     });
 
-    return applyMasteryStatus(nextProblem);
+    return keepBaseline && problem.status === "solved"
+      ? { ...nextProblem, status: "solved", masteredAt: problem.masteredAt || today }
+      : applyMasteryStatus(nextProblem);
   });
+
+  let goalCreated = false;
+  let goalRecord = null;
+  if (goalContext?.id) {
+    practiceGoals = (practiceGoals || []).map((g) => {
+      if (g.id !== goalContext.id) return g;
+      if (resolvedGoalOutcome === "achieved") {
+        goalRecord = { ...g, status: "achieved", resolvedAt: now, lastAttemptedAt: now, attemptCount: Number(g.attemptCount || 0) + 1, updatedAt: now };
+        return goalRecord;
+      }
+      if (resolvedGoalOutcome === "skipped") {
+        goalRecord = { ...g, status: "dismissed", resolvedAt: now, lastAttemptedAt: now, attemptCount: Number(g.attemptCount || 0) + 1, updatedAt: now };
+        return goalRecord;
+      }
+      const bumpedDue = toIsoDate(addDays(parseIsoDate(today), 7));
+      goalRecord = { ...g, status: "active", dueDate: bumpedDue, lastAttemptedAt: now, attemptCount: Number(g.attemptCount || 0) + 1, updatedAt: now };
+      return goalRecord;
+    });
+  } else if (grade !== "red" && meta.saveGoalForRecall && undoContext.goalSuggestion) {
+    const suggestion = undoContext.goalSuggestion;
+    const sourceApproach = savedApproachesAfter?.find((item) => item.ladderTierKey === meta.ladderTierKey);
+    const result = createOrActivatePracticeGoal({
+      problemId: id,
+      goalType: suggestion.goalType,
+      targetTier: suggestion.targetTier,
+      targetComplexity: suggestion.targetComplexity || "",
+      techniqueHint: suggestion.techniqueHint || suggestion.label || "",
+      sourceAttemptId: meta.attemptId || "",
+      sourceApproachId: sourceApproach?.id || "",
+      dueInDays: 7,
+      now,
+    });
+    goalCreated = Boolean(result.goal);
+    goalRecord = result.goal;
+  }
 
   const gradedProblem = problems.find((problem) => problem.id === id);
   if (gradedProblem) {
@@ -5288,6 +7310,11 @@ async function applyGrade(id, grade, undoContext = {}) {
       title: gradedProblem.title,
       createdProblemId: undoContext.createdProblemId || "",
       problemSnapshot: undoContext.problemSnapshot || null,
+      goalChange: goalRecord ? {
+        id: goalRecord.id,
+        previous: goalsSnapshot.find((goal) => goal.id === goalRecord.id) || null,
+        updatedAtAfter: goalRecord.updatedAt,
+      } : null,
       historyEntryId: latestHistoryEntry?.id || "",
       problemUpdatedAtAfter: gradedProblem.updatedAt,
       wasInRecoveryBefore,
@@ -5307,6 +7334,7 @@ async function applyGrade(id, grade, undoContext = {}) {
         stage: gradedProblem.stage,
         status: gradedProblem.status,
         historyEntryId: latestHistoryEntry?.id || "",
+        ...(resolvedGoalOutcome ? { goalOutcome: resolvedGoalOutcome } : {}),
         ...(undoContext.attemptMetadata || {}),
       },
       ...sessions,
@@ -5329,12 +7357,16 @@ async function applyGrade(id, grade, undoContext = {}) {
   }
 
   render();
-  if (els.gradeResult && gradeTransition) els.gradeResult.textContent = buildGradeResultSummary(gradeTransition);
+  if (!undoContext.suppressPostGradePrompt && els.gradeResult && gradeTransition) {
+    els.gradeResult.textContent = buildGradeResultSummary(gradeTransition);
+  } else if (undoContext.suppressPostGradePrompt && els.gradeResult) {
+    els.gradeResult.textContent = "";
+  }
   celebrateRep(undoContext.attemptType || "");
   const milestoneAfter = MILESTONE_CELEBRATIONS?.buildSnapshot(problems, BUILT_IN_CATALOG) || null;
   showMilestoneCelebration(MILESTONE_CELEBRATIONS?.findAchievements(milestoneBefore, milestoneAfter));
   if (!undoContext.suppressPostGradePrompt) showPostGradeNotePrompt(gradedProblem);
-  return { ok: true, saveResult, receipt };
+  return { ok: true, saveResult, receipt, goalCreated, goalRecord, resolvedGoalOutcome, preserveBaselineForGoal };
 }
 
 function celebrateRep(attemptType) {
@@ -5401,6 +7433,23 @@ function restoreGradeMutation(receipt) {
     return { ok: false, reason: "This problem changed after that attempt, so undo was stopped to protect newer work." };
   }
 
+  let goalChange = receipt.goalChange;
+  if (!Object.hasOwn(receipt, "goalChange") && Array.isArray(receipt.practiceGoalsSnapshot)) {
+    const legacyGoal = practiceGoals.find((goal) => goal.problemId === receipt.problemId &&
+      (goal.id === matchingHistory.goalId || (matchingHistory.attemptId && goal.sourceAttemptId === matchingHistory.attemptId)));
+    if (legacyGoal) goalChange = {
+      id: legacyGoal.id,
+      previous: receipt.practiceGoalsSnapshot.find((goal) => goal.id === legacyGoal.id) || null,
+      updatedAtAfter: receipt.problemUpdatedAtAfter,
+    };
+  }
+  if (goalChange && practiceGoals.find((goal) => goal.id === goalChange.id)?.updatedAt !== goalChange.updatedAtAfter) {
+    return { ok: false, reason: "The follow-up goal changed after this rep. Your newer work was kept." };
+  }
+  if (receipt.createdProblemId && practiceGoals.some((goal) => goal.problemId === receipt.problemId && goal.id !== goalChange?.id)) {
+    return { ok: false, reason: "A newer goal uses this problem. Your newer work was kept." };
+  }
+
   if (receipt.createdProblemId) {
     problems = problems.filter((problem) => problem.id !== receipt.createdProblemId);
     recoveryProblemIds = recoveryProblemIds.filter((problemId) => problemId !== receipt.createdProblemId);
@@ -5413,6 +7462,9 @@ function restoreGradeMutation(receipt) {
   }
 
   sessions = sessions.filter((session) => session.historyEntryId !== receipt.historyEntryId);
+  if (goalChange) practiceGoals = goalChange.previous
+    ? practiceGoals.map((goal) => goal.id === goalChange.id ? cloneState(goalChange.previous) : goal)
+    : practiceGoals.filter((goal) => goal.id !== goalChange.id);
   if (receipt.wasInRecoveryBefore && !recoveryProblemIds.includes(receipt.problemId)) {
     recoveryProblemIds = [...recoveryProblemIds, receipt.problemId];
   }
@@ -5431,6 +7483,7 @@ async function undoLastGrade({ receipt = lastGradeUndo, suppressMessage = false 
   undoInFlight = true;
   const stateBeforeUndo = {
     problems: cloneState(problems),
+    practiceGoals: cloneState(practiceGoals),
     sessions: cloneState(sessions),
     recoveryProblemIds: cloneState(recoveryProblemIds),
     coldPracticeProblemId,
@@ -5446,6 +7499,7 @@ async function undoLastGrade({ receipt = lastGradeUndo, suppressMessage = false 
   const saveResult = await persist();
   if (!saveResult.ok) {
     problems = stateBeforeUndo.problems;
+    practiceGoals = stateBeforeUndo.practiceGoals;
     sessions = stateBeforeUndo.sessions;
     recoveryProblemIds = stateBeforeUndo.recoveryProblemIds;
     coldPracticeProblemId = stateBeforeUndo.coldPracticeProblemId;
@@ -5488,7 +7542,7 @@ function showPostGradeNotePrompt(problem, preferredEntry = null) {
       ? "Record the benchmark first. Notes and learning signals below are optional."
       : "Optional, but useful: pattern, mistake, edge case, or complexity reminder.";
   }
-  els.postGradeNotesInput.value = latestEntry?.note || problem.notes || "";
+  els.postGradeNotesInput.value = latestEntry?.note || "";
   setSelectedPostGradeTags(latestEntry?.tags || []);
   els.postGradeComplexityInput.checked = Boolean(problem.complexityKnown);
   els.postGradeComplexityField.hidden = !shouldShowComplexity;
@@ -5705,7 +7759,6 @@ async function savePostGradeNote() {
     problem.id === pendingNoteProblemId
       ? normalizeProblem({
           ...problem,
-          notes: note,
           reviewHistory: updateHistoryEntryWithLearningSignals(problem.reviewHistory || [], {
             historyEntryId: pendingNoteHistoryEntryId,
             note,
@@ -5861,7 +7914,17 @@ function updateHistoryEntryWithLearningSignals(history, { historyEntryId, note, 
   return nextHistory;
 }
 
-function getGradeTransition({ grade, currentStage, currentGreenStreak = 0, scheduledReview = "", attemptDate, coldStart = false }) {
+function getGradeTransition({
+  grade,
+  currentStage,
+  currentGreenStreak = 0,
+  scheduledReview = "",
+  attemptDate,
+  coldStart = false,
+  solutionQuality = "",
+  approachTier = "",
+  consecutiveRedRepair = false,
+} = {}) {
   const previousStage = clampStage(currentStage);
   const attempt = normalizeDate(attemptDate);
   if (coldStart) return getColdStartTransition(grade, attempt);
@@ -5883,8 +7946,11 @@ function getGradeTransition({ grade, currentStage, currentGreenStreak = 0, sched
   }
 
   const daysOverdue = reviewDate ? getDaysOverdueOnDate(reviewDate, attempt) : 0;
-  const newStage = nextStageForGrade(grade, previousStage, daysOverdue);
-  const intervalDays = STAGES[newStage].intervalDays;
+  const newStage = nextStageForGrade(grade, previousStage, daysOverdue, { solutionQuality, approachTier });
+  let intervalDays = STAGES[newStage].intervalDays;
+  if (grade === "red" && consecutiveRedRepair) {
+    intervalDays = Math.max(intervalDays, 2);
+  }
   const nextReview = toIsoDate(addDays(parseIsoDate(attempt), intervalDays));
   const heldForOverdue =
     grade === "green" && newStage === previousStage && isExtremelyOverdue(previousStage, daysOverdue);
@@ -5975,16 +8041,26 @@ function isProperGrade(grade) {
   return GRADED_ATTEMPT_GRADES.includes(grade);
 }
 
-function nextStageForGrade(grade, currentStage, daysOverdue = 0) {
+function nextStageForGrade(grade, currentStage, daysOverdue = 0, options = {}) {
+  if (STATE_V5?.nextStageForGrade) {
+    return STATE_V5.nextStageForGrade(grade, currentStage, daysOverdue, options);
+  }
   const stage = clampStage(currentStage);
   if (grade === "red") return 0;
   if (grade === "yellow") return stage <= 1 ? stage : stage - 1;
   if (isExtremelyOverdue(stage, daysOverdue)) return stage;
-  return Math.min(stage + 1, STAGES.length - 1);
+  const upgraded = Math.min(stage + 1, STAGES.length - 1);
+  if (options.solutionQuality === "brute-force" || options.approachTier === "brute-force") {
+    return Math.min(upgraded, 1);
+  }
+  return upgraded;
 }
 
 function isExtremelyOverdue(stage, daysOverdue) {
-  return daysOverdue > STAGES[clampStage(stage)].intervalDays * 2;
+  if (STATE_V5?.isExtremelyOverdue) return STATE_V5.isExtremelyOverdue(stage, daysOverdue);
+  const safeStage = clampStage(stage);
+  if (safeStage <= 1) return false;
+  return Number(daysOverdue || 0) > Math.max(14, STAGES[safeStage].intervalDays * 3);
 }
 
 function getDaysOverdueOnDate(nextReview, attemptDate) {
@@ -5996,9 +8072,17 @@ function getDaysOverdueOnDate(nextReview, attemptDate) {
 function openDialog(id = "") {
   const problem = problems.find((item) => item.id === id);
   els.problemForm.reset();
+  if (els.titleInput) {
+    if (problem) els.titleInput.removeAttribute("list");
+    else els.titleInput.setAttribute("list", "catalogProblemList");
+  }
+  const customBox = els.problemDialog?.querySelector(".dialog-custom-approach-box");
+  if (customBox) customBox.open = false;
   els.problemId.value = problem?.id || "";
-  els.dialogTitle.textContent = problem ? "Edit Problem" : "Add Problem";
+  setProblemDialogTitle(problem);
   els.deleteBtn.style.visibility = problem ? "visible" : "hidden";
+  setProblemDialogStatus("");
+  populateCatalogDatalist();
   renderReviewSummary(problem);
   setProblemDialogTab("problem");
 
@@ -6011,13 +8095,22 @@ function openDialog(id = "") {
   els.completionInput.value = problem?.completionCount ?? 0;
   els.complexityInput.checked = Boolean(problem?.complexityKnown);
   els.notesInput.value = problem?.notes || "";
-  els.solutionApproachInput.value = problem?.solution?.approach || "";
-  els.timeComplexityInput.value = problem?.solution?.timeComplexity || "";
-  els.spaceComplexityInput.value = problem?.solution?.spaceComplexity || "";
-  els.solutionExplanationInput.value = problem?.solution?.explanation || "";
+  const latestApproach = Array.isArray(problem?.approaches) ? problem.approaches.at(-1) : null;
+  if (els.solutionTierInput) els.solutionTierInput.value = latestApproach?.tier || "interview-optimal";
+  els.solutionApproachInput.value = problem?.solution?.approach || latestApproach?.title || "";
+  els.timeComplexityInput.value = problem?.solution?.timeComplexity || latestApproach?.timeComplexity || "";
+  els.spaceComplexityInput.value = problem?.solution?.spaceComplexity || latestApproach?.spaceComplexity || "";
+  els.solutionExplanationInput.value = problem?.solution?.explanation || latestApproach?.explanation || "";
+  renderApproachesAndGoalsTab(problem);
   renderHistoryTab(problem);
   problemDialogInitialValues = captureProblemEditorValues();
   els.problemDialog.showModal();
+}
+
+function setProblemDialogTitle(problem) {
+  els.dialogTitle.textContent = problem ? "Edit Problem" : "Add Problem";
+  els.dialogProblemName.hidden = !problem;
+  els.dialogProblemName.textContent = problem?.title || "";
 }
 
 function captureProblemEditorValues() {
@@ -6032,12 +8125,191 @@ function captureProblemEditorValues() {
     complexityKnown: els.complexityInput.checked,
     notes: els.notesInput.value.trim(),
     solution: {
+      tier: els.solutionTierInput?.value || "interview-optimal",
       approach: els.solutionApproachInput.value.trim(),
       timeComplexity: els.timeComplexityInput.value.trim(),
       spaceComplexity: els.spaceComplexityInput.value.trim(),
       explanation: els.solutionExplanationInput.value.trim(),
     },
   };
+}
+
+function renderApproachesAndGoalsTab(problem) {
+  if (!els.problemApproachesList || !els.problemGoalsList || !els.problemLadderList) return;
+  if (!problem) {
+    els.problemApproachesList.innerHTML = `<p class="modal-copy">Save this problem first to track multi-tier approaches or recall goals.</p>`;
+    els.problemGoalsList.innerHTML = "";
+    els.problemLadderList.innerHTML = "";
+    return;
+  }
+
+  const ladder = problemApproachLadder(problem);
+  const approaches = Array.isArray(problem.approaches) ? problem.approaches : [];
+  els.problemApproachesList.innerHTML = approaches.length > 0
+    ? `
+      <div class="ledger-group-head"><strong>Logged Approaches (${approaches.length})</strong></div>
+      <div class="ledger-items">
+        ${approaches.map((app) => {
+          const comp = [app.timeComplexity && `Time ${app.timeComplexity}`, app.spaceComplexity && `Space ${app.spaceComplexity}`].filter(Boolean).join(" · ");
+          return `
+            <div class="ledger-card">
+              <div class="ledger-card-top">
+                <span class="tier-pill tier-${escapeAttr(app.tier)}">${escapeHtml(approachTierLabel(app.tier))}</span>
+                <strong>${escapeHtml(app.title)}</strong>
+                ${approaches.length > 1 ? `<button class="text-btn small-btn" type="button" data-dialog-delete-approach="${escapeAttr(app.id)}">Remove</button>` : ""}
+              </div>
+              ${comp ? `<small>${escapeHtml(comp)}</small>` : ""}
+              ${app.explanation ? `<p>${escapeHtml(app.explanation)}</p>` : ""}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `
+    : `<p class="modal-copy">${
+        ladder.length > 0
+          ? "No approaches logged yet. Save one during reflection or target a tier from the ladder below."
+          : "No approaches logged yet. Save one during practice reflection or add a custom note below."
+      }</p>`;
+
+  const goals = (practiceGoals || []).filter((g) => g.problemId === problem.id);
+  els.problemGoalsList.innerHTML = goals.length > 0
+    ? `
+      <div class="ledger-group-head"><strong>Recall Goals (${goals.length})</strong></div>
+      <div class="ledger-items">
+        ${goals.map((g) => {
+          const isActive = g.status === "active";
+          return `
+            <div class="ledger-card ledger-goal-card">
+              <div class="ledger-card-top">
+                <span class="goal-status-pill status-${escapeAttr(g.status)}">${escapeHtml(g.status === "active" ? `Active · due ${formatDate(g.dueDate)}` : g.status)}</span>
+                <strong>${escapeHtml(g.targetComplexity || approachTierLabel(g.targetTier))}</strong>
+              </div>
+              ${g.techniqueHint ? `<small>Technique: ${escapeHtml(g.techniqueHint)}</small>` : ""}
+              <div class="ledger-card-actions">
+                ${isActive
+                  ? `<button class="ghost-btn small-btn" type="button" data-dialog-resolve-goal="${escapeAttr(g.id)}" data-goal-status="achieved">Mark achieved</button>
+                     <button class="text-btn small-btn" type="button" data-dialog-resolve-goal="${escapeAttr(g.id)}" data-goal-status="dismissed">Dismiss</button>`
+                  : `<button class="ghost-btn small-btn" type="button" data-dialog-requeue-goal="${escapeAttr(g.id)}">Target in 7 days</button>`}
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `
+    : "";
+
+  els.problemLadderList.innerHTML = ladder.length > 0
+    ? `
+      <div class="ledger-group-head"><strong>Approach Complexity Ladder</strong><small>Target unlogged faster or follow-up approaches</small></div>
+      <div class="ledger-items">
+        ${ladder.map((entry) => {
+          const logged = approaches.some((a) => a.ladderTierKey === entry.tierKey || (a.tier === entry.tier && a.title.toLowerCase() === entry.label.toLowerCase()));
+          const activeGoal = goals.find((g) => g.status === "active" && g.targetTier === entry.tier);
+          const comp = [entry.timeComplexity && `Time ${entry.timeComplexity}`, entry.spaceComplexity && `Space ${entry.spaceComplexity}`].filter(Boolean).join(" · ");
+          const showGoalButton = !logged && entry.tier !== "brute-force" && !activeGoal;
+          return `
+            <div class="ledger-card ledger-ladder-row">
+              <div class="ledger-card-top">
+                <span class="tier-pill tier-${escapeAttr(entry.tier)}">${escapeHtml(approachTierLabel(entry.tier))}</span>
+                <strong>${escapeHtml(entry.label)}</strong>
+                ${logged ? `<span class="ledger-logged-badge">Logged</span>` : ""}
+              </div>
+              ${comp ? `<small>${escapeHtml(comp)}</small>` : ""}
+              ${entry.techniqueHint && entry.techniqueHint !== entry.label ? `<small>${escapeHtml(entry.techniqueHint)}</small>` : ""}
+              ${(showGoalButton || activeGoal)
+                ? `<div class="ledger-card-actions">
+                    ${showGoalButton
+                      ? `<button class="ghost-btn small-btn" type="button" data-dialog-set-goal-key="${escapeAttr(entry.tierKey)}">Target in 7 days</button>`
+                      : `<small class="goal-target-inline">Scheduled for ${escapeHtml(formatDate(activeGoal.dueDate))}</small>`}
+                  </div>`
+                : ""}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `
+    : "";
+}
+
+function problemApproachLadder(problem) {
+  const slug = canonicalSlug(problem.titleSlug || slugFromUrl(problem.url || "") || slugifyTitle(problem.title || ""));
+  return APPROACH_LADDERS?.getApproachLadder?.(slug) || [];
+}
+
+async function handleDialogApproachOrGoalAction(event) {
+  const id = els.problemId?.value;
+  if (!id) return;
+  const problem = problems.find((item) => item.id === id);
+  if (!problem) return;
+
+  const setGoalBtn = event.target.closest("[data-dialog-set-goal-key]");
+  const resolveBtn = event.target.closest("[data-dialog-resolve-goal]");
+  const requeueBtn = event.target.closest("[data-dialog-requeue-goal]");
+  const deleteAppBtn = event.target.closest("[data-dialog-delete-approach]");
+  if (!setGoalBtn && !resolveBtn && !requeueBtn && !deleteAppBtn) return;
+  if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return;
+
+  const stateBeforeMutation = captureTrackerMutationState();
+  const now = new Date().toISOString();
+
+  if (setGoalBtn) {
+    const entry = problemApproachLadder(problem).find((e) => e.tierKey === setGoalBtn.dataset.dialogSetGoalKey);
+    if (!entry) return;
+    const goalType = entry.tier === "stretch" ? "stretch" : entry.tier === "interview-alternative" ? "alternative" : "optimize";
+    const comp = [entry.timeComplexity && `${entry.timeComplexity} time`, entry.spaceComplexity && `${entry.spaceComplexity} space`].filter(Boolean).join(", ");
+    createOrActivatePracticeGoal({
+      problemId: id,
+      goalType,
+      targetTier: entry.tier,
+      targetComplexity: comp,
+      techniqueHint: entry.techniqueHint || entry.label,
+      dueInDays: 7,
+      now,
+    });
+  } else if (resolveBtn) {
+    const goalId = resolveBtn.dataset.dialogResolveGoal;
+    const nextStatus = resolveBtn.dataset.goalStatus === "achieved" ? "achieved" : "dismissed";
+    practiceGoals = (practiceGoals || []).map((g) => (
+      g.id === goalId ? { ...g, status: nextStatus, resolvedAt: now, updatedAt: now } : g
+    ));
+  } else if (requeueBtn) {
+    const goalId = requeueBtn.dataset.dialogRequeueGoal;
+    const dueDate = toIsoDate(addDays(dateOnly(new Date()), 7));
+    practiceGoals = (practiceGoals || []).map((g) => (
+      g.id === goalId ? { ...g, status: "active", dueDate, resolvedAt: "", updatedAt: now } : g
+    ));
+  } else if (deleteAppBtn) {
+    const appId = deleteAppBtn.dataset.dialogDeleteApproach;
+    if (!window.confirm("Remove this logged approach?")) return;
+    problems = problems.map((p) => (
+      p.id === id
+        ? normalizeProblem({ ...p, approaches: (p.approaches || []).filter((a) => a.id !== appId), updatedAt: now })
+        : p
+    ));
+  }
+
+  setProblemMutationBusy(true, "Updating...");
+  const saveResult = await persist();
+  setProblemMutationBusy(false);
+  if (!saveResult.ok) {
+    restoreTrackerMutationState(stateBeforeMutation);
+    alert(saveResult.conflict
+      ? "Another tab or device saved newer data. Reload before changing approaches or goals."
+      : "Could not save this change right now.");
+  } else {
+    const notice = setGoalBtn
+      ? "Scheduled 7-day recall goal."
+      : resolveBtn
+        ? "Updated recall goal."
+        : requeueBtn
+          ? "Scheduled 7-day recall goal."
+          : "Removed logged approach.";
+    setProblemDialogStatus(notice);
+    setLibraryActionStatus(notice);
+  }
+  const latest = problems.find((item) => item.id === id);
+  renderApproachesAndGoalsTab(latest);
+  render();
 }
 
 function hasUnsavedProblemEditorChanges() {
@@ -6054,6 +8326,7 @@ function setProblemDialogTab(tabName) {
     const isActive = button.dataset.dialogTab === activeTab;
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-selected", String(isActive));
+    button.tabIndex = isActive ? 0 : -1;
   });
 
   dialogTabPanels.forEach((panel) => {
@@ -6062,28 +8335,36 @@ function setProblemDialogTab(tabName) {
 }
 
 function renderHistoryTab(problem) {
+  const importedHistory = document.querySelector("#problemLeetcodeHistory");
+  if (importedHistory) {
+    const entry = problem && getLeetcodeHistory().find((item) => canonicalSlug(item.slug) === problemIdentitySlug(problem));
+    importedHistory.hidden = !entry;
+    importedHistory.innerHTML = entry ? renderLeetcodeActivity(entry) : "";
+  }
   if (!problem) {
     els.historyList.innerHTML = `
       <div class="history-empty">
-        <strong>Save this problem first</strong>
-        <span>Backfill is available after the problem exists in the tracker.</span>
+        <strong>New problem draft</strong>
+        <span>Save first or use “Save problem & log attempt” to add a dated past attempt immediately.</span>
       </div>
     `;
-    els.openBackfillBtn.disabled = true;
-    els.backfillHelp.textContent = "Save this problem before adding backfilled attempts.";
+    els.openBackfillBtn.disabled = problemMutationInFlight;
+    els.openBackfillBtn.textContent = "Save problem & log attempt";
+    els.backfillHelp.textContent = "Fill in at least the Title in the Problem tab, then log your past attempt right away.";
     return;
   }
 
   const history = [...(problem.reviewHistory || [])].sort(compareHistoryEntriesNewestFirst);
-  els.openBackfillBtn.disabled = false;
+  els.openBackfillBtn.disabled = problemMutationInFlight;
+  els.openBackfillBtn.textContent = "Log past attempt";
   els.backfillHelp.textContent =
-    "Add a real graded attempt you completed elsewhere. Imported rows stay visible above, but only real grades build current evidence and schedule recall.";
+    "Completed this elsewhere? Log its date and outcome to include it in your review plan. Anything you don't remember stays optional.";
 
   if (history.length === 0) {
     els.historyList.innerHTML = `
       <div class="history-empty">
         <strong>No review history yet</strong>
-        <span>Backfilled attempts will appear here after you add them.</span>
+        <span>Saved Practice reps and past attempts appear here.</span>
       </div>
     `;
     return;
@@ -6097,13 +8378,13 @@ function renderHistoryTab(problem) {
           <span>${escapeHtml(historyEntryLabel(entry))}</span>
           ${entry.note ? `<p>${escapeHtml(entry.note)}</p>` : ""}
           ${renderLearningSignalTags(entry.tags)}
-          ${renderAttemptMetadata(entry)}
+          ${renderAttemptMetadata(entry, problem)}
         </div>
         <div class="history-row-meta">
           <small>${escapeHtml(historyStageSummary(entry))}</small>
           ${
             isProperGrade(entry.grade)
-              ? `<button class="ghost-btn history-delete-btn" type="button" data-delete-history-key="${escapeAttr(historyEntryKey(entry))}">Delete</button>`
+              ? `<button class="ghost-btn history-delete-btn" type="button" data-delete-history-key="${escapeAttr(historyEntryKey(entry))}">Delete attempt</button>`
               : ""
           }
         </div>
@@ -6112,9 +8393,71 @@ function renderHistoryTab(problem) {
     .join("");
 }
 
-function defaultBackfillDraft() {
+function setLibraryActionStatus(message = "") {
+  if (!els.libraryActionStatus) return;
+  const text = String(message || "").trim();
+  els.libraryActionStatus.textContent = text;
+  els.libraryActionStatus.hidden = !text;
+}
+
+function setProblemDialogStatus(message = "") {
+  if (!els.problemDialogStatus) return;
+  const text = String(message || "").trim();
+  els.problemDialogStatus.textContent = text;
+  els.problemDialogStatus.hidden = !text;
+}
+
+function populateCatalogDatalist() {
+  if (catalogOptionsRendered || !els.catalogProblemList) return;
+  const seen = new Set();
+  const options = [];
+  for (const item of BUILT_IN_CATALOG?.catalog || []) {
+    const title = String(item?.title || "").trim();
+    if (!title || seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    options.push(`<option value="${escapeAttr(title)}"></option>`);
+  }
+  els.catalogProblemList.innerHTML = options.join("");
+  catalogOptionsRendered = true;
+}
+
+function maybeAutofillNewProblemFromCatalog() {
+  if (els.problemId?.value) return;
+  const rawTitle = String(els.titleInput?.value || "").trim();
+  if (!rawTitle) return;
+  const match = BUILT_IN_CATALOG?.match?.({ title: rawTitle });
+  if (!match || normalizeTitle(match.title) !== normalizeTitle(rawTitle)) return;
+  if (els.urlInput && !els.urlInput.value.trim() && match.url) {
+    els.urlInput.value = match.url;
+  }
+  if (els.difficultyInput && els.difficultyInput.value === "Medium" && match.difficulty) {
+    els.difficultyInput.value = match.difficulty;
+  }
+  if (els.topicInput && els.topicInput.value === "General" && match.topic) {
+    renderProblemTopicOptions(match.topic);
+  }
+}
+
+function defaultBackfillDateForProblem(problem) {
+  const today = toIsoDate(new Date());
+  const existingDates = new Set(
+    (problem?.reviewHistory || [])
+      .filter((entry) => isProperGrade(entry.grade))
+      .map((entry) => normalizeDate(entry.date || entry.occurredAt || entry.completedAt))
+      .filter(Boolean),
+  );
+  if (!existingDates.has(today)) return today;
+  const base = parseIsoDate(today);
+  for (let offset = 1; offset <= 60; offset += 1) {
+    const candidate = toIsoDate(addDays(base, -offset));
+    if (!existingDates.has(candidate)) return candidate;
+  }
+  return today;
+}
+
+function defaultBackfillDraft(problem = null) {
   return {
-    date: toIsoDate(new Date()),
+    date: defaultBackfillDateForProblem(problem),
     grade: "",
     elapsedMinutes: "",
     timeTracked: false,
@@ -6122,21 +8465,32 @@ function defaultBackfillDraft() {
     blocker: "unknown",
     friction: "none",
     solutionQuality: "unknown",
+    approachTier: "",
+    ladderTierKey: "",
+    approachTitle: "",
+    timeComplexity: "",
+    spaceComplexity: "",
     complexityStatus: "not-checked",
     note: "",
   };
 }
 
 function captureBackfillDraft() {
+  const elapsed = String(els.backfillElapsed?.value || "").trim();
   return {
     date: normalizeDate(els.backfillDate?.value),
     grade: els.backfillGrade?.value || "",
-    elapsedMinutes: els.backfillElapsed?.value || "",
-    timeTracked: !els.backfillTimeUntracked?.checked,
+    elapsedMinutes: elapsed,
+    timeTracked: elapsed !== "",
     assistance: els.backfillAssistance?.value || "unknown",
     blocker: els.backfillBlocker?.value || "unknown",
     friction: els.backfillFriction?.value || "none",
     solutionQuality: els.backfillSolutionQuality?.value || "unknown",
+    approachTier: backfillDraft?.approachTier || "",
+    ladderTierKey: backfillDraft?.ladderTierKey || "",
+    approachTitle: els.backfillApproachTitle?.value || "",
+    timeComplexity: els.backfillApproachTime?.value || "",
+    spaceComplexity: els.backfillApproachSpace?.value || "",
     complexityStatus: els.backfillComplexity?.value || "not-checked",
     note: els.backfillNote?.value.trim() || "",
   };
@@ -6146,51 +8500,157 @@ function syncBackfillDraft() {
   if (backfillDraft && els.backfillForm) backfillDraft = captureBackfillDraft();
 }
 
+function backfillLadderEntriesFor(problem) {
+  const slug = slugFromUrl(problem?.url || "") || slugifyTitle(problem?.title || "");
+  return APPROACH_LADDERS?.getApproachLadder(slug) || APPROACH_LADDERS?.getFallbackLadder() || [];
+}
+
+function renderBackfillLadderPicker(problem) {
+  const picker = els.backfillLadderPicker;
+  if (!picker) return;
+  const draft = backfillDraft || {};
+  renderApproachLadderButtons(picker, {
+    problemKey: problem?.id || "",
+    entries: backfillLadderEntriesFor(problem),
+    draft,
+    customKey: PRACTICE_V2_WORKFLOW?.CUSTOM_APPROACH_KEY || "custom",
+    disabled: problemMutationInFlight,
+    customDetails: els.backfillCustomApproachDetails,
+  });
+}
+
+function handleBackfillLadderPick(event) {
+  const btn = event.target.closest("[data-ladder-key]");
+  if (!btn || !backfillDraft || !PRACTICE_V2_WORKFLOW) return;
+  const problem = problems.find((item) => item.id === backfillProblemId);
+  if (!problem) return;
+  const tierKey = btn.dataset.ladderKey;
+  const customKey = PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY;
+  const custom = tierKey === customKey;
+  const entry = backfillLadderEntriesFor(problem).find((item) => item.tierKey === tierKey);
+  if (!entry && !custom) return;
+
+  const togglingOff = tierKey === backfillDraft.ladderTierKey;
+  if (togglingOff) {
+    Object.assign(backfillDraft, {
+      approachTier: "",
+      ladderTierKey: "",
+      approachTitle: "",
+      timeComplexity: "",
+      spaceComplexity: "",
+    });
+  } else {
+    Object.assign(backfillDraft, {
+      approachTier: entry?.tier || "",
+      ladderTierKey: tierKey,
+      approachTitle: entry?.label || "",
+      timeComplexity: entry?.timeComplexity || "",
+      spaceComplexity: entry?.spaceComplexity || "",
+      solutionQuality: custom ? "unknown" : PRACTICE_V2_WORKFLOW.qualityFromApproachTier(entry.tier),
+    });
+  }
+  if (els.backfillSolutionQuality) els.backfillSolutionQuality.value = backfillDraft.solutionQuality;
+  if (els.backfillApproachTitle) els.backfillApproachTitle.value = backfillDraft.approachTitle;
+  if (els.backfillApproachTime) els.backfillApproachTime.value = backfillDraft.timeComplexity;
+  if (els.backfillApproachSpace) els.backfillApproachSpace.value = backfillDraft.spaceComplexity;
+  updateBackfillReflectionFields();
+  if (custom && !togglingOff) els.backfillApproachTitle?.focus();
+}
+
+function updateBackfillDateHint() {
+  if (!els.backfillDateHint) return;
+  const problem = problems.find((item) => item.id === backfillProblemId);
+  const date = normalizeDate(els.backfillDate?.value);
+  const today = toIsoDate(new Date());
+  let message = "";
+  if (date && parseIsoDate(date) > parseIsoDate(today)) {
+    message = "Future dates cannot be logged as past attempts.";
+  } else if (problem && date) {
+    const existing = (problem.reviewHistory || []).find((entry) => (
+      isProperGrade(entry.grade) && normalizeDate(entry.date || entry.occurredAt || entry.completedAt) === date
+    ));
+    if (existing) {
+      message = `A ${historyGradeLabel(existing.grade).toLowerCase()} entry already exists on ${formatDate(date)}. Pick another date or delete it in History first.`;
+    }
+  }
+  els.backfillDateHint.textContent = message;
+  els.backfillDateHint.hidden = !message;
+}
+
 function renderBackfillDialog(problem) {
-  backfillDraft = { ...defaultBackfillDraft(), ...(backfillDraft || {}) };
+  backfillDraft = { ...defaultBackfillDraft(problem), ...(backfillDraft || {}) };
   els.backfillProblemContext.textContent = `${problem.title} · add one dated, honest result. Unknown details are okay.`;
-  els.backfillDate.value = backfillDraft.date;
+  if (els.backfillDate) {
+    els.backfillDate.max = toIsoDate(new Date());
+    els.backfillDate.value = backfillDraft.date;
+  }
   els.backfillGrade.value = backfillDraft.grade;
   els.backfillElapsed.value = backfillDraft.elapsedMinutes;
-  els.backfillTimeUntracked.checked = !backfillDraft.timeTracked;
   els.backfillAssistance.value = backfillDraft.assistance;
   els.backfillBlocker.value = backfillDraft.blocker;
   els.backfillFriction.value = backfillDraft.friction;
   els.backfillSolutionQuality.value = backfillDraft.solutionQuality;
+  if (els.backfillApproachTitle) els.backfillApproachTitle.value = backfillDraft.approachTitle || "";
+  if (els.backfillApproachTime) els.backfillApproachTime.value = backfillDraft.timeComplexity || "";
+  if (els.backfillApproachSpace) els.backfillApproachSpace.value = backfillDraft.spaceComplexity || "";
   els.backfillComplexity.value = backfillDraft.complexityStatus;
   els.backfillNote.value = backfillDraft.note;
   setBackfillError("");
+  updateBackfillDateHint();
   updateBackfillReflectionFields();
 }
 
 function updateBackfillReflectionFields() {
   const grade = els.backfillGrade?.value || "";
   const hasGrade = isProperGrade(grade);
+  const hasWorkingSolution = grade === "yellow" || grade === "green";
   if (els.backfillReflection) els.backfillReflection.hidden = !hasGrade;
-  if (els.backfillElapsed) els.backfillElapsed.disabled = Boolean(els.backfillTimeUntracked?.checked);
+  if (els.backfillElapsed) els.backfillElapsed.disabled = false;
   if (els.backfillAssistanceField) els.backfillAssistanceField.hidden = !["red", "yellow"].includes(grade);
   if (els.backfillBlockerField) els.backfillBlockerField.hidden = !["red", "yellow"].includes(grade);
   if (els.backfillFrictionField) els.backfillFrictionField.hidden = grade !== "green";
-  if (els.backfillSolutionQualityField) els.backfillSolutionQualityField.hidden = grade === "red" || !hasGrade;
+  if (els.backfillApproachGroup) els.backfillApproachGroup.hidden = !hasWorkingSolution;
+  if (els.backfillSolutionQualityField) els.backfillSolutionQualityField.hidden = !hasWorkingSolution;
+  if (hasWorkingSolution) {
+    const problem = problems.find((item) => item.id === backfillProblemId);
+    if (problem) renderBackfillLadderPicker(problem);
+  }
 }
 
 function setBackfillError(message) {
   if (els.backfillError) els.backfillError.textContent = message || "";
 }
 
-function renderAttemptMetadata(entry) {
+function renderAttemptMetadata(entry, problem = null) {
   if (isFeatureEnabled("practiceV2") && isProperGrade(entry.grade)) {
     const context = entry.backfilled
       ? "Manual backfill"
       : practiceTaskTypeLabel(entry.taskType) || (entry.attemptContext === "cold" ? "Assessment" : "Honest rep");
     const support = entry.grade === "green" ? frictionLabel(entry.friction) : assistanceLabel(entry.assistance);
+    const tierLabel = entry.approachTier ? approachTierLabel(entry.approachTier) : "";
+    const approachLabel = entry.approachTitle && entry.approachTitle !== tierLabel ? entry.approachTitle : "";
+    const goalChip = entry.goalOutcome === "achieved"
+      ? "Goal achieved"
+      : entry.goalOutcome === "in-progress"
+        ? "Goal queued +7d"
+        : entry.goalOutcome === "skipped"
+          ? "Goal dismissed"
+          : "";
+    const complexityText = [entry.timeComplexity && `Time ${entry.timeComplexity}`, entry.spaceComplexity && `Space ${entry.spaceComplexity}`].filter(Boolean).join(" · ");
     const details = [
       context,
+      entry.attemptType === "new" ? "First attempt" : entry.attemptType === "review" ? "Repeat attempt" : "",
       entry.durationMinutes || entry.elapsedMinutes ? `${entry.durationMinutes || entry.elapsedMinutes} min` : "",
       timingEvidenceLabel(entry),
+      tierLabel,
+      approachLabel,
+      complexityText,
+      goalChip,
+      ...historyFollowUpDetails(entry, problem),
+      ...historyPickFeedbackDetails(entry.pickFeedback),
       support,
       entry.grade === "green" ? "" : blockerLabel(entry.blocker),
-      entry.grade === "red" ? "" : solutionQualityLabel(entry.solutionQuality),
+      entry.grade === "red" || tierLabel ? "" : solutionQualityLabel(entry.solutionQuality),
     ].filter(Boolean);
     return details.length
       ? `<div class="history-attempt-meta">${details.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>`
@@ -6208,7 +8668,50 @@ function renderAttemptMetadata(entry) {
   return `<div class="history-attempt-meta"><span>Cold check</span>${details.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>`;
 }
 
+function historyFollowUpDetails(entry, problem) {
+  if (!entry.saveGoalForRecall || !entry.attemptId || !problem?.id) return [];
+  const goal = (practiceGoals || []).find((item) =>
+    item.problemId === problem.id && item.sourceAttemptId === entry.attemptId
+  );
+  if (!goal) return ["Follow-up goal saved"];
+  const target = goal.targetComplexity || (goal.targetTier ? approachTierLabel(goal.targetTier) : "");
+  const status = goal.status === "active"
+    ? goal.dueDate ? `active, due ${formatDate(goal.dueDate)}` : "active"
+    : goal.status === "achieved" ? "achieved" : goal.status === "dismissed" ? "dismissed" : "";
+  return [["Follow-up goal", target, status].filter(Boolean).join(" · ")];
+}
+
+function historyPickFeedbackDetails(feedback) {
+  if (!["good", "bad"].includes(feedback?.rating)) return [];
+  const labels = {
+    "right-challenge": "Right challenge",
+    "useful-practice": "Useful for my prep",
+    "useful-review": "Useful review",
+    "useful-new-practice": "Useful new practice",
+    "good-variety": "Good variety",
+    "prior-weakness": "Worked on a weak spot",
+    "fit-my-time": "Fit the time I had",
+    "repeated-topic": "Wanted a different topic",
+    "too-similar": "Too similar to recent practice",
+    "too-hard": "Too hard",
+    "too-easy": "Too easy",
+    "too-time-consuming": "Too time-consuming",
+    "wanted-new": "Wanted a new problem",
+    "wanted-review": "Wanted a review",
+    other: "Other",
+  };
+  const reasons = [...new Set((Array.isArray(feedback.reasons) ? feedback.reasons : [])
+    .map((reason) => labels[reason]).filter(Boolean))];
+  const details = [[feedback.rating === "good" ? "Good pick" : "Bad pick", reasons.join(", ")].filter(Boolean).join(" · ")];
+  if (Array.isArray(feedback.reasons) && feedback.reasons.includes("other") && String(feedback.otherExplanation || "").trim()) {
+    details.push(`Other: ${String(feedback.otherExplanation).trim()}`);
+  }
+  return details;
+}
+
 function timingEvidenceLabel(entry) {
+  if (entry?.timingStatus === "passive-auto") return "Auto-timed";
+  if (entry?.timingStatus === "passive-manual") return "Self-logged";
   if (entry?.backfilled && (entry.timeTracked === false || entry.durationMinutes === null || entry.elapsedMinutes === null)) {
     return "Time not tracked";
   }
@@ -6287,16 +8790,26 @@ function practiceTaskTypeLabel(value) {
   })[value] || "";
 }
 
-async function openBackfillDialog() {
+async function openBackfillDialog(targetProblemId = "", returnTarget = "history") {
   if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return;
-  const id = els.problemId.value;
-  const problem = problems.find((item) => item.id === id);
-  if (!problem) return;
+  let id = typeof targetProblemId === "string" && targetProblemId ? targetProblemId : els.problemId.value;
+  const fromLibraryRow = typeof targetProblemId === "string" && Boolean(targetProblemId) && returnTarget === "library";
 
-  if (hasUnsavedProblemEditorChanges()) {
+  if (!id && !fromLibraryRow) {
+    setProblemDialogTab("problem");
+    if (!els.problemForm.reportValidity()) return;
+    const saved = await saveProblem({ preventDefault() {} }, { keepOpen: true });
+    if (!saved) return;
+    id = els.problemId.value;
+  } else if (!fromLibraryRow && hasUnsavedProblemEditorChanges()) {
     const saveChanges = window.confirm("Save the problem edits before logging a past attempt?");
     if (saveChanges) {
-      const saved = await saveProblem({ preventDefault() {} });
+      if (!els.problemForm.reportValidity()) {
+        setProblemDialogTab("problem");
+        els.problemForm.reportValidity();
+        return;
+      }
+      const saved = await saveProblem({ preventDefault() {} }, { keepOpen: true });
       if (!saved) return;
     } else if (window.confirm("Discard the unsaved problem edits and continue?")) {
       els.problemDialog.close();
@@ -6308,21 +8821,27 @@ async function openBackfillDialog() {
 
   const currentProblem = problems.find((item) => item.id === id);
   if (!currentProblem) return;
+  backfillReturnTarget = fromLibraryRow ? "library" : "history";
   backfillProblemId = currentProblem.id;
-  backfillDraft = defaultBackfillDraft();
+  backfillDraft = defaultBackfillDraft(currentProblem);
   renderBackfillDialog(currentProblem);
-  els.problemDialog.close();
+  if (els.problemDialog?.open) els.problemDialog.close();
   els.backfillDialog.showModal();
 }
 
 function closeBackfillDialogAndReturn() {
   if (els.backfillDialog?.open) els.backfillDialog.close();
   const id = backfillProblemId;
+  const target = backfillReturnTarget;
   backfillProblemId = "";
   backfillDraft = null;
-  if (id) {
+  backfillReturnTarget = "history";
+  if (!id) return;
+  if (target === "history") {
     openDialog(id);
     setProblemDialogTab("history");
+  } else {
+    els.problemRows?.querySelector(`[data-backfill="${CSS.escape(id)}"]`)?.focus();
   }
 }
 
@@ -6334,20 +8853,37 @@ async function saveBackfillAttempt(event) {
   if (!problem) return false;
 
   syncBackfillDraft();
-  const draft = { ...defaultBackfillDraft(), ...(backfillDraft || {}) };
+  const draft = { ...defaultBackfillDraft(problem), ...(backfillDraft || {}) };
   const date = normalizeDate(draft.date);
   const grade = draft.grade;
-  if (!date) return setBackfillError("Choose a valid attempt date.") || false;
-  if (parseIsoDate(date) > dateOnly(new Date())) return setBackfillError("Past attempts cannot be in the future.") || false;
-  if (!isProperGrade(grade)) return setBackfillError("Choose a real grade before saving.") || false;
+  if (!date) {
+    els.backfillDate?.focus();
+    return setBackfillError("Choose a valid attempt date.") || false;
+  }
+  if (parseIsoDate(date) > dateOnly(new Date())) {
+    els.backfillDate?.focus();
+    return setBackfillError("Past attempts cannot be in the future.") || false;
+  }
+  if (!isProperGrade(grade)) {
+    els.backfillGrade?.focus();
+    return setBackfillError("Choose a real grade before saving.") || false;
+  }
 
   const sameDayGrade = (problem.reviewHistory || []).find((entry) => (
     isProperGrade(entry.grade) && normalizeDate(entry.date || entry.occurredAt || entry.completedAt) === date
   ));
   if (sameDayGrade) {
-    return setBackfillError("A graded attempt already exists on that date. Delete it first if you need to replace it.") || false;
+    els.backfillDate?.focus();
+    return setBackfillError("A graded attempt already exists on that date. Pick another date or delete it first.") || false;
   }
 
+  if (draft.elapsedMinutes !== "") {
+    const mins = Number(draft.elapsedMinutes);
+    if (!Number.isFinite(mins) || mins < 0.1 || mins > 180) {
+      els.backfillElapsed?.focus();
+      return setBackfillError("Enter 0.1-180 minutes, or leave blank if untimed.") || false;
+    }
+  }
   const reflectionDraft = {
     shared: {
       elapsedMinutes: draft.timeTracked ? draft.elapsedMinutes : "",
@@ -6356,29 +8892,39 @@ async function saveBackfillAttempt(event) {
       complexityStatus: draft.complexityStatus,
       complexityKnown: draft.complexityStatus === "explained",
       solutionQuality: draft.solutionQuality,
+      approachTier: draft.approachTier,
+      ladderTierKey: draft.ladderTierKey,
+      approachTitle: draft.approachTitle,
+      timeComplexity: draft.timeComplexity,
+      spaceComplexity: draft.spaceComplexity,
+    },
+    approach: {
+      approachTier: draft.approachTier,
+      ladderTierKey: draft.ladderTierKey,
+      approachTitle: draft.approachTitle,
+      timeComplexity: draft.timeComplexity,
+      spaceComplexity: draft.spaceComplexity,
     },
     independent: { friction: draft.friction },
     nonIndependent: { assistance: draft.assistance, blocker: draft.blocker },
   };
-  const validation = PRACTICE_V2_WORKFLOW?.validateReflection({
+  const validation = PRACTICE_V2_WORKFLOW.validateReflection({
     grade,
     draft: reflectionDraft,
     lockedTimeBoxMinutes: null,
     historical: true,
+    requireTiming: false,
   });
-  if (validation && !validation.ok) {
-    const errorMessage = Object.values(validation.errors || {}).join(" ") || "Check the past attempt details.";
-    return setBackfillError(errorMessage) || false;
+  if (!validation.ok) {
+    return setBackfillError(Object.values(validation.errors || {}).join(" ") || "Check the past attempt details.") || false;
   }
 
   const stateBeforeMutation = captureTrackerMutationState();
   const now = new Date().toISOString();
   const scheduledReview = shouldUseCurrentScheduleForBackfill(problem, date) ? problem.nextReview || "" : "";
-  const metadata = validation?.metadata || {};
   const entry = {
-    ...metadata,
+    ...validation.metadata,
     date,
-    occurredAt: `${date}T12:00:00.000Z`,
     recordedAt: now,
     createdAt: now,
     grade,
@@ -6388,21 +8934,33 @@ async function saveBackfillAttempt(event) {
     scheduledReview,
     attemptType: inferBackfillAttemptType(problem, { date, scheduledReview }),
     attemptContext: "backfill",
-    note: draft.note,
-    elapsedMinutes: draft.timeTracked ? Number(draft.elapsedMinutes) : null,
-    durationMinutes: draft.timeTracked ? Number(draft.elapsedMinutes) : null,
-    timeTracked: draft.timeTracked,
-    assistance: draft.assistance,
-    blocker: draft.blocker,
-    friction: draft.friction,
-    solutionQuality: draft.solutionQuality,
-    complexityStatus: draft.complexityStatus,
-    complexityKnown: draft.complexityStatus === "explained",
   };
+  const updatedApproaches = grade !== "red"
+    ? upsertProblemApproachEntry(problem, {
+        ladderTierKey: entry.ladderTierKey,
+        tier: entry.approachTier,
+        title: entry.approachTitle,
+        timeComplexity: entry.timeComplexity,
+        spaceComplexity: entry.spaceComplexity,
+        solutionQuality: entry.solutionQuality,
+        now,
+      })
+    : (Array.isArray(problem.approaches) ? problem.approaches : []);
+  const latestApp = updatedApproaches.at(-1);
+  const updatedSolution = latestApp && (!problem.solution?.approach || entry.approachTitle)
+    ? {
+        ...problem.solution,
+        approach: latestApp.title || problem.solution?.approach || "",
+        timeComplexity: latestApp.timeComplexity || problem.solution?.timeComplexity || "",
+        spaceComplexity: latestApp.spaceComplexity || problem.solution?.spaceComplexity || "",
+      }
+    : problem.solution;
 
   setProblemMutationBusy(true, "Adding...");
   let nextProblem = rebuildProblemFromHistory({
     ...problem,
+    approaches: updatedApproaches,
+    solution: updatedSolution,
     reviewHistory: [...(problem.reviewHistory || []), entry],
     updatedAt: now,
   });
@@ -6410,7 +8968,9 @@ async function saveBackfillAttempt(event) {
   if (latestProperEntry?.id === entry.id) {
     nextProblem = applyMasteryStatus({
       ...nextProblem,
-      complexityKnown: entry.complexityKnown,
+      complexityKnown: entry.complexityStatus === "not-checked"
+        ? Boolean(nextProblem.complexityKnown || entry.complexityKnown)
+        : Boolean(entry.complexityKnown),
     });
   }
 
@@ -6422,26 +8982,35 @@ async function saveBackfillAttempt(event) {
 
   const saveResult = await persist();
   if (!saveResult.ok) {
+    const errorMessage = saveResult.conflict
+      ? "Another tab or device saved newer data. Reload before adding this backfill."
+      : "The backfill could not be saved. Your entry is still in the form so you can try again.";
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
     renderBackfillDialog(problem);
-    alert(saveResult.conflict
-      ? "Another tab or device saved newer data. Reload before adding this backfill."
-      : "The backfill could not be saved. Your entry is still in the form so you can try again.");
+    setBackfillError(errorMessage);
+    alert(errorMessage);
     return false;
   }
 
   setProblemMutationBusy(false);
+  const returnTo = backfillReturnTarget;
   els.backfillDialog.close();
   backfillProblemId = "";
   backfillDraft = null;
+  backfillReturnTarget = "history";
   render();
-  openDialog(nextProblem.id);
-  setProblemDialogTab("history");
-  els.gradeResult.textContent = [
-    `Backfilled ${historyGradeLabel(grade).toLowerCase()} for ${nextProblem.title}.`,
+  const statusText = [
+    `Backfilled ${historyGradeLabel(grade).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
     graduationMessage,
   ].filter(Boolean).join(" ");
+  if (els.gradeResult) els.gradeResult.textContent = statusText;
+  setLibraryActionStatus(statusText);
+  if (returnTo === "history") {
+    openDialog(nextProblem.id);
+    setProblemDialogTab("history");
+    setProblemDialogStatus(statusText);
+  }
   return true;
 }
 
@@ -6469,6 +9038,16 @@ async function deleteHistoryEntry(entryKey) {
 
   problems = problems.map((item) => (item.id === id ? nextProblem : item));
   recoveryProblemIds = normalizeRecoveryProblemIds(recoveryProblemIds);
+  const historyDate = STATE_V5?.normalizeIsoDate || normalizeDate;
+  const deletedDate = historyDate(entry.date || entry.occurredAt || entry.createdAt);
+  const matchesDeletedDay = (item) => Boolean(deletedDate) && item.grade === entry.grade &&
+    historyDate(item.date || item.occurredAt || item.createdAt) === deletedDate;
+  const hasSameDayGrade = nextProblem.reviewHistory.some(matchesDeletedDay);
+  sessions = sessions.filter((session) => {
+    if (session.problemId !== id) return true;
+    if (session.historyEntryId) return session.historyEntryId !== entry.id;
+    return hasSameDayGrade || !matchesDeletedDay(session);
+  });
   sessions = refreshBackfillSessionsForProblem(nextProblem);
   if ((entry.attemptContext === "cold" || entry.coldStart) && isSeenUnverified(nextProblem)) {
     coldPracticeProblemId = nextProblem.id;
@@ -6480,13 +9059,15 @@ async function deleteHistoryEntry(entryKey) {
 
   const saveResult = await persist();
   if (!saveResult.ok) {
+    const errorMessage = saveResult.conflict
+      ? "Another tab or device saved newer data. Reload before deleting this history entry."
+      : "The history entry could not be deleted because the save failed.";
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
     renderReviewSummary(problem);
     renderHistoryTab(problem);
-    alert(saveResult.conflict
-      ? "Another tab or device saved newer data. Reload before deleting this history entry."
-      : "The history entry could not be deleted because the save failed.");
+    setProblemDialogStatus(errorMessage);
+    alert(errorMessage);
     return;
   }
 
@@ -6497,7 +9078,10 @@ async function deleteHistoryEntry(entryKey) {
   els.reviewInput.value = nextProblem.nextReview;
   els.completionInput.value = nextProblem.completionCount;
   renderHistoryTab(nextProblem);
-  els.gradeResult.textContent = `Deleted history entry for ${nextProblem.title}.`;
+  const deletedMessage = `Deleted history entry for ${nextProblem.title}.`;
+  if (els.gradeResult) els.gradeResult.textContent = deletedMessage;
+  setProblemDialogStatus(deletedMessage);
+  setLibraryActionStatus(deletedMessage);
 }
 
 function historyEntryKey(entry) {
@@ -6538,8 +9122,7 @@ function historyEntrySortGroup(entry) {
 }
 
 function historyEntryOrderTimestamp(entry, normalizedDate = "") {
-  const occurrenceTimestamp = entry?.occurredAt || entry?.completedAt || "";
-  const timestamp = Date.parse(occurrenceTimestamp || (!entry?.backfilled ? entry?.createdAt || "" : ""));
+  const timestamp = PRACTICE_V2_ENGINE.attemptOccurrenceTimestamp(entry);
   return Number.isFinite(timestamp) ? timestamp : dateValue(normalizedDate);
 }
 
@@ -6559,8 +9142,8 @@ function learningSignalLabel(tag) {
 
 function rebuildProblemFromHistory(problem) {
   const sortedHistory = [...(problem.reviewHistory || [])].sort(compareHistoryEntriesChronologically);
-  const firstAttemptAt = sortedHistory[0]?.date || problem.firstAttemptAt || "";
-  const latestContextEntry = [...sortedHistory].reverse().find((entry) => !isProperGrade(entry.grade)) || null;
+  const attempts = sortedHistory.filter((entry) => isProperGrade(entry.grade) || entry.grade === "imported");
+  const latestContextEntry = attempts.findLast((entry) => entry.grade === "imported");
   let stage = 0;
   let greenStreak = 0;
   let scheduledReview = "";
@@ -6574,8 +9157,29 @@ function rebuildProblemFromHistory(problem) {
       return entry;
     }
 
+    if (entry.baselinePreserved && hasReplayedProperGrade) {
+      lastProperEntry = {
+        ...entry,
+        previousStage: stage,
+        newStage: stage,
+        intervalDays: STAGES[stage].intervalDays,
+        nextReview: scheduledReview,
+      };
+      return lastProperEntry;
+    }
+
     const coldStart = !hasReplayedProperGrade && hasSeenImportedContext;
-    const effectiveScheduledReview = coldStart ? "" : entry.scheduledReview || scheduledReview;
+    const effectiveScheduledReview = coldStart
+      ? ""
+      : hasReplayedProperGrade
+        ? scheduledReview
+        : entry.scheduledReview || scheduledReview;
+    const consecutiveRedRepair = Boolean(
+      entry.grade === "red" &&
+      lastProperEntry?.grade === "red" &&
+      normalizeDate(lastProperEntry.date || lastProperEntry.occurredAt) &&
+      (parseIsoDate(entry.date) - parseIsoDate(normalizeDate(lastProperEntry.date || lastProperEntry.occurredAt))) <= 3 * 86400000
+    );
     const transition = getGradeTransition({
       grade: entry.grade,
       currentStage: stage,
@@ -6583,6 +9187,9 @@ function rebuildProblemFromHistory(problem) {
       scheduledReview: effectiveScheduledReview,
       attemptDate: entry.date,
       coldStart,
+      solutionQuality: entry.solutionQuality,
+      approachTier: entry.approachTier,
+      consecutiveRedRepair,
     });
 
     stage = transition.newStage;
@@ -6613,17 +9220,17 @@ function rebuildProblemFromHistory(problem) {
 
   const normalized = normalizeProblem({
     ...problem,
-    status: lastProperEntry ? "review" : problem.status,
-    firstAttemptAt,
+    status: lastProperEntry || latestContextEntry ? "review" : "todo",
+    firstAttemptAt: attempts[0]?.date || "",
     reviewHistory: replayedHistory,
-    completionCount: replayedHistory.length,
+    completionCount: attempts.length,
     stage,
     greenStreak,
     lastReviewedAt: lastProperEntry?.date || latestContextEntry?.date || "",
     lastGrade: lastProperEntry?.grade || latestContextEntry?.grade || "",
     nextReview: lastProperEntry?.nextReview || "",
     currentIntervalDays: STAGES[stage].intervalDays,
-    solvedAt: problem.solvedAt || replayedHistory.find((entry) => entry.grade === "green")?.date || "",
+    solvedAt: replayedHistory.find((entry) => entry.grade === "green")?.date || (latestContextEntry ? problem.solvedAt : ""),
     updatedAt: new Date().toISOString(),
   });
 
@@ -6673,7 +9280,7 @@ function upsertSession(session) {
 }
 
 function renderReviewSummary(problem) {
-  renderProblemDialogTerminology();
+  renderProblemDialogTerminology(problem);
   if (isFeatureEnabled("practiceV2")) {
     renderPracticeV2ProblemEvidence(problem);
     return;
@@ -6725,23 +9332,30 @@ function renderReviewSummary(problem) {
   renderMasteryBlockers(problem);
 }
 
-function renderProblemDialogTerminology() {
+function renderProblemDialogTerminology(problem) {
   const isV2 = isFeatureEnabled("practiceV2");
+  const isCatalogProblem = Boolean(problem && BUILT_IN_CATALOG.match?.(problem));
+  els.problemCatalogLock.hidden = !isCatalogProblem;
+  els.titleInput.readOnly = isCatalogProblem;
+  els.urlInput.readOnly = isCatalogProblem;
+  els.difficultyInput.disabled = isCatalogProblem;
+  els.topicInput.disabled = isCatalogProblem;
   if (els.reviewSummary) {
     els.reviewSummary.setAttribute("aria-label", isV2 ? "Current evidence" : "Review summary");
     els.reviewSummary.classList.toggle("evidence-summary", isV2);
   }
   if (els.reviewSummaryLabel) els.reviewSummaryLabel.textContent = isV2 ? "Current Evidence" : "Review Summary";
   if (els.reviewSummaryHint) els.reviewSummaryHint.textContent = "Read-only";
-  if (els.statusField) els.statusField.hidden = isV2;
-  if (els.completionField) els.completionField.hidden = isV2;
-  if (els.reviewField) els.reviewField.hidden = isV2;
-  if (els.reviewInputLabel) els.reviewInputLabel.textContent = isV2 ? "Exact-title review date" : "Next review";
-  if (els.complexityHelper) {
-    els.complexityHelper.textContent = isV2
-      ? "Useful interview evidence; confirmed manually"
-      : "Required for Mastered status";
+  for (const [field, control] of [
+    [els.statusField, els.statusInput],
+    [els.completionField, els.completionInput],
+    [els.reviewField, els.reviewInput],
+    [els.problemComplexityField, els.complexityInput],
+  ]) {
+    field.hidden = isV2;
+    control.disabled = isV2;
   }
+  if (els.reviewInputLabel) els.reviewInputLabel.textContent = isV2 ? "Exact-title review date" : "Next review";
 }
 
 function renderPracticeV2ProblemEvidence(problem) {
@@ -6862,18 +9476,68 @@ function getMasteryBlockers(problem) {
   return blockers;
 }
 
-async function saveProblem(event) {
+async function saveProblem(event, { keepOpen = false } = {}) {
   event?.preventDefault();
   if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return false;
-  const stateBeforeMutation = captureTrackerMutationState();
-  setProblemMutationBusy(true);
   const id = els.problemId.value || crypto.randomUUID();
   const existing = problems.find((problem) => problem.id === id);
-  const status = els.statusInput.value;
-  const now = new Date().toISOString();
-  const title = els.titleInput.value.trim();
-  const url = safeUrl(els.urlInput.value.trim());
+  const isCatalogProblem = Boolean(existing && BUILT_IN_CATALOG.match?.(existing));
+  const isV2 = isFeatureEnabled("practiceV2");
+  const rawTitle = isCatalogProblem ? existing.title : els.titleInput.value.trim();
+  const rawUrl = isCatalogProblem ? existing.url || "" : els.urlInput.value.trim();
+  const safeInputUrl = safeUrl(rawUrl);
+  if (!rawTitle) {
+    setProblemDialogTab("problem");
+    setProblemDialogStatus("Enter a problem title before saving.");
+    els.titleInput.focus();
+    return false;
+  }
+  if (rawUrl && !safeInputUrl) {
+    setProblemDialogTab("problem");
+    setProblemDialogStatus("Enter a valid http:// or https:// problem URL, or leave URL blank.");
+    els.urlInput.focus();
+    return false;
+  }
+  const title = rawTitle;
+  const url = safeInputUrl;
   const titleSlug = existing?.titleSlug || slugFromUrl(url) || slugifyTitle(title);
+  if (!existing) {
+    const duplicate = findProblemBySlug(titleSlug) || findProblemByTitle(title);
+    if (duplicate) {
+      setProblemMutationBusy(false);
+      setProblemDialogTab("problem");
+      setProblemDialogStatus(`${duplicate.title} is already in your Library. Open that row to edit or log attempts.`);
+      return false;
+    }
+  }
+  const stateBeforeMutation = captureTrackerMutationState();
+  setProblemMutationBusy(true);
+  const status = isV2 ? existing?.status || "todo" : els.statusInput.value;
+  const now = new Date().toISOString();
+
+  const solutionTier = els.solutionTierInput?.value || "interview-optimal";
+  const solutionApproach = els.solutionApproachInput.value.trim();
+  const timeComplexity = els.timeComplexityInput.value.trim();
+  const spaceComplexity = els.spaceComplexityInput.value.trim();
+  const solutionExplanation = els.solutionExplanationInput.value.trim();
+  const initialSol = problemDialogInitialValues?.solution || null;
+  const solutionChanged = !existing || !initialSol || (
+    initialSol.tier !== solutionTier ||
+    initialSol.approach !== solutionApproach ||
+    initialSol.timeComplexity !== timeComplexity ||
+    initialSol.spaceComplexity !== spaceComplexity ||
+    initialSol.explanation !== solutionExplanation
+  );
+  const updatedApproaches = (solutionChanged && (solutionApproach || timeComplexity || spaceComplexity || solutionExplanation))
+    ? upsertProblemApproachEntry(existing || { id }, {
+        tier: solutionTier,
+        title: solutionApproach || approachTierLabel(solutionTier),
+        timeComplexity,
+        spaceComplexity,
+        explanation: solutionExplanation,
+        now,
+      })
+    : (existing?.approaches || []);
 
   const next = normalizeProblem({
     ...existing,
@@ -6882,48 +9546,65 @@ async function saveProblem(event) {
     titleSlug,
     url,
     status,
-    difficulty: els.difficultyInput.value,
-    topic: els.topicInput.value.trim(),
-    nextReview: els.reviewInput.value,
-    completionCount: Number(els.completionInput.value || 0),
-    complexityKnown: els.complexityInput.checked,
+    difficulty: isCatalogProblem ? existing.difficulty : els.difficultyInput.value,
+    topic: isCatalogProblem ? existing.topic : els.topicInput.value.trim(),
+    nextReview: isV2 ? existing?.nextReview || "" : els.reviewInput.value,
+    completionCount: isV2 ? existing?.completionCount ?? 0 : Number(els.completionInput.value || 0),
+    complexityKnown: isV2 ? Boolean(existing?.complexityKnown) : els.complexityInput.checked,
     notes: els.notesInput.value.trim(),
+    approaches: updatedApproaches,
     solution: {
-      approach: els.solutionApproachInput.value.trim(),
-      timeComplexity: els.timeComplexityInput.value.trim(),
-      spaceComplexity: els.spaceComplexityInput.value.trim(),
-      explanation: els.solutionExplanationInput.value.trim(),
+      approach: solutionApproach,
+      timeComplexity,
+      spaceComplexity,
+      explanation: solutionExplanation,
     },
     createdAt: existing?.createdAt || now,
     updatedAt: now,
     source: existing?.source || "manual",
     solvedAt: existing?.solvedAt || "",
   });
-  next.status = status === "solved" ? "solved" : next.status;
-  const masteredNext = applyMasteryStatus(next);
-
-  masteredNext.listMemberships = mergeMemberships(masteredNext.listMemberships, getBuiltInMemberships(next.titleSlug, next.title));
+  if (isV2 && existing) {
+    next.status = existing.status;
+    next.masteredAt = existing.masteredAt;
+    next.solvedAt = existing.solvedAt;
+  }
+  next.listMemberships = mergeMemberships(next.listMemberships, getBuiltInMemberships(next.titleSlug, next.title));
 
   problems = existing
-    ? problems.map((problem) => (problem.id === id ? masteredNext : problem))
-    : [masteredNext, ...problems];
+    ? problems.map((problem) => (problem.id === id ? next : problem))
+    : [next, ...problems];
   recoveryProblemIds = normalizeRecoveryProblemIds(recoveryProblemIds);
-  sessions = refreshBackfillSessionsForProblem(masteredNext);
+  sessions = refreshBackfillSessionsForProblem(next);
 
   const saveResult = await persist();
   if (!saveResult.ok) {
+    const errorMessage = saveResult.conflict
+      ? "Another tab or device saved newer data. Reload before saving this problem."
+      : "This problem could not be saved. The editor is still open so you can try again.";
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
-    alert(saveResult.conflict
-      ? "Another tab or device saved newer data. Reload before saving this problem."
-      : "This problem could not be saved. The editor is still open so you can try again.");
+    setProblemDialogStatus(errorMessage);
+    alert(errorMessage);
     return false;
   }
 
   setProblemMutationBusy(false);
+  setProblemDialogStatus("");
   render();
-  els.problemDialog.close();
-  problemDialogInitialValues = null;
+  setLibraryActionStatus(`${existing ? "Updated" : "Added"} ${next.title}.`);
+  if (keepOpen) {
+    els.problemId.value = next.id;
+    setProblemDialogTitle(next);
+    els.deleteBtn.style.visibility = "visible";
+    renderReviewSummary(next);
+    renderApproachesAndGoalsTab(next);
+    renderHistoryTab(next);
+    problemDialogInitialValues = captureProblemEditorValues();
+  } else {
+    els.problemDialog.close();
+    problemDialogInitialValues = null;
+  }
   return true;
 }
 
@@ -6936,109 +9617,37 @@ async function deleteCurrentProblem() {
   const stateBeforeMutation = captureTrackerMutationState();
   setProblemMutationBusy(true, "Deleting...");
   problems = problems.filter((problem) => problem.id !== id);
+  practiceGoals = (practiceGoals || []).filter((goal) => goal.problemId !== id);
   recoveryProblemIds = recoveryProblemIds.filter((problemId) => problemId !== id);
   sessions = sessions.filter((session) => session.problemId !== id);
   if (coldPracticeProblemId === id || coldGradeDraft?.problemId === id || activeAttempt?.problemId === id) {
     clearColdWorkflowSession();
     clearPostGradeNote();
   }
+  if (practiceV2Runtime?.recommendation?.public?.problemId === id) {
+    practiceV2Runtime = PRACTICE_V2_WORKFLOW?.createRuntime({
+      capacityMinutes: practiceV2Runtime.capacityMinutes,
+      expectedRevision: currentRevision,
+    }) || null;
+    practiceV2Queue = null;
+    persistPracticeV2Runtime();
+  }
   const saveResult = await persist();
   if (!saveResult.ok) {
+    const errorMessage = saveResult.conflict
+      ? "Another tab or device saved newer data. Reload before deleting this problem."
+      : "This problem could not be deleted because the save failed.";
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
-    alert(saveResult.conflict
-      ? "Another tab or device saved newer data. Reload before deleting this problem."
-      : "This problem could not be deleted because the save failed.");
+    setProblemDialogStatus(errorMessage);
+    alert(errorMessage);
     return;
   }
 
   setProblemMutationBusy(false);
   render();
+  setLibraryActionStatus(`Deleted ${problem.title}.`);
   els.problemDialog.close();
-}
-
-function seedBlind75() {
-  return seedStudyList("blind75");
-}
-
-function seedNeetcode150() {
-  return seedStudyList("neetcode150");
-}
-
-function seedNeetcode250() {
-  return seedStudyList("neetcode250");
-}
-
-async function seedStudyList(listId) {
-  if (settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
-  const studyList = STUDY_LISTS[listId];
-  if (!studyList) return;
-
-  const stateBeforeMutation = captureTrackerMutationState();
-  setSettingsDataMutationBusy(true);
-  const now = new Date().toISOString();
-  let added = 0;
-  let removed = 0;
-
-  problems = problems.map((problem) => {
-    if (!problem.listMemberships?.includes(studyList.membership) || problemMatchesStudyList(problem, studyList)) {
-      return problem;
-    }
-
-    removed += 1;
-    return normalizeProblem({
-      ...problem,
-      listMemberships: problem.listMemberships.filter((membership) => membership !== studyList.membership),
-      updatedAt: now,
-    });
-  });
-
-  studyList.problems.forEach((planProblem) => {
-    const existing = findProblemByPlan(planProblem);
-    if (existing) {
-      existing.listMemberships = mergeMemberships(
-        existing.listMemberships,
-        getBuiltInMemberships(planProblem.slug || planProblem.titleSlug, planProblem.title),
-      );
-      existing.titleSlug = existing.titleSlug || planProblem.slug;
-      existing.url = existing.url || planProblem.url || leetcodeUrl(planProblem.slug);
-      existing.topic = existing.topic || planProblem.topic;
-      existing.difficulty = existing.difficulty || planProblem.difficulty;
-      existing.updatedAt = now;
-      return;
-    }
-
-    problems.push(
-      normalizeProblem({
-        ...planToProblem(planProblem, studyList.membership),
-        id: crypto.randomUUID(),
-        createdAt: now,
-        updatedAt: now,
-        source: studyList.membership,
-      }),
-    );
-    added += 1;
-  });
-
-  const saveResult = await persist();
-  setSettingsDataMutationBusy(false);
-  if (!saveResult.ok) {
-    restoreTrackerMutationState(stateBeforeMutation);
-    alert(saveResult.conflict
-      ? `Another tab or device changed your tracker. Reload before syncing ${studyList.label}.`
-      : `${studyList.label} could not be synced because the save failed.`);
-    return;
-  }
-  render();
-  alert(`${studyList.label} synced. Added ${added} new problems and removed ${removed} stale memberships.`);
-}
-
-function problemMatchesStudyList(problem, studyList) {
-  const canonical = problemIdentitySlug(problem);
-  const title = normalizeTitle(problem.title);
-  return studyList.problems.some(
-    (planProblem) => (canonical && canonicalSlug(planProblem.slug) === canonical) || normalizeTitle(planProblem.title) === title,
-  );
 }
 
 function addProblemFromPlan(planProblem, options = {}) {
@@ -7088,141 +9697,6 @@ function planToProblem(planProblem, membership = "blind75") {
       getBuiltInMemberships(planProblem.slug || planProblem.titleSlug, planProblem.title),
     ),
     source: membership,
-  });
-}
-
-function importCsv(event) {
-  if (settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
-  const [file] = event.target.files;
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.addEventListener("load", async () => {
-    try {
-      if (blockTrackerMutationWhileSaving()) return;
-      const rows = parseCsv(String(reader.result));
-      if (rows.length === 0) throw new Error("No CSV rows found");
-      const imported = rows.map(csvRowToProblem).filter(Boolean);
-      const stateBeforeMutation = captureTrackerMutationState();
-      setSettingsDataMutationBusy(true);
-      mergeImportedProblems(imported);
-      importMeta = {
-        importedAt: toIsoDate(new Date()),
-        sourceFileName: file.name,
-        rowCount: imported.length,
-        schemaVersion: EXPORT_VERSION,
-      };
-      const saveResult = await persist();
-      setSettingsDataMutationBusy(false);
-      if (!saveResult.ok) {
-        restoreTrackerMutationState(stateBeforeMutation);
-        alert(saveResult.conflict
-          ? "Another tab or device changed your tracker. Reload before importing the CSV."
-          : "The CSV was read, but its changes could not be saved.");
-        return;
-      }
-      render();
-      alert(`Imported ${imported.length} CSV rows. The local server file is now the source of truth.`);
-    } catch (error) {
-      setSettingsDataMutationBusy(false);
-      console.error(error);
-      alert("That CSV could not be imported. Check the file format and try again.");
-    } finally {
-      els.csvImportInput.value = "";
-    }
-  });
-  reader.readAsText(file);
-}
-
-function csvRowToProblem(row) {
-  const title = getCsvValue(row, "Problem").trim();
-  if (!title) return null;
-
-  const firstAttemptAt = normalizeDate(getCsvValue(row, "First time attempt"));
-  const reviewDates = [
-    firstAttemptAt,
-    normalizeDate(getCsvValue(row, "Second time reviewed")),
-    normalizeDate(getCsvValue(row, "Third time reviewed")),
-    normalizeDate(getCsvValue(row, "Fourth Time reviewed")),
-  ].filter(Boolean);
-  const completionCount = Number(getCsvValue(row, "Completion Count") || reviewDates.length || 0);
-  const explicitNextReview = normalizeDate(getCsvValue(row, "Next Review"));
-  const stage = inferStageFromCount(completionCount);
-  const currentIntervalDays = STAGES[stage].intervalDays;
-  const nextReview =
-    explicitNextReview || (reviewDates.length > 0 ? toIsoDate(addDays(parseIsoDate(reviewDates.at(-1)), currentIntervalDays)) : "");
-  const url = normalizeCsvUrl(getCsvValue(row, "Link"), title);
-  const titleSlug = slugFromUrl(url) || slugifyTitle(title);
-  const builtInPlan = findBuiltInPlan(titleSlug, title);
-  const reviewHistory = reviewDates.map((date, index) => ({
-    date,
-    grade: "imported",
-    previousStage: Math.max(0, inferStageFromCount(index)),
-    newStage: Math.max(0, inferStageFromCount(index + 1)),
-    wasOverdue: false,
-    daysOverdue: 0,
-    intervalDays: index === reviewDates.length - 1 ? currentIntervalDays : null,
-  }));
-
-  return normalizeProblem({
-    id: crypto.randomUUID(),
-    title: builtInPlan?.title || title,
-    titleSlug: builtInPlan?.slug || titleSlug,
-    url: builtInPlan?.url || url,
-    topic: getCsvValue(row, "Topic") || builtInPlan?.topic || "General",
-    difficulty: normalizeDifficulty(getCsvValue(row, "Difficulty") || builtInPlan?.difficulty),
-    status: normalizeStatus(getCsvValue(row, "Status"), completionCount),
-    notes: getCsvValue(row, "Notes / Gotchas"),
-    firstAttemptAt,
-    reviewHistory,
-    completionCount,
-    stage,
-    currentIntervalDays,
-    greenStreak: 0,
-    lastReviewedAt: reviewDates.at(-1) || "",
-    lastGrade: "imported",
-    nextReview,
-    complexityKnown: false,
-    source: "csv",
-    listMemberships: getBuiltInMemberships(titleSlug, title),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    solvedAt: "",
-  });
-}
-
-function mergeImportedProblems(imported) {
-  imported.forEach((incoming) => {
-    const existing = findProblemBySlug(incoming.titleSlug) || findProblemByTitle(incoming.title);
-    if (!existing) {
-      problems.push(incoming);
-      return;
-    }
-
-    Object.assign(existing, normalizeProblem({
-      ...incoming,
-      ...existing,
-      id: existing.id,
-      title: existing.title || incoming.title,
-      titleSlug: existing.titleSlug || incoming.titleSlug,
-      url: existing.url || incoming.url,
-      topic: existing.topic || incoming.topic,
-      difficulty: existing.difficulty || incoming.difficulty,
-      notes: existing.notes || incoming.notes,
-      source: existing.source === "manual" ? "manual" : "csv",
-      listMemberships: mergeMemberships(existing.listMemberships, incoming.listMemberships),
-      firstAttemptAt: existing.firstAttemptAt || incoming.firstAttemptAt,
-      reviewHistory: existing.reviewHistory?.length ? existing.reviewHistory : incoming.reviewHistory,
-      completionCount: Math.max(Number(existing.completionCount || 0), Number(incoming.completionCount || 0)),
-      stage: existing.stage ?? incoming.stage,
-      greenStreak: existing.greenStreak ?? incoming.greenStreak,
-      complexityKnown: Boolean(existing.complexityKnown),
-      masteredAt: existing.masteredAt || "",
-      currentIntervalDays: existing.currentIntervalDays || incoming.currentIntervalDays,
-      lastReviewedAt: existing.lastReviewedAt || incoming.lastReviewedAt,
-      nextReview: existing.nextReview || incoming.nextReview,
-      updatedAt: new Date().toISOString(),
-    }));
   });
 }
 
@@ -7278,7 +9752,17 @@ function importJson(event) {
           : "The backup was read, but its changes could not be saved.");
         return;
       }
+      clearColdWorkflowSession();
+      clearPostGradeNote();
+      if (PRACTICE_V2_WORKFLOW) {
+        practiceV2Runtime = PRACTICE_V2_WORKFLOW.createRuntime({
+          capacityMinutes: practiceV2Runtime?.capacityMinutes || trainingProfile?.defaultSessionMinutes || 45,
+          expectedRevision: currentRevision,
+        });
+        persistPracticeV2Runtime();
+      }
       render();
+      alert(`Imported tracker backup with ${problems.length} problems.`);
     } catch (error) {
       setSettingsDataMutationBusy(false);
       console.error(error);
@@ -7290,433 +9774,257 @@ function importJson(event) {
   reader.readAsText(file);
 }
 
+function getLeetcodeHistory() {
+  return trackerStateExtras.leetcodeImportHistory || [];
+}
+
+function problemsWithLeetcodeLibraryHistory() {
+  const bySlug = new Map(getLeetcodeHistory().map((entry) => [canonicalSlug(entry.slug), entry]));
+  const tracked = problems.map((problem) => {
+    const key = problemIdentitySlug(problem);
+    const entry = bySlug.get(key);
+    bySlug.delete(key);
+    return entry ? { ...problem, leetcodeImported: entry } : problem;
+  });
+  for (const [slug, entry] of bySlug) {
+    const catalog = BUILT_IN_CATALOG.match?.({ titleSlug: slug });
+    tracked.push({
+      id: `leetcode-import:${slug}`, titleSlug: slug, title: catalog?.title || entry.title,
+      url: entry.url, topic: catalog?.topic || "General", difficulty: catalog?.difficulty || entry.difficulty || "Unverified",
+      status: "todo", stage: 0, leetcodeLibraryOnly: true, leetcodeImported: entry,
+    });
+  }
+  return tracked;
+}
+
 function handleLeetcodeExtensionMessage(event) {
-  if (event.origin !== window.location.origin) return;
+  if (event.source !== window || event.origin !== window.location.origin) return;
   const payload = event.data || {};
   if (payload.source !== "leetcode-progress-extension" || payload.type !== "LEETCODE_PROGRESS_CAPTURED") return;
-  if (!canUseLeetcodeImport()) return;
+  if (!authoritativeStateLoaded || !canUseLeetcodeImport() || getCurrentRoute() !== "data") return;
+  if (settingsDataMutationInFlight && !savingLeetcodeImport) return;
 
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
-  pendingLeetcodeImportRows = rows;
-  pendingLeetcodeImportStages = {};
-  pendingLeetcodeImportExcluded = new Set();
-  pendingLeetcodeImportPlan = buildLeetcodeImportPlan(rows);
-  updateLeetcodeImportStatus(payload.capturedAt || new Date().toISOString());
-
-  if (window.location.pathname === "/settings" || window.location.pathname === "/data-management") {
-    openLeetcodeImportReview();
-  } else {
-    els.gradeResult.textContent = `Captured ${rows.length} LeetCode history rows. Open Settings to review the import.`;
+  const imported = window.LeetcodeSessionHistory;
+  if (!imported) return;
+  const history = Array.isArray(payload.history)
+    ? imported.mergeEntries([], payload.history)
+    : imported.fromLegacyRows(payload.rows, payload.capturedAt);
+  if (history.length === 0) return;
+  pendingLeetcodeImport = {
+    history,
+    id: String(payload.captureId || "").slice(0, 120),
+    pages: Number.isSafeInteger(payload.pages) && payload.pages > 0 ? payload.pages : 0,
+    stoppedBecause: typeof payload.stoppedBecause === "string" ? payload.stoppedBecause.slice(0, 240) : "",
+  };
+  updateLeetcodeImportStatus();
+  openLeetcodeImportReview();
+  if (payload.transferId) {
+    window.postMessage({ source: "dsa-tracker", type: "LEETCODE_PROGRESS_ACCEPTED", transferId: payload.transferId }, window.location.origin);
   }
 }
 
-function updateLeetcodeImportStatus(capturedAt) {
+function updateLeetcodeImportStatus() {
   if (!els.leetcodeImportStatus) return;
-  const count = pendingLeetcodeImportRows.length;
-  if (count === 0) {
-    els.leetcodeImportStatus.textContent = "No captured LeetCode history yet.";
+  const pending = pendingLeetcodeImport?.history.length;
+  const saved = getLeetcodeHistory().length;
+  els.leetcodeImportReviewBtn.disabled = !authoritativeStateLoaded || sessionChanged;
+  els.leetcodeImportGuideBtn.disabled = els.leetcodeImportReviewBtn.disabled;
+  els.leetcodeImportReviewBtn.textContent = pending ? "Review new scan" : saved ? "View saved history" : "How to import";
+  els.leetcodeImportStatus.hidden = !pending && !saved;
+  els.leetcodeImportCardLibraryLink.hidden = !saved;
+  els.leetcodeImportPracticeLink.hidden = !saved;
+  els.leetcodeImportResumeHint.hidden = !isLeetcodeImportEntry() || Boolean(pending);
+  els.leetcodeImportGuideBtn.hidden = !pending && !saved;
+  els.leetcodeImportStatus.textContent = pending
+    ? `${pending} ${pending === 1 ? "problem" : "problems"} ready to review.`
+    : saved ? `LeetCode history saved for ${saved} ${saved === 1 ? "problem" : "problems"}.`
+      : "";
+}
+
+function openLeetcodeImportFromWorkspace() {
+  if (!authoritativeStateLoaded || sessionChanged || !canUseLeetcodeImport()) return;
+  navigateToRoute("data");
+  els.leetcodeImportReviewBtn.focus({ preventScroll: true });
+  openLeetcodeImportReview();
+}
+
+function openLeetcodeImportReview(showGuide = false) {
+  if (!authoritativeStateLoaded || !canUseLeetcodeImport() || !els.leetcodeImportDialog) return;
+  const scan = showGuide ? null : pendingLeetcodeImport;
+  const history = showGuide ? [] : scan?.history || [...getLeetcodeHistory()]
+    .sort((a, b) => b.lastSubmitted.localeCompare(a.lastSubmitted));
+  const isGuide = !history.length;
+  const timed = history.flatMap((entry) => entry.sessions);
+  const dateOnly = history.filter((entry) => entry.activity.length && !entry.sessions.length).length;
+  const summaryOnly = history.filter((entry) => entry.coverage === "summary").length;
+  const partial = history.filter((entry) => entry.coverage === "partial").length;
+  const account = document.querySelector("#accountLabel")?.textContent?.trim();
+  els.leetcodeImportTitle.textContent = scan ? "Review your LeetCode import" : isGuide ? "Bring your LeetCode history" : "Saved LeetCode history";
+  els.leetcodeImportGuide.hidden = !isGuide;
+  if (isGuide) {
+    const installSource = isFeatureEnabled("leetcodeImportWebStore") ? "store" : "beta";
+    for (const detail of els.leetcodeImportGuide.querySelectorAll("[data-install]")) {
+      detail.hidden = detail.dataset.install !== installSource;
+    }
+  }
+  els.leetcodeImportDestination.hidden = isGuide;
+  setLeetcodeImportError("");
+  if (scan) {
+    els.leetcodeImportDestination.textContent = `Choose Save import to save this history summary to your DSA Tracker account${account ? ` (${account})` : ""}.`;
+  } else if (!isGuide) {
+    els.leetcodeImportDestination.textContent = "Saved to your private tracker account.";
+  }
+  els.leetcodeImportSummary.hidden = isGuide;
+  els.leetcodeImportSummary.innerHTML = isGuide ? "" : [
+    [history.length, scan ? "Problems" : "Saved problems"], [timed.length || "—", "Timed sessions"],
+    [timed.length ? timed.filter((session) => session.outcome === "accepted").length : "—", "Accepted timed sessions"],
+    [dateOnly, "Problems with dates only"],
+  ].map(([number, label]) => `<div><strong>${number}</strong><span>${label}</span></div>`).join("");
+  els.applyLeetcodeImportBtn.hidden = !scan;
+  els.applyLeetcodeImportBtn.disabled = !scan || settingsDataMutationInFlight;
+  els.cancelLeetcodeImportBtn.textContent = scan ? "Cancel" : "Done";
+  els.leetcodeImportLibraryLink.hidden = Boolean(scan) || isGuide;
+  els.leetcodeImportPreview.hidden = isGuide;
+  els.leetcodeImportPreview.innerHTML = isGuide
+    ? ""
+    : `<div class="leetcode-import-note"><div>
+        <strong>${scan?.pages ? `Scanned ${scan.pages} ${scan.pages === 1 ? "Progress page" : "Progress pages"}` : "Imported LeetCode activity"}</strong>
+        ${summaryOnly ? `<span>We found a Progress summary for ${summaryOnly} ${summaryOnly === 1 ? "problem" : "problems"}.</span>` : ""}
+        ${partial ? `<span>Some submission details were missing for ${partial} ${partial === 1 ? "problem" : "problems"}.</span>` : ""}
+        ${dateOnly ? "<span>Dates-only activity still shows up in your Library. Grouping submissions into sessions requires exact times.</span>" : ""}
+        <span>Recommendations use reps you log in DSA Tracker.</span>
+        ${scan?.stoppedBecause ? `<span>${escapeHtml(scan.stoppedBecause)}</span>` : ""}
+      </div></div>` + history.map((entry) => `
+        <div class="leetcode-import-row">
+          <div><strong>${escapeHtml(entry.title)}</strong><span>${escapeHtml(leetcodeActivityLabel(entry))}</span></div>
+          <em>${BUILT_IN_CATALOG.membershipsFor?.({ titleSlug: canonicalSlug(entry.slug) }).length ? "Study list" : "Other"}</em>
+        </div>`).join("");
+  if (!els.leetcodeImportDialog.open) els.leetcodeImportDialog.showModal();
+  els.leetcodeImportBody.scrollTop = 0;
+}
+
+function setLeetcodeImportError(message) {
+  els.leetcodeImportError.textContent = message;
+  els.leetcodeImportError.hidden = !message;
+}
+
+async function applyLeetcodeProgressImport() {
+  if (!canUseLeetcodeImport() || !pendingLeetcodeImport || settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
+  const scan = pendingLeetcodeImport;
+  const previous = trackerStateExtras;
+  const history = window.LeetcodeSessionHistory.mergeEntries(getLeetcodeHistory(), scan.history);
+  setLeetcodeImportError("");
+  savingLeetcodeImport = true;
+  setSettingsDataMutationBusy(true);
+  els.applyLeetcodeImportBtn.disabled = true;
+  let result;
+  try {
+    trackerStateExtras = { ...previous, leetcodeImportHistory: history };
+    result = await persist();
+  } catch {
+    result = { ok: false };
+  } finally {
+    savingLeetcodeImport = false;
+    setSettingsDataMutationBusy(false);
+  }
+  if (!result.ok) {
+    trackerStateExtras = previous;
+    els.applyLeetcodeImportBtn.disabled = false;
+    setLeetcodeImportError(result.conflict
+      ? "Another tab saved changes. Reload Settings and reopen the scan."
+      : "Could not save the import. The scan is still available.");
+    els.leetcodeImportBody.scrollTop = 0;
     return;
   }
-  els.leetcodeImportStatus.textContent = `Captured ${count} rows from LeetCode${capturedAt ? ` at ${formatDateTime(capturedAt)}` : ""}. Review before importing.`;
-}
-
-function openLeetcodeImportReview() {
-  if (!canUseLeetcodeImport()) return;
-  if (!els.leetcodeImportDialog) return;
-  pendingLeetcodeImportPlan = buildLeetcodeImportPlan(pendingLeetcodeImportRows);
-  seedLeetcodeImportStageSelections(pendingLeetcodeImportPlan);
-  renderLeetcodeImportReview(pendingLeetcodeImportPlan);
-  els.leetcodeImportDialog.showModal();
-}
-
-function buildLeetcodeImportPlan(rows = []) {
-  const seen = new Set();
-  const candidates = [];
-  let invalid = 0;
-  let duplicateRows = 0;
-
-  rows.forEach((row) => {
-    const candidate = normalizeLeetcodeProgressRow(row);
-    if (!candidate) {
-      invalid += 1;
-      return;
+  if (pendingLeetcodeImport === scan) {
+    pendingLeetcodeImport = null;
+    els.leetcodeImportDialog.close();
+    const url = new URL(window.location.href);
+    if (isLeetcodeImportEntry(url)) {
+      url.searchParams.delete("from");
+      window.history.replaceState(window.history.state, "", url);
     }
-
-    const rowKey = [candidate.slug, candidate.date, candidate.result].join("|");
-    if (seen.has(rowKey)) {
-      duplicateRows += 1;
-      return;
-    }
-    seen.add(rowKey);
-    candidates.push(candidate);
-  });
-
-  let matched = 0;
-  let created = 0;
-  let alreadyImported = 0;
-
-  const plannedCandidates = candidates.map((candidate) => {
-    const existing = findProblemBySlug(candidate.slug) || findProblemByTitle(candidate.title);
-    const duplicate = existing ? hasLeetcodeImportedEntry(existing, candidate) : false;
-    if (duplicate) alreadyImported += 1;
-    else if (existing) matched += 1;
-    else created += 1;
-    return {
-      ...candidate,
-      importKey: leetcodeImportCandidateKey(candidate),
-      importStage: defaultLeetcodeImportStage(candidate),
-      action: duplicate ? "duplicate" : existing ? "merge" : "create",
-      existingTitle: existing?.title || "",
-    };
-  });
-
-  return {
-    candidates: plannedCandidates,
-    importable: plannedCandidates.filter((candidate) => candidate.action !== "duplicate"),
-    matched,
-    created,
-    alreadyImported,
-    duplicateRows,
-    invalid,
-    totalRows: rows.length,
-  };
+  }
+  render();
+  if (scan.id) window.postMessage({ source: "dsa-tracker", type: "LEETCODE_PROGRESS_APPLIED", captureId: scan.id }, window.location.origin);
 }
 
-function leetcodeImportCandidateKey(candidate) {
-  return [candidate.slug, candidate.date, candidate.result || "LeetCode history"].join("|");
+function leetcodeActivityLabel(entry) {
+  if (entry.sessions.length) {
+    const accepted = entry.sessions.filter((session) => session.outcome === "accepted").length;
+    return `${entry.sessions.length} timed ${entry.sessions.length === 1 ? "session" : "sessions"} · ${accepted} accepted`;
+  }
+  if (entry.activity.length) return `${entry.activity.length} ${entry.activity.length === 1 ? "day" : "days"} of dated activity`;
+  return entry.reportedSubmissions
+    ? `Progress summary · ${entry.reportedSubmissions} ${entry.reportedSubmissions === 1 ? "submission" : "submissions"} reported`
+    : "Progress summary";
 }
 
-function defaultLeetcodeImportStage() {
-  return 1;
+function renderLeetcodeHistoryBadge(entry) {
+  return entry ? `<button class="mini-pill leetcode-history-link" type="button" data-imported-history="${escapeAttr(entry.slug)}">Imported from LeetCode</button>` : "";
 }
 
-function selectedLeetcodeImportStage(candidate) {
-  return clampLeetcodeImportStage(pendingLeetcodeImportStages[candidate.importKey] ?? candidate.importStage ?? defaultLeetcodeImportStage(candidate));
+function renderImportedLeetcodeLibraryRow(problem) {
+  const entry = problem.leetcodeImported;
+  const titles = `<div class="library-problem-main">
+    <button class="library-problem-title" type="button" data-imported-history="${escapeAttr(entry.slug)}">${escapeHtml(problem.title)}</button>
+    <p class="library-problem-meta">${escapeHtml(problem.difficulty)} · ${escapeHtml(problem.topic)}</p>
+    <div class="library-memberships">${renderMembershipBadges(problem) || '<span class="mini-pill">Other</span>'}</div>
+  </div>`;
+  const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
+    <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
+  const open = `<a class="library-external-link" href="${escapeAttr(entry.url)}" target="_blank" rel="noreferrer">Open on LeetCode <span aria-hidden="true">↗</span></a>`;
+  if (!isFeatureEnabled("practiceV2")) {
+    return `<td>${titles}</td><td>${evidence}</td><td>—</td><td>${escapeHtml(problem.difficulty)}</td>
+      <td>${escapeHtml(problem.topic)}</td><td>0</td><td>—</td><td>${open}</td>`;
+  }
+  return `<td class="library-problem-cell">${titles}</td><td class="library-evidence-cell">${evidence}</td>
+    <td class="library-review-cell"><div class="library-exact-review"><strong>—</strong><small>No tracker reviews yet</small></div></td>
+    <td class="library-action-cell">${open}</td>`;
 }
 
-function isLeetcodeImportIncluded(candidate) {
-  return candidate.action !== "duplicate" && !pendingLeetcodeImportExcluded.has(candidate.importKey);
+function openImportedLeetcodeProblem(slug) {
+  const entry = getLeetcodeHistory().find((item) => item.slug === slug);
+  if (!entry) return;
+  const dialog = document.querySelector("#importedLeetcodeProblemDialog");
+  document.querySelector("#importedLeetcodeProblemTitle").textContent = entry.title;
+  document.querySelector("#importedLeetcodeProblemHistory").innerHTML = renderLeetcodeActivity(entry);
+  dialog.showModal();
+}
+
+function renderLeetcodeActivity(entry) {
+  const labels = { accepted: "Accepted", "no-acceptance": "No acceptance recorded", unknown: "Outcome unknown" };
+  const timed = entry.sessions.slice().reverse().map((session) => `
+    <div class="history-row"><div><strong>${escapeHtml(formatDateTime(session.startedAt))}</strong>
+      <span>${session.startedAt === session.endedAt ? "" : `Through ${escapeHtml(formatDateTime(session.endedAt))} · `}${session.submissions} ${session.submissions === 1 ? "submission" : "submissions"}</span></div>
+      <div class="history-row-meta"><small>${labels[session.outcome]}</small></div></div>`);
+  const dated = entry.activity.map((day) => `
+    <div class="history-row"><div><strong>${escapeHtml(formatDate(day.date))}</strong>
+      <span>${day.submissions} ${day.submissions === 1 ? "submission" : "submissions"} · Date only</span></div>
+      <div class="history-row-meta"><small>${day.accepted ? "Accepted" : "No acceptance observed"}</small></div></div>`);
+  const detail = timed.length ? timed.join("") + (dated.length ? `<details class="leetcode-dated-activity"><summary>Show dated activity</summary>${dated.join("")}</details>` : "")
+    : dated.join("");
+  const submissionCount = entry.activity.reduce((total, day) => total + day.submissions, 0);
+  const coverage = entry.coverage === "summary"
+    ? "We found this problem’s Progress summary. Sessions need exact submission times."
+    : entry.coverage === "partial"
+      ? `This import captured ${submissionCount}${entry.reportedSubmissions > submissionCount ? ` of ${entry.reportedSubmissions} reported` : ""} ${submissionCount === 1 && entry.reportedSubmissions <= 1 ? "submission" : "submissions"}.`
+      : "";
+  const timing = timed.length ? leetcodeActivityLabel(entry) : dated.length ? "LeetCode gave us dates for these submissions. You’ll see them grouped by day." : "";
+  const acceptance = entry.everAccepted === true ? "Accepted at least once on LeetCode"
+    : entry.everAccepted === false ? "No accepted submission found" : "";
+  return `<section class="leetcode-history-panel">
+    <div class="leetcode-history-heading"><h3>Imported from LeetCode</h3>
+      <a class="library-external-link" href="${escapeAttr(entry.url)}" target="_blank" rel="noreferrer">Open on LeetCode ↗</a></div>
+    ${entry.reportedSubmissions ? `<p class="modal-copy">${entry.reportedSubmissions} total ${entry.reportedSubmissions === 1 ? "submission" : "submissions"} reported${entry.lastSubmitted ? ` · Last submitted ${escapeHtml(formatDate(entry.lastSubmitted))}` : ""}</p>` : ""}
+    ${acceptance ? `<p class="modal-copy">${acceptance}</p>` : ""}
+    ${timing ? `<p class="modal-copy"><strong>${escapeHtml(timing)}</strong></p>` : ""}
+    ${coverage ? `<p class="modal-copy">${escapeHtml(coverage)}</p>` : ""}
+    ${detail}</section>`;
 }
 
 function clampLeetcodeImportStage(stage) {
   return Math.round(clamp(Number(stage || 0), 0, 2));
-}
-
-function renderLeetcodeImportReview(plan) {
-  const summary = plan || buildLeetcodeImportPlan([]);
-  const includedRows = summary.importable.filter(isLeetcodeImportIncluded);
-  const excludedCount = pendingLeetcodeImportExcluded.size;
-  els.applyLeetcodeImportBtn.disabled = includedRows.length === 0;
-  els.leetcodeImportSummary.innerHTML = `
-    <div>
-      <strong>${summary.totalRows}</strong>
-      <span>Rows captured</span>
-    </div>
-    <div>
-      <strong>${summary.matched}</strong>
-      <span>Existing problems</span>
-    </div>
-    <div>
-      <strong>${summary.created}</strong>
-      <span>New problems</span>
-    </div>
-    <div>
-      <strong>${summary.alreadyImported + summary.duplicateRows + summary.invalid + excludedCount}</strong>
-      <span>Skipped</span>
-    </div>
-  `;
-
-  if (summary.totalRows === 0) {
-    els.leetcodeImportPreview.innerHTML = `
-      <div class="history-empty">
-        <strong>No captured rows yet</strong>
-        <span>Load the unpacked Chrome extension, open LeetCode progress, and choose Capture Practice History.</span>
-      </div>
-    `;
-    return;
-  }
-
-  const previewRows = summary.candidates;
-  els.leetcodeImportPreview.innerHTML = `
-    <div class="leetcode-import-note">
-      <div>
-        <strong>${includedRows.length} rows ready to import</strong>
-        <span>${isFeatureEnabled("practiceV2")
-          ? "Default confidence: Stage 1. This estimate does not schedule a review; a future adaptive assessment establishes trusted evidence."
-          : "Default confidence: Stage 1. This estimate does not schedule a review; your first cold check sets the trusted stage."}</span>
-      </div>
-      <div class="leetcode-import-bulk" aria-label="Bulk import stage">
-        <button class="ghost-btn" type="button" data-leetcode-import-stage-all="0">All Stage 0</button>
-        <button class="ghost-btn" type="button" data-leetcode-import-stage-all="1">All Stage 1</button>
-        <button class="ghost-btn" type="button" data-leetcode-import-stage-all="2">All Stage 2</button>
-      </div>
-    </div>
-    ${previewRows
-      .map((candidate) => `
-        <div class="leetcode-import-row ${isLeetcodeImportIncluded(candidate) ? "" : "is-excluded"}">
-          <div>
-            <strong>${escapeHtml(candidate.title)}</strong>
-            <span>${escapeHtml(formatDate(candidate.date))} · ${escapeHtml(candidate.result || "LeetCode history")} · ${escapeHtml(candidate.difficulty)}</span>
-          </div>
-          <div class="leetcode-import-row-actions">
-            ${candidate.action === "duplicate" ? "" : renderLeetcodeImportStageSelect(candidate)}
-            ${candidate.action === "duplicate" ? "" : renderLeetcodeImportIncludeButton(candidate)}
-            <em>${escapeHtml(leetcodeImportActionLabel(candidate))}</em>
-          </div>
-        </div>
-      `)
-      .join("")}
-  `;
-}
-
-function renderLeetcodeImportIncludeButton(candidate) {
-  const included = isLeetcodeImportIncluded(candidate);
-  return `
-    <button
-      class="ghost-btn leetcode-import-toggle"
-      type="button"
-      data-leetcode-import-toggle="${escapeAttr(candidate.importKey)}"
-      aria-pressed="${included ? "false" : "true"}"
-    >
-      ${included ? "Remove" : "Restore"}
-    </button>
-  `;
-}
-
-function renderLeetcodeImportStageSelect(candidate) {
-  const selectedStage = selectedLeetcodeImportStage(candidate);
-  const disabled = isLeetcodeImportIncluded(candidate) ? "" : " disabled";
-  return `
-    <label class="leetcode-import-stage">
-      <span>Confidence</span>
-      <select data-leetcode-import-stage="${escapeAttr(candidate.importKey)}"${disabled}>
-        ${[0, 1, 2]
-          .map((stage) => `
-            <option value="${stage}" ${stage === selectedStage ? "selected" : ""}>${escapeHtml(stageName(stage))}</option>
-          `)
-          .join("")}
-      </select>
-    </label>
-  `;
-}
-
-function seedLeetcodeImportStageSelections(plan) {
-  (plan?.importable || []).forEach((candidate) => {
-    if (pendingLeetcodeImportStages[candidate.importKey] == null) {
-      pendingLeetcodeImportStages[candidate.importKey] = candidate.importStage;
-    }
-  });
-}
-
-function handleLeetcodeImportPreviewClick(event) {
-  if (!canUseLeetcodeImport()) return;
-  const button = event.target.closest("[data-leetcode-import-stage-all]");
-  if (button) {
-    const stage = clampLeetcodeImportStage(button.dataset.leetcodeImportStageAll);
-    (pendingLeetcodeImportPlan?.importable || []).filter(isLeetcodeImportIncluded).forEach((candidate) => {
-      pendingLeetcodeImportStages[candidate.importKey] = stage;
-    });
-    renderLeetcodeImportReview(pendingLeetcodeImportPlan);
-    return;
-  }
-
-  const toggle = event.target.closest("[data-leetcode-import-toggle]");
-  if (!toggle) return;
-  const key = toggle.dataset.leetcodeImportToggle;
-  if (pendingLeetcodeImportExcluded.has(key)) pendingLeetcodeImportExcluded.delete(key);
-  else pendingLeetcodeImportExcluded.add(key);
-  renderLeetcodeImportReview(pendingLeetcodeImportPlan);
-}
-
-function handleLeetcodeImportPreviewChange(event) {
-  if (!canUseLeetcodeImport()) return;
-  const select = event.target.closest("[data-leetcode-import-stage]");
-  if (!select) return;
-  pendingLeetcodeImportStages[select.dataset.leetcodeImportStage] = clampLeetcodeImportStage(select.value);
-}
-
-function leetcodeImportActionLabel(candidate) {
-  if (!isLeetcodeImportIncluded(candidate) && candidate.action !== "duplicate") return "Removed";
-  const action = candidate.action;
-  if (action === "merge") return "Merge";
-  if (action === "create") return "Create";
-  return "Skip";
-}
-
-async function applyLeetcodeProgressImport() {
-  if (!canUseLeetcodeImport() || settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
-  const plan = pendingLeetcodeImportPlan || buildLeetcodeImportPlan(pendingLeetcodeImportRows);
-  const includedRows = plan.importable.filter(isLeetcodeImportIncluded);
-  if (includedRows.length === 0) return;
-
-  const stateBeforeMutation = captureTrackerMutationState();
-  setSettingsDataMutationBusy(true);
-  const now = new Date().toISOString();
-  let added = 0;
-  includedRows.forEach((candidate) => {
-    if (upsertLeetcodeImportedProblem({ ...candidate, importStage: selectedLeetcodeImportStage(candidate) }, now)) added += 1;
-  });
-
-  importMeta = {
-    importedAt: toIsoDate(new Date()),
-    sourceFileName: "LeetCode Progress extension",
-    rowCount: added,
-    schemaVersion: EXPORT_VERSION,
-  };
-  const saveResult = await persist();
-  setSettingsDataMutationBusy(false);
-  if (!saveResult.ok) {
-    restoreTrackerMutationState(stateBeforeMutation);
-    alert(saveResult.conflict
-      ? "Another tab or device changed your tracker. Reload before applying this LeetCode import."
-      : "The LeetCode history was prepared, but its changes could not be saved.");
-    return;
-  }
-  render();
-  els.leetcodeImportDialog.close();
-  updateLeetcodeImportStatus(now);
-  window.postMessage({ source: "dsa-tracker", type: "LEETCODE_PROGRESS_APPLIED" }, window.location.origin);
-  alert(`Imported ${added} LeetCode history rows as historical context.`);
-}
-
-function upsertLeetcodeImportedProblem(candidate, now) {
-  const existing = findProblemBySlug(candidate.slug) || findProblemByTitle(candidate.title);
-  const builtInPlan = findBuiltInPlan(candidate.slug, candidate.title);
-  const entry = buildLeetcodeImportedEntry(candidate);
-
-  if (existing) {
-    if (hasLeetcodeImportedEntry(existing, candidate)) return false;
-    const nextHistory = [...(existing.reviewHistory || []), entry].sort(compareHistoryEntriesChronologically);
-    const hasProperHistory = nextHistory.some((item) => isProperGrade(item.grade));
-    const baseProblem = {
-      ...existing,
-      titleSlug: existing.titleSlug || candidate.slug,
-      url: existing.url || candidate.url,
-      difficulty: existing.difficulty || candidate.difficulty,
-      topic: existing.topic || builtInPlan?.topic || "General",
-      listMemberships: mergeMemberships(existing.listMemberships, getBuiltInMemberships(candidate.slug, candidate.title)),
-      firstAttemptAt: earliestHistoryDate(nextHistory) || existing.firstAttemptAt,
-      reviewHistory: nextHistory,
-      importStage: candidate.importStage,
-      completionCount: Math.max(Number(existing.completionCount || 0), nextHistory.length),
-      updatedAt: now,
-    };
-    const nextProblem = hasProperHistory ? normalizeProblem(baseProblem) : normalizeImportedOnlyProblem(baseProblem);
-    problems = problems.map((problem) => (problem.id === existing.id ? nextProblem : problem));
-    return true;
-  }
-
-  problems.push(normalizeImportedOnlyProblem({
-    id: crypto.randomUUID(),
-    title: builtInPlan?.title || candidate.title,
-    titleSlug: builtInPlan?.slug || candidate.slug,
-    url: builtInPlan?.url || candidate.url,
-    difficulty: normalizeDifficulty(candidate.difficulty || builtInPlan?.difficulty),
-    topic: builtInPlan?.topic || "General",
-    notes: "",
-    source: "leetcode-progress",
-    listMemberships: getBuiltInMemberships(candidate.slug, candidate.title),
-    reviewHistory: [entry],
-    importStage: candidate.importStage,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  return true;
-}
-
-function normalizeImportedOnlyProblem(problem) {
-  const history = [...(problem.reviewHistory || [])].sort(compareHistoryEntriesChronologically);
-  const latest = history.at(-1);
-  const count = history.length;
-  const stage = problem.importStage == null ? inferStageFromCount(count) : clampLeetcodeImportStage(problem.importStage);
-  const intervalDays = STAGES[stage].intervalDays;
-
-  return normalizeProblem({
-    ...problem,
-    status: count > 0 ? "review" : "todo",
-    firstAttemptAt: earliestHistoryDate(history) || problem.firstAttemptAt,
-    completionCount: count,
-    stage,
-    greenStreak: 0,
-    currentIntervalDays: intervalDays,
-    lastReviewedAt: latest?.date || "",
-    lastGrade: latest ? "imported" : "",
-    nextReview: "",
-    masteredAt: "",
-    solvedAt: "",
-  });
-}
-
-function buildLeetcodeImportedEntry(candidate) {
-  return {
-    id: crypto.randomUUID(),
-    date: candidate.date,
-    grade: "imported",
-    source: "leetcode-progress",
-    result: candidate.result,
-    submissions: candidate.submissions,
-    previousStage: null,
-    newStage: candidate.importStage,
-    wasOverdue: false,
-    daysOverdue: 0,
-    intervalDays: null,
-    note: `LeetCode result: ${candidate.result || "history"}${candidate.submissions ? ` · ${candidate.submissions} submissions` : ""}`,
-  };
-}
-
-function hasLeetcodeImportedEntry(problem, candidate) {
-  return (problem.reviewHistory || []).some((entry) =>
-    entry.source === "leetcode-progress" &&
-    normalizeDate(entry.date) === candidate.date &&
-    String(entry.result || "").toLowerCase() === candidate.result.toLowerCase()
-  );
-}
-
-function normalizeLeetcodeProgressRow(row = {}) {
-  const title = String(row.title || "").trim();
-  const url = safeUrl(row.url || (row.slug ? `https://leetcode.com/problems/${row.slug}/` : ""));
-  const slug = canonicalSlug(row.slug || slugFromUrl(url) || slugifyTitle(title));
-  const date = normalizeLeetcodeProgressDate(row.date || row.submittedAt || "");
-  if (!title || !slug || !date) return null;
-
-  return {
-    title,
-    slug,
-    url: url || `https://leetcode.com/problems/${slug}/`,
-    date,
-    result: String(row.result || "LeetCode history").trim(),
-    difficulty: normalizeDifficulty(normalizeLeetcodeDifficulty(row.difficulty)),
-    submissions: Number(row.submissions || 0) || 0,
-  };
-}
-
-function normalizeLeetcodeDifficulty(value) {
-  const difficulty = String(value || "").trim();
-  if (/^med\.?$/i.test(difficulty)) return "Medium";
-  return difficulty;
-}
-
-function normalizeLeetcodeProgressDate(value) {
-  const text = String(value || "").trim();
-  if (!text) return "";
-  const numeric = text.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
-  if (numeric) {
-    const [, year, month, day] = numeric;
-    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  }
-
-  const monthDay = text.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})(?:,\s*(\d{4}))?/i);
-  if (!monthDay) return normalizeDate(text);
-
-  const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-  const month = monthNames.indexOf(monthDay[1].slice(0, 3).toLowerCase());
-  const day = Number(monthDay[2]);
-  let year = Number(monthDay[3] || new Date().getFullYear());
-  const parsed = new Date(year, month, day);
-  if (!monthDay[3] && parsed > addDays(dateOnly(new Date()), 7)) {
-    year -= 1;
-  }
-  return toIsoDate(new Date(year, month, day));
 }
 
 function earliestHistoryDate(history = []) {
@@ -7726,69 +10034,13 @@ function earliestHistoryDate(history = []) {
     .sort((a, b) => dateValue(a) - dateValue(b))[0] || "";
 }
 
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    const next = text[i + 1];
-
-    if (char === '"' && inQuotes && next === '"') {
-      cell += '"';
-      i += 1;
-      continue;
-    }
-
-    if (char === '"') {
-      inQuotes = !inQuotes;
-      continue;
-    }
-
-    if (char === "," && !inQuotes) {
-      row.push(cell);
-      cell = "";
-      continue;
-    }
-
-    if ((char === "\n" || char === "\r") && !inQuotes) {
-      if (char === "\r" && next === "\n") i += 1;
-      row.push(cell);
-      if (row.some((value) => value.trim() !== "")) rows.push(row);
-      row = [];
-      cell = "";
-      continue;
-    }
-
-    cell += char;
-  }
-
-  row.push(cell);
-  if (row.some((value) => value.trim() !== "")) rows.push(row);
-  if (rows.length < 2) return [];
-
-  const headers = rows[0].map((header) => header.trim());
-  return rows.slice(1).map((values) => {
-    const entry = {};
-    headers.forEach((header, index) => {
-      entry[header] = values[index]?.trim() || "";
-    });
-    return entry;
-  });
-}
-
-function getCsvValue(row, header) {
-  return row[header] || "";
-}
-
 function normalizeProblem(problem) {
   const title = String(problem.title || "Untitled").trim();
   const url = safeUrl(problem.url || "");
   const titleSlug = canonicalSlug(slugFromUrl(url) || problem.titleSlug || problem.slug || slugifyTitle(title));
   const nextReview = normalizeDate(problem.nextReview || problem.reviewDate || "");
-  const completionCount = Math.max(0, Number(problem.completionCount || 0));
+  const rawCompletionCount = Number(problem.completionCount);
+  const completionCount = Number.isFinite(rawCompletionCount) ? Math.max(0, Math.trunc(rawCompletionCount)) : 0;
   const listMemberships = mergeMemberships(problem.listMemberships || [], []);
   const inferredStage = Number.isFinite(Number(problem.stage))
     ? Number(problem.stage)
@@ -7798,6 +10050,20 @@ function normalizeProblem(problem) {
     ? Math.max(0, Number(problem.greenStreak))
     : computeGreenStreak(problem.reviewHistory || []);
   const baseStatus = STATUSES.includes(problem.status) ? problem.status : normalizeStatus(problem.status, completionCount);
+  const rawApproaches = Array.isArray(problem.approaches)
+    ? problem.approaches
+    : (problem.solution?.approach || problem.solution?.timeComplexity || problem.solution?.explanation)
+      ? [{
+          tier: "interview-optimal",
+          title: problem.solution.approach || "Saved solution",
+          timeComplexity: problem.solution.timeComplexity || "",
+          spaceComplexity: problem.solution.spaceComplexity || "",
+          explanation: problem.solution.explanation || "",
+        }]
+      : [];
+  const approaches = rawApproaches
+    .map((app) => (STATE_V5?.normalizeProblemApproach ? STATE_V5.normalizeProblemApproach(app, problem.id || "") : app))
+    .filter(Boolean);
   const normalized = {
     ...problem,
     id: problem.id || crypto.randomUUID(),
@@ -7805,9 +10071,10 @@ function normalizeProblem(problem) {
     titleSlug,
     url,
     status: baseStatus,
-    difficulty: normalizeDifficulty(problem.difficulty),
+    difficulty: normalizeDifficulty(BUILT_IN_CATALOG.match?.({ titleSlug, title })?.difficulty || problem.difficulty),
     topic: canonicalTopic(problem.topic),
     notes: String(problem.notes || ""),
+    approaches,
     solution: normalizeSolution(problem.solution),
     firstAttemptAt: normalizeDate(problem.firstAttemptAt || problem.solvedAt || ""),
     reviewHistory: Array.isArray(problem.reviewHistory) ? problem.reviewHistory : [],
@@ -7839,6 +10106,7 @@ function normalizeProblem(problem) {
 function canonicalTopic(value) {
   const topic = String(value || "General").trim() || "General";
   if (/^math\s*(?:&|and)\s*geometry$/i.test(topic)) return "Math & Geometry";
+  if (/^arrays\s*(?:&|and)\s*hashing$/i.test(topic)) return "Arrays and Hashing";
   return topic;
 }
 
@@ -7862,15 +10130,10 @@ function normalizeStatus(value, completionCount) {
 }
 
 function normalizeDifficulty(value) {
-  const difficulty = String(value || "Medium").trim();
-  return DIFFICULTIES.includes(difficulty) ? difficulty : "Medium";
-}
-
-function normalizeCsvUrl(value, title) {
-  const trimmed = String(value || "").trim();
-  if (trimmed.startsWith("http")) return safeUrl(trimmed);
-  const builtInPlan = findBuiltInPlan("", title);
-  return builtInPlan?.url || `https://leetcode.com/problems/${slugifyTitle(title)}/`;
+  const normalized = String(value || "").trim().toLowerCase();
+  if (normalized === "easy" || normalized === "e") return "Easy";
+  if (normalized === "hard" || normalized === "h") return "Hard";
+  return "Medium";
 }
 
 function safeUrl(value) {
@@ -7879,10 +10142,19 @@ function safeUrl(value) {
 
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && !parsed.username && !parsed.password ? parsed.href : "";
   } catch {
     return "";
   }
+}
+
+function isLeetcodeUrl(value) {
+  const url = safeUrl(value);
+  return Boolean(url) && ["leetcode.com", "www.leetcode.com"].includes(new URL(url).hostname.toLowerCase());
+}
+
+function problemLinkLabel(value) {
+  return isLeetcodeUrl(value) ? "Open on LeetCode" : "Open problem";
 }
 
 function findProblemByPlan(planProblem) {
@@ -7974,7 +10246,7 @@ function isMasteryEligible(problem) {
   if (isSeenUnverified(problem)) return false;
   const attempts = countMasteryEligibleAttempts(problem);
   const threshold = MASTERY_ATTEMPT_THRESHOLDS[problem.difficulty] || MASTERY_ATTEMPT_THRESHOLDS.Medium;
-  const recent = (problem.reviewHistory || []).slice(-3);
+  const recent = (problem.reviewHistory || []).filter((entry) => entry.source !== "leetcode-progress").slice(-3);
   const hasRecentRed = recent.some((entry) => entry.grade === "red");
   const firstAttemptAt = problem.firstAttemptAt || problem.reviewHistory?.[0]?.date || "";
   const daysSinceFirstAttempt = firstAttemptAt
@@ -8021,10 +10293,11 @@ function mergeMemberships(a = [], b = []) {
 }
 
 function inferStageFromCount(count) {
-  if (count <= 0) return 0;
-  if (count === 1) return 1;
-  if (count === 2) return 2;
-  if (count === 3) return 3;
+  const numeric = Number(count);
+  if (!Number.isFinite(numeric) || numeric <= 0) return 0;
+  if (numeric === 1) return 1;
+  if (numeric === 2) return 2;
+  if (numeric === 3) return 3;
   return 4;
 }
 
@@ -8086,8 +10359,9 @@ function statusLabel(status) {
 }
 
 function formatDate(value) {
-  if (!value) return "Not set";
-  const date = parseIsoDate(value);
+  const normalized = normalizeDate(value);
+  const date = parseIsoDate(normalized);
+  if (Number.isNaN(date.getTime())) return "Not set";
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
 }
 
@@ -8102,12 +10376,32 @@ function formatDateTime(value) {
   }).format(date);
 }
 
+function isValidCalendarParts(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (year < 1970 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+}
+
+function formatCalendarParts(year, month, day) {
+  if (!isValidCalendarParts(year, month, day)) return "";
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function normalizeDate(value) {
   const date = String(value || "").trim();
-  if (!date) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  if (!date || /^\d+$/.test(date)) return "";
+  const ymd = date.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (ymd) return formatCalendarParts(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]));
+  const mdy = date.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2}|\d{4})$/);
+  if (mdy) {
+    const rawYear = Number(mdy[3]);
+    const year = mdy[3].length === 2 ? (rawYear <= 69 ? 2000 + rawYear : 1900 + rawYear) : rawYear;
+    return formatCalendarParts(year, Number(mdy[1]), Number(mdy[2]));
+  }
   const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime()) ? "" : toIsoDate(parsed);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return formatCalendarParts(parsed.getFullYear(), parsed.getMonth() + 1, parsed.getDate());
 }
 
 function parseIsoDate(value) {
@@ -8149,7 +10443,7 @@ function toIsoDate(date) {
 }
 
 function slugFromUrl(url) {
-  const match = String(url || "").match(/leetcode\.com\/problems\/([^/]+)/);
+  const match = String(url || "").match(/leetcode\.com\/problems\/([^/?#]+)/i);
   return canonicalSlug(match?.[1] || "");
 }
 
