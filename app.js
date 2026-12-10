@@ -61,12 +61,6 @@ const STUDY_LISTS = {
   neetcode150: { label: "NeetCode 150", membership: "neetcode150", problems: NEETCODE_150 },
   neetcode250: { label: "NeetCode 250", membership: "neetcode250", problems: NEETCODE_250 },
 };
-const SLUG_ALIASES = {
-  "generate-parenthesis": "generate-parentheses",
-  "implement-trie": "implement-trie-prefix-tree",
-  "valid-parenthesis": "valid-parentheses",
-  "valid-soduku": "valid-sudoku",
-};
 const GRADED_ATTEMPT_GRADES = ["red", "yellow", "green"];
 const MEMORY_ACTIVITY_OUTCOMES = ["Independent", "With help or friction", "Needs repair"];
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
@@ -182,8 +176,6 @@ const els = {
   difficultyFilter: document.querySelector("#difficultyFilter"),
   difficultyInput: document.querySelector("#difficultyInput"),
   emptyState: document.querySelector("#emptyState"),
-  emptyStateTitle: document.querySelector("#emptyStateTitle"),
-  emptyStateCopy: document.querySelector("#emptyStateCopy"),
   emptyLibraryImportBtn: document.querySelector("#emptyLibraryImportBtn"),
   resetLibraryFiltersBtn: document.querySelector("#resetLibraryFiltersBtn"),
   enableNotificationsBtn: document.querySelector("#enableNotificationsBtn"),
@@ -195,9 +187,6 @@ const els = {
   changelogView: document.querySelector("#changelogView"),
   filterBanner: document.querySelector("#filterBanner"),
   filterBannerText: document.querySelector("#filterBannerText"),
-  libraryCatalogMatch: document.querySelector("#libraryCatalogMatch"),
-  libraryCatalogMatchTitle: document.querySelector("#libraryCatalogMatchTitle"),
-  libraryLogCatalogAttemptBtn: document.querySelector("#libraryLogCatalogAttemptBtn"),
   importMeta: document.querySelector("#importMeta"),
   gradeResult: document.querySelector("#gradeResult"),
   historyList: document.querySelector("#historyList"),
@@ -540,7 +529,7 @@ let settingsDataMutationInFlight = false;
 let postGradeMutationInFlight = false;
 let milestoneDismissTimer = 0;
 let problemDialogInitialValues = null;
-let backfillProblemId = "";
+let backfillTarget = null;
 let backfillDraft = null;
 let backfillReturnTarget = "history";
 let catalogOptionsRendered = false;
@@ -658,17 +647,6 @@ els.backfillDialog?.addEventListener("cancel", (event) => {
 });
 els.titleInput?.addEventListener("input", maybeAutofillNewProblemFromCatalog);
 els.titleInput?.addEventListener("change", maybeAutofillNewProblemFromCatalog);
-els.libraryLogCatalogAttemptBtn?.addEventListener("click", () => {
-  const plan = getLibraryCatalogMatch();
-  if (!plan) return;
-  openDialog();
-  els.titleInput.value = plan.title;
-  maybeAutofillNewProblemFromCatalog();
-  els.dialogProblemName.textContent = plan.title;
-  els.dialogProblemName.hidden = false;
-  setProblemDialogTab("history");
-  els.openBackfillBtn.focus();
-});
 els.problemRows?.addEventListener("click", (event) => {
   const importedHistory = event.target.closest("[data-imported-history]");
   if (importedHistory) {
@@ -683,6 +661,11 @@ els.problemRows?.addEventListener("click", (event) => {
   const backfillButton = event.target.closest("[data-backfill]");
   if (backfillButton) {
     void openBackfillDialog(backfillButton.dataset.backfill, "library");
+    return;
+  }
+  const catalogBackfill = event.target.closest("[data-catalog-backfill]");
+  if (catalogBackfill) {
+    void openBackfillDialog(catalogBackfill.dataset.catalogBackfill, "catalog");
     return;
   }
   const recoveryButton = event.target.closest("[data-recovery-add]");
@@ -707,8 +690,8 @@ els.resetLibraryFiltersBtn?.addEventListener("click", () => {
   if (els.statusFilter) els.statusFilter.value = "all";
   if (els.difficultyFilter) els.difficultyFilter.value = "all";
   if (els.topicFilter) els.topicFilter.value = "all";
-  if (els.listFilter) els.listFilter.value = "all";
-  renderRows(getFilteredProblems());
+  if (els.listFilter) els.listFilter.value = "neetcode250";
+  renderLibrary();
 });
 els.closeDialogBtn.addEventListener("click", () => els.problemDialog.close());
 els.deleteBtn.addEventListener("click", deleteCurrentProblem);
@@ -1979,7 +1962,7 @@ function renderAppRoute() {
       activeNav.scrollIntoView({ block: "nearest", inline: "center" });
     });
   }
-  if (isLibraryRoute) renderRows(getFilteredProblems());
+  if (isLibraryRoute) renderLibrary();
   if (isDataRoute) updateLeetcodeImportStatus();
   if (isChangelogRoute && els.changelogView) renderChangelog();
   if (route === "dashboard") {
@@ -2522,7 +2505,7 @@ function render() {
   renderRecoveryLane();
   renderMemoryHealth();
   renderLibraryTerminology();
-  renderRows(getFilteredProblems());
+  if (getCurrentRoute() === "library") renderLibrary();
   renderLeaderboard();
 }
 
@@ -2557,11 +2540,10 @@ function renderLibraryTerminology() {
       <option value="stale">Stale evidence</option>
     `;
     els.listFilter.innerHTML = `
-      <option value="all">All problems</option>
-      <option value="due">Due exact-title reviews</option>
+      <option value="neetcode250">NeetCode 250</option>
       <option value="blind75">Blind 75</option>
       <option value="neetcode150">NeetCode 150</option>
-      <option value="neetcode250">NeetCode 250</option>
+      <option value="due">Due exact-title reviews</option>
       <option value="other">Other</option>
     `;
     els.sortSelect.innerHTML = `
@@ -2586,12 +2568,11 @@ function renderLibraryTerminology() {
     <option value="solved">Mastered</option>
   `;
   els.listFilter.innerHTML = `
-    <option value="all">All problems</option>
+    <option value="neetcode250">NeetCode 250</option>
     <option value="blind75">Blind 75</option>
     <option value="neetcode150">NeetCode 150</option>
-    <option value="neetcode250">NeetCode 250</option>
-    <option value="other">Other</option>
     <option value="due">Due reviews</option>
+    <option value="other">Other</option>
   `;
   els.sortSelect.innerHTML = `
     <option value="due">Due first</option>
@@ -6172,66 +6153,36 @@ function explainReviewPick(item) {
     : timing;
 }
 
-function getLibraryCatalogMatch() {
-  const query = els.searchInput.value.trim();
-  if (!query) return null;
-  const plan = findBuiltInPlan(slugFromUrl(query) || query, query);
-  if (!plan || findProblemByPlan(plan)) return null;
-  const activeRep = ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime?.phase);
-  const currentPick = practiceV2Runtime?.recommendation?.public;
-  if (activeRep && slugFromUrl(currentPick?.url) === plan.slug) return null;
-  return plan;
+function renderLibrary() {
+  const recorded = problemsWithLeetcodeLibraryHistory();
+  const otherOption = els.listFilter.querySelector('option[value="other"]');
+  const hasOther = recorded.some((problem) => !effectiveMemberships(problem).includes("neetcode250"));
+  if (otherOption) otherOption.hidden = !hasOther;
+  if (!hasOther && els.listFilter.value === "other") els.listFilter.value = "neetcode250";
+  renderRows(getFilteredProblems(recorded));
 }
 
 function renderRows(rows) {
   renderFilterBanner();
   renderSortHeaders();
-  els.problemRows.innerHTML = "";
-  const catalogMatch = getLibraryCatalogMatch();
-  if (els.libraryCatalogMatch) {
-    els.libraryCatalogMatch.hidden = !catalogMatch;
-    els.libraryCatalogMatchTitle.textContent = catalogMatch ? `${catalogMatch.title} · Study catalog` : "";
-  }
-  els.resultCount.textContent = catalogMatch && !rows.length
-    ? "1 catalog match"
-    : `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
-  const libraryIsEmpty = problems.length === 0 && getLeetcodeHistory().length === 0;
-  els.emptyLibraryImportBtn.hidden = !libraryIsEmpty || !canUseLeetcodeImport();
-  if (catalogMatch) {
-    els.emptyState.style.display = "none";
-  } else if (libraryIsEmpty) {
-    els.emptyState.style.display = "block";
-    if (els.emptyStateTitle) els.emptyStateTitle.textContent = "No problems yet";
-    if (els.emptyStateCopy) els.emptyStateCopy.textContent = canUseLeetcodeImport()
-      ? "Save a rep in Practice or bring over your LeetCode history."
-      : "Save a rep in Practice or import a JSON backup in Settings to see problems here.";
-    if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = true;
-  } else if (rows.length === 0) {
-    els.emptyState.style.display = "block";
-    if (els.emptyStateTitle) els.emptyStateTitle.textContent = "No matching problems";
-    if (els.emptyStateCopy) {
-      els.emptyStateCopy.textContent = diagnosticsTopicFilter
-        ? `No problems logged for ${diagnosticsTopicFilter} yet — Practice will introduce it as you progress.`
-        : "No problems match the current search or filters.";
-    }
-    if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = false;
-  } else {
-    els.emptyState.style.display = "none";
-    if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = true;
-  }
+  els.resultCount.textContent = `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
+  els.emptyLibraryImportBtn.hidden = problems.length > 0 || getLeetcodeHistory().length > 0 || !canUseLeetcodeImport();
+  els.emptyState.style.display = rows.length ? "none" : "block";
+  if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = rows.length > 0;
 
+  const fragment = document.createDocumentFragment();
   rows.forEach((problem) => {
     const tr = document.createElement("tr");
-    if (problem.leetcodeLibraryOnly) {
+    if (problem.leetcodeLibraryOnly && !isPracticeV2LibraryAttemptActive(problem)) {
       tr.innerHTML = renderImportedLeetcodeLibraryRow(problem);
       if (isFeatureEnabled("practiceV2")) tr.className = "library-v2-row";
-      els.problemRows.appendChild(tr);
+      fragment.appendChild(tr);
       return;
     }
     if (isFeatureEnabled("practiceV2")) {
       tr.className = "library-v2-row";
       tr.innerHTML = renderPracticeV2LibraryRow(problem);
-      els.problemRows.appendChild(tr);
+      fragment.appendChild(tr);
       return;
     }
 
@@ -6240,13 +6191,15 @@ function renderRows(rows) {
     const displayStage = problemDisplayStage(problem);
     const displayReview = problemDisplayReview(problem);
     const reviewClass = !seenUnverified && isReviewDue(problem.nextReview) ? "review-due" : "";
-    const titleNode = `<button type="button" data-edit="${escapeAttr(problem.id)}">${escapeHtml(problem.title)}</button>`;
+    const titleNode = problem.catalogOnly
+      ? `<strong class="library-problem-title">${escapeHtml(problem.title)}</strong>`
+      : `<button type="button" data-edit="${escapeAttr(problem.id)}">${escapeHtml(problem.title)}</button>`;
     const openUrl = safeUrl(problem.url);
     const openNode = openUrl
       ? `<a class="icon-btn row-open-link row-action-btn row-action-primary" href="${escapeAttr(openUrl)}" target="_blank" rel="noreferrer" aria-label="${escapeAttr(problemLinkLabel(openUrl))}: ${escapeAttr(problem.title)}">${escapeHtml(problemLinkLabel(openUrl))}</a>`
       : "";
     const recoveryNode =
-      canUseRecoveryLane() && clampStage(problem.stage) < RECOVERY_GRADUATION_STAGE && !recoveryProblemIds.includes(problem.id)
+      !problem.catalogOnly && canUseRecoveryLane() && clampStage(problem.stage) < RECOVERY_GRADUATION_STAGE && !recoveryProblemIds.includes(problem.id)
         ? `<button class="icon-btn row-action-btn recovery-row-btn" type="button" data-recovery-add="${escapeAttr(problem.id)}" aria-label="Add ${escapeAttr(problem.title)} to Recovery Lane">Recover</button>`
         : "";
     const practiceNode = seenUnverified && !isFeatureEnabled("practiceV2")
@@ -6291,14 +6244,22 @@ function renderRows(rows) {
           ${openNode}
           ${practiceNode}
           ${recoveryNode}
-          <button class="ghost-btn row-action-btn library-backfill-btn" type="button" data-backfill="${escapeAttr(problem.id)}" aria-label="Log attempt for ${escapeAttr(problem.title)}">Log attempt</button>
-          <button class="icon-btn row-action-btn" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Edit ${escapeAttr(problem.title)}">Details</button>
+          ${renderLibraryBackfillButton(problem, "row-action-btn")}
+          ${problem.catalogOnly ? "" : `<button class="icon-btn row-action-btn" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Edit ${escapeAttr(problem.title)}">Details</button>`}
         </div>
       </td>
     `;
 
-    els.problemRows.appendChild(tr);
+    fragment.appendChild(tr);
   });
+  els.problemRows.replaceChildren(fragment);
+}
+
+function renderLibraryBackfillButton(problem, buttonClass = "small-btn") {
+  const target = problem.catalogOnly || problem.leetcodeLibraryOnly
+    ? `data-catalog-backfill="${escapeAttr(problem.titleSlug)}"`
+    : `data-backfill="${escapeAttr(problem.id)}"`;
+  return `<button class="ghost-btn ${buttonClass} library-backfill-btn" type="button" ${target} aria-label="Log attempt for ${escapeAttr(problem.title)}">Log attempt</button>`;
 }
 
 function renderPracticeV2LibraryRow(problem) {
@@ -6317,8 +6278,8 @@ function renderPracticeV2LibraryRow(problem) {
   const exactReview = activeAttempt
     ? { label: phase === "ready" ? "Hidden while queued" : "Hidden during attempt", detail: "Your exact-title schedule is unchanged." }
     : getExactReviewSummary(problem);
-  const titleNode = activeAttempt
-    ? `<strong class="library-problem-title is-locked">${escapeHtml(problem.title)}</strong>`
+  const titleNode = activeAttempt || problem.catalogOnly || problem.leetcodeLibraryOnly
+    ? `<strong class="library-problem-title${activeAttempt ? " is-locked" : ""}">${escapeHtml(problem.title)}</strong>`
     : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
   const topic = activeAttempt ? "Topic hidden during active rep" : problem.topic || "General";
   const memberships = renderMembershipBadges(problem);
@@ -6344,9 +6305,7 @@ function renderPracticeV2LibraryRow(problem) {
   const openNode = openUrl
     ? `<a class="library-external-link" href="${escapeAttr(openUrl)}" target="_blank" rel="noreferrer" aria-label="${escapeAttr(problemLinkLabel(openUrl))}: ${escapeAttr(problem.title)}">${escapeHtml(problemLinkLabel(openUrl))} <span aria-hidden="true">&#8599;</span></a>`
     : `<span class="library-action-unavailable">No link</span>`;
-  const backfillNode = inActiveRep
-    ? ""
-    : `<button class="ghost-btn small-btn library-backfill-btn" type="button" data-backfill="${escapeAttr(problem.id)}" aria-label="Log attempt for ${escapeAttr(problem.title)}">Log attempt</button>`;
+  const backfillNode = inActiveRep ? "" : renderLibraryBackfillButton(problem);
 
   return `
     <td class="library-problem-cell">
@@ -6385,13 +6344,16 @@ function renderPracticeV2LibraryRow(problem) {
 function isPracticeV2LibraryAttemptActive(problem) {
   if (!isFeatureEnabled("practiceV2") || !practiceV2Runtime) return false;
   if (!["ready", "attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime.phase)) return false;
-  return practiceV2ProblemForRecommendation()?.id === problem.id;
+  const pick = practiceV2Runtime.recommendation?.public;
+  if (!pick) return false;
+  const slug = slugFromUrl(pick.url);
+  return pick.problemId === problem.id || (slug ? slug === problemIdentitySlug(problem) :
+    practiceV2ProblemForRecommendation()?.id === problem.id);
 }
 
 function isPracticeV2MidAttempt(problem) {
-  if (!isFeatureEnabled("practiceV2") || !practiceV2Runtime) return false;
-  if (!["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime.phase)) return false;
-  return practiceV2ProblemForRecommendation()?.id === problem.id;
+  return ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime?.phase) &&
+    isPracticeV2LibraryAttemptActive(problem);
 }
 
 function toggleLibrarySecondaryFilters() {
@@ -6604,16 +6566,25 @@ function renderImportMeta() {
   els.importMeta.textContent = `Imported ${importMeta.rowCount} rows from ${importMeta.sourceFileName} on ${formatDate(importMeta.importedAt)}. Saved to the local server file; imported solved problems count as prior attempts.`;
 }
 
-function getFilteredProblems() {
+function getFilteredProblems(recorded) {
   const query = els.searchInput.value.trim().toLowerCase();
-  const querySlug = slugFromUrl(query) || canonicalSlug(query);
+  const querySlug = slugFromUrl(query) || slugifyTitle(query);
   const status = els.statusFilter.value;
   const difficulty = els.difficultyFilter.value;
   const topic = els.topicFilter.value;
   const list = els.listFilter.value;
   const usesAdaptivePractice = isFeatureEnabled("practiceV2");
+  let candidates = recorded;
+  if (list !== "other" && list !== "due") {
+    const bySlug = new Map(recorded.map((problem) => [problemIdentitySlug(problem), problem]));
+    candidates = BUILT_IN_CATALOG.catalog
+      .filter((plan) => plan.listMemberships.includes(list))
+      .map((plan) => bySlug.get(plan.slug) || {
+        ...plan, id: `catalog:${plan.slug}`, titleSlug: plan.slug, status: "todo", stage: 0, catalogOnly: true,
+      });
+  }
 
-  return problemsWithLeetcodeLibraryHistory()
+  return candidates
     .filter((problem) => {
       const activeAttempt = usesAdaptivePractice && isPracticeV2LibraryAttemptActive(problem);
       const midAttempt = usesAdaptivePractice && isPracticeV2MidAttempt(problem);
@@ -6638,16 +6609,12 @@ function getFilteredProblems() {
         .join(" ")
         .toLowerCase();
       return (
-        (!query || haystack.includes(query) || querySlug === problemIdentitySlug(problem)) &&
+        (!query || haystack.includes(query) || (querySlug && querySlug === problemIdentitySlug(problem))) &&
         (status === "all" || (!midAttempt && (usesAdaptivePractice ? evidenceFilterMatches(usesAdaptivePractice ? getProblemEvidenceSummary(problem) : evidence, status) : derivedStatus === status))) &&
         (difficulty === "all" || problem.difficulty === difficulty) &&
         (topic === "all" || (!midAttempt && canonicalTopic(problem.topic) === canonicalTopic(topic))) &&
-        (list === "all" ||
-          (list === "blind75" && effectiveMemberships(problem).includes("blind75")) ||
-          (list === "neetcode150" && effectiveMemberships(problem).includes("neetcode150")) ||
-          (list === "neetcode250" && effectiveMemberships(problem).includes("neetcode250")) ||
-          (list === "other" && effectiveMemberships(problem).length === 0) ||
-          (list === "due" && hasProperGradeHistory(problem) && isReviewDue(
+        (list !== "other" || !effectiveMemberships(problem).includes("neetcode250")) &&
+        (list !== "due" || (effectiveMemberships(problem).includes("neetcode250") && hasProperGradeHistory(problem) && isReviewDue(
             usesAdaptivePractice ? getPracticeV2EffectiveReviewDate(problem) : problem.nextReview,
           )))
       );
@@ -6688,8 +6655,7 @@ function sortProblems(a, b) {
   } else if (tableSort.column === "attempts") {
     result = Number(a.completionCount || 0) - Number(b.completionCount || 0);
   } else if (tableSort.column === "studyListOrder") {
-    result = getCatalogOrder(a, els.listFilter.value === "all" ? "all" : els.listFilter.value) -
-      getCatalogOrder(b, els.listFilter.value === "all" ? "all" : els.listFilter.value);
+    result = getCatalogOrder(a, els.listFilter.value) - getCatalogOrder(b, els.listFilter.value);
   }
 
   return (tableSort.column === "nextReview" ? result : result * direction) || a.title.localeCompare(b.title);
@@ -8557,7 +8523,7 @@ function renderBackfillLadderPicker(problem) {
 function handleBackfillLadderPick(event) {
   const btn = event.target.closest("[data-ladder-key]");
   if (!btn || !backfillDraft || !PRACTICE_V2_WORKFLOW) return;
-  const problem = problems.find((item) => item.id === backfillProblemId);
+  const problem = currentBackfillProblem();
   if (!problem) return;
   const tierKey = btn.dataset.ladderKey;
   const customKey = PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY;
@@ -8594,7 +8560,7 @@ function handleBackfillLadderPick(event) {
 
 function updateBackfillDateHint() {
   if (!els.backfillDateHint) return;
-  const problem = problems.find((item) => item.id === backfillProblemId);
+  const problem = currentBackfillProblem();
   const date = normalizeDate(els.backfillDate?.value);
   const today = toIsoDate(new Date());
   let message = "";
@@ -8647,7 +8613,7 @@ function updateBackfillReflectionFields() {
   if (els.backfillApproachGroup) els.backfillApproachGroup.hidden = !hasWorkingSolution;
   if (els.backfillSolutionQualityField) els.backfillSolutionQualityField.hidden = !hasWorkingSolution;
   if (hasWorkingSolution) {
-    const problem = problems.find((item) => item.id === backfillProblemId);
+    const problem = currentBackfillProblem();
     if (problem) renderBackfillLadderPicker(problem);
   }
 }
@@ -8827,8 +8793,11 @@ function practiceTaskTypeLabel(value) {
 
 async function openBackfillDialog(targetProblemId = "", returnTarget = "history") {
   if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return;
+  const fromCatalog = returnTarget === "catalog";
+  const plan = fromCatalog ? BUILT_IN_CATALOG.match?.({ titleSlug: targetProblemId }) : null;
+  if (fromCatalog && (!plan?.listMemberships.includes("neetcode250") || isPracticeV2MidAttempt(plan))) return;
   let id = typeof targetProblemId === "string" && targetProblemId ? targetProblemId : els.problemId.value;
-  const fromLibraryRow = typeof targetProblemId === "string" && Boolean(targetProblemId) && returnTarget === "library";
+  const fromLibraryRow = fromCatalog || (typeof targetProblemId === "string" && Boolean(targetProblemId) && returnTarget === "library");
 
   if (!id && !fromLibraryRow) {
     setProblemDialogTab("problem");
@@ -8854,41 +8823,51 @@ async function openBackfillDialog(targetProblemId = "", returnTarget = "history"
     }
   }
 
-  const currentProblem = problems.find((item) => item.id === id);
+  const currentProblem = plan
+    ? findProblemByPlan(plan) || { ...planToProblem(plan, "neetcode250"), catalogOnly: true }
+    : problems.find((item) => item.id === id);
   if (!currentProblem) return;
   backfillReturnTarget = fromLibraryRow ? "library" : "history";
-  backfillProblemId = currentProblem.id;
+  backfillTarget = currentProblem;
   backfillDraft = defaultBackfillDraft(currentProblem);
   renderBackfillDialog(currentProblem);
   if (els.problemDialog?.open) els.problemDialog.close();
   els.backfillDialog.showModal();
 }
 
+function currentBackfillProblem() {
+  if (!backfillTarget) return null;
+  if (backfillTarget.catalogOnly) return findProblemBySlug(backfillTarget.titleSlug) || backfillTarget;
+  return problems.find((item) => item.id === backfillTarget.id);
+}
+
 function closeBackfillDialogAndReturn() {
   if (els.backfillDialog?.open) els.backfillDialog.close();
-  const id = backfillProblemId;
+  const problem = currentBackfillProblem();
   const target = backfillReturnTarget;
-  backfillProblemId = "";
+  backfillTarget = null;
   backfillDraft = null;
   backfillReturnTarget = "history";
-  if (!id) return;
+  if (!problem) return;
   if (target === "history") {
-    openDialog(id);
+    openDialog(problem.id);
     setProblemDialogTab("history");
   } else {
-    els.problemRows?.querySelector(`[data-backfill="${CSS.escape(id)}"]`)?.focus();
+    const selector = problem.catalogOnly
+      ? `[data-catalog-backfill="${CSS.escape(problem.titleSlug)}"]`
+      : `[data-backfill="${CSS.escape(problem.id)}"]`;
+    els.problemRows?.querySelector(selector)?.focus();
   }
 }
 
 async function saveBackfillAttempt(event) {
   event?.preventDefault();
   if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return false;
-  const id = backfillProblemId;
-  const problem = problems.find((item) => item.id === id);
-  if (!problem) return false;
+  const targetProblem = currentBackfillProblem();
+  if (!targetProblem) return false;
 
   syncBackfillDraft();
-  const draft = { ...defaultBackfillDraft(problem), ...(backfillDraft || {}) };
+  const draft = { ...defaultBackfillDraft(targetProblem), ...(backfillDraft || {}) };
   const date = normalizeDate(draft.date);
   const grade = draft.grade;
   if (!date) {
@@ -8904,7 +8883,7 @@ async function saveBackfillAttempt(event) {
     return setBackfillError("Choose a real grade before saving.") || false;
   }
 
-  const sameDayGrade = (problem.reviewHistory || []).find((entry) => (
+  const sameDayGrade = (targetProblem.reviewHistory || []).find((entry) => (
     isProperGrade(entry.grade) && normalizeDate(entry.date || entry.occurredAt || entry.completedAt) === date
   ));
   if (sameDayGrade) {
@@ -8955,6 +8934,9 @@ async function saveBackfillAttempt(event) {
   }
 
   const stateBeforeMutation = captureTrackerMutationState();
+  const problem = targetProblem.catalogOnly
+    ? addProblemFromPlan(BUILT_IN_CATALOG.match({ titleSlug: targetProblem.titleSlug }), { status: "todo" })
+    : targetProblem;
   const now = new Date().toISOString();
   const scheduledReview = shouldUseCurrentScheduleForBackfill(problem, date) ? problem.nextReview || "" : "";
   const entry = {
@@ -9009,7 +8991,7 @@ async function saveBackfillAttempt(event) {
     });
   }
 
-  problems = problems.map((item) => (item.id === id ? nextProblem : item));
+  problems = problems.map((item) => (item.id === problem.id ? nextProblem : item));
   const graduationMessage = maybeGraduateRecoveryProblem(nextProblem);
   sessions = refreshBackfillSessionsForProblem(nextProblem);
   lastGradeUndo = null;
@@ -9022,7 +9004,7 @@ async function saveBackfillAttempt(event) {
       : "The backfill could not be saved. Your entry is still in the form so you can try again.";
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
-    renderBackfillDialog(problem);
+    renderBackfillDialog(targetProblem);
     setBackfillError(errorMessage);
     alert(errorMessage);
     return false;
@@ -9031,7 +9013,7 @@ async function saveBackfillAttempt(event) {
   setProblemMutationBusy(false);
   const returnTo = backfillReturnTarget;
   els.backfillDialog.close();
-  backfillProblemId = "";
+  backfillTarget = null;
   backfillDraft = null;
   backfillReturnTarget = "history";
   render();
@@ -9045,6 +9027,8 @@ async function saveBackfillAttempt(event) {
     openDialog(nextProblem.id);
     setProblemDialogTab("history");
     setProblemDialogStatus(statusText);
+  } else {
+    els.problemRows?.querySelector(`[data-backfill="${CSS.escape(nextProblem.id)}"]`)?.focus();
   }
   return true;
 }
@@ -10009,13 +9993,14 @@ function renderImportedLeetcodeLibraryRow(problem) {
   const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
     <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
   const open = `<a class="library-external-link" href="${escapeAttr(entry.url)}" target="_blank" rel="noreferrer">Open on LeetCode <span aria-hidden="true">↗</span></a>`;
+  const backfill = effectiveMemberships(problem).includes("neetcode250") ? renderLibraryBackfillButton(problem) : "";
   if (!isFeatureEnabled("practiceV2")) {
     return `<td>${titles}</td><td>${evidence}</td><td>—</td><td>${escapeHtml(problem.difficulty)}</td>
-      <td>${escapeHtml(problem.topic)}</td><td>0</td><td>—</td><td>${open}</td>`;
+      <td>${escapeHtml(problem.topic)}</td><td>0</td><td>—</td><td><div class="row-actions">${backfill}${open}</div></td>`;
   }
   return `<td class="library-problem-cell">${titles}</td><td class="library-evidence-cell">${evidence}</td>
     <td class="library-review-cell"><div class="library-exact-review"><strong>—</strong><small>No tracker reviews yet</small></div></td>
-    <td class="library-action-cell">${open}</td>`;
+    <td class="library-action-cell"><div class="library-v2-actions">${backfill}${open}</div></td>`;
 }
 
 function openImportedLeetcodeProblem(slug) {
@@ -10500,8 +10485,7 @@ function problemIdentitySlug(problem) {
 }
 
 function canonicalSlug(slug) {
-  const normalized = String(slug || "").trim().toLowerCase().replace(/\/+$/g, "");
-  return SLUG_ALIASES[normalized] || normalized;
+  return window.CatalogMemberships?.canonicalSlug(slug) ?? String(slug || "").trim().toLowerCase().replace(/\/+$/g, "");
 }
 
 function normalizeTitle(title) {

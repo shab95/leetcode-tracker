@@ -43,3 +43,24 @@ test("catalog aliases repair historical title variants", () => {
   assert.deepEqual(catalog.membershipsFor({ titleSlug: "valid-parenthesis", title: "Valid Parenthesis" }), ["blind75", "neetcode150", "neetcode250"]);
   assert.equal(catalog.match({ titleSlug: "valid-parenthesis-string" })?.slug, "valid-parenthesis-string");
 });
+
+test("legacy NeetCode titles and URLs resolve to the right entries across study lists", () => {
+  const catalog = loadStudyCatalog();
+  const cases = [
+    ["Reconstruct Itenerary", "reconstruct-itenerary", "reconstruct-itinerary"],
+    ["course schedule 2", "course-schedule-2", "course-schedule-ii"],
+    ["Subsets 2", "subsets-2", "subsets-ii"],
+    ["Combination Sum 2", "combination-sum-2", "combination-sum-ii"],
+    ["Word Search 2", "word-search-2", "word-search-ii"],
+  ];
+  for (const [title, oldSlug, slug] of cases) {
+    const canonical = catalog.match({ titleSlug: slug });
+    assert.ok(canonical.listMemberships.includes("neetcode250"));
+    assert.equal(catalog.match({ title }).slug, slug);
+    assert.equal(catalog.match({ url: `https://leetcode.com/problems/${oldSlug}/` }).slug, slug);
+    assert.deepEqual(catalog.membershipsFor({ titleSlug: oldSlug }), canonical.listMemberships);
+    assert.equal(catalog.orderFor({ titleSlug: oldSlug }, "neetcode250"), canonical.listOrders.neetcode250);
+  }
+  assert.equal(catalog.match({ title: "Word Search" }).slug, "word-search");
+  assert.equal(catalog.match({ title: "Course Schedule" }).slug, "course-schedule");
+});

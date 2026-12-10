@@ -363,6 +363,47 @@ test("state-v5 deduplicates aliases, merges sessions into history, converts lega
   assert.ok(ws.stage >= 2, `expected Word Search II unstuck from stage 0, got ${ws.stage}`);
 });
 
+test("v5 repair merges aliases with canonical rows and preserves both histories", () => {
+  const state = {
+    version: 5,
+    problems: [
+      {
+        id: "older-subsets", title: "Subsets 2", titleSlug: "subsets-2",
+        url: "https://leetcode.com/problems/subsets-2/", notes: "Old reference note", createdAt: "2026-11-01T12:00:00Z",
+        stage: 1, nextReview: "2026-11-04", lastGrade: "yellow", lastReviewedAt: "2026-11-01", completionCount: 1,
+        reviewHistory: [{ id: "old-attempt", date: "2026-11-01", grade: "yellow" }],
+      },
+      {
+        id: "canonical-subsets", title: "Subsets II", titleSlug: "subsets-ii",
+        url: "https://leetcode.com/problems/subsets-ii/", notes: "New reference note", createdAt: "2026-12-01T12:00:00Z",
+        stage: 2, nextReview: "2026-12-08", lastGrade: "green", lastReviewedAt: "2026-12-01", completionCount: 1,
+        reviewHistory: [{ id: "new-attempt", date: "2026-12-01", grade: "green", nextReview: "2026-12-08" }],
+      },
+      {
+        id: "course-schedule-personal", title: "course schedule 2",
+        url: "https://example.test/my-notes/", reviewHistory: [],
+      },
+    ],
+  };
+  const migrated = StateV5.migrateStateToV5(state, { catalog: CATALOG });
+  assert.equal(migrated.problems.length, 2);
+  const subsets = migrated.problems.find(({ titleSlug }) => titleSlug === "subsets-ii");
+  assert.equal(subsets.title, "Subsets II");
+  assert.equal(subsets.url, "https://leetcode.com/problems/subsets-ii/");
+  assert.deepEqual(subsets.reviewHistory.map(({ id }) => id), ["old-attempt", "new-attempt"]);
+  assert.equal(subsets.id, "older-subsets");
+  assert.equal(subsets.nextReview, "2026-12-08");
+  assert.equal(subsets.completionCount, 2);
+  assert.equal(subsets.stage, 2);
+  assert.match(subsets.notes, /Old reference note/);
+  assert.match(subsets.notes, /New reference note/);
+  const schedule = migrated.problems.find(({ titleSlug }) => titleSlug === "course-schedule-ii");
+  assert.equal(schedule.title, "Course Schedule II");
+  assert.equal(schedule.url, "https://example.test/my-notes/");
+  assert.ok(schedule.listMemberships.includes("neetcode250"));
+  assert.deepEqual(StateV5.migrateStateToV5(migrated, { catalog: CATALOG }).problems, migrated.problems);
+});
+
 test("SQLite v4->v5 migration creates pre-v5 snapshot, hydrates normalized rows, rejects stale v4 writes, and avoids queue backup bloat", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lc-tracker-v5-"));
   const fixture = JSON.parse(fs.readFileSync(QA_FIXTURE_PATH, "utf8"));

@@ -1,16 +1,18 @@
 (function initPracticeV2Engine(root, factory) {
   let hardLearningPaths = root?.HardLearningPaths;
+  let catalogMemberships = root?.CatalogMemberships;
   if (typeof module === "object" && module.exports && typeof require === "function") {
+    catalogMemberships = require("./catalog-memberships.js");
     try {
       hardLearningPaths = require("./hard-learning-paths.js");
     } catch (error) {
       if (error.code !== "MODULE_NOT_FOUND") throw error;
     }
   }
-  const api = factory(hardLearningPaths);
+  const api = factory(hardLearningPaths, catalogMemberships);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.PracticeV2Engine = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships) {
   "use strict";
 
   const ALGORITHM_VERSION = "readiness-v1.9";
@@ -30,12 +32,6 @@
   const NEW_TIME_BOX = Object.freeze({ Easy: 20, Medium: 30, Hard: 45 });
   const REVIEW_TIME_BOX = Object.freeze({ Easy: 10, Medium: 15, Hard: 20 });
   const INDEPENDENT_CHECKPOINT = Object.freeze({ Easy: 10, Medium: 15, Hard: 20 });
-  const SLUG_ALIASES = Object.freeze({
-    "generate-parenthesis": "generate-parentheses",
-    "implement-trie": "implement-trie-prefix-tree",
-    "valid-parenthesis": "valid-parentheses",
-    "valid-soduku": "valid-sudoku",
-  });
   const WEIGHTS = Object.freeze({
     missingChecked: 24,
     missingIndependent: 18,
@@ -2269,7 +2265,7 @@
       .toLowerCase()
       .replace(/\/+$/g, "")
       .replace(/\bsoduku\b/g, "sudoku");
-    return SLUG_ALIASES[raw] || raw;
+    return catalogMemberships?.canonicalSlug(raw) ?? raw;
   }
 
   function slugFromUrl(value) {

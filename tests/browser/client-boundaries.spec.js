@@ -47,6 +47,7 @@ test("legacy library preserves quoted identifiers as a single attribute", async 
     await route.fulfill({ response, json: state });
   });
   await page.goto(`${qa.origin}/library`);
+  await page.locator("#listFilter").selectOption("other");
   const button = page.locator("#problemRows button[data-edit]").first();
   await expect(button).toHaveAttribute("data-edit", 'quote " and apostrophe \'');
   expect(await button.evaluate((element) => element.attributes.length)).toBe(2);
@@ -113,6 +114,7 @@ test("custom links are labeled neutrally and credential-bearing links are reject
     await route.fulfill({ response, json: state });
   });
   await page.goto(`${qa.origin}/library`);
+  await page.locator("#listFilter").selectOption("other");
   const custom = page.locator("#problemRows tr").filter({ hasText: "Custom challenge" });
   await expect(custom.getByRole("link", { name: /Open problem: Custom challenge/ })).toHaveAttribute("href", "https://example.test/challenge");
   const credentials = page.locator("#problemRows tr").filter({ hasText: "Another challenge" });
@@ -222,6 +224,7 @@ test("a delayed background refresh cannot replace an editor's base revision", as
     await route.fulfill({ json: initialState });
   });
   await page.goto(`${qa.origin}/library`);
+  await page.locator("#listFilter").selectOption("other");
   const edit = page.getByRole("button", { name: "Edit Editable Problem" });
   await expect(edit).toBeVisible();
   holdRefresh = true;

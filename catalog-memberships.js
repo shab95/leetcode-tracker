@@ -5,12 +5,21 @@
 })(typeof window === "undefined" ? null : window, () => {
   const MEMBERSHIPS = Object.freeze(["blind75", "neetcode150", "neetcode250"]);
   const SLUG_ALIASES = Object.freeze({
+    "combination-sum-2": "combination-sum-ii",
+    "course-schedule-2": "course-schedule-ii",
     "generate-parenthesis": "generate-parentheses",
     "implement-trie": "implement-trie-prefix-tree",
+    "reconstruct-itenerary": "reconstruct-itinerary",
+    "subsets-2": "subsets-ii",
     "valid-parenthesis": "valid-parentheses",
     "valid-soduku": "valid-sudoku",
+    "word-search-2": "word-search-ii",
   });
-  const canonicalSlug = (value) => SLUG_ALIASES[String(value || "").trim().toLowerCase().replace(/\/+$/g, "")] || String(value || "").trim().toLowerCase().replace(/\/+$/g, "");
+  const aliasSlug = (slug) => Object.hasOwn(SLUG_ALIASES, slug) ? SLUG_ALIASES[slug] : "";
+  const canonicalSlug = (value) => {
+    const slug = String(value || "").trim().toLowerCase().replace(/\/+$/g, "");
+    return aliasSlug(slug) || slug;
+  };
   const normalizeTitle = (value) => String(value || "").toLowerCase().replace(/\bsoduku\b/g, "sudoku").replace(/[^a-z0-9]+/g, " ").trim();
   const problemSlug = (problem = {}) => canonicalSlug(problem.titleSlug || problem.slug || slugFromUrl(problem.url));
   function slugFromUrl(value) {
@@ -40,18 +49,22 @@
       }
     }
     const catalog = [...bySlug.values()];
+    const match = (problem) => {
+      const title = normalizeTitle(problem?.title);
+      return bySlug.get(problemSlug(problem)) || byTitle.get(title) || bySlug.get(aliasSlug(title.replace(/\s+/g, "-"))) || null;
+    };
     return {
       catalog,
       membershipsFor(problem) {
-        const match = bySlug.get(problemSlug(problem)) || byTitle.get(normalizeTitle(problem?.title));
-        return match ? [...match.listMemberships] : [];
+        const entry = match(problem);
+        return entry ? [...entry.listMemberships] : [];
       },
-      match(problem) { return bySlug.get(problemSlug(problem)) || byTitle.get(normalizeTitle(problem?.title)) || null; },
+      match,
       orderFor(problem, scope) {
-        const match = bySlug.get(problemSlug(problem)) || byTitle.get(normalizeTitle(problem?.title));
-        if (!match) return Number.MAX_SAFE_INTEGER;
+        const entry = match(problem);
+        if (!entry) return Number.MAX_SAFE_INTEGER;
         const membership = scope === "all" ? "neetcode250" : scope;
-        const rank = Number(match.listOrders?.[membership]);
+        const rank = Number(entry.listOrders?.[membership]);
         return Number.isInteger(rank) && rank > 0 ? rank : Number.MAX_SAFE_INTEGER;
       },
     };

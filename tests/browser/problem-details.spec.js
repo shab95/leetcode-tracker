@@ -86,6 +86,42 @@ test("catalog metadata and adaptive evidence stay locked when saving a personal 
   });
 });
 
+test.describe("saved legacy titles", () => {
+  const legacy = [
+    ["Reconstruct Itenerary", "reconstruct-itenerary", "Reconstruct Itinerary"],
+    ["course schedule 2", "course-schedule-2", "Course Schedule II"],
+    ["Subsets 2", "subsets-2", "Subsets II"],
+    ["Combination Sum 2", "combination-sum-2", "Combination Sum II"],
+    ["Word Search 2", "word-search-2", "Word Search II"],
+  ];
+  test.use({ seedState: { ...emptyState, problems: [
+    ...legacy.map(([title, titleSlug]) => ({
+      id: titleSlug, title, titleSlug, url: `https://leetcode.com/problems/${titleSlug}/`,
+    })),
+    { id: "unlisted", title: "My unlisted exercise", titleSlug: "my-unlisted-exercise" },
+  ] } });
+
+  test("Library files historical aliases under NeetCode 250 and keeps genuine Other titles separate", async ({ page }) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    const filter = page.locator("#listFilter");
+    if (!(await filter.isVisible())) await page.getByRole("button", { name: "More filters" }).click();
+    await filter.selectOption("neetcode250");
+    const rows = page.locator("#problemRows tr");
+    await expect(rows).toHaveCount(250);
+    for (const [, , canonicalTitle] of legacy) await expect(page.locator("#problemRows")).toContainText(canonicalTitle);
+    const wordSearch = rows.filter({ hasText: "Word Search II" });
+    await expect(wordSearch.getByRole("link", { name: /Open on LeetCode/ }))
+      .toHaveAttribute("href", "https://leetcode.com/problems/word-search-ii/");
+    await page.locator("#searchInput").fill("Word Search 2");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Word Search II");
+    await page.locator("#searchInput").clear();
+    await filter.selectOption("other");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("My unlisted exercise");
+  });
+});
+
 test.describe("a user-added problem", () => {
   test.use({ seedState: { ...emptyState, problems: [{
     id: "my-custom", title: "My Unlisted Exercise", titleSlug: "my-unlisted-exercise",
@@ -94,6 +130,9 @@ test.describe("a user-added problem", () => {
 
   test("keeps user-authored metadata editable", async ({ page, request, qaOrigin }) => {
     await page.getByRole("link", { name: "Library", exact: true }).click();
+    const filter = page.locator("#listFilter");
+    if (!(await filter.isVisible())) await page.getByRole("button", { name: "More filters" }).click();
+    await filter.selectOption("other");
     await page.getByRole("button", { name: "Open details for My Unlisted Exercise" }).click();
     const details = page.getByRole("dialog", { name: "Edit Problem" });
     await expect(details.getByLabel("Title", { exact: true })).not.toHaveAttribute("list", "catalogProblemList");

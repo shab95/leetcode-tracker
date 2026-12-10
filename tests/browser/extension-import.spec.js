@@ -343,7 +343,7 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await expect(detail.getByText("Accepted at least once on LeetCode", { exact: true })).toBeVisible();
     await expect(detail.getByText("2 submissions · Date only", { exact: true })).toHaveCount(1);
     await detail.getByRole("button", { name: "Done" }).click();
-    await tracker.locator("#listFilter").selectOption("all");
+    await tracker.locator("#listFilter").selectOption("neetcode250");
     await tracker.getByRole("button", { name: "Two Sum", exact: true }).click();
     await expect(detail.getByText(/We found this problem’s Progress summary/)).toBeVisible();
     await detail.getByRole("button", { name: "Done" }).click();

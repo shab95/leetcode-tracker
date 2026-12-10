@@ -6,8 +6,13 @@ module.exports = [
     updates: [
       {
         area: "Library",
-        title: "Log a problem from the study catalog",
-        description: "Search for a problem by its full title and log your attempt, even if the recommendation has moved on.",
+        title: "The full NeetCode 250 in your Library",
+        description: "Browse all 250 problems and log an attempt from any row. Existing practice appears on the matching problem.",
+      },
+      {
+        area: "Library",
+        title: "Older titles show in the right study list",
+        description: "Saved entries such as Subsets 2 and Word Search 2 now match their NeetCode titles and keep their practice history.",
       },
     ],
   },

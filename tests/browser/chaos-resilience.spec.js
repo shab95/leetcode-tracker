@@ -115,7 +115,7 @@ test("multi-tab concurrency protects Tab A completion from stale Tab B backfill 
 
     // Stale Tab B attempts to log a manual backfill -> hits 409, keeps draft intact, never clobbers Tab A
     const otherTitle = practicedTitle === "Two Sum" ? "Valid Anagram" : "Two Sum";
-    await pageB.getByRole("button", { name: `Log attempt for ${otherTitle}` }).click();
+    await pageB.getByRole("button", { name: `Log attempt for ${otherTitle}`, exact: true }).click();
     await pageB.locator("#backfillDate").fill("2026-12-03");
     await pageB.locator("#backfillGrade").selectOption("yellow");
     await pageB.locator("#backfillNote").fill("Preserve this stale tab note");
@@ -293,7 +293,7 @@ test("stale in-progress rep across reload offers immediate recovery and never pe
     await pageA.locator('[data-v2-grade="green"]').click();
     await pageA.getByRole("button", { name: "Continue", exact: true }).click();
     await pageB.reload();
-    await pageB.getByRole("button", { name: "Log attempt for Two Sum" }).click();
+    await pageB.getByRole("button", { name: "Log attempt for Two Sum", exact: true }).click();
     await pageB.locator("#backfillDate").fill("2026-12-03");
     await pageB.locator("#backfillGrade").selectOption("green");
     await pageB.getByRole("button", { name: "Add past attempt" }).click();

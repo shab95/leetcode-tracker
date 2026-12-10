@@ -101,7 +101,7 @@
       .replace(/\bsoduku\b/g, "sudoku");
     const slugFromTitle = !base && title ? normalizeTitle(title).replace(/\s+/g, "-") : "";
     const candidate = base || slugFromTitle;
-    return SLUG_ALIASES[candidate] || candidate;
+    return Object.hasOwn(SLUG_ALIASES, candidate) ? SLUG_ALIASES[candidate] : candidate;
   }
 
   function safeHttpUrl(value) {
@@ -428,10 +428,12 @@
   function findCatalogMatch(problem, catalogOptions = {}) {
     const slug = canonicalizeSlug(problem?.titleSlug || problem?.slug, problem?.title, problem?.url);
     const title = normalizeTitle(problem?.title);
+    const titleSlug = canonicalizeSlug("", title);
     const bySlug = catalogOptions.bySlug instanceof Map ? catalogOptions.bySlug : null;
     const byTitle = catalogOptions.byTitle instanceof Map ? catalogOptions.byTitle : null;
     if (bySlug && slug && bySlug.has(slug)) return bySlug.get(slug);
     if (byTitle && title && byTitle.has(title)) return byTitle.get(title);
+    if (bySlug && titleSlug && bySlug.has(titleSlug)) return bySlug.get(titleSlug);
     const catalogList = Array.isArray(catalogOptions.catalog)
       ? catalogOptions.catalog
       : Array.isArray(catalogOptions)
@@ -440,7 +442,7 @@
     return (
       catalogList.find((entry) => {
         const entrySlug = canonicalizeSlug(entry.slug, entry.title, entry.url);
-        if (slug && entrySlug === slug) return true;
+        if ((slug && entrySlug === slug) || (titleSlug && entrySlug === titleSlug)) return true;
         return Boolean(title && normalizeTitle(entry.title) === title);
       }) || null
     );
@@ -602,7 +604,7 @@
     return approaches;
   }
 
-  function mergeDuplicateProblems(problems, catalogLookup) {
+  function mergeDuplicateProblems(problems, catalogLookup, { promoteLegacyStage }) {
     const groups = new Map();
     const groupById = new Map();
     const ambiguousIds = new Set();
@@ -614,14 +616,18 @@
       const canonSlug = canonicalizeSlug(match?.slug || p.titleSlug || p.slug, match?.title || p.title, p.url);
       if (canonSlug) p.titleSlug = canonSlug;
       if (match) {
-        if (match.title && normalizeTitle(p.title) === normalizeTitle(match.title)) {
+        if (match.title && (normalizeTitle(p.title) === normalizeTitle(match.title) ||
+            canonicalizeSlug("", p.title) === canonSlug)) {
           p.title = match.title;
         }
         if (match.difficulty) p.difficulty = match.difficulty;
         const mergedLists = new Set([...(Array.isArray(p.listMemberships) ? p.listMemberships : []), ...(match.listMemberships || [])]);
         p.listMemberships = [...mergedLists];
         if (!p.topic && match.topic) p.topic = match.topic;
-        if (!p.url && match.url) p.url = safeHttpUrl(match.url);
+        const legacyUrlSlug = /^https?:\/\/(?:www\.)?leetcode\.com\/problems\/([^/?#]+)/i.exec(p.url)?.[1]?.toLowerCase();
+        if (match.url && (!p.url || (legacyUrlSlug !== canonSlug && canonicalizeSlug(legacyUrlSlug) === canonSlug))) {
+          p.url = safeHttpUrl(match.url);
+        }
       }
       const groupKey = canonSlug || normalizeTitle(p.title) || String(p.id || "");
       if (p.id) {
@@ -684,7 +690,24 @@
         if (dupNote && !notes.includes(dupNote)) notes.push(dupNote);
       }
 
-      survivor.reviewHistory = dedupeHistoryEntries(allHistory);
+      const mergedHistory = dedupeHistoryEntries(allHistory);
+      if (group.length > 1 && !promoteLegacyStage) {
+        const attempts = group.flatMap((problem) => (problem.reviewHistory || [])
+          .filter((entry) => isProperGrade(entry?.grade) && historyDate(entry))
+          .map((entry) => ({ problem, entry })));
+        // Prefer the row with the latest graded attempt, keeping the survivor on ties.
+        const newest = attempts.reduce((latest, attempt) =>
+          !latest || compareHistoryEntries(attempt.entry, latest.entry) > 0 ? attempt : latest, null);
+        if (newest && newest.problem !== survivor) {
+          const scheduleFields = ["stage", "nextReview", "currentIntervalDays", "greenStreak", "lastGrade", "lastReviewedAt", "status"];
+          for (const key of scheduleFields) {
+            if (Object.hasOwn(newest.problem, key)) survivor[key] = newest.problem[key];
+          }
+        }
+        const gradedCount = mergedHistory.filter((entry) => isProperGrade(entry.grade)).length;
+        survivor.completionCount = Math.max(gradedCount, ...group.map((problem) => Number(problem.completionCount) || 0));
+      }
+      survivor.reviewHistory = mergedHistory;
       survivor.approaches = allApproaches.map((approach) => ({ ...approach, problemId: survivor.id }));
       survivor.listMemberships = [...listSet];
       if (topicSet.size > 0 && Array.isArray(survivor.topics)) {
@@ -701,7 +724,7 @@
     const promoteLegacyStage = needsMigration(source);
     const catalogLookup = buildCatalogLookup(options.catalog);
     const rawProblems = Array.isArray(source.problems) ? source.problems : [];
-    const { problems: mergedProblems, idRemap, ambiguousIds } = mergeDuplicateProblems(rawProblems, catalogLookup);
+    const { problems: mergedProblems, idRemap, ambiguousIds } = mergeDuplicateProblems(rawProblems, catalogLookup, { promoteLegacyStage });
     const sessions = mergeSessionsIntoHistory(mergedProblems, source.sessions, idRemap);
 
     const rebuiltProblems = mergedProblems.map((problem) => {

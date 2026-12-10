@@ -137,44 +137,73 @@ test.describe("Manual backfill evidence", () => {
   });
 });
 
-test("a missing catalog title can be found in Library and logged without a Practice recommendation", async ({ page, request, qaOrigin }) => {
+test("a catalog title can log its first attempt directly without creating empty saved records", async ({ page, request, qaOrigin }) => {
   const title = "Search In Rotated Sorted Array II";
   const url = "https://leetcode.com/problems/search-in-rotated-sorted-array-ii/";
   await page.setViewportSize({ width: 390, height: 740 });
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await page.locator("#searchInput").fill("Search in Rotated Sorted Array II");
-  const match = page.locator("#libraryCatalogMatch");
-  await expect(match).toContainText(title);
-  await match.getByRole("button", { name: "Log past attempt" }).click();
-  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  const rows = page.locator("#problemRows tr");
+  await expect(rows).toHaveCount(250);
   expect((await readState(request, qaOrigin)).problems).toEqual([]);
-  await page.getByRole("button", { name: "Save problem & log attempt" }).click();
-  await expect(page.locator("#backfillDialog")).toBeVisible();
+  await page.locator("#searchInput").fill("Search in Rotated Sorted Array II");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().locator(".evidence-badge")).toHaveText("Unseen");
+  const log = page.getByRole("button", { name: `Log attempt for ${title}` });
+  await log.click();
+  expect((await readState(request, qaOrigin)).problems).toEqual([]);
+  const backfill = page.locator("#backfillDialog");
+  await expect(backfill).toContainText(title);
+  await backfill.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(log).toBeFocused();
+  expect((await readState(request, qaOrigin)).problems).toEqual([]);
+  await log.click();
   await page.locator("#backfillDate").fill("2026-12-05");
   await page.locator("#backfillGrade").selectOption("green");
   await page.locator("#backfillSolutionQuality").selectOption("unknown");
+  page.on("dialog", (dialog) => dialog.accept());
+  let failOnce = true;
+  await page.route("**/api/state", async (route) => {
+    if (route.request().method() === "POST" && failOnce) {
+      failOnce = false;
+      return route.fulfill({ status: 503 });
+    }
+    return route.continue();
+  });
   await page.getByRole("button", { name: "Add past attempt" }).click();
-  await expect(page.locator("#historyList")).toContainText("Solved cleanly");
+  await expect(backfill.locator("#backfillError")).toContainText("Your entry is still in the form");
+  await expect(backfill.locator("#backfillGrade")).toHaveValue("green");
+  expect((await readState(request, qaOrigin)).problems).toEqual([]);
+  await page.getByRole("button", { name: "Add past attempt" }).click();
+  await expect(page.locator("#libraryActionStatus")).toContainText(`Backfilled solved cleanly for ${title}`);
   expect((await readState(request, qaOrigin)).problems).toMatchObject([{
     title, url, topic: "Binary Search", difficulty: "Medium", listMemberships: ["neetcode250"],
     reviewHistory: [{ date: "2026-12-05", grade: "green", backfilled: true }],
   }]);
-  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.locator("#searchInput").fill(url);
-  await expect(match).toBeHidden();
-  await expect(page.getByRole("button", { name: `Open details for ${title}` })).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("button", { name: `Open details for ${title}` }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(page.locator("#historyList")).toContainText("Solved cleanly");
 });
 
-test("curated app hides Seed/Add controls, populates Library from Practice reps, supports historical backfill, and resets filters", async ({ page, request, qaOrigin }) => {
+test("Library shows 250 problems and attaches Practice and backfill history without adding rows", async ({ page, request, qaOrigin }) => {
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.locator("#addProblemBtn")).toHaveCount(0);
-  await expect(page.locator("#emptyStateCopy")).toContainText("Save a rep in Practice or import a JSON backup in Settings");
+  await expect(page.locator("#problemRows tr")).toHaveCount(250);
+  await expect(page.locator('#listFilter option[value="other"]')).toHaveAttribute("hidden", "");
+  const filter = page.locator("#listFilter");
+  if (!(await filter.isVisible())) await page.getByRole("button", { name: "More filters" }).click();
+  await filter.selectOption("blind75");
+  await expect(page.locator("#problemRows tr")).toHaveCount(75);
+  await filter.selectOption("neetcode150");
+  await expect(page.locator("#problemRows tr")).toHaveCount(150);
+  await filter.selectOption("neetcode250");
   await expect(page.getByRole("button", { name: "Import LeetCode history" })).toBeHidden();
 
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.locator("#seedBlindBtn, #seedNeetcodeBtn, #seedNeetcode250Btn")).toHaveCount(0);
 
-  // Completing a rep in Practice materializes the curated problem into Library automatically
+  // A completed rep adds history to its existing catalog row.
   await page.getByRole("link", { name: "Practice", exact: true }).click();
   await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Contains Duplicate");
   await page.getByRole("button", { name: "Begin rep", exact: true }).click();
@@ -186,7 +215,7 @@ test("curated app hides Seed/Add controls, populates Library from Practice reps,
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
 
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await expect(page.locator("#problemRows tr")).toHaveCount(1);
+  await expect(page.locator("#problemRows tr")).toHaveCount(250);
   await page.getByRole("button", { name: "Open details for Contains Duplicate" }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await page.getByRole("button", { name: "Log past attempt" }).click();
@@ -207,7 +236,7 @@ test("curated app hides Seed/Add controls, populates Library from Practice reps,
   await page.locator("#searchInput").fill("definitely-missing-title");
   await expect(page.locator("#emptyStateTitle")).toHaveText("No matching problems");
   await page.getByRole("button", { name: "Reset filters" }).click();
-  await expect(page.locator("#problemRows tr")).toHaveCount(1);
+  await expect(page.locator("#problemRows tr")).toHaveCount(250);
 });
 
 test.describe("Diagnostics, imports, responsive layout, and conflict handling", () => {
