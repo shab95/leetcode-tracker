@@ -1,0 +1,26 @@
+# Hosted QA environment
+
+A second Railway environment runs the same service with its own database, so extension releases and website changes can be tested end to end without touching the production tracker.
+
+| | Production | QA |
+| --- | --- | --- |
+| Railway environment | `production` | `qa` (same project and service) |
+| URL | https://leetcode-tracker-production-4cb5.up.railway.app | https://leetcode-tracker-qa.up.railway.app |
+| Database | production volume at `/data` | its own volume at `/data`, started empty |
+| Deploys from | `codex-private-beta-cloud-sync` | the branch set on the QA service (currently `claude/project-thread-ka7gmc`) |
+| `TRACKER_ENV` | unset | `qa` (Settings shows "QA cloud") |
+| `FEATURE_LEETCODE_IMPORT` | off | `true` |
+| Google sign-in | shared OAuth client | same client, QA callback `https://leetcode-tracker-qa.up.railway.app/auth/google/callback` |
+| `SESSION_SECRET` | production value | separate QA value |
+
+The QA callback URL must be listed under **Authorized redirect URIs** on the Google OAuth client, otherwise Google rejects sign-in with `redirect_uri_mismatch`.
+
+## Testing an extension release against QA
+
+1. Deploy the website change to QA (push to the QA branch, or change the QA service's branch in Railway).
+2. Build the QA extension: `npm run package:extension:qa`. It writes `extension/qa-build/leetcode-history-<version>-qa/`, which points at the QA tracker and is named "(QA)". The folder is git-ignored and must never be uploaded to the Web Store.
+3. In Chrome, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick that folder. It installs beside the Web Store extension with its own ID and storage.
+4. Sign in on the QA tracker, scan on LeetCode Progress with the QA extension, and review and save the import on QA.
+5. Build the Web Store package with `npm run package:extension`. That build refuses to run if any extension file points at a non-production Railway host.
+
+To point the QA build at another host: `node tools/package-leetcode-extension.js --qa https://<host>`.

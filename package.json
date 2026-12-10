@@ -8,6 +8,7 @@
     "start:qa": "TRACKER_ENV=qa PORT=5174 node server.js",
     "start:hosted": "AUTH_REQUIRED=true NODE_ENV=production node server.js",
     "package:extension": "node tools/package-leetcode-extension.js",
+    "package:extension:qa": "node tools/package-leetcode-extension.js --qa",
     "simulate:recommendations": "node tools/recommendation-replay.js",
     "check:browser": "playwright test",
     "check:release": "npm run check && npm run check:browser && npm audit --audit-level=high",

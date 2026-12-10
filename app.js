@@ -2050,7 +2050,7 @@ function rememberReleaseNotes() {
 
 function renderDataManagementInfo() {
   if (els.releaseNotesBtn) els.releaseNotesBtn.hidden = !appEnv.releaseNotes?.id;
-  if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? "Private beta cloud" : appEnv.isQa ? "QA" : "Production";
+  if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? (appEnv.isQa ? "QA cloud" : "Private beta cloud") : appEnv.isQa ? "QA" : "Production";
   if (els.dataStateFile) {
     els.dataStateFile.textContent = appEnv.authRequired
       ? "Your Google account"

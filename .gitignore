@@ -14,6 +14,10 @@ reports/*.json
 .env
 .env.*
 
+# Side-loaded QA builds of the Chrome extension (never shipped).
+extension/qa-build/
+extension/.extension-package-*/
+
 # Dependency/cache noise.
 node_modules/
 .DS_Store
