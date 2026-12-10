@@ -223,6 +223,12 @@ async function readLeetcodeProgressPage(action = "", expectedPage = null) {
   }
 
   function readDay(value) {
+    const recent = /^(\d+|an?) (second|minute|hour)s? ago$/i.exec(value);
+    if (recent) {
+      const amount = /^an?$/i.test(recent[1]) ? 1 : Number(recent[1]);
+      const unit = { second: 1_000, minute: 60_000, hour: 3_600_000 }[recent[2].toLowerCase()];
+      return formatDay(new Date(today.getTime() - amount * unit));
+    }
     const relative = /^(today|yesterday|(\d+) days? ago)$/i.exec(value);
     const weekday = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(value.toLowerCase());
     if (relative || weekday >= 0) {
