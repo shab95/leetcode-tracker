@@ -3,10 +3,12 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.LeetcodeSessionHistory = api;
 })(globalThis, () => {
-  const dayMs = 24 * 60 * 60 * 1000;
   const maxProblems = 5_000;
   const maxActivity = 10_000;
   const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  const submissionResults = new Map([
+    "Accepted", "Wrong Answer", "Time Limit Exceeded", "Memory Limit Exceeded", "Runtime Error", "Compile Error", "Output Limit Exceeded",
+  ].map((result) => [result.toLowerCase(), result]));
   const count = (value) => Number.isSafeInteger(value) && value > 0 ? Math.min(value, 1_000_000) : 0;
   const text = (value, limit) => typeof value === "string" ? value.trim().slice(0, limit) : "";
   const timestamp = (value) => {
@@ -23,50 +25,35 @@
   }
 
   function fromDetails(problem, events, { complete = false, capturedAt = new Date().toISOString() } = {}) {
-    const days = new Map();
-    const unique = new Set();
-    const observed = [];
-    for (const event of events) {
-      const at = timestamp(event.at);
-      const date = calendarDay(event.date) || at.slice(0, 10);
-      if (!date || (event.id && unique.has(event.id))) continue;
-      if (event.id) unique.add(event.id);
-      const accepted = event.accepted === true;
-      const amount = count(event.count) || 1;
-      observed.push({ at, accepted, amount });
-      const day = days.get(date) || { date, submissions: 0, accepted: false };
-      day.submissions += amount;
-      day.accepted ||= accepted;
-      days.set(date, day);
-    }
-    const sessions = [];
-    if (complete && observed.every((event) => event.at)) {
-      observed.sort((a, b) => a.at.localeCompare(b.at));
-      const now = Date.parse(capturedAt);
-      for (const event of observed) {
-        const previous = sessions.at(-1);
-        if (!previous || Date.parse(event.at) - Date.parse(previous.endedAt) > dayMs) {
-          sessions.push({ startedAt: event.at, endedAt: event.at, submissions: event.amount,
-            outcome: event.accepted ? "accepted" : "no-acceptance" });
-        } else {
-          previous.endedAt = event.at;
-          previous.submissions += event.amount;
-          if (event.accepted) previous.outcome = "accepted";
-        }
-      }
-      const last = sessions.at(-1);
-      if (last?.outcome === "no-acceptance" && now - Date.parse(last.endedAt) <= dayMs) last.outcome = "unknown";
-    }
     return normalizeEntry({
-      ...problem, capturedAt, coverage: complete ? "complete" : days.size ? "partial" : "summary",
-      activity: [...days.values()], sessions,
+      ...problem, capturedAt, coverage: complete ? "complete" : "partial", submissions: events,
     });
+  }
+
+  function compareSubmissions(a, b) {
+    return b.date.localeCompare(a.date) || Number(a.accepted === null) - Number(b.accepted === null) ||
+      Number(a.accepted) - Number(b.accepted) ||
+      (a.result || "").localeCompare(b.result || "");
+  }
+
+  function normalizeSubmissions(values) {
+    if (!Array.isArray(values)) return [];
+    const submissions = [];
+    for (const value of values.slice(0, maxActivity)) {
+      const date = calendarDay(value?.date) || timestamp(value?.at).slice(0, 10);
+      const result = submissionResults.get(text(value?.result, 80).toLowerCase());
+      if (!date || (!result && value.accepted !== null && typeof value.accepted !== "boolean")) continue;
+      submissions.push({ date, accepted: result ? result === "Accepted" : value.accepted,
+        ...(result ? { result } : {}) });
+    }
+    return submissions.sort(compareSubmissions);
   }
 
   function normalizeEntry(value) {
     const slug = text(value?.slug, 160).toLowerCase();
     const title = text(value?.title, 200);
     if (!slugPattern.test(slug) || !title || /[\u0000-\u001f\u007f]/.test(title)) return null;
+    const submissions = normalizeSubmissions(value.submissions);
     const activity = mergeDays([], value.activity);
     const sessions = [];
     if (Array.isArray(value.sessions)) {
@@ -83,17 +70,26 @@
     }
     const lastAccepted = typeof value.lastAccepted === "boolean" ? value.lastAccepted : null;
     const reportedSubmissions = count(value.reportedSubmissions);
-    const accepted = value.everAccepted === true || lastAccepted === true ||
+    const accepted = value.everAccepted === true || lastAccepted === true || submissions.some((entry) => entry.accepted) ||
       activity.some((day) => day.accepted) || sessions.some((session) => session.outcome === "accepted");
-    const verifiedOutcomes = value.coverage === "complete" && reportedSubmissions > 0 &&
-      activity.reduce((total, day) => total + day.submissions, 0) === reportedSubmissions;
-    const coverage = verifiedOutcomes ? "complete" : activity.length || sessions.length ? "partial" : "summary";
-    const everAccepted = accepted ? true : value.everAccepted === false || verifiedOutcomes ? false : null;
+    const observedCount = activity.length
+      ? getActivity({ submissions, activity }).reduce((total, day) => total + day.submissions, 0)
+      : submissions.length;
+    const hasCompleteRows = !submissions.length || submissions.length === reportedSubmissions;
+    const completeCoverage = value.coverage === "complete" && reportedSubmissions > 0 &&
+      observedCount === reportedSubmissions && hasCompleteRows;
+    const coverage = completeCoverage ? "complete" : observedCount || sessions.length ? "partial" : "summary";
+    const allVerdictsKnown = completeCoverage && submissions.every((row) => row.accepted !== null);
+    const everAccepted = accepted ? true : value.everAccepted === false || allVerdictsKnown ? false : null;
     return {
       slug, title, url: `https://leetcode.com/problems/${slug}/`,
       difficulty: ["Easy", "Medium", "Hard"].includes(value.difficulty) ? value.difficulty : "",
-      lastSubmitted: calendarDay(value.lastSubmitted), lastAccepted, everAccepted, reportedSubmissions,
-      capturedAt: timestamp(value.capturedAt), coverage, activity, sessions,
+      lastSubmitted: completeCoverage && submissions.length ? submissions[0].date : calendarDay(value.lastSubmitted),
+      lastAccepted, everAccepted, reportedSubmissions,
+      capturedAt: timestamp(value.capturedAt), coverage, submissions,
+      // Older extension captures and backups contain summaries rather than submission rows.
+      ...(activity.length ? { activity } : {}),
+      ...(sessions.length ? { sessions } : {}),
     };
   }
 
@@ -113,6 +109,61 @@
     return [...days.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, maxActivity);
   }
 
+  function getActivity(entry) {
+    const days = new Map();
+    for (const submission of entry.submissions) {
+      const day = days.get(submission.date) || { date: submission.date, submissions: 0, accepted: false };
+      day.submissions += 1;
+      day.accepted ||= submission.accepted === true;
+      days.set(submission.date, day);
+    }
+    return mergeDays(entry.activity, [...days.values()]);
+  }
+
+  function mergeSubmissions(older, newer) {
+    const buckets = new Map();
+    const dateCounts = new Map();
+    for (const [index, snapshot] of [older, newer].entries()) {
+      for (const { date, accepted, result } of snapshot) {
+        const counts = dateCounts.get(date) || [0, 0];
+        counts[index] += 1;
+        dateCounts.set(date, counts);
+        if (accepted === null) continue;
+        const key = `${date}:${accepted}`;
+        const bucket = buckets.get(key) || { date, accepted, counts: [0, 0], results: new Map() };
+        bucket.counts[index] += 1;
+        if (result) {
+          const counts = bucket.results.get(result) || [0, 0];
+          counts[index] += 1;
+          bucket.results.set(result, counts);
+        }
+        buckets.set(key, bucket);
+      }
+    }
+    const submissions = [];
+    const knownByDate = new Map();
+    for (const { date, accepted, counts, results } of buckets.values()) {
+      let detailed = 0;
+      // A partial scan can establish how many identical rows were seen but cannot identify them across scans.
+      for (const [result, observed] of results) {
+        const total = Math.max(...observed);
+        for (let index = 0; index < total; index += 1) submissions.push({ date, accepted, result });
+        detailed += total;
+      }
+      // Older rows with a generic acceptance flag can overlap the exact verdicts above.
+      const total = Math.max(detailed, ...counts);
+      for (let index = detailed; index < total; index += 1) submissions.push({ date, accepted });
+      knownByDate.set(date, (knownByDate.get(date) || 0) + total);
+    }
+    // A dated row with an unavailable verdict can overlap a known verdict from another scan.
+    for (const [date, counts] of dateCounts) {
+      for (let index = knownByDate.get(date) || 0; index < Math.max(...counts); index += 1) {
+        submissions.push({ date, accepted: null });
+      }
+    }
+    return submissions.sort(compareSubmissions).slice(0, maxActivity);
+  }
+
   function mergeEntries(current, incoming) {
     const bySlug = new Map();
     for (const records of [current, incoming]) {
@@ -127,18 +178,17 @@
         }
         const newer = entry.capturedAt >= old.capturedAt ? entry : old;
         const older = newer === entry ? old : entry;
-        const activity = newer.coverage === "complete" ? newer.activity : mergeDays(older.activity, newer.activity);
-        const olderDetailsStillComplete = older.coverage === "complete" &&
+        const completeRows = newer.coverage === "complete" && newer.submissions.length > 0;
+        const submissions = completeRows ? newer.submissions : mergeSubmissions(older.submissions, newer.submissions);
+        const activity = completeRows ? [] : mergeDays(older.activity, newer.activity);
+        const olderDetailsStillComplete = older.coverage === "complete" && newer.coverage === "summary" &&
           newer.reportedSubmissions === older.reportedSubmissions &&
-          newer.lastSubmitted === older.lastSubmitted && newer.lastAccepted === older.lastAccepted &&
-          activity.reduce((total, day) => total + day.submissions, 0) === newer.reportedSubmissions;
-        const timed = newer.sessions.length ? newer.sessions : older.sessions;
-        bySlug.set(entry.slug, {
-          ...newer, coverage: newer.coverage === "complete" || olderDetailsStillComplete ? "complete" :
-            activity.length || timed.length ? "partial" : "summary",
+          newer.lastSubmitted === older.lastSubmitted && newer.lastAccepted === older.lastAccepted;
+        bySlug.set(entry.slug, normalizeEntry({
+          ...newer, coverage: newer.coverage === "complete" || olderDetailsStillComplete ? "complete" : "partial",
           everAccepted: old.everAccepted === true || entry.everAccepted === true ? true : newer.everAccepted,
-          activity, sessions: timed,
-        });
+          submissions, activity, sessions: newer.sessions || older.sessions,
+        }));
       }
     }
     return [...bySlug.values()];
@@ -179,9 +229,16 @@
         entry.lastAccepted = outcomes.size === 1 ? outcomes.values().next().value : null;
         entry.reportedSubmissions = events.reduce((total, event) => total + (count(event.count) || 1), 0);
       }
-      return fromDetails(entry, events, { capturedAt });
+      const days = new Map();
+      for (const event of events) {
+        const day = days.get(event.date) || { date: event.date, submissions: 0, accepted: false };
+        day.submissions += count(event.count) || 1;
+        day.accepted ||= event.accepted;
+        days.set(event.date, day);
+      }
+      return normalizeEntry({ ...entry, activity: [...days.values()] });
     });
   }
 
-  return { fromDetails, fromLegacyRows, mergeEntries, normalizeEntry, timestamp, maxProblems };
+  return { fromDetails, fromLegacyRows, getActivity, mergeEntries, normalizeEntry, timestamp, maxProblems };
 });

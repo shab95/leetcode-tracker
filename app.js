@@ -1839,6 +1839,10 @@ async function performRemoteStateSave(stateSnapshot) {
       setSaveStatus("warning", "Another tab or device saved newer tracker data. Reload before saving again.");
       return { ok: false, conflict: true, revision: currentRevision };
     }
+    if (response.status === 413) {
+      setSaveStatus("warning", "This save exceeds the tracker’s size limit.");
+      return { ok: false, tooLarge: true, revision: currentRevision };
+    }
     if (!response.ok) throw new Error("Save failed");
 
     const result = await response.json();
@@ -9873,8 +9877,9 @@ function openLeetcodeImportReview(showGuide = false) {
   const history = showGuide ? [] : scan?.history || [...getLeetcodeHistory()]
     .sort((a, b) => b.lastSubmitted.localeCompare(a.lastSubmitted));
   const isGuide = !history.length;
-  const timed = history.flatMap((entry) => entry.sessions);
-  const dateOnly = history.filter((entry) => entry.activity.length && !entry.sessions.length).length;
+  const submissions = history.reduce((total, entry) => total + entry.submissions.length, 0);
+  const acceptedSubmissions = history.reduce((total, entry) => total + entry.submissions.filter((row) => row.accepted).length, 0);
+  const unavailableResults = history.reduce((total, entry) => total + entry.submissions.filter((row) => row.accepted === null).length, 0);
   const summaryOnly = history.filter((entry) => entry.coverage === "summary").length;
   const partial = history.filter((entry) => entry.coverage === "partial").length;
   const account = document.querySelector("#accountLabel")?.textContent?.trim();
@@ -9889,15 +9894,14 @@ function openLeetcodeImportReview(showGuide = false) {
   els.leetcodeImportDestination.hidden = isGuide;
   setLeetcodeImportError("");
   if (scan) {
-    els.leetcodeImportDestination.textContent = `Choose Save import to save this history summary to your DSA Tracker account${account ? ` (${account})` : ""}.`;
+    els.leetcodeImportDestination.textContent = `Choose Save import to add this history to your DSA Tracker account${account ? ` (${account})` : ""}.`;
   } else if (!isGuide) {
     els.leetcodeImportDestination.textContent = "Saved to your private tracker account.";
   }
   els.leetcodeImportSummary.hidden = isGuide;
   els.leetcodeImportSummary.innerHTML = isGuide ? "" : [
-    [history.length, scan ? "Problems" : "Saved problems"], [timed.length || "—", "Timed sessions"],
-    [timed.length ? timed.filter((session) => session.outcome === "accepted").length : "—", "Accepted timed sessions"],
-    [dateOnly, "Problems with dates only"],
+    [history.length, scan ? "Problems" : "Saved problems"], [submissions, "Submission records"],
+    [submissions ? acceptedSubmissions : "—", "Accepted submissions"], [summaryOnly, "Summary only"],
   ].map(([number, label]) => `<div><strong>${number}</strong><span>${label}</span></div>`).join("");
   els.applyLeetcodeImportBtn.hidden = !scan;
   els.applyLeetcodeImportBtn.disabled = !scan || settingsDataMutationInFlight;
@@ -9910,7 +9914,7 @@ function openLeetcodeImportReview(showGuide = false) {
         <strong>${scan?.pages ? `Scanned ${scan.pages} ${scan.pages === 1 ? "Progress page" : "Progress pages"}` : "Imported LeetCode activity"}</strong>
         ${summaryOnly ? `<span>We found a Progress summary for ${summaryOnly} ${summaryOnly === 1 ? "problem" : "problems"}.</span>` : ""}
         ${partial ? `<span>Some submission details were missing for ${partial} ${partial === 1 ? "problem" : "problems"}.</span>` : ""}
-        ${dateOnly ? "<span>Dates-only activity still shows up in your Library. Grouping submissions into sessions requires exact times.</span>" : ""}
+        ${unavailableResults ? `<span>LeetCode didn’t show ${unavailableResults === 1 ? "a result for 1 submission" : `results for ${unavailableResults} submissions`}.</span>` : ""}
         <span>Recommendations use reps you log in DSA Tracker.</span>
         ${scan?.stoppedBecause ? `<span>${escapeHtml(scan.stoppedBecause)}</span>` : ""}
       </div></div>` + history.map((entry) => `
@@ -9949,9 +9953,10 @@ async function applyLeetcodeProgressImport() {
   if (!result.ok) {
     trackerStateExtras = previous;
     els.applyLeetcodeImportBtn.disabled = false;
-    setLeetcodeImportError(result.conflict
-      ? "Another tab saved changes. Reload Settings and reopen the scan."
-      : "Could not save the import. The scan is still available.");
+    let message = "Could not save the import. The scan is still available.";
+    if (result.conflict) message = "Another tab saved changes. Reload Settings and reopen the scan.";
+    if (result.tooLarge) message = "This import exceeds the tracker’s save limit. The scan is still available.";
+    setLeetcodeImportError(message);
     els.leetcodeImportBody.scrollTop = 0;
     return;
   }
@@ -9969,11 +9974,8 @@ async function applyLeetcodeProgressImport() {
 }
 
 function leetcodeActivityLabel(entry) {
-  if (entry.sessions.length) {
-    const accepted = entry.sessions.filter((session) => session.outcome === "accepted").length;
-    return `${entry.sessions.length} timed ${entry.sessions.length === 1 ? "session" : "sessions"} · ${accepted} accepted`;
-  }
-  if (entry.activity.length) return `${entry.activity.length} ${entry.activity.length === 1 ? "day" : "days"} of dated activity`;
+  if (entry.submissions.length) return `${entry.submissions.length} ${entry.submissions.length === 1 ? "submission" : "submissions"} captured`;
+  if (entry.activity?.length) return `${entry.activity.length} ${entry.activity.length === 1 ? "day" : "days"} of dated activity`;
   return entry.reportedSubmissions
     ? `Progress summary · ${entry.reportedSubmissions} ${entry.reportedSubmissions === 1 ? "submission" : "submissions"} reported`
     : "Progress summary";
@@ -10013,32 +10015,46 @@ function openImportedLeetcodeProblem(slug) {
 }
 
 function renderLeetcodeActivity(entry) {
-  const labels = { accepted: "Accepted", "no-acceptance": "No acceptance recorded", unknown: "Outcome unknown" };
-  const timed = entry.sessions.slice().reverse().map((session) => `
-    <div class="history-row"><div><strong>${escapeHtml(formatDateTime(session.startedAt))}</strong>
-      <span>${session.startedAt === session.endedAt ? "" : `Through ${escapeHtml(formatDateTime(session.endedAt))} · `}${session.submissions} ${session.submissions === 1 ? "submission" : "submissions"}</span></div>
-      <div class="history-row-meta"><small>${labels[session.outcome]}</small></div></div>`);
-  const dated = entry.activity.map((day) => `
-    <div class="history-row"><div><strong>${escapeHtml(formatDate(day.date))}</strong>
-      <span>${day.submissions} ${day.submissions === 1 ? "submission" : "submissions"} · Date only</span></div>
-      <div class="history-row-meta"><small>${day.accepted ? "Accepted" : "No acceptance observed"}</small></div></div>`);
-  const detail = timed.length ? timed.join("") + (dated.length ? `<details class="leetcode-dated-activity"><summary>Show dated activity</summary>${dated.join("")}</details>` : "")
-    : dated.join("");
-  const submissionCount = entry.activity.reduce((total, day) => total + day.submissions, 0);
-  const coverage = entry.coverage === "summary"
-    ? "We found this problem’s Progress summary. Sessions need exact submission times."
-    : entry.coverage === "partial"
-      ? `This import captured ${submissionCount}${entry.reportedSubmissions > submissionCount ? ` of ${entry.reportedSubmissions} reported` : ""} ${submissionCount === 1 && entry.reportedSubmissions <= 1 ? "submission" : "submissions"}.`
-      : "";
-  const timing = timed.length ? leetcodeActivityLabel(entry) : dated.length ? "LeetCode gave us dates for these submissions. You’ll see them grouped by day." : "";
+  const activity = window.LeetcodeSessionHistory.getActivity(entry);
+  const resultLabel = ({ result, accepted }) => result || (accepted === null ? "Result unavailable" : accepted ? "Accepted" : "Not accepted");
+  const submissionsByDate = new Map();
+  for (const row of entry.submissions) {
+    if (!submissionsByDate.has(row.date)) submissionsByDate.set(row.date, []);
+    submissionsByDate.get(row.date).push(row);
+  }
+  const detail = activity.map((day) => {
+    const rows = submissionsByDate.get(day.date) || [];
+    const accepted = rows.filter((row) => row.accepted).length;
+    const unavailable = rows.filter((row) => row.accepted === null).length;
+    const completeDay = rows.length === day.submissions && (accepted > 0) === day.accepted;
+    let outcomes = day.accepted ? "Accepted that day" : "No acceptance observed";
+    if (completeDay) outcomes = rows.length === 1 ? resultLabel(rows[0]) :
+      `${accepted} accepted${unavailable ? ` · ${unavailable} unavailable` : ""}`;
+    const fullDate = formatDate(day.date, { includeYear: true });
+    const daySummary = `<span><strong>${escapeHtml(fullDate)}</strong>
+      <span>${day.submissions} ${day.submissions === 1 ? "submission" : "submissions"}</span></span>
+      <span class="history-row-meta"><small>${escapeHtml(outcomes)}</small></span>`;
+    if (!rows.length) return `<div class="history-row">${daySummary}</div>`;
+    return `<details class="leetcode-dated-activity"><summary class="history-row">${daySummary}</summary>
+      <ul role="list">${rows.map((row) => `<li><time datetime="${escapeAttr(row.date)}">${escapeHtml(fullDate)}</time>
+        <strong>${escapeHtml(resultLabel(row))}</strong></li>`).join("")}</ul></details>`;
+  }).join("");
+  const submissionCount = activity.reduce((total, day) => total + day.submissions, 0);
+  let coverage = "";
+  if (entry.reportedSubmissions && submissionCount > entry.reportedSubmissions) {
+    coverage = `Saved activity includes ${submissionCount} submissions. This differs from the latest Progress summary.`;
+  } else if (entry.coverage === "summary") {
+    coverage = "We found this problem’s Progress summary. Individual submission details were unavailable.";
+  } else if (entry.coverage === "partial") {
+    coverage = `The latest scan couldn’t verify every submission detail. Saved dated activity covers ${submissionCount}${entry.reportedSubmissions > submissionCount ? ` of ${entry.reportedSubmissions} reported` : ""} ${submissionCount === 1 && entry.reportedSubmissions <= 1 ? "submission" : "submissions"}.`;
+  }
   const acceptance = entry.everAccepted === true ? "Accepted at least once on LeetCode"
     : entry.everAccepted === false ? "No accepted submission found" : "";
   return `<section class="leetcode-history-panel">
     <div class="leetcode-history-heading"><h3>Imported from LeetCode</h3>
       <a class="library-external-link" href="${escapeAttr(entry.url)}" target="_blank" rel="noreferrer">Open on LeetCode ↗</a></div>
-    ${entry.reportedSubmissions ? `<p class="modal-copy">${entry.reportedSubmissions} total ${entry.reportedSubmissions === 1 ? "submission" : "submissions"} reported${entry.lastSubmitted ? ` · Last submitted ${escapeHtml(formatDate(entry.lastSubmitted))}` : ""}</p>` : ""}
+    ${entry.reportedSubmissions ? `<p class="modal-copy">${entry.reportedSubmissions} total ${entry.reportedSubmissions === 1 ? "submission" : "submissions"} reported${entry.lastSubmitted ? ` · Last submitted ${escapeHtml(formatDate(entry.lastSubmitted, { includeYear: true }))}` : ""}</p>` : ""}
     ${acceptance ? `<p class="modal-copy">${acceptance}</p>` : ""}
-    ${timing ? `<p class="modal-copy"><strong>${escapeHtml(timing)}</strong></p>` : ""}
     ${coverage ? `<p class="modal-copy">${escapeHtml(coverage)}</p>` : ""}
     ${detail}</section>`;
 }
@@ -10378,11 +10394,11 @@ function statusLabel(status) {
   return labels[status] || status;
 }
 
-function formatDate(value) {
+function formatDate(value, { includeYear = false } = {}) {
   const normalized = normalizeDate(value);
   const date = parseIsoDate(normalized);
   if (Number.isNaN(date.getTime())) return "Not set";
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}) }).format(date);
 }
 
 function formatDateTime(value) {

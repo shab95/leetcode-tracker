@@ -19,20 +19,20 @@ const firstPage = `
       <div>
         <div role="cell">2026.12.03</div>
         <div role="cell"><div><a href="/problems/synthetic-imported-problem/">123. Synthetic imported problem</a></div><div>Med.</div></div>
-        <div role="cell">Wrong Answer</div><div role="cell">4 <button title="Toggle Row Expanded" onclick="toggleDetails()"></button></div>
+        <div role="cell">table.undefined</div><div role="cell">4 <div title="Toggle Row Expanded" onclick="toggleDetails()"><svg width="12" height="12" aria-hidden="true"></svg></div></div>
       </div>
       <div id="detail" hidden>
         <div role="table">
           <div role="row"><div role="columnheader">Date</div><div role="columnheader">Result</div></div>
-          <div role="row" class="d1"><div role="cell"><time datetime="2026-12-04T00:00:00Z">2026.12.03</time></div><div role="cell">Wrong Answer</div></div>
-          <div role="row" class="d1"><div role="cell"><time datetime="2026-12-02T21:00:00Z">2026.12.02</time></div><div role="cell">Wrong Answer</div></div>
-          <div role="row" class="d2" hidden><div role="cell"><time datetime="2026-12-02T18:00:00Z">2026.12.02</time></div><div role="cell">Accepted</div></div>
-          <div role="row" class="d2" hidden><div role="cell"><time datetime="2026-12-01T20:00:00Z">2026.12.01</time></div><div role="cell">Wrong Answer</div></div>
+          <div role="row" class="d1"><div role="cell">2026.12.03</div><div role="cell">table.undefined</div></div>
+          <div role="row" class="d1"><div role="cell">2026.12.02</div><div role="cell">Output Limit Exceeded</div></div>
+          <div role="row" class="d2" hidden><div role="cell">2026.12.02</div><div role="cell">Accepted</div></div>
+          <div role="row" class="d2" hidden><div role="cell">2026.12.01</div><div role="cell">Runtime Error</div></div>
         </div>
         <nav>
           <button aria-label="prev" disabled onclick="setNestedPage(1)">‹</button>
           <span id="nestedPage">1/2</span>
-          <a aria-label="next" href="?page=1" onclick="setNestedPage(2); return false;">›</a>
+          <button aria-label="next" onclick="setNestedPage(2)">›</button>
         </nav>
       </div>
     </div>
@@ -52,7 +52,7 @@ const firstPage = `
     function setNestedPage(page) {
       document.querySelector('#nestedPage').textContent = page + '/2';
       document.querySelector('#detail button[aria-label="prev"]').disabled = page === 1;
-      document.querySelector('#detail a[aria-label="next"]').setAttribute('aria-disabled', page === 2);
+      document.querySelector('#detail button[aria-label="next"]').disabled = page === 2;
       setTimeout(() => {
         document.querySelectorAll('.d1').forEach(row => row.hidden = page !== 1);
         document.querySelectorAll('.d2').forEach(row => row.hidden = page !== 2);
@@ -86,11 +86,11 @@ const repeatedDates = `<div id="paged-detail">
 
 function makeProgressPage(number, changeFilter) {
   const pager = `<nav>
-    <a aria-label="prev" href="?page=${number - 1}" aria-disabled="${number === 1}">‹</a>
-    <a href="?page=1" aria-label="Page 1">1</a>
-    <a id="progress-next" aria-label="next" href="?page=${number + 1}${changeFilter && number === 2 ? "&difficulty=changed" : ""}" aria-disabled="${number === 4}">›</a>
+    <button aria-label="prev" onclick="location.href='?page=${number - 1}'" ${number === 1 ? "disabled" : ""}>‹</button>
+    <button onclick="location.href='?page=1'">1</button>
+    <button id="progress-next" aria-label="next" onclick="location.href='?page=${number + 1}${changeFilter && number === 2 ? "&difficulty=changed" : ""}'" ${number === 4 ? "disabled" : ""}>›</button>
   </nav>`;
-  const row = (slug, title) => `<div role="row"><div role="cell">2026.11.03</div><div role="cell">${number === 4 ? "" : '<svg class="fa-check" role="img"></svg>'}<a href="/problems/${slug}/">${title}</a> Easy</div><div role="cell">Wrong Answer</div><div role="cell">${number === 4 ? 3 : 2}</div>
+  const row = (slug, title) => `<div role="row"><div role="cell">${number === 2 ? "Mon" : "2026.11.03"}</div><div role="cell">${number === 4 ? "" : '<svg class="fa-check" role="img"></svg>'}<a href="/problems/${slug}/">${title}</a> Easy</div><div role="cell">Wrong Answer</div><div role="cell">${number === 4 ? 3 : 2}</div>
     ${number === 4 ? repeatedDates : number === 3 ? `<div role="table">
       <div role="row"><div role="columnheader">Date</div><div role="columnheader">Result</div></div>
       <div role="row"><div role="cell">2026.11.03</div><div role="cell">Accepted</div></div>
@@ -111,7 +111,7 @@ test("the packaged extension captures multiple pages and safely imports to a hos
   let importEnabled = false;
   let changeFilter = false;
   let storePublished = false;
-  let failNextSave = false;
+  let nextSaveError = 0;
   try {
     const sourceDir = path.resolve(__dirname, "../../extension/leetcode-history");
     const sourceManifest = JSON.parse(await readFile(path.join(sourceDir, "manifest.json"), "utf8"));
@@ -155,9 +155,10 @@ test("the packaged extension captures multiple pages and safely imports to a hos
       }
       if (url.origin !== settingsOrigin) return route.abort();
 
-      if (failNextSave && url.pathname === "/api/state" && route.request().method() === "POST") {
-        failNextSave = false;
-        return route.fulfill({ status: 503, body: "Temporary outage" });
+      if (nextSaveError && url.pathname === "/api/state" && route.request().method() === "POST") {
+        const status = nextSaveError;
+        nextSaveError = 0;
+        return route.fulfill({ status });
       }
       // Intercept the real destination with an isolated hosted server and synthetic session.
       const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
@@ -182,25 +183,40 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await tracker.goto(progressUrl.replace("page=1", "page=4"));
     await tracker.bringToFront();
     await popup.locator("#captureBtn").evaluate((button) => button.click());
-    await expect(popup.locator("#statusText")).toContainText("Scanned 4 problems across 4 pages. 2 timed sessions · 2 problems with dates only.", { timeout: 15_000 });
+    await expect(popup.locator("#statusText")).toContainText("Scanned 4 problems across 4 pages. Captured 9 submissions.", { timeout: 15_000 });
     await expect(popup.locator("#statusText")).toContainText("Some details were missing for 1 problem.");
     await expect(popup.getByRole("button", { name: "Review in DSA Tracker" })).toBeVisible();
     const storedCapture = () => popup.evaluate(async () => (await LeetcodeCaptureStorage.read()).capture);
     const capture = await storedCapture();
     const candidate = capture.history.find((entry) => entry.slug === "synthetic-imported-problem");
-    expect(candidate).toMatchObject({ lastAccepted: false, everAccepted: true });
+    expect(candidate).toMatchObject({ lastSubmitted: "2026-12-03", lastAccepted: null, everAccepted: true, coverage: "complete" });
+    const monday = await tracker.evaluate(() => {
+      const date = new Date();
+      date.setDate(date.getDate() - ((date.getDay() + 6) % 7 || 7));
+      return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+    });
     expect(capture.history.find((entry) => entry.slug === "two-sum")).toMatchObject({
-      lastAccepted: false, everAccepted: true, coverage: "summary", activity: [],
+      lastSubmitted: monday, lastAccepted: false, everAccepted: true, coverage: "summary", submissions: [],
     });
     expect(capture.history.find((entry) => entry.slug === "example-later")).toMatchObject({
       lastAccepted: false, everAccepted: true, coverage: "complete",
-      activity: [{ date: "2026-11-03", accepted: true, submissions: 2 }], sessions: [],
+      submissions: [{ date: "2026-11-03", accepted: false, result: "Wrong Answer" }, { date: "2026-11-03", accepted: true, result: "Accepted" }],
     });
     expect(capture.history.find((entry) => entry.slug === "same-date-pages")).toMatchObject({
       lastAccepted: false, everAccepted: true, coverage: "complete",
-      activity: [{ date: "2026-11-03", accepted: true, submissions: 3 }], sessions: [],
+      submissions: [
+        { date: "2026-11-03", accepted: false, result: "Wrong Answer" },
+        { date: "2026-11-03", accepted: false, result: "Wrong Answer" },
+        { date: "2026-11-03", accepted: true, result: "Accepted" },
+      ],
     });
-    expect(candidate.sessions.map(({ outcome, submissions }) => [outcome, submissions])).toEqual([["accepted", 3], ["no-acceptance", 1]]);
+    expect(candidate.submissions).toEqual([
+      { date: "2026-12-03", accepted: null },
+      { date: "2026-12-02", accepted: false, result: "Output Limit Exceeded" },
+      { date: "2026-12-02", accepted: true, result: "Accepted" },
+      { date: "2026-12-01", accepted: false, result: "Runtime Error" },
+    ]);
+    expect(candidate.sessions).toBeUndefined();
     expect(candidate.difficulty).toBe("Medium");
     expect(capture.stoppedBecause).toBe("");
     expect(await popup.getByRole("button", { name: "Review on this device" }).count()).toBe(0);
@@ -276,10 +292,11 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     const summaryCount = (label) => review.locator(".leetcode-import-summary > div")
       .filter({ has: tracker.getByText(label, { exact: true }) }).locator("strong");
     await expect(summaryCount("Problems")).toHaveText("4");
-    await expect(summaryCount("Timed sessions")).toHaveText("2");
-    await expect(summaryCount("Accepted timed sessions")).toHaveText("1");
-    await expect(summaryCount("Problems with dates only")).toHaveText("2");
-    await expect(review.getByText(/save this history summary to your DSA Tracker account.*invited@example.test/)).toBeVisible();
+    await expect(summaryCount("Submission records")).toHaveText("9");
+    await expect(summaryCount("Accepted submissions")).toHaveText("3");
+    await expect(summaryCount("Summary only")).toHaveText("1");
+    await expect(review.getByText("LeetCode didn’t show a result for 1 submission.")).toBeVisible();
+    await expect(review.getByText(/add this history to your DSA Tracker account.*invited@example.test/)).toBeVisible();
     await expect(review.getByText("Synthetic imported problem", { exact: true })).toHaveCount(1);
     expect(await storedCapture()).toEqual(capture);
     const original = await readHostedState(tracker);
@@ -289,7 +306,13 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     expect(await storedCapture()).toEqual(capture);
     await send();
 
-    failNextSave = true;
+    nextSaveError = 413;
+    await review.getByRole("button", { name: "Save import" }).click();
+    await expect(review.getByText("This import exceeds the tracker’s save limit. The scan is still available.")).toBeVisible();
+    expect(await storedCapture()).toEqual(capture);
+    expect((await readHostedState(tracker)).leetcodeImportHistory).toBeUndefined();
+
+    nextSaveError = 503;
     await review.getByRole("button", { name: "Save import" }).click();
     await expect(review.getByText("Could not save the import. The scan is still available.")).toBeVisible();
     expect(await storedCapture()).toEqual(capture);
@@ -319,9 +342,9 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await tracker.getByRole("button", { name: "View saved history" }).click();
     await expect(review.getByRole("heading", { name: "Saved LeetCode history" })).toBeVisible();
     await expect(summaryCount("Saved problems")).toHaveText("4");
-    await expect(summaryCount("Timed sessions")).toHaveText("2");
-    await expect(summaryCount("Accepted timed sessions")).toHaveText("1");
-    await expect(summaryCount("Problems with dates only")).toHaveText("2");
+    await expect(summaryCount("Submission records")).toHaveText("9");
+    await expect(summaryCount("Accepted submissions")).toHaveText("3");
+    await expect(summaryCount("Summary only")).toHaveText("1");
     await expect(review.getByRole("button", { name: "Save import" })).toBeHidden();
     await expect(review.getByRole("link", { name: "Open Library" })).toBeInViewport();
     await review.getByRole("link", { name: "Open Library" }).click();
@@ -335,13 +358,28 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await tracker.getByRole("button", { name: candidate.title, exact: true }).click();
     const detail = tracker.locator("#importedLeetcodeProblemDialog");
     await expect(detail.getByText(/4 total submissions reported/)).toBeVisible();
-    await expect(detail.getByText("2 timed sessions · 1 accepted")).toBeVisible();
-    await expect(detail.getByText("No acceptance recorded", { exact: true })).toBeVisible();
+    await expect(detail.getByText("1 accepted", { exact: true })).toBeVisible();
+    const runtimeDate = detail.locator("summary.history-row").filter({ hasText: "Dec 1, 2026" });
+    await expect(runtimeDate).toContainText("Runtime Error");
+    await runtimeDate.click();
+    const runtimeError = detail.getByRole("listitem").filter({ hasText: "Runtime Error" });
+    await expect(runtimeError.locator("time")).toHaveAttribute("datetime", "2026-12-01");
+    await expect(runtimeError.locator("strong")).toHaveText("Runtime Error");
+    const unknownDate = detail.locator("summary.history-row").filter({ hasText: "Dec 3, 2026" });
+    await unknownDate.click();
+    await expect(detail.getByRole("listitem").filter({ hasText: "Result unavailable" }).locator("time"))
+      .toHaveAttribute("datetime", "2026-12-03");
     await detail.getByRole("button", { name: "Done" }).click();
     await tracker.getByRole("button", { name: "Example later", exact: true }).click();
-    await expect(detail.getByText(/LeetCode gave us dates for these submissions/)).toBeVisible();
     await expect(detail.getByText("Accepted at least once on LeetCode", { exact: true })).toBeVisible();
-    await expect(detail.getByText("2 submissions · Date only", { exact: true })).toHaveCount(1);
+    const dateRow = detail.locator("summary.history-row").filter({ hasText: "2 submissions" });
+    await expect(dateRow).toContainText("1 accepted");
+    await expect(detail.getByRole("listitem").first()).toBeHidden();
+    await dateRow.press("Enter");
+    await expect(detail.getByRole("listitem").locator("strong")).toHaveText(["Wrong Answer", "Accepted"]);
+    await expect(detail.getByRole("listitem").first()).toBeVisible();
+    await dateRow.press("Space");
+    await expect(detail.getByRole("listitem").first()).toBeHidden();
     await detail.getByRole("button", { name: "Done" }).click();
     await tracker.locator("#listFilter").selectOption("neetcode250");
     await tracker.getByRole("button", { name: "Two Sum", exact: true }).click();
@@ -360,7 +398,9 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await expect.poll(storedCapture).toBeUndefined();
     const repeated = await readHostedState(tracker);
     expect(repeated.leetcodeImportHistory).toHaveLength(4);
-    expect(repeated.leetcodeImportHistory.find((entry) => entry.slug === candidate.slug).sessions).toEqual(candidate.sessions);
+    for (const entry of capture.history) {
+      expect(repeated.leetcodeImportHistory.find(({ slug }) => slug === entry.slug).submissions).toEqual(entry.submissions);
+    }
 
     changeFilter = true;
     await tracker.goto(progressUrl);

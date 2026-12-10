@@ -18,9 +18,9 @@ Saving an import requires a signed-in DSA Tracker account with import enabled.
 ## What gets saved?
 
 - The scan reads your signed-in LeetCode Progress tab and opens its submission lists. Your LeetCode password, cookies, and submitted code stay in LeetCode.
-- Chrome prepares the practice summary on your device. It includes problem titles and links, dates, counts, and whether you got an acceptance. Your pending scan stays in Chrome until you replace it or the tracker confirms it was saved.
-- When LeetCode shows exact times, submissions to the same problem stay in one session until there’s a gap longer than 24 hours. Dates-only entries appear as dated activity in the Library. Recommendations use reps you log in DSA Tracker.
-- **Review in DSA Tracker** opens a preview in the tracker tab. **Save import** on the website saves the practice summary to your private tracker account. The extension has no analytics or AI integrations. The shared catalog holds public problem titles and URLs, while your history is saved to your account.
+- Chrome scans problem details and the dates and results shown in Progress. A complete rescan refreshes the problem’s submission history. Partial scans keep the highest count seen for each date and result. Your pending scan stays in Chrome until you replace it or the tracker confirms it was saved.
+- The Library groups submissions by date and shows a Progress summary when submission details are unavailable. Dated submissions with missing or unreadable verdicts show as **Result unavailable**. Recommendations use reps you log in DSA Tracker.
+- **Review in DSA Tracker** opens a preview in the tracker tab. **Save import** on the website saves the history to your private tracker account. The extension has no analytics or AI integrations. The shared catalog holds public problem titles and URLs, while your history is saved to your account.
 
 ## See how it works
 

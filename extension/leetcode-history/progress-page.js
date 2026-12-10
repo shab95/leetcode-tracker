@@ -101,9 +101,8 @@ async function readLeetcodeProgressPage(action = "", expectedPage = null) {
       for (let steps = 0; steps < 100; steps += 1) {
         events.push(...detail.events);
         if (!enabled(detail.next)) {
-          const ids = events.map((event) => event?.id).filter(Boolean);
           return { events, complete: readFromStart && expectedCount > 0 && events.length === expectedCount &&
-            events.every(Boolean) && new Set(ids).size === ids.length };
+            events.every(Boolean) };
         }
         detail.next.click();
         detail = await waitForDetails(row, detail, 1);
@@ -131,17 +130,10 @@ async function readLeetcodeProgressPage(action = "", expectedPage = null) {
       const renderedCells = detailRows.map((detailRow) => cellsOf(detailRow, detail).map(text));
       const events = detailRows.map((detailRow) => {
         const cells = cellsOf(detailRow, detail);
-        const dateCell = cells[dateColumn];
-        const machineTime = dateCell?.querySelector("time[datetime]")?.getAttribute("datetime") || "";
-        const time = machineTime || text(dateCell);
-        const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?:\:\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(time) &&
-          Number.isFinite(Date.parse(time)) ? time : "";
-        const date = readDay(text(dateCell)) || at.slice(0, 10);
+        const date = readDay(text(cells[dateColumn]));
         const verdict = readVerdict(cells[resultColumn]);
-        if (!date || !verdict) return null;
-        const link = cells[resultColumn]?.querySelector('a[href*="/submissions/"]');
-        const id = /\/submissions\/(\d+)\/?$/.exec(link?.pathname || "")?.[1] || "";
-        return { date, at, id, accepted: /^accepted$/i.test(verdict) };
+        if (!date) return null;
+        return verdict ? { date, result: verdict } : { date, accepted: null };
       });
       return { prev, next, pageIndex, pageCount, events, rows: detailRows,
         fingerprint: JSON.stringify([renderedCells, events]) };
@@ -232,9 +224,11 @@ async function readLeetcodeProgressPage(action = "", expectedPage = null) {
 
   function readDay(value) {
     const relative = /^(today|yesterday|(\d+) days? ago)$/i.exec(value);
-    if (relative) {
+    const weekday = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(value.toLowerCase());
+    if (relative || weekday >= 0) {
       const date = new Date(today);
-      const days = /^today$/i.test(relative[1]) ? 0 : Number(relative[2] || 1);
+      const days = relative ? (/^today$/i.test(relative[1]) ? 0 : Number(relative[2] || 1)) :
+        (today.getDay() - weekday + 7) % 7 || 7;
       if (days > 36_600) return "";
       date.setDate(date.getDate() - days);
       return formatDay(date);

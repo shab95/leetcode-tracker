@@ -63,15 +63,11 @@ async function reviewCapture() {
 
 function captureSummary({ rows, history, pages, skipped = 0, partialProblems = 0, stoppedBecause }) {
   if (history?.length) {
-    const sessionCount = history.reduce((sum, entry) => sum + entry.sessions.length, 0);
-    const datedCount = history.filter((entry) => entry.activity.length && !entry.sessions.length).length;
-    const details = [
-      sessionCount ? `${sessionCount} timed ${sessionCount === 1 ? "session" : "sessions"}` : "",
-      datedCount ? `${datedCount} ${datedCount === 1 ? "problem" : "problems"} with dates only` : "",
-    ].filter(Boolean).join(" · ");
+    const submissions = history.reduce((sum, entry) => sum + (entry.submissions?.length || 0), 0);
+    const details = submissions ? ` Captured ${submissions} ${submissions === 1 ? "submission" : "submissions"}.` : "";
     const partial = partialProblems ? ` Some details were missing for ${partialProblems} ${partialProblems === 1 ? "problem" : "problems"}.` : "";
     const pageText = pages ? ` across ${pages} ${pages === 1 ? "page" : "pages"}` : "";
-    return `Scanned ${history.length} ${history.length === 1 ? "problem" : "problems"}${pageText}.${details ? ` ${details}.` : ""}${partial}${stoppedBecause ? ` ${stoppedBecause}` : ""}`;
+    return `Scanned ${history.length} ${history.length === 1 ? "problem" : "problems"}${pageText}.${details}${partial}${stoppedBecause ? ` ${stoppedBecause}` : ""}`;
   }
   const titles = new Set(rows.map((row) => row.slug || row.title)).size;
   const detailCount = rows

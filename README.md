@@ -148,7 +148,8 @@ Older JSON backups can contain historical CSV imports. Those rows remain prior e
 a real grade is recorded. The Chrome extension adds separate LeetCode history to the Library.
 Tracker reps drive recommendations, Minimum Practice, Friend Pulse, leaderboards, and mastery.
 
-The import preview shows which problems have dated activity or timed sessions. In Practice V2,
+The import preview shows captured submissions and how many were accepted. The Library groups
+submissions by date. In Practice V2,
 `Assessment pending` includes imported problems with no tracker grade. The recommendation uses
 tracker practice evidence and the study list selection. After saving a rep, choose `Do another rep`
 to get the next recommendation.
@@ -169,7 +170,7 @@ the schedule immediately because they reveal weakness.
 1. Add [DSA Tracker LeetCode Import](https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige) to desktop Chrome.
 2. Sign in to LeetCode, open **Progress**, then choose **Scan my history** in the extension.
 3. Choose **Review in DSA Tracker**. Sign in to your hosted tracker account if prompted, then reopen the extension to review the scan.
-4. Choose **Save import** to add the summary to your Library.
+4. Choose **Save import** to add the history to your Library.
 
 Your LeetCode credentials and submitted code stay in LeetCode. Importing saves practice history in the hosted tracker. Reps logged in DSA Tracker guide recommendations.
 

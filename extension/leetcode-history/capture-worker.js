@@ -112,7 +112,7 @@ async function captureProgress(tabId) {
       const entry = LeetcodeSessionHistory.fromDetails(problem, detail.events.filter(Boolean), { complete: detail.complete, capturedAt });
       if (entry) history.set(problem.slug, entry);
       scanned.add(problem.slug);
-      if (!detail.complete) partialProblems += 1;
+      if (entry?.coverage !== "complete") partialProblems += 1;
       scannedProblems += 1;
       await saveStatus({ running: true,
         message: `Reading submission history · ${scannedProblems} ${scannedProblems === 1 ? "problem" : "problems"} checked · Progress page ${visited.size}` });

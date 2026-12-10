@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DSA Tracker LeetCode Import",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "Bring your LeetCode practice history into DSA Tracker.",
   "icons": {
     "16": "icons/icon-16.png",

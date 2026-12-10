@@ -9,31 +9,49 @@ const { loadStudyCatalog } = require("../study-catalog");
 const problem = { slug: "fizz-buzz", title: "Fizz Buzz", reportedSubmissions: 4 };
 const capturedAt = "2026-12-07T12:00:00Z";
 
-test("sessions roll over only after a gap greater than 24 hours", () => {
+test("captures date and verdict while dropping unrelated fields", () => {
   const entry = history.fromDetails(problem, [
-    { at: "2026-12-01T20:00:00Z", id: "123" },
-    { at: "2026-12-02T20:00:00Z" },
-    { at: "2026-12-03T20:00:00Z", accepted: true },
-    { at: "2026-12-04T20:00:00.001Z" },
-    { at: "2026-12-01T20:00:00Z", id: "123" },
+    { date: "2026-12-01", result: "Wrong Answer", id: "123", at: "2026-12-02T02:00:00Z", code: "private source" },
+    { date: "2026-12-02", result: "Wrong Answer" },
+    { date: "2026-12-02", result: "Wrong Answer" },
+    { date: "2026-12-02", result: "Accepted" },
   ], { complete: true, capturedAt });
-  assert.deepEqual(entry.sessions.map(({ submissions, outcome }) => [submissions, outcome]),
-    [[3, "accepted"], [1, "no-acceptance"]]);
-  assert.equal(JSON.stringify(entry).includes("123"), false);
+  assert.equal(entry.coverage, "complete");
+  assert.equal(entry.lastSubmitted, "2026-12-02");
+  assert.deepEqual(entry.submissions, [
+    { date: "2026-12-02", accepted: false, result: "Wrong Answer" },
+    { date: "2026-12-02", accepted: false, result: "Wrong Answer" },
+    { date: "2026-12-02", accepted: true, result: "Accepted" },
+    { date: "2026-12-01", accepted: false, result: "Wrong Answer" },
+  ]);
+  assert.equal(entry.sessions, undefined);
+  assert.equal(entry.activity, undefined);
 });
 
-test("date-only rows and interrupted scans do not invent timed sessions", () => {
-  const dateOnly = history.fromDetails(problem, [
-    { date: "2026-12-01" },
+test("daily activity is derived from date-only rows and incomplete captures remain partial", () => {
+  const entry = history.fromDetails(problem, [
+    { date: "2026-12-01", accepted: false },
     { date: "2026-12-01", accepted: true },
-    { date: "2026-12-02" },
+    { date: "2026-12-02", accepted: false },
+    { date: "invalid", accepted: null },
   ], { complete: true, capturedAt });
-  assert.equal(dateOnly.sessions.length, 0);
-  assert.equal(dateOnly.everAccepted, true);
-  assert.deepEqual(dateOnly.activity[1], { date: "2026-12-01", submissions: 2, accepted: true });
-  const partial = history.fromDetails(problem, [{ at: "2026-12-01T20:00:00Z" }], { capturedAt });
-  assert.equal(partial.coverage, "partial");
-  assert.deepEqual(partial.sessions, []);
+  assert.equal(entry.coverage, "partial");
+  assert.equal(entry.everAccepted, true);
+  assert.deepEqual(history.getActivity(entry), [
+    { date: "2026-12-02", submissions: 1, accepted: false },
+    { date: "2026-12-01", submissions: 2, accepted: true },
+  ]);
+});
+
+test("a complete capture keeps dated submissions without assuming their verdicts", () => {
+  const date = "2026-12-07";
+  const wrong = { date, result: "Wrong Answer" };
+  const unknown = { date, accepted: null };
+  const entry = history.fromDetails(problem, [wrong, wrong, unknown, unknown], { complete: true, capturedAt });
+  assert.equal(entry.coverage, "complete");
+  assert.equal(entry.everAccepted, null);
+  assert.deepEqual(entry.submissions.slice(2), [unknown, unknown]);
+  assert.deepEqual(history.getActivity(entry), [{ date, submissions: 4, accepted: false }]);
 });
 
 test("acceptance history is separate from the last verdict and survives a partial re-import", () => {
@@ -55,24 +73,26 @@ test("acceptance history is separate from the last verdict and survives a partia
   assert.equal(history.normalizeEntry({ ...summary, lastAccepted: true }).everAccepted, true);
 });
 
-test("a later full scan can close a session while partial scans preserve prior timed evidence", () => {
-  const start = { at: "2026-12-07T10:00:00Z" };
-  const first = history.fromDetails(problem, [start], { complete: true, capturedAt });
-  assert.equal(first.sessions[0].outcome, "unknown");
-  const later = history.fromDetails(problem, [
-    start, { at: "2026-12-07T14:00:00Z", accepted: true },
-  ], { complete: true, capturedAt: "2026-12-07T15:00:00Z" });
-  const partial = history.fromDetails(problem, [
-    { date: "2026-12-07", accepted: true },
-  ], { capturedAt: "2026-12-07T18:00:00Z" });
-  const [saved] = history.mergeEntries([first], [later, partial]);
-  assert.equal(saved.sessions[0].outcome, "accepted");
+test("partial scans preserve same-day multiplicity without summing repeat observations", () => {
+  const failed = { date: "2026-12-07", result: "Wrong Answer" };
+  const accepted = { date: "2026-12-07", result: "Accepted" };
+  const scan = (rows, time) => history.fromDetails(problem, rows, { capturedAt: time });
+  const earlier = scan([failed, accepted, failed], capturedAt);
+  assert.deepEqual(history.mergeEntries([earlier], [earlier]), [earlier]);
+
+  const partial = scan([failed, accepted], "2026-12-08T12:00:00Z");
+  const [saved] = history.mergeEntries([earlier], [partial]);
+  assert.deepEqual(saved.submissions, earlier.submissions);
   assert.equal(saved.coverage, "partial");
-  assert.equal(saved.sessions[0].submissions, 2);
   assert.deepEqual(history.mergeEntries([saved], [partial]), [saved]);
+
+  const repeated = scan([failed, failed, failed, accepted], "2026-12-09T12:00:00Z");
+  const [expanded] = history.mergeEntries([saved], [repeated]);
+  assert.deepEqual(expanded.submissions, repeated.submissions);
+  assert.deepEqual(history.mergeEntries([expanded], [repeated]), [expanded]);
 });
 
-test("a re-import with additional undetailed submissions marks coverage partial and preserves timed sessions", () => {
+test("a newer complete scan replaces older rows and an incomplete scan retains earlier details", () => {
   const summary = { ...problem, reportedSubmissions: 2, lastSubmitted: "2026-12-02", lastAccepted: true };
   const confirmed = history.fromDetails(summary, [
     { at: "2026-12-02T12:00:00Z", accepted: true },
@@ -86,8 +106,57 @@ test("a re-import with additional undetailed submissions marks coverage partial 
   });
   const [saved] = history.mergeEntries([confirmed], [updated]);
   assert.equal(saved.coverage, "partial");
-  assert.deepEqual(saved.activity, confirmed.activity);
-  assert.deepEqual(history.normalizeEntry(saved).sessions, confirmed.sessions);
+  assert.deepEqual(saved.submissions, confirmed.submissions);
+  const replacement = history.fromDetails(updated, [
+    { date: "2026-12-08", accepted: true }, { date: "2026-12-08", accepted: false }, { date: "2026-12-08", accepted: false },
+  ], { complete: true, capturedAt: "2026-12-09T12:00:00Z" });
+  assert.deepEqual(history.mergeEntries([saved], [replacement]), [replacement]);
+});
+
+test("partial scans preserve literal verdicts without duplicating generic older observations", () => {
+  const date = "2026-12-06";
+  const old = history.fromDetails(problem, [
+    { date, accepted: false }, { date, result: "Wrong Answer" },
+  ], { capturedAt });
+  const current = history.fromDetails(problem, [
+    { date, result: "Runtime Error" }, { date, result: "Wrong Answer" },
+  ], { capturedAt: "2026-12-08T12:00:00Z" });
+  const [saved] = history.mergeEntries([old], [current]);
+  assert.deepEqual(saved.submissions, [
+    { date, accepted: false, result: "Runtime Error" }, { date, accepted: false, result: "Wrong Answer" },
+  ]);
+  assert.deepEqual(history.mergeEntries([saved], [current]), [saved]);
+  const unlabeled = history.fromDetails(problem, [{ date, accepted: false }], {
+    capturedAt: "2026-12-09T12:00:00Z",
+  });
+  assert.deepEqual(history.mergeEntries([saved], [unlabeled])[0].submissions, saved.submissions);
+});
+
+test("partial scans reconcile unavailable verdicts without adding duplicate submissions", () => {
+  const date = "2026-12-07";
+  const wrong = { date, accepted: false, result: "Wrong Answer" };
+  const accepted = { date, accepted: true, result: "Accepted" };
+  const unknown = { date, accepted: null };
+  const older = history.fromDetails(problem, [wrong, unknown, unknown], { capturedAt });
+  const newer = history.fromDetails(problem, [wrong, accepted], { capturedAt: "2026-12-08T12:00:00Z" });
+  const [saved] = history.mergeEntries([older], [newer]);
+  assert.equal(saved.everAccepted, true);
+  assert.deepEqual(saved.submissions, [wrong, accepted, unknown]);
+  assert.deepEqual(history.mergeEntries([saved], [newer]), [saved]);
+});
+
+test("merged legacy activity cannot certify conflicting individual submissions as complete", () => {
+  const summary = { ...problem, reportedSubmissions: 2, lastSubmitted: "2026-12-01", lastAccepted: true };
+  const legacy = history.normalizeEntry({ ...summary, capturedAt, coverage: "complete", activity: [
+    { date: "2026-12-01", submissions: 2, accepted: true },
+  ] });
+  const partial = history.fromDetails(summary, [
+    { date: "2026-12-01", result: "Accepted" }, { date: "2026-11-01", result: "Wrong Answer" },
+  ], { capturedAt: "2026-12-08T12:00:00Z" });
+  const [saved] = history.mergeEntries([legacy], [partial]);
+  assert.equal(saved.coverage, "partial");
+  assert.equal(history.getActivity(saved).reduce((total, day) => total + day.submissions, 0), 3);
+  assert.equal(history.normalizeEntry({ ...saved, coverage: "complete" }).coverage, "partial");
 });
 
 test("older untagged captures keep dates, counts, and acceptance evidence", () => {
@@ -102,7 +171,7 @@ test("older untagged captures keep dates, counts, and acceptance evidence", () =
     { date: "2026-11-22", submissions: 1, accepted: false },
     { date: "2026-11-21", submissions: 3, accepted: true },
   ]);
-  assert.deepEqual(entry.sessions, []);
+  assert.deepEqual(entry.submissions, []);
 });
 
 test("an ambiguous legacy Progress summary keeps its date and total without attributing every submission to that day", () => {
@@ -114,13 +183,26 @@ test("an ambiguous legacy Progress summary keeps its date and total without attr
   assert.equal(entry.everAccepted, null);
   assert.equal(entry.lastAccepted, false);
   assert.equal(entry.coverage, "summary");
-  assert.deepEqual(entry.activity, []);
+  assert.deepEqual(history.getActivity(entry), []);
 
   const [confirmedDay] = history.fromLegacyRows([
     { ...problem, date: "2026-11-21", result: "Accepted", submissions: 2, observation: "submission-day" },
   ], capturedAt);
   assert.equal(confirmedDay.everAccepted, true);
   assert.deepEqual(confirmedDay.activity, [{ date: "2026-11-21", submissions: 2, accepted: true }]);
+});
+
+test("older summaries and timed records survive a rescan without becoming individual submissions", () => {
+  const date = "2026-12-01";
+  const sessions = [{ startedAt: `${date}T12:00:00.000Z`, endedAt: `${date}T13:00:00.000Z`, submissions: 4, outcome: "accepted" }];
+  const activity = [{ date, submissions: 4, accepted: true }];
+  const legacy = history.normalizeEntry({ ...problem, coverage: "complete", capturedAt, activity, sessions });
+  const partial = history.fromDetails(problem, [{ date, accepted: true }], { capturedAt: "2026-12-08T12:00:00Z" });
+  const [saved] = history.mergeEntries([legacy], [partial]);
+  assert.deepEqual(saved.sessions, sessions);
+  assert.deepEqual(saved.submissions, partial.submissions);
+  assert.deepEqual(history.getActivity(saved), activity);
+  assert.equal(saved.coverage, "partial");
 });
 
 test("the shared catalog deduplicates a canonical URL without sharing private activity", () => {
@@ -140,7 +222,7 @@ test("the shared catalog deduplicates a canonical URL without sharing private ac
     const catalog = loadStudyCatalog();
     const shared = { ...problem, url: "https://example.test/private", title: "Fizz Buzz" };
     const alice = history.fromDetails(shared, [{ date: "2026-12-01", accepted: true }], { capturedAt });
-    const bob = history.fromDetails(shared, [{ date: "2026-12-03" }], { capturedAt });
+    const bob = history.fromDetails(shared, [{ date: "2026-12-03", accepted: false }], { capturedAt });
     assert.equal(DbStore.saveUserState(db, 1, { ...createEmptyState(), leetcodeImportHistory: [alice] }, { catalog }).status, 200);
     assert.equal(DbStore.saveUserState(db, 2, { ...createEmptyState(), leetcodeImportHistory: [bob] }, { catalog }).status, 200);
     const rows = db.prepare("SELECT slug, title, url FROM leetcode_catalog").all().map((row) => ({ ...row }));

@@ -2443,15 +2443,69 @@ h3 {
   margin: 0;
 }
 
-.leetcode-history-heading p,
-.leetcode-dated-activity summary {
+.leetcode-history-heading p {
   color: var(--muted);
   font-size: 0.86rem;
 }
 
-.leetcode-dated-activity summary,
 .leetcode-history-link {
   cursor: pointer;
+}
+
+.leetcode-dated-activity > summary {
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.leetcode-dated-activity > summary::-webkit-details-marker {
+  display: none;
+}
+
+.leetcode-dated-activity > summary .history-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.leetcode-dated-activity > summary .history-row-meta::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.leetcode-dated-activity[open] > summary .history-row-meta::after {
+  transform: rotate(225deg);
+}
+
+.leetcode-dated-activity > ul {
+  margin: 0;
+  padding: 5px 11px 4px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  list-style: none;
+}
+
+.leetcode-dated-activity li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-block: 6px;
+}
+
+.leetcode-dated-activity li + li {
+  border-top: 1px solid var(--line);
+}
+
+.leetcode-dated-activity li strong {
+  color: var(--ink);
 }
 
 #problemLeetcodeHistory:not([hidden]) {
