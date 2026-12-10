@@ -132,3 +132,45 @@ test("a pattern problem missed twice keeps coming back until two spaced clean so
   ]);
   assert.notEqual(settled.public.problemId, "group-anagrams");
 });
+
+test("a missed approach is followed by a sibling problem in the same topic, not a redo", () => {
+  const result = recommend([
+    problem("group-anagrams", [grade("2026-12-01", "red", { blocker: "wrong-approach" })], { stage: 0, nextReview: "2026-12-02" }),
+  ]);
+  assert.notEqual(result.public.problemId, "group-anagrams");
+  assert.equal(result.private.v4Lane, "fresh");
+  assert.equal(result.private.topic.id, "arrays-and-hashing");
+  assert.ok(result.private.reasonCodes.includes("sibling-after-miss"));
+  assert.equal(result.public.difficulty, "Medium");
+});
+
+test("code that would not work is redone on the same problem", () => {
+  const result = recommend([
+    problem("group-anagrams", [grade("2026-12-01", "yellow", { blocker: "implementation" })], { stage: 0, nextReview: "2026-12-02" }),
+  ]);
+  assert.equal(result.public.problemId, "group-anagrams");
+  assert.equal(result.private.v4Lane, "repair");
+});
+
+test("old blocker answers are routed like their new equivalents", () => {
+  const strategy = recommend([
+    problem("group-anagrams", [grade("2026-12-01", "red", { blocker: "strategy" })], { stage: 0, nextReview: "2026-12-02" }),
+  ]);
+  assert.notEqual(strategy.public.problemId, "group-anagrams");
+  const syntax = recommend([
+    problem("group-anagrams", [grade("2026-12-01", "red", { blocker: "syntax-api" })], { stage: 0, nextReview: "2026-12-02" }),
+  ]);
+  assert.equal(syntax.public.problemId, "group-anagrams");
+});
+
+test("a second missed approach makes the problem stubborn, so it comes back", () => {
+  const result = recommend([
+    problem("group-anagrams", [
+      grade("2026-11-01", "red", { blocker: "no-start" }),
+      grade("2026-11-20", "red", { blocker: "wrong-approach" }),
+    ], { stage: 0, nextReview: "2026-11-21" }),
+  ]);
+  // The last rep was a check, so a fresh problem comes first; the stubborn problem waits in the review queue.
+  assert.equal(result.private.v4Lane, "fresh");
+  assert.ok(result.private.rankedCandidates.some((candidate) => candidate.problemId === "group-anagrams" || candidate.id === "group-anagrams"));
+});

@@ -55,7 +55,7 @@ test.describe("Manual backfill evidence", () => {
     await page.getByRole("button", { name: "Log past attempt" }).click();
     await page.locator("#backfillGrade").selectOption("yellow");
     await page.locator("#backfillAssistance").selectOption("hint");
-    await page.locator("#backfillBlocker").selectOption("strategy");
+    await page.locator("#backfillBlocker").selectOption("wrong-approach");
     await page.locator("#backfillGrade").selectOption("green");
     await page.locator("#backfillFriction").selectOption("implementation");
     await page.locator("#backfillSolutionQuality").selectOption("expected");

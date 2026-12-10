@@ -5644,6 +5644,7 @@ async function savePracticeV2Rep(event) {
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
     if (validation.errors.assistance) els.practiceV2Assistance?.focus();
     else if (validation.errors.blocker) els.practiceV2Blocker?.focus();
+    else if (validation.errors.note) els.practiceV2Note?.focus();
     else if (validation.errors.solutionQuality) els.practiceV2SolutionQuality?.focus();
     else if (validation.errors.elapsedMinutes) els.practiceV2Elapsed?.focus();
     else if (validation.errors.pickFeedback) els.practiceV2PickOtherInput?.focus();
@@ -8753,14 +8754,18 @@ function assistanceLabel(value) {
 function blockerLabel(value) {
   return ({
     unknown: "Blocker not recorded",
+    "no-start": "Didn’t know where to start",
+    "wrong-approach": "Approach was wrong or too slow",
+    "missing-trick": "Needed a trick",
+    other: "Other blocker",
     "getting-started": "Getting-started blocker",
     recognition: "Pattern recognition blocker",
     strategy: "Strategy blocker",
     optimization: "Optimal solution not found",
-    implementation: "Implementation blocker",
+    implementation: "Couldn’t get the code working",
     "syntax-api": "Syntax/API blocker",
     "edge-cases": "Edge-case blocker",
-    time: "Time blocker",
+    time: "Ran out of time",
     "time-management": "Time-management blocker",
     explanation: "Explanation blocker",
     none: "No blocker",

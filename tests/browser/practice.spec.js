@@ -286,7 +286,7 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2Error")).toContainText("Choose whether you used help");
   await page.getByLabel("Assistance used").selectOption("hint");
-  await page.locator("#practiceV2Blocker").selectOption("strategy");
+  await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
   await page.getByRole("radio", { name: "Bad pick", exact: true }).check();
   await page.getByRole("checkbox", { name: "Too time-consuming" }).check();
   await page.route("**/api/state", async (route) => {
@@ -300,7 +300,7 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   await page.unroute("**/api/state");
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
-    grade: "yellow", assistance: "hint", blocker: "strategy",
+    grade: "yellow", assistance: "hint", blocker: "wrong-approach",
     pickFeedback: { rating: "bad", reasons: ["too-time-consuming"] },
   }]);
 });
@@ -355,7 +355,7 @@ test("grading lets the user enter elapsed time against yellow and green target m
   await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue("25.25");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Assistance used").selectOption("hint");
-  await page.locator("#practiceV2Blocker").selectOption("strategy");
+  await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
   await page.locator(efficiency).selectOption("suboptimal");
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{

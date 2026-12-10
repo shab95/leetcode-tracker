@@ -88,7 +88,7 @@ test("stateful fuzzer preserves engine, migration, validation, and SQLite invari
     const grades = ["red", "yellow", "green"];
     const frictions = ["none", "implementation", "time-management"];
     const assistances = workflow.ASSISTANCE.filter((value) => value !== "none");
-    const blockers = [...workflow.BLOCKERS];
+    const blockers = workflow.BLOCKERS.filter((value) => value !== "other");
     const qualities = ["expected", "suboptimal", "brute-force"];
     const startDates = ["2026-03-05", "2026-10-29"];
 
@@ -405,7 +405,7 @@ test("2500-action multi-feature chaos test surfaces edge cases across goals, fam
     const grades = ["red", "yellow", "green"];
     const frictions = ["none", "implementation", "time-management"];
     const assistances = workflow.ASSISTANCE.filter((value) => value !== "none");
-    const blockers = [...workflow.BLOCKERS];
+    const blockers = workflow.BLOCKERS.filter((value) => value !== "other");
     const qualities = ["expected", "suboptimal", "brute-force"];
     const episodes = [
       { startDate: "2026-12-20", actions: 700, seedList: "" },

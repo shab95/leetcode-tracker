@@ -17,7 +17,7 @@ function snap(today){let dDrill=[],dRep=[],dOther=[];const topicLast=new Map();
  for(const p of state.problems){const h=(p.reviewHistory||[]).filter(e=>["red","yellow","green"].includes(e.grade)&&e.date<=today).sort((a,b)=>a.date<b.date?-1:1);if(!h.length)continue;
   const pl=catalog.match(p);const t=pl?.topic||p.topic;topicLast.set(t,h.at(-1).date>(topicLast.get(t)||"")?h.at(-1).date:topicLast.get(t));
   const last=h.at(-1);if(!p.nextReview||p.nextReview>today)continue;const od=diff(p.nextReview,today);
-  const struggled=h.some(e=>e.grade!=="green");if(last.grade!=="green")dRep.push(od);else if(kinds.kindFor(slugOf(p))==="drill"&&(which!=="v4"||struggled))dDrill.push(od);else dOther.push(od);}
+  const struggled=h.some(e=>e.grade!=="green");const missN=h.filter(e=>e.grade!=="green").length;const redo=!last.blocker||["implementation","syntax-api","edge-cases","explanation","unknown"].includes(last.blocker)||missN>=2||kinds.kindFor(slugOf(p))==="drill";if(last.grade!=="green"){if(which!=="v4"||redo)dRep.push(od);}else if(kinds.kindFor(slugOf(p))==="drill"&&(which!=="v4"||struggled))dDrill.push(od);else dOther.push(od);}
  const stale=[...topicLast.values()].filter(d=>diff(d,today)>14).length;
  return {dDrill:dDrill.length,maxDrill:Math.max(0,...dDrill),dRep:dRep.length,maxRep:Math.max(0,...dRep),dOtherGreen:dOther.length,topics:topicLast.size,staleTopics14d:stale};}
 let i=0;const lanes={},diffs={},titles=new Set();let fresh=0,freshGreen=0;
@@ -34,7 +34,7 @@ for(let d=0;d<days;d++){const today=add(start,d);
   if(!p){const pl=catalog.match(r.public);p={id:String(r.public.problemId),title:r.public.title,titleSlug:pl?.slug||problemSlug(r.public),url:r.public.url||"",topic:pl?.topic||"",difficulty:r.public.difficulty,patternId:pl?.patternId||"",stage:0,nextReview:"",completionCount:0,reviewHistory:[],listMemberships:pl?.listMemberships||[]};state.problems.push(p);}
   const sq=g==="green"?"expected":g==="yellow"?"suboptimal":"not-applicable";
   const t=S.getGradeTransition(g,Number(p.stage)||0,today,p.nextReview,{solutionQuality:sq});
-  p.reviewHistory.push({id:"sim"+i,date:today,occurredAt:now,createdAt:now,grade:g,taskType:r.private.taskType,attemptType:"review",assistance:g==="yellow"?"hint":"none",solutionQuality:sq,nextReview:t.nextReview,elapsedMinutes:20});
+  p.reviewHistory.push({id:"sim"+i,date:today,occurredAt:now,createdAt:now,grade:g,taskType:r.private.taskType,attemptType:"review",assistance:g==="yellow"?"hint":"none",blocker:g==="green"?null:(((i*40503)%100)<50?"wrong-approach":((i*40503)%100)<85?"implementation":"time"),solutionQuality:sq,nextReview:t.nextReview,elapsedMinutes:20});
   p.stage=t.newStage;p.nextReview=t.nextReview;p.lastGrade=g;p.lastReviewedAt=today;}
  if((d+1)%14===0)console.log("day",d+1,JSON.stringify(snap(add(start,d+1))));
 }

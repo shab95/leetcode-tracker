@@ -132,7 +132,7 @@ test("massive UI & state chaos test exercises every flow, state, theme, viewport
   const grades = ["red", "yellow", "green"];
   const frictions = ["none", "implementation", "syntax-api", "edge-cases"];
   const assistances = ["hint", "solution", "editorial", "ai"];
-  const blockers = ["getting-started", "strategy", "optimization", "implementation"];
+  const blockers = ["no-start", "wrong-approach", "missing-trick", "implementation", "time"];
   const energies = ["", "fresh", "mid", "tired"];
 
   let simMs = fixedTime.getTime();

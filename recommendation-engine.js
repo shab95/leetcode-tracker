@@ -1556,6 +1556,17 @@
   // - Solved problems that are not drills are never re-served on a timer.
   // Eligibility (cooldowns, Hard gate, familiarity, future rows) is shared with v3.
   // ---------------------------------------------------------------------------
+  // Where a miss goes next, from the learner's "what went wrong" answer (old answers included).
+  const V4_SIBLING_BLOCKERS = new Set(["no-start", "wrong-approach", "missing-trick", "other", "getting-started", "strategy", "optimization"]);
+  const V4_TIME_BLOCKERS = new Set(["time", "time-management"]);
+  function v4MissRoute(attempt) {
+    if (!attempt || !["red", "yellow"].includes(attempt.grade)) return "";
+    const blocker = String(attempt.blocker || "");
+    if (V4_SIBLING_BLOCKERS.has(blocker)) return "sibling";
+    if (V4_TIME_BLOCKERS.has(blocker)) return "time";
+    return "redo";
+  }
+
   function problemKindFor(candidate) {
     return problemKinds?.kindFor ? problemKinds.kindFor(candidate.slug) : "pattern";
   }
@@ -1575,11 +1586,23 @@
         topic.stage = Math.max(0, topic.stage - 1);
       }
       topic.lastActivity = maxDate(topic.lastActivity, attempt.date);
+      const route = v4MissRoute(attempt);
+      topic.pendingMiss = route === "sibling" || route === "time"
+        ? { route, date: attempt.date, difficulty: attempt.difficulty }
+        : null;
       topics.set(attempt.skillId, topic);
     }
     for (const topic of topics.values()) {
       topic.interval = V4_TOPIC_INTERVALS[topic.stage];
       topic.dueDate = addDaysDate(topic.lastActivity, topic.interval);
+      if (topic.pendingMiss) {
+        // A missed approach brings a sibling problem in this topic within 2 days; running out of time, the next day.
+        const followUp = addDaysDate(topic.pendingMiss.date, topic.pendingMiss.route === "time" ? 1 : 2);
+        if (followUp < topic.dueDate) {
+          topic.dueDate = followUp;
+          topic.interval = Math.max(1, dateDiffDays(topic.lastActivity, followUp));
+        }
+      }
       topic.overdueRatio = dateDiffDays(topic.dueDate, today) / topic.interval;
       topic.stable = topic.stage >= V4_STABLE_TOPIC_STAGE;
     }
@@ -1597,6 +1620,12 @@
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
     const stubborn = v4IsStubborn(candidate.problem);
     next.stubborn = stubborn;
+    if (candidate.lane === "repair" && kind !== "drill" && !stubborn && v4MissRoute(candidate.lastAttempt) !== "redo") {
+      // A missed approach, trick or time is practised through another problem in the topic instead.
+      next.eligible = false;
+      next.v4Excluded = "routed-to-sibling";
+      return next;
+    }
     if (candidate.lane === "retention" && kind !== "drill" && !stubborn && !candidate.goalContext) {
       next.eligible = false;
       next.v4Excluded = "solved-not-drill";
@@ -1688,7 +1717,12 @@
     }
 
     const stage = topics.get(topicId)?.stage ?? 0;
-    const preferred = v4PreferredDifficulties(stage);
+    const pendingMiss = topics.get(topicId)?.pendingMiss || null;
+    const preferred = pendingMiss
+      ? [pendingMiss.difficulty, ...(pendingMiss.route === "time" ? [] : ["Easy", "Medium"]), ...v4PreferredDifficulties(stage)]
+          .filter((value, index, list) => value && list.indexOf(value) === index)
+      : v4PreferredDifficulties(stage);
+    if (pendingMiss && reason === "topic-due") reason = pendingMiss.route === "time" ? "same-topic-after-time" : "sibling-after-miss";
     const pool = byTopic.get(topicId);
     const nonBasic = pool.filter((item) => item.kind !== "basic");
     const choices = (nonBasic.length ? nonBasic : pool).slice().sort((a, b) =>
