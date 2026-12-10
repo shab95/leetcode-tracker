@@ -1,0 +1,120 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+
+const engine = require("../recommendation-engine.js");
+const ProblemKinds = require("../data/problem-kinds.js");
+const { loadStudyCatalog } = require("../study-catalog.js");
+
+const CATALOG = loadStudyCatalog().catalog;
+const TODAY = "2026-12-03";
+const NOW = `${TODAY}T18:00:00.000Z`;
+
+function planned(slug) {
+  const entry = CATALOG.find((item) => item.slug === slug);
+  assert.ok(entry, `catalog has ${slug}`);
+  return entry;
+}
+
+function problem(slug, reviewHistory, overrides = {}) {
+  const plan = planned(slug);
+  return {
+    id: slug,
+    title: plan.title,
+    titleSlug: slug,
+    url: `https://leetcode.com/problems/${slug}/`,
+    difficulty: plan.difficulty,
+    topic: plan.topic,
+    listMemberships: plan.listMemberships,
+    stage: 1,
+    nextReview: "",
+    reviewHistory,
+    ...overrides,
+  };
+}
+
+function grade(date, gradeValue, extra = {}) {
+  return {
+    id: extra.id || `${date}-${gradeValue}-${Math.random().toString(36).slice(2, 7)}`,
+    date,
+    occurredAt: `${date}T15:00:00.000Z`,
+    grade: gradeValue,
+    assistance: gradeValue === "green" ? "none" : "hint",
+    solutionQuality: gradeValue === "green" ? "expected" : "suboptimal",
+    ...extra,
+  };
+}
+
+function recommend(problems) {
+  return engine.recommendNextRepV4({
+    today: TODAY,
+    now: NOW,
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems },
+    catalog: CATALOG,
+    studyListScope: "neetcode250",
+  });
+}
+
+test("problem kinds cover the NeetCode 250 with the four kinds", () => {
+  const kinds = Object.values(ProblemKinds.BY_SLUG);
+  assert.equal(kinds.length, 250);
+  assert.ok(kinds.every((kind) => ProblemKinds.KINDS.includes(kind)));
+  assert.equal(ProblemKinds.kindFor("reverse-linked-list"), "drill");
+  assert.equal(ProblemKinds.kindFor("not-a-catalog-problem"), "pattern");
+});
+
+test("a solved pattern problem is not re-served on a timer", () => {
+  const result = recommend([
+    problem("group-anagrams", [grade("2026-11-01", "green")], { stage: 2, nextReview: "2026-11-08" }),
+  ]);
+  assert.equal(result.algorithmVersion, engine.V4_ALGORITHM_VERSION);
+  assert.notEqual(result.public.problemId, "group-anagrams");
+  assert.equal(result.private.v4Lane, "fresh");
+});
+
+test("an overdue topic is served through an unseen problem in that topic", () => {
+  const result = recommend([
+    problem("group-anagrams", [grade("2026-11-01", "green")], { stage: 2, nextReview: "2026-11-08" }),
+  ]);
+  assert.equal(result.private.topic.id, "arrays-and-hashing");
+  assert.ok(result.private.reasonCodes.includes("topic-due"));
+  assert.notEqual(ProblemKinds.kindFor(planned(result.public.problemId.replace(/^planned-/, "")).slug), "basic");
+});
+
+test("a drill that has gone wrong before comes back when due", () => {
+  const result = recommend([
+    problem("reverse-linked-list", [grade("2026-11-01", "red"), grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
+  ]);
+  assert.equal(result.public.problemId, "reverse-linked-list");
+  assert.equal(result.private.v4Lane, "drill");
+});
+
+test("a drill that has never gone wrong is not scheduled", () => {
+  const result = recommend([
+    problem("reverse-linked-list", [grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
+  ]);
+  assert.notEqual(result.public.problemId, "reverse-linked-list");
+});
+
+test("a missed problem is redone once due", () => {
+  const result = recommend([
+    problem("group-anagrams", [grade("2026-11-30", "red")], { stage: 0, nextReview: "2026-12-01" }),
+  ]);
+  assert.equal(result.public.problemId, "group-anagrams");
+  assert.equal(result.private.v4Lane, "repair");
+});
+
+test("after a check, the next rep is a fresh problem", () => {
+  const result = recommend([
+    problem("group-anagrams", [grade("2026-11-28", "red"), grade("2026-12-02", "yellow")], { stage: 0, nextReview: "2026-12-02" }),
+    problem("top-k-frequent-elements", [grade("2026-11-30", "red")], { stage: 0, nextReview: "2026-12-01" }),
+  ]);
+  assert.equal(result.private.v4Lane, "fresh");
+});
+
+test("the most overdue topic wins the fresh pick", () => {
+  const result = recommend([
+    problem("valid-palindrome", [grade("2026-10-01", "green")], { stage: 2, nextReview: "2026-10-08" }),
+    problem("group-anagrams", [grade("2026-12-02", "green")], { stage: 2, nextReview: "2026-12-09" }),
+  ]);
+  assert.equal(result.private.topic.id, "two-pointers");
+});

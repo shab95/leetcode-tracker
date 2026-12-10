@@ -1,6 +1,7 @@
 (function initPracticeV2Engine(root, factory) {
   let hardLearningPaths = root?.HardLearningPaths;
   let catalogMemberships = root?.CatalogMemberships;
+  let problemKinds = root?.ProblemKinds;
   if (typeof module === "object" && module.exports && typeof require === "function") {
     catalogMemberships = require("./catalog-memberships.js");
     try {
@@ -8,17 +9,30 @@
     } catch (error) {
       if (error.code !== "MODULE_NOT_FOUND") throw error;
     }
+    try {
+      problemKinds = require("./data/problem-kinds.js");
+    } catch (error) {
+      if (error.code !== "MODULE_NOT_FOUND") throw error;
+    }
   }
-  const api = factory(hardLearningPaths, catalogMemberships);
+  const api = factory(hardLearningPaths, catalogMemberships, problemKinds);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.PracticeV2Engine = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships, problemKinds) {
   "use strict";
 
   const ALGORITHM_VERSION = "readiness-v1.9";
   const V2_ALGORITHM_VERSION = "readiness-v2.1";
   const V22_ALGORITHM_VERSION = "readiness-v2.2";
   const V3_ALGORITHM_VERSION = "readiness-v3.0";
+  const V4_ALGORITHM_VERSION = "readiness-v4.0";
+  // v4: topic (pattern) spacing intervals by topic stage, and drill intervals by exact-title stage.
+  const V4_TOPIC_INTERVALS = Object.freeze([2, 3, 7, 14, 30, 60]);
+  const V4_DRILL_INTERVALS = Object.freeze([1, 3, 7, 14, 30, 60]);
+  const V4_STABLE_TOPIC_STAGE = 2;
+  const V4_MAX_UNSTABLE_TOPICS = 3;
+  const V4_BREAK_DAYS = 7;
+  const V4_CHECK_BACKLOG_LIMIT = Infinity; // set to a number to allow two checks in a row when backlogged
   const EVIDENCE_WINDOW_DAYS = 30;
   const V3_HARD_MEDIUM_WINDOW_DAYS = 180;
   const V3_RECENT_MISS_WINDOW_DAYS = 7;
@@ -1532,6 +1546,266 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // readiness-v4.0: schedule topics (patterns), not titles.
+  // - Fresh: an unseen problem in the topic that is most overdue for practice.
+  // - Drill: building-block problems come back on their exact-title schedule.
+  // - Repair: a missed (red/yellow) problem is redone once it is due.
+  // - Solved problems that are not drills are never re-served on a timer.
+  // Eligibility (cooldowns, Hard gate, familiarity, future rows) is shared with v3.
+  // ---------------------------------------------------------------------------
+  function problemKindFor(candidate) {
+    return problemKinds?.kindFor ? problemKinds.kindFor(candidate.slug) : "pattern";
+  }
+
+  function v4TopicStates(evidence, today) {
+    const topics = new Map();
+    const chronological = [...evidence.allAttemptsGlobal].sort(compareAttemptsChronologically);
+    for (const attempt of chronological) {
+      if (!attempt.skillId || dateDiffDays(attempt.date, today) < 0) continue;
+      const topic = topics.get(attempt.skillId) || { stage: 0, freshCount: 0, lastActivity: "" };
+      if (attempt.practiceKind === "first") {
+        topic.freshCount += 1;
+        topic.stage = qualifiesAsIndependent(attempt)
+          ? Math.min(V4_TOPIC_INTERVALS.length - 1, topic.stage + 1)
+          : Math.max(0, topic.stage - 1);
+      } else if (!qualifiesAsIndependent(attempt)) {
+        topic.stage = Math.max(0, topic.stage - 1);
+      }
+      topic.lastActivity = maxDate(topic.lastActivity, attempt.date);
+      topics.set(attempt.skillId, topic);
+    }
+    for (const topic of topics.values()) {
+      topic.interval = V4_TOPIC_INTERVALS[topic.stage];
+      topic.dueDate = addDaysDate(topic.lastActivity, topic.interval);
+      topic.overdueRatio = dateDiffDays(topic.dueDate, today) / topic.interval;
+      topic.stable = topic.stage >= V4_STABLE_TOPIC_STAGE;
+    }
+    return topics;
+  }
+
+  function v4PreferredDifficulties(stage) {
+    if (stage <= 0) return ["Easy", "Medium", "Hard"];
+    if (stage <= 2) return ["Medium", "Easy", "Hard"];
+    return ["Medium", "Hard", "Easy"];
+  }
+
+  function classifyV4Candidate(candidate, topics) {
+    const kind = problemKindFor(candidate);
+    const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
+    if (candidate.lane === "retention" && kind !== "drill" && !candidate.goalContext) {
+      next.eligible = false;
+      next.v4Excluded = "solved-not-drill";
+      return next;
+    }
+    if (candidate.lane === "retention" && !candidate.goalContext && !v4HasStruggled(candidate.problem)) {
+      // A drill joins the spaced schedule only after it has gone wrong at least once.
+      next.eligible = false;
+      next.v4Excluded = "drill-never-missed";
+      return next;
+    }
+    if (candidate.lane === "retention") {
+      const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
+      next.v4Lane = "drill";
+      next.overdueRatio = candidate.daysOverdue / V4_DRILL_INTERVALS[stage];
+    } else if (candidate.lane === "repair") {
+      next.v4Lane = "repair";
+      next.overdueRatio = candidate.daysOverdue;
+    } else if (candidate.lane === "learn" || candidate.lane === "transfer") {
+      const topic = topics.get(candidate.skillId);
+      next.v4Lane = "fresh";
+      next.topicStage = topic?.stage ?? 0;
+      next.topicStarted = Boolean(topic);
+      next.overdueRatio = topic ? topic.overdueRatio : 0;
+    } else {
+      next.v4Lane = null;
+    }
+    return next;
+  }
+
+  function v4HasStruggled(problem = {}) {
+    return properAttempts(problem).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
+  }
+
+  function v4LastRepKinds(evidence, count) {
+    return evidence.recentAttempts.slice(0, count).map((attempt) => {
+      if (attempt.practiceKind === "first") return "fresh";
+      return (problemKinds?.kindFor?.(attempt.titleKey) || "pattern") === "drill" && attempt.practiceKind === "recall"
+        ? "drill"
+        : "repair";
+    });
+  }
+
+  function pickV4Fresh(freshes, topics, evidence) {
+    if (!freshes.length) return { candidate: null, reason: "" };
+    const byTopic = new Map();
+    for (const item of freshes) {
+      if (!byTopic.has(item.skillId)) byTopic.set(item.skillId, []);
+      byTopic.get(item.skillId).push(item);
+    }
+    const lastSkill = evidence.recentAttempts[0]?.skillId || "";
+    const started = [...byTopic.keys()].filter((id) => topics.has(id));
+    const unstarted = [...byTopic.keys()].filter((id) => !topics.has(id));
+    const unstableCount = [...topics.values()].filter((topic) => !topic.stable).length;
+    const due = started
+      .filter((id) => topics.get(id).overdueRatio >= 0)
+      .sort((a, b) => topics.get(b).overdueRatio - topics.get(a).overdueRatio);
+    // Interleave once a topic is stable: avoid the same topic twice in a row when another is due.
+    if (due.length > 1 && due[0] === lastSkill && topics.get(lastSkill).stable) due.push(due.shift());
+    const firstCatalogOrder = (id) => Math.min(...byTopic.get(id).map((item) => curriculumIndex(item) * 10000 + item.catalogOrder));
+    unstarted.sort((a, b) => firstCatalogOrder(a) - firstCatalogOrder(b));
+
+    let topicId = "";
+    let reason = "";
+    if (due.length) {
+      topicId = due[0];
+      reason = "topic-due";
+    } else if (unstarted.length && unstableCount < V4_MAX_UNSTABLE_TOPICS) {
+      topicId = unstarted[0];
+      reason = "open-new-topic";
+    } else if (started.length) {
+      topicId = started.sort((a, b) => topics.get(b).overdueRatio - topics.get(a).overdueRatio)[0];
+      reason = "topic-closest-to-due";
+    } else {
+      topicId = unstarted[0];
+      reason = "open-new-topic";
+    }
+
+    const stage = topics.get(topicId)?.stage ?? 0;
+    const preferred = v4PreferredDifficulties(stage);
+    const pool = byTopic.get(topicId);
+    const nonBasic = pool.filter((item) => item.kind !== "basic");
+    const choices = (nonBasic.length ? nonBasic : pool).slice().sort((a, b) =>
+      preferred.indexOf(a.difficulty) - preferred.indexOf(b.difficulty) ||
+      curriculumIndex(a) - curriculumIndex(b) ||
+      a.catalogOrder - b.catalogOrder ||
+      a.slug.localeCompare(b.slug));
+    return { candidate: choices[0] || null, reason };
+  }
+
+  function selectV4Candidate(candidates, evidence, topics) {
+    const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
+    const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
+    const drills = candidates.filter((item) => item.v4Lane === "drill").sort(byRisk);
+    const freshes = candidates.filter((item) => item.v4Lane === "fresh");
+    const recent = v4LastRepKinds(evidence, 2);
+    const fresh = pickV4Fresh(freshes, topics, evidence);
+
+    const lastGlobal = evidence.allAttemptsGlobal[0] || null;
+    if (lastGlobal && dateDiffDays(lastGlobal.date, evidence.today) >= V4_BREAK_DAYS && drills.length) {
+      return { candidate: drills[0], reason: "return-after-break-drill" };
+    }
+    // Fresh-first: at most one check (repair or drill) in a row while a fresh problem is available.
+    // Checks alternate between repairs and drills so neither queue starves the other.
+    // With a large check backlog, allow two checks in a row before the next fresh problem.
+    const maxChecksInRow = repairs.length + drills.length >= V4_CHECK_BACKLOG_LIMIT ? 2 : 1;
+    const checksInRow = recent.findIndex((kind) => kind === "fresh");
+    const trailingChecks = checksInRow < 0 ? recent.length : checksInRow;
+    if (fresh.candidate && trailingChecks >= maxChecksInRow) return fresh;
+    const lastCheck = recent.find((kind) => kind !== "fresh") || "";
+    const checkOrder = lastCheck === "repair" ? [drills, repairs] : [repairs, drills];
+    for (const queue of checkOrder) {
+      if (queue.length) return { candidate: queue[0], reason: queue === repairs ? "repair-due" : "drill-due" };
+    }
+    if (fresh.candidate) return fresh;
+    if (repairs.length) return { candidate: repairs[0], reason: "repair-due" };
+    if (drills.length) return { candidate: drills[0], reason: "drill-due" };
+    return { candidate: null, reason: "" };
+  }
+
+  function recommendNextRepV4(input = {}) {
+    const state = normalizeState(input.state);
+    const { today, now } = resolveClock(input);
+    const studyListScope = v3StudyScope(state, input.studyListScope);
+    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
+    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const evidence = deriveV3Evidence(state, { today, now, catalog: input.catalog, studyListScope });
+    const topics = v4TopicStates(evidence, today);
+    const excluded = buildExcludedSet(input);
+    const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
+    const considered = buildCandidates(scopedProblems, catalog, studyListScope)
+      .filter((candidate) => !excluded.has(String(candidate.id)) && !excluded.has(String(candidate.slug)))
+      .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
+        evidence, today, now, includeFamiliarDeferred, catalog,
+      }), topics));
+    const candidates = considered.filter((candidate) => candidate.eligible && candidate.v4Lane).sort(compareV2Candidates);
+
+    const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
+    const pinnedPool = input.resumingAttempt ? considered.filter((candidate) => candidate.taskType) : candidates;
+    const pinnedWinner = findPinnedCandidate(pinnedPool, pinnedProblemId, V4_ALGORITHM_VERSION, today);
+    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(candidates, evidence, topics);
+    const winner = selection.candidate;
+
+    if (!winner) {
+      const reasonCodes = ["no-eligible-candidate"];
+      if (considered.length === 0) reasonCodes.push("no-candidates-after-exclusions");
+      if (considered.some((candidate) => candidate.cooldownBlocked)) reasonCodes.push("exact-title-cooldown");
+      if (considered.some((candidate) => candidate.hardLockedForAcquisition)) reasonCodes.push("hard-acquisition-gated");
+      const familiarDeferred = considered.filter((candidate) => candidate.familiarityBlocked);
+      if (familiarDeferred.length > 0 && familiarDeferred.length === considered.length) {
+        reasonCodes.push("all-candidates-familiar-deferred");
+      } else if (familiarDeferred.length > 0) {
+        reasonCodes.push("familiarity-deferred");
+      }
+      if (familiarDeferred.some((candidate) => candidate.familiarOverrideEligible)) reasonCodes.push("familiar-review-available");
+      return {
+        algorithmVersion: V4_ALGORITHM_VERSION,
+        public: null,
+        private: {
+          taskType: null,
+          lane: null,
+          reasonCodes,
+          rationale: "No candidate fits the current study scope, cooldown, or exclusion set.",
+          consideredCount: considered.length,
+          earliestFamiliarEligibleAt: familiarDeferred.map((candidate) => candidate.familiarEligibleAgainAt).filter(Boolean).sort()[0] || "",
+          evidence: summarizeV2Evidence(evidence),
+        },
+      };
+    }
+
+    const recommendationId = buildRecommendationIdFor(V4_ALGORITHM_VERSION, today, winner);
+    const ranked = [winner, ...candidates.filter((candidate) => candidate !== winner)];
+    const topic = topics.get(winner.skillId) || null;
+    return {
+      algorithmVersion: V4_ALGORITHM_VERSION,
+      public: {
+        recommendationId,
+        problemId: winner.id,
+        title: winner.title,
+        url: winner.url,
+        difficulty: winner.difficulty,
+        familiarityLimitReached: Boolean(winner.familiarityLimitReached),
+        ...(studyListScope === "auto" ? { curriculumList: CURRICULUM_LISTS[curriculumIndex(winner)] } : {}),
+        ...(winner.goalContext ? { goalTarget: { id: winner.goalContext.id, goalType: winner.goalContext.goalType, targetTier: winner.goalContext.targetTier, targetComplexity: winner.goalContext.targetComplexity } } : {}),
+        publicReason: winner.goalContext ? publicV3Reason(winner) : publicV22Reason(winner.taskType),
+        evidenceStatus: publicEvidenceStatusFor(winner.taskType),
+      },
+      private: {
+        recommendationId,
+        taskType: winner.taskType,
+        lane: winner.lane,
+        v4Lane: winner.v4Lane,
+        problemKind: winner.kind,
+        topic: topic ? { id: winner.skillId, stage: topic.stage, dueDate: topic.dueDate, overdueRatio: topic.overdueRatio } : { id: winner.skillId, stage: 0, started: false },
+        experience: winner.experience,
+        primarySkillIds: [winner.skillId],
+        patternId: winner.patternId,
+        goalContext: winner.goalContext || null,
+        reasonCodes: [...winner.reasonCodes, `v4-${winner.v4Lane}`, ...(selection.reason ? [selection.reason] : [])],
+        score: winner.score,
+        scoreComponents: winner.scoreComponents,
+        rationale: winner.v4Lane === "repair" && winner.lastAttempt
+          ? `The ${winner.lastAttempt.grade} result on ${winner.lastAttempt.date} is ready for another attempt.`
+          : privateRationaleFor(winner),
+        consideredCount: candidates.length,
+        hardUnlocked: winner.hardUnlocked,
+        hardLockedForAcquisition: winner.hardLockedForAcquisition,
+        rankedCandidates: ranked.slice(0, 12).map(toV2PrivateTrace),
+        evidence: summarizeV2Evidence(evidence),
+      },
+    };
+  }
+
   function createV2SkillEvidence(id, label) {
     return { id, label: String(label || id), checkedTitles: new Set(), independentTitles: new Set(), checked: false, independent: false, lastCheckedAt: "", lastIndependentAt: "" };
   }
@@ -2198,7 +2472,7 @@
   }
 
   function buildRecommendationIdFor(version, today, candidate) {
-    if (version === V3_ALGORITHM_VERSION) {
+    if (version === V3_ALGORITHM_VERSION || version === V4_ALGORITHM_VERSION) {
       return `rec-${version}-${stableHash([today, candidate.id, candidate.taskType, candidate.goalContext?.id || ""].join("|"))}`;
     }
     return `rec-${version}-${stableHash([today, candidate.id, candidate.taskType, candidate.timeBoxMinutes].join("|"))}`;
@@ -2461,6 +2735,7 @@
     V2_ALGORITHM_VERSION,
     V22_ALGORITHM_VERSION,
     V3_ALGORITHM_VERSION,
+    V4_ALGORITHM_VERSION,
     EVIDENCE_WINDOW_DAYS,
     EXACT_TITLE_COOLDOWN_HOURS,
     TRANSFER_DEBT_WINDOW,
@@ -2471,6 +2746,7 @@
     recommendNextRepV2,
     recommendNextRepV22,
     recommendNextRepV3,
+    recommendNextRepV4,
     deriveEvidence,
     deriveV2Evidence,
     deriveV3Evidence,

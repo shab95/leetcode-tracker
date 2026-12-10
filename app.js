@@ -43,6 +43,7 @@ const DEFAULT_FEATURES = {
   recommendationV22: true,
   recommendationV22Shadow: false,
   recommendationV3: true,
+  recommendationV4: false,
   practiceFocus: true,
   listProgress: true,
   recoveryLane: false,
@@ -4150,6 +4151,9 @@ function practiceV2Catalog() {
 }
 
 function activePracticeV2AlgorithmVersion() {
+  if (isFeatureEnabled("recommendationV4") && PRACTICE_V2_ENGINE?.recommendNextRepV4) {
+    return PRACTICE_V2_ENGINE.V4_ALGORITHM_VERSION;
+  }
   if (isFeatureEnabled("recommendationV3") && PRACTICE_V2_ENGINE?.recommendNextRepV3) {
     return PRACTICE_V2_ENGINE.V3_ALGORITHM_VERSION;
   }
@@ -4159,6 +4163,11 @@ function activePracticeV2AlgorithmVersion() {
   return isFeatureEnabled("recommendationV2")
     ? PRACTICE_V2_ENGINE?.V2_ALGORITHM_VERSION || "readiness-v2.1"
     : PRACTICE_V2_ENGINE?.ALGORITHM_VERSION || algorithmVersion;
+}
+
+// v4 reuses v3's eligibility, scope and familiarity behavior.
+function isV3FamilyAlgorithm(version) {
+  return Boolean(version) && (version === PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION || version === PRACTICE_V2_ENGINE?.V4_ALGORITHM_VERSION);
 }
 
 function activePracticeAlgorithmVersion() {
@@ -4173,6 +4182,7 @@ function activePracticeV2Recommender() {
 
 function practiceRecommenderForVersion(version) {
   if (!version || !PRACTICE_V2_ENGINE) return null;
+  if (version === PRACTICE_V2_ENGINE.V4_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV4;
   if (version === PRACTICE_V2_ENGINE.V3_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV3;
   if (version === PRACTICE_V2_ENGINE.V22_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV22;
   if (version === PRACTICE_V2_ENGINE.V2_ALGORITHM_VERSION) return PRACTICE_V2_ENGINE.recommendNextRepV2;
@@ -4340,7 +4350,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
   const publicPick = recommendation?.public;
   const noRecommendationReasons = recommendation?.private?.reasonCodes || [];
   const allFamiliarDeferred = noRecommendationReasons.includes("all-candidates-familiar-deferred");
-  const canReviewDeferred = recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION
+  const canReviewDeferred = isV3FamilyAlgorithm(recommendation?.algorithmVersion)
     ? noRecommendationReasons.includes("familiar-review-available") : allFamiliarDeferred;
   const hardAcquisitionGated = noRecommendationReasons.includes("hard-acquisition-gated");
   const outgoingState = document.activeElement?.closest("[data-v2-state]");
@@ -4362,7 +4372,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
   if (els.practiceV2Scope) {
     const scope = practiceScopeValue();
     const autoOption = els.practiceV2Scope.querySelector('option[value="auto"]');
-    if (autoOption) autoOption.hidden = scope !== "auto" && activePracticeV2AlgorithmVersion() !== PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION;
+    if (autoOption) autoOption.hidden = scope !== "auto" && !isV3FamilyAlgorithm(activePracticeV2AlgorithmVersion());
     els.practiceV2Scope.value = scope;
     els.practiceV2Scope.disabled = phase !== "ready" || practiceV2FamiliarMutationInFlight;
     if (els.practiceScopeHint) {
@@ -4839,7 +4849,7 @@ function updatePracticeV2SkipSubmit() {
   if (els.practiceV2SkipFitHint) {
     els.practiceV2SkipFitHint.hidden = !feedback.reasons.includes("too-easy");
     const adaptsDifficulty = practiceScopeValue() === "auto" && !feedback.reasons.includes("too-hard") &&
-      practiceV2Runtime?.recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V3_ALGORITHM_VERSION;
+      isV3FamilyAlgorithm(practiceV2Runtime?.recommendation?.algorithmVersion);
     els.practiceV2SkipFitHint.textContent = adaptsDifficulty
       ? "We’ll use the reasons you choose and your practice history to look for a better next pick. An Easy from a different topic can still be a good fit."
       : "We’ll save this feedback with your skip.";
