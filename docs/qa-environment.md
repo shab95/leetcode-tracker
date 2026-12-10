@@ -7,7 +7,7 @@ A second Railway environment runs the same service with its own database, so ext
 | Railway environment | `production` | `qa` (same project and service) |
 | URL | https://leetcode-tracker-production-4cb5.up.railway.app | https://leetcode-tracker-qa.up.railway.app |
 | Database | production volume at `/data` | its own volume at `/data`, started empty |
-| Deploys from | `codex-private-beta-cloud-sync` | the branch set on the QA service (currently `claude/project-thread-ka7gmc`) |
+| Deploys from | `codex-private-beta-cloud-sync` | `qa` |
 | `TRACKER_ENV` | unset | `qa` (Settings shows "QA cloud") |
 | `FEATURE_LEETCODE_IMPORT` | off | `true` |
 | Google sign-in | shared OAuth client | same client, QA callback `https://leetcode-tracker-qa.up.railway.app/auth/google/callback` |
@@ -17,7 +17,7 @@ The QA callback URL must be listed under **Authorized redirect URIs** on the Goo
 
 ## Testing an extension release against QA
 
-1. Deploy the website change to QA (push to the QA branch, or change the QA service's branch in Railway).
+1. Deploy the website change to QA by pushing it to the `qa` branch.
 2. Build the QA extension: `npm run package:extension:qa`. It writes `extension/qa-build/leetcode-history-<version>-qa/`, which points at the QA tracker and is named "(QA)". The folder is git-ignored and must never be uploaded to the Web Store.
 3. In Chrome, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**, and pick that folder. It installs beside the Web Store extension with its own ID and storage.
 4. Sign in on the QA tracker, scan on LeetCode Progress with the QA extension, and review and save the import on QA.
