@@ -118,3 +118,17 @@ test("the most overdue topic wins the fresh pick", () => {
   ]);
   assert.equal(result.private.topic.id, "two-pointers");
 });
+
+test("a pattern problem missed twice keeps coming back until two spaced clean solves", () => {
+  const stubborn = recommend([
+    problem("group-anagrams", [grade("2026-10-01", "red"), grade("2026-10-10", "yellow"), grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
+  ]);
+  assert.equal(stubborn.public.problemId, "group-anagrams");
+  assert.equal(stubborn.private.v4Lane, "stubborn");
+  assert.match(stubborn.public.publicReason, /key idea/);
+
+  const settled = recommend([
+    problem("group-anagrams", [grade("2026-10-01", "red"), grade("2026-10-10", "yellow"), grade("2026-11-01", "green"), grade("2026-11-20", "green")], { stage: 3, nextReview: "2026-11-30" }),
+  ]);
+  assert.notEqual(settled.public.problemId, "group-anagrams");
+});

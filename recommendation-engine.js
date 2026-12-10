@@ -32,6 +32,8 @@
   const V4_STABLE_TOPIC_STAGE = 2;
   const V4_MAX_UNSTABLE_TOPICS = 3;
   const V4_BREAK_DAYS = 7;
+  const V4_STUBBORN_MISSES = 2;
+  const V4_STUBBORN_SPACING_DAYS = 7;
   const V4_CHECK_BACKLOG_LIMIT = Infinity; // set to a number to allow two checks in a row when backlogged
   const EVIDENCE_WINDOW_DAYS = 30;
   const V3_HARD_MEDIUM_WINDOW_DAYS = 180;
@@ -1593,7 +1595,9 @@
   function classifyV4Candidate(candidate, topics) {
     const kind = problemKindFor(candidate);
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
-    if (candidate.lane === "retention" && kind !== "drill" && !candidate.goalContext) {
+    const stubborn = v4IsStubborn(candidate.problem);
+    next.stubborn = stubborn;
+    if (candidate.lane === "retention" && kind !== "drill" && !stubborn && !candidate.goalContext) {
       next.eligible = false;
       next.v4Excluded = "solved-not-drill";
       return next;
@@ -1606,11 +1610,12 @@
     }
     if (candidate.lane === "retention") {
       const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
-      next.v4Lane = "drill";
+      next.v4Lane = kind === "drill" ? "drill" : "stubborn";
       next.overdueRatio = candidate.daysOverdue / V4_DRILL_INTERVALS[stage];
     } else if (candidate.lane === "repair") {
+      const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
       next.v4Lane = "repair";
-      next.overdueRatio = candidate.daysOverdue;
+      next.overdueRatio = candidate.daysOverdue / V4_DRILL_INTERVALS[stage];
     } else if (candidate.lane === "learn" || candidate.lane === "transfer") {
       const topic = topics.get(candidate.skillId);
       next.v4Lane = "fresh";
@@ -1627,10 +1632,21 @@
     return properAttempts(problem).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
   }
 
+  // Missed two or more times, and not yet solved cleanly twice at least a week apart since the last miss.
+  function v4IsStubborn(problem = {}) {
+    const attempts = properAttempts(problem);
+    const misses = attempts.filter((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
+    if (misses.length < V4_STUBBORN_MISSES) return false;
+    const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
+    const cleanSince = attempts.slice(lastMissIndex + 1).filter(qualifiesAsIndependent);
+    if (cleanSince.length < 2) return true;
+    return dateDiffDays(cleanSince[0].date, cleanSince.at(-1).date) < V4_STUBBORN_SPACING_DAYS;
+  }
+
   function v4LastRepKinds(evidence, count) {
     return evidence.recentAttempts.slice(0, count).map((attempt) => {
       if (attempt.practiceKind === "first") return "fresh";
-      return (problemKinds?.kindFor?.(attempt.titleKey) || "pattern") === "drill" && attempt.practiceKind === "recall"
+      return attempt.practiceKind === "recall"
         ? "drill"
         : "repair";
     });
@@ -1686,7 +1702,7 @@
   function selectV4Candidate(candidates, evidence, topics) {
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
-    const drills = candidates.filter((item) => item.v4Lane === "drill").sort(byRisk);
+    const drills = candidates.filter((item) => item.v4Lane === "drill" || item.v4Lane === "stubborn").sort(byRisk);
     const freshes = candidates.filter((item) => item.v4Lane === "fresh");
     const recent = v4LastRepKinds(evidence, 2);
     const fresh = pickV4Fresh(freshes, topics, evidence);
@@ -1702,11 +1718,10 @@
     const checksInRow = recent.findIndex((kind) => kind === "fresh");
     const trailingChecks = checksInRow < 0 ? recent.length : checksInRow;
     if (fresh.candidate && trailingChecks >= maxChecksInRow) return fresh;
-    const lastCheck = recent.find((kind) => kind !== "fresh") || "";
-    const checkOrder = lastCheck === "repair" ? [drills, repairs] : [repairs, drills];
-    for (const queue of checkOrder) {
-      if (queue.length) return { candidate: queue[0], reason: queue === repairs ? "repair-due" : "drill-due" };
-    }
+    // Repairs, drills and stubborn problems share one queue, oldest overdue first, so no review
+    // waits indefinitely behind newer ones.
+    const checks = [...repairs, ...drills].sort((a, b) => b.daysOverdue - a.daysOverdue || byRisk(a, b));
+    if (checks.length) return { candidate: checks[0], reason: `${checks[0].v4Lane}-due` };
     if (fresh.candidate) return fresh;
     if (repairs.length) return { candidate: repairs[0], reason: "repair-due" };
     if (drills.length) return { candidate: drills[0], reason: "drill-due" };
@@ -1777,7 +1792,11 @@
         familiarityLimitReached: Boolean(winner.familiarityLimitReached),
         ...(studyListScope === "auto" ? { curriculumList: CURRICULUM_LISTS[curriculumIndex(winner)] } : {}),
         ...(winner.goalContext ? { goalTarget: { id: winner.goalContext.id, goalType: winner.goalContext.goalType, targetTier: winner.goalContext.targetTier, targetComplexity: winner.goalContext.targetComplexity } } : {}),
-        publicReason: winner.goalContext ? publicV3Reason(winner) : publicV22Reason(winner.taskType),
+        publicReason: winner.goalContext
+          ? publicV3Reason(winner)
+          : ["drill", "stubborn"].includes(winner.v4Lane)
+            ? "Before you code, write the key idea and boundary rules from memory, then build the solution from them."
+            : publicV22Reason(winner.taskType),
         evidenceStatus: publicEvidenceStatusFor(winner.taskType),
       },
       private: {
