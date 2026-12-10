@@ -1,8 +1,10 @@
-importScripts("capture-storage.js", "progress-page.js", "session-history.js");
+importScripts("capture-storage.js", "progress-page.js", "session-history.js", "submission-api.js");
 
 const MAX_PAGES = 100;
 const PAGE_WAIT_MS = 8_000;
 const PAGE_POLL_MS = 250;
+const API_REQUESTS_PER_BATCH = 10;
+const MAX_API_SUBMISSIONS = 50_000;
 const REVIEW_URL = "https://leetcode-tracker-production-4cb5.up.railway.app/settings?from=leetcode-import";
 let captureRunning = false;
 
@@ -43,6 +45,13 @@ async function captureProgress(tabId) {
   const capturedAt = new Date().toISOString();
   await chrome.storage.session.remove("leetcodeReviewFailure");
   await saveStatus({ running: true, message: "Looking through your LeetCode history…" });
+  // The submission list is fast and identifies each submission. Reading Progress pages is the fallback.
+  const listed = await captureFromSubmissionList(tabId, capturedAt).catch(() => null);
+  if (listed) {
+    await LeetcodeCaptureStorage.save(listed);
+    await saveStatus({ finished: true });
+    return;
+  }
   try {
     let page = await waitForPage(tabId);
     const view = page.view;
@@ -118,6 +127,47 @@ async function captureProgress(tabId) {
         message: `Reading submission history · ${scannedProblems} ${scannedProblems === 1 ? "problem" : "problems"} checked · Progress page ${visited.size}` });
     }
   }
+}
+
+async function captureFromSubmissionList(tabId, capturedAt) {
+  const rows = [];
+  let cursor = { offset: 0, lastKey: null };
+  while (rows.length < MAX_API_SUBMISSIONS) {
+    const result = await runInLeetcodeTab(tabId, readLeetcodeSubmissionPages, [cursor, API_REQUESTS_PER_BATCH]);
+    if (!result?.ok || !Array.isArray(result.rows)) return null;
+    rows.push(...result.rows);
+    if (!result.hasNext) break;
+    if (!result.cursor || result.cursor.offset <= cursor.offset) return null;
+    cursor = result.cursor;
+    await saveStatus({ running: true, message: `Reading submission history · ${rows.length} submissions so far` });
+  }
+  if (rows.length >= MAX_API_SUBMISSIONS) return null;
+
+  const byProblem = new Map();
+  for (const row of rows) {
+    const slug = typeof row.titleSlug === "string" ? row.titleSlug.toLowerCase() : "";
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
+    const group = byProblem.get(slug) || { title: row.title, rows: [] };
+    group.rows.push(row);
+    byProblem.set(slug, group);
+  }
+  const slugs = [...byProblem.keys()].slice(0, LeetcodeSessionHistory.maxProblems);
+  const difficulties = {};
+  for (let index = 0; index < slugs.length; index += 50) {
+    Object.assign(difficulties, await runInLeetcodeTab(tabId, readLeetcodeDifficulties, [slugs.slice(index, index + 50)]).catch(() => ({})) || {});
+  }
+  const history = slugs.map((slug) => LeetcodeSessionHistory.fromApiSubmissions({
+    slug, title: byProblem.get(slug).title, difficulty: difficulties[slug] || "",
+  }, byProblem.get(slug).rows, { capturedAt })).filter(Boolean);
+  if (!history.length) return null;
+  return { history, capturedAt, captureId: crypto.randomUUID(), pages: 0, partialProblems: 0, stoppedBecause: "", source: "submission-list" };
+}
+
+async function runInLeetcodeTab(tabId, func, args) {
+  const tab = await chrome.tabs.get(tabId);
+  if (new URL(tab.url).origin !== "https://leetcode.com") return null;
+  const [result] = await chrome.scripting.executeScript({ target: { tabId }, func, args });
+  return result?.result;
 }
 
 async function openReview() {

@@ -9,7 +9,7 @@ const { loadStudyCatalog } = require("../study-catalog");
 const problem = { slug: "fizz-buzz", title: "Fizz Buzz", reportedSubmissions: 4 };
 const capturedAt = "2026-12-07T12:00:00Z";
 
-test("captures date and verdict while dropping unrelated fields", () => {
+test("captures date, verdict, and submission identity while dropping unrelated fields", () => {
   const entry = history.fromDetails(problem, [
     { date: "2026-12-01", result: "Wrong Answer", id: "123", at: "2026-12-02T02:00:00Z", code: "private source" },
     { date: "2026-12-02", result: "Wrong Answer" },
@@ -22,10 +22,65 @@ test("captures date and verdict while dropping unrelated fields", () => {
     { date: "2026-12-02", accepted: false, result: "Wrong Answer" },
     { date: "2026-12-02", accepted: false, result: "Wrong Answer" },
     { date: "2026-12-02", accepted: true, result: "Accepted" },
-    { date: "2026-12-01", accepted: false, result: "Wrong Answer" },
+    { date: "2026-12-01", accepted: false, result: "Wrong Answer", id: "123", at: "2026-12-02T02:00:00.000Z" },
   ]);
   assert.equal(entry.sessions, undefined);
   assert.equal(entry.activity, undefined);
+});
+
+const apiRow = (id, seconds, statusDisplay, lang = "python3") => ({ id, timestamp: String(seconds), statusDisplay, lang, runtime: "1 ms", memory: "1 MB", code: "private" });
+
+test("submissions from LeetCode's list keep their IDs and exact times as a complete history", () => {
+  const base = Date.parse("2026-12-02T15:00:00Z") / 1000;
+  const entry = history.fromApiSubmissions(problem, [
+    apiRow("11", base - 86_400 * 2, "Wrong Answer"),
+    apiRow("13", base, "Accepted"),
+    apiRow("12", base - 60, "Time Limit Exceeded"),
+    apiRow("12", base - 60, "Time Limit Exceeded"),
+    apiRow("14", base + 60, "Internal Error"),
+  ], { capturedAt });
+  assert.equal(entry.coverage, "complete");
+  assert.equal(entry.reportedSubmissions, 4);
+  assert.deepEqual(entry.submissions.map((row) => row.id), ["14", "13", "12", "11"]);
+  assert.equal(entry.submissions[0].accepted, null);
+  assert.equal(entry.submissions[1].at, "2026-12-02T15:00:00.000Z");
+  assert.equal(entry.submissions[1].lang, "python3");
+  assert.equal(entry.everAccepted, true);
+  assert.equal(entry.lastAccepted, null);
+  assert.equal(JSON.stringify(entry).includes("private"), false);
+  assert.equal(JSON.stringify(entry).includes("runtime"), false);
+});
+
+test("rescans with submission IDs add only new submissions", () => {
+  const base = Date.parse("2026-12-02T15:00:00Z") / 1000;
+  const first = history.fromApiSubmissions(problem, [apiRow("1", base, "Wrong Answer"), apiRow("2", base + 60, "Wrong Answer")],
+    { capturedAt: "2026-12-03T00:00:00.000Z" });
+  const second = history.fromApiSubmissions(problem, [apiRow("1", base, "Wrong Answer"), apiRow("2", base + 60, "Wrong Answer"),
+    apiRow("3", base + 120, "Accepted")], { capturedAt: "2026-12-04T00:00:00.000Z" });
+  const [merged] = history.mergeEntries([first], [second]);
+  assert.deepEqual(merged.submissions.map((row) => row.id), ["3", "2", "1"]);
+  const [again] = history.mergeEntries([merged], [second]);
+  assert.equal(again.submissions.length, 3);
+});
+
+test("a Progress rescan keeps the IDs of submissions that were already identified", () => {
+  const base = Date.parse("2026-12-02T15:00:00Z") / 1000;
+  const day = new Date(base * 1000);
+  const date = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+  const identified = history.fromApiSubmissions(problem, [apiRow("1", base, "Wrong Answer"), apiRow("2", base + 60, "Accepted")],
+    { capturedAt: "2026-12-03T00:00:00.000Z" });
+  const progressPartial = history.fromDetails({ ...problem, reportedSubmissions: 3 }, [
+    { date, result: "Wrong Answer" }, { date, result: "Wrong Answer" },
+  ], { capturedAt: "2026-12-04T00:00:00.000Z" });
+  const [partial] = history.mergeEntries([identified], [progressPartial]);
+  assert.equal(partial.submissions.length, 3);
+  assert.deepEqual(partial.submissions.filter((row) => row.id).map((row) => row.id).sort(), ["1", "2"]);
+  const progressComplete = history.fromDetails({ ...problem, reportedSubmissions: 2 }, [
+    { date, result: "Wrong Answer" }, { date, result: "Accepted" },
+  ], { complete: true, capturedAt: "2026-12-04T00:00:00.000Z" });
+  const [complete] = history.mergeEntries([identified], [progressComplete]);
+  assert.equal(complete.submissions.length, 2);
+  assert.deepEqual(complete.submissions.map((row) => row.id).sort(), ["1", "2"]);
 });
 
 test("daily activity is derived from date-only rows and incomplete captures remain partial", () => {

@@ -6,8 +6,10 @@
   const maxProblems = 5_000;
   const maxActivity = 10_000;
   const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  const submissionIdPattern = /^\d{1,20}$/;
+  const languagePattern = /^[A-Za-z0-9+#._ -]{1,40}$/;
   const submissionResults = new Map([
-    "Accepted", "Wrong Answer", "Time Limit Exceeded", "Memory Limit Exceeded", "Runtime Error", "Compile Error", "Output Limit Exceeded",
+    "Accepted", "Wrong Answer", "Time Limit Exceeded", "Memory Limit Exceeded", "Runtime Error", "Compile Error", "Output Limit Exceeded", "Restrictions Failed",
   ].map((result) => [result.toLowerCase(), result]));
   const count = (value) => Number.isSafeInteger(value) && value > 0 ? Math.min(value, 1_000_000) : 0;
   const text = (value, limit) => typeof value === "string" ? value.trim().slice(0, limit) : "";
@@ -30,7 +32,35 @@
     });
   }
 
+  function localDay(ms) {
+    const date = new Date(ms);
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+  }
+
+  // LeetCode's submission list gives every submission an ID and exact time, so rescans can match exactly.
+  function fromApiSubmissions(problem, rows, { capturedAt = new Date().toISOString() } = {}) {
+    const submissions = [];
+    for (const row of Array.isArray(rows) ? rows.slice(0, maxActivity) : []) {
+      const seconds = Number(row?.timestamp);
+      if (!Number.isSafeInteger(seconds) || seconds <= 0) continue;
+      const result = submissionResults.get(text(row.statusDisplay, 80).toLowerCase());
+      submissions.push({
+        id: String(row.id ?? ""), at: new Date(seconds * 1000).toISOString(), date: localDay(seconds * 1000),
+        ...(result ? { result } : { accepted: null }), lang: text(row.lang, 40),
+      });
+    }
+    const ordered = normalizeSubmissions(submissions);
+    const newest = ordered[0];
+    return normalizeEntry({
+      ...problem, capturedAt, coverage: "complete", reportedSubmissions: ordered.length,
+      lastSubmitted: newest?.date || "", lastAccepted: newest ? newest.accepted : null,
+      everAccepted: ordered.some((row) => row.accepted === true) ? true : ordered.every((row) => row.accepted === false) ? false : null,
+      submissions: ordered,
+    });
+  }
+
   function compareSubmissions(a, b) {
+    if (a.at && b.at && a.date === b.date) return b.at.localeCompare(a.at) || (b.id || "").localeCompare(a.id || "");
     return b.date.localeCompare(a.date) || Number(a.accepted === null) - Number(b.accepted === null) ||
       Number(a.accepted) - Number(b.accepted) ||
       (a.result || "").localeCompare(b.result || "");
@@ -39,12 +69,18 @@
   function normalizeSubmissions(values) {
     if (!Array.isArray(values)) return [];
     const submissions = [];
+    const ids = new Set();
     for (const value of values.slice(0, maxActivity)) {
       const date = calendarDay(value?.date) || timestamp(value?.at).slice(0, 10);
       const result = submissionResults.get(text(value?.result, 80).toLowerCase());
       if (!date || (!result && value.accepted !== null && typeof value.accepted !== "boolean")) continue;
+      const id = typeof value.id === "string" && submissionIdPattern.test(value.id) ? value.id : "";
+      if (id && ids.has(id)) continue;
+      if (id) ids.add(id);
+      const at = id ? timestamp(value.at) : "";
+      const lang = id && languagePattern.test(text(value.lang, 40)) ? text(value.lang, 40) : "";
       submissions.push({ date, accepted: result ? result === "Accepted" : value.accepted,
-        ...(result ? { result } : {}) });
+        ...(result ? { result } : {}), ...(id ? { id } : {}), ...(at ? { at } : {}), ...(lang ? { lang } : {}) });
     }
     return submissions.sort(compareSubmissions);
   }
@@ -161,7 +197,23 @@
         submissions.push({ date, accepted: null });
       }
     }
-    return submissions.sort(compareSubmissions).slice(0, maxActivity);
+    return attachIds(submissions, [...older, ...newer], { appendUnmatched: true });
+  }
+
+  // Put identified submissions back onto the matching rows, so an ID is never counted twice.
+  function attachIds(rows, candidates, { appendUnmatched }) {
+    const result = rows.map((row) => row.id ? row : { ...row });
+    const seen = new Set(result.map((row) => row.id).filter(Boolean));
+    for (const candidate of candidates) {
+      if (!candidate.id || seen.has(candidate.id)) continue;
+      seen.add(candidate.id);
+      const open = (row) => !row.id && row.date === candidate.date && row.accepted === candidate.accepted;
+      let index = result.findIndex((row) => open(row) && row.result === candidate.result);
+      if (index < 0) index = result.findIndex((row) => open(row) && !row.result);
+      if (index >= 0) result[index] = { ...candidate };
+      else if (appendUnmatched) result.push({ ...candidate });
+    }
+    return result.sort(compareSubmissions).slice(0, maxActivity);
   }
 
   function mergeEntries(current, incoming) {
@@ -179,7 +231,8 @@
         const newer = entry.capturedAt >= old.capturedAt ? entry : old;
         const older = newer === entry ? old : entry;
         const completeRows = newer.coverage === "complete" && newer.submissions.length > 0;
-        const submissions = completeRows ? newer.submissions : mergeSubmissions(older.submissions, newer.submissions);
+        const submissions = completeRows ? attachIds(newer.submissions, older.submissions, { appendUnmatched: false }) :
+          mergeSubmissions(older.submissions, newer.submissions);
         const activity = completeRows ? [] : mergeDays(older.activity, newer.activity);
         const olderDetailsStillComplete = older.coverage === "complete" && newer.coverage === "summary" &&
           newer.reportedSubmissions === older.reportedSubmissions &&
@@ -240,5 +293,5 @@
     });
   }
 
-  return { fromDetails, fromLegacyRows, getActivity, mergeEntries, normalizeEntry, timestamp, maxProblems };
+  return { fromApiSubmissions, fromDetails, fromLegacyRows, getActivity, mergeEntries, normalizeEntry, timestamp, maxProblems };
 });

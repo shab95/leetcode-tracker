@@ -9,7 +9,7 @@ const archiveDir = path.dirname(extensionDir);
 const stagingDir = mkdtempSync(path.join(archiveDir, ".extension-package-"));
 const files = [
   "LICENSE", "README.md", "capture-storage.js", "capture-worker.js", "manifest.json",
-  "popup.html", "popup.js", "progress-page.js", "session-history.js", "tracker-bridge.js",
+  "popup.html", "popup.js", "progress-page.js", "session-history.js", "submission-api.js", "tracker-bridge.js",
   ...readdirSync(path.join(extensionDir, "icons")).filter((file) => file.endsWith(".png")).sort().map((file) => `icons/${file}`),
 ];
 

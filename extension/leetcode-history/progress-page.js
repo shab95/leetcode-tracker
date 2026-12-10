@@ -217,7 +217,7 @@ async function readLeetcodeProgressPage(action = "", expectedPage = null) {
 
   function readVerdict(cell) {
     const value = text(cell);
-    return /^(accepted|wrong answer|time limit exceeded|memory limit exceeded|runtime error|compile error|output limit exceeded)$/i.test(value)
+    return /^(accepted|wrong answer|time limit exceeded|memory limit exceeded|runtime error|compile error|output limit exceeded|restrictions failed)$/i.test(value)
       ? value
       : "";
   }
