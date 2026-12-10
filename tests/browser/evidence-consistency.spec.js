@@ -137,6 +137,34 @@ test.describe("Manual backfill evidence", () => {
   });
 });
 
+test("a missing catalog title can be found in Library and logged without a Practice recommendation", async ({ page, request, qaOrigin }) => {
+  const title = "Search In Rotated Sorted Array II";
+  const url = "https://leetcode.com/problems/search-in-rotated-sorted-array-ii/";
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.locator("#searchInput").fill("Search in Rotated Sorted Array II");
+  const match = page.locator("#libraryCatalogMatch");
+  await expect(match).toContainText(title);
+  await match.getByRole("button", { name: "Log past attempt" }).click();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  expect((await readState(request, qaOrigin)).problems).toEqual([]);
+  await page.getByRole("button", { name: "Save problem & log attempt" }).click();
+  await expect(page.locator("#backfillDialog")).toBeVisible();
+  await page.locator("#backfillDate").fill("2026-12-05");
+  await page.locator("#backfillGrade").selectOption("green");
+  await page.locator("#backfillSolutionQuality").selectOption("unknown");
+  await page.getByRole("button", { name: "Add past attempt" }).click();
+  await expect(page.locator("#historyList")).toContainText("Solved cleanly");
+  expect((await readState(request, qaOrigin)).problems).toMatchObject([{
+    title, url, topic: "Binary Search", difficulty: "Medium", listMemberships: ["neetcode250"],
+    reviewHistory: [{ date: "2026-12-05", grade: "green", backfilled: true }],
+  }]);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.locator("#searchInput").fill(url);
+  await expect(match).toBeHidden();
+  await expect(page.getByRole("button", { name: `Open details for ${title}` })).toBeVisible();
+});
+
 test("curated app hides Seed/Add controls, populates Library from Practice reps, supports historical backfill, and resets filters", async ({ page, request, qaOrigin }) => {
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.locator("#addProblemBtn")).toHaveCount(0);

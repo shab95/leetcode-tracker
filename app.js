@@ -195,6 +195,9 @@ const els = {
   changelogView: document.querySelector("#changelogView"),
   filterBanner: document.querySelector("#filterBanner"),
   filterBannerText: document.querySelector("#filterBannerText"),
+  libraryCatalogMatch: document.querySelector("#libraryCatalogMatch"),
+  libraryCatalogMatchTitle: document.querySelector("#libraryCatalogMatchTitle"),
+  libraryLogCatalogAttemptBtn: document.querySelector("#libraryLogCatalogAttemptBtn"),
   importMeta: document.querySelector("#importMeta"),
   gradeResult: document.querySelector("#gradeResult"),
   historyList: document.querySelector("#historyList"),
@@ -655,6 +658,17 @@ els.backfillDialog?.addEventListener("cancel", (event) => {
 });
 els.titleInput?.addEventListener("input", maybeAutofillNewProblemFromCatalog);
 els.titleInput?.addEventListener("change", maybeAutofillNewProblemFromCatalog);
+els.libraryLogCatalogAttemptBtn?.addEventListener("click", () => {
+  const plan = getLibraryCatalogMatch();
+  if (!plan) return;
+  openDialog();
+  els.titleInput.value = plan.title;
+  maybeAutofillNewProblemFromCatalog();
+  els.dialogProblemName.textContent = plan.title;
+  els.dialogProblemName.hidden = false;
+  setProblemDialogTab("history");
+  els.openBackfillBtn.focus();
+});
 els.problemRows?.addEventListener("click", (event) => {
   const importedHistory = event.target.closest("[data-imported-history]");
   if (importedHistory) {
@@ -6158,14 +6172,34 @@ function explainReviewPick(item) {
     : timing;
 }
 
+function getLibraryCatalogMatch() {
+  const query = els.searchInput.value.trim();
+  if (!query) return null;
+  const plan = findBuiltInPlan(slugFromUrl(query) || query, query);
+  if (!plan || findProblemByPlan(plan)) return null;
+  const activeRep = ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime?.phase);
+  const currentPick = practiceV2Runtime?.recommendation?.public;
+  if (activeRep && slugFromUrl(currentPick?.url) === plan.slug) return null;
+  return plan;
+}
+
 function renderRows(rows) {
   renderFilterBanner();
   renderSortHeaders();
   els.problemRows.innerHTML = "";
-  els.resultCount.textContent = `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
+  const catalogMatch = getLibraryCatalogMatch();
+  if (els.libraryCatalogMatch) {
+    els.libraryCatalogMatch.hidden = !catalogMatch;
+    els.libraryCatalogMatchTitle.textContent = catalogMatch ? `${catalogMatch.title} · Study catalog` : "";
+  }
+  els.resultCount.textContent = catalogMatch && !rows.length
+    ? "1 catalog match"
+    : `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
   const libraryIsEmpty = problems.length === 0 && getLeetcodeHistory().length === 0;
   els.emptyLibraryImportBtn.hidden = !libraryIsEmpty || !canUseLeetcodeImport();
-  if (libraryIsEmpty) {
+  if (catalogMatch) {
+    els.emptyState.style.display = "none";
+  } else if (libraryIsEmpty) {
     els.emptyState.style.display = "block";
     if (els.emptyStateTitle) els.emptyStateTitle.textContent = "No problems yet";
     if (els.emptyStateCopy) els.emptyStateCopy.textContent = canUseLeetcodeImport()
@@ -6572,6 +6606,7 @@ function renderImportMeta() {
 
 function getFilteredProblems() {
   const query = els.searchInput.value.trim().toLowerCase();
+  const querySlug = slugFromUrl(query) || canonicalSlug(query);
   const status = els.statusFilter.value;
   const difficulty = els.difficultyFilter.value;
   const topic = els.topicFilter.value;
@@ -6603,7 +6638,7 @@ function getFilteredProblems() {
         .join(" ")
         .toLowerCase();
       return (
-        (!query || haystack.includes(query)) &&
+        (!query || haystack.includes(query) || querySlug === problemIdentitySlug(problem)) &&
         (status === "all" || (!midAttempt && (usesAdaptivePractice ? evidenceFilterMatches(usesAdaptivePractice ? getProblemEvidenceSummary(problem) : evidence, status) : derivedStatus === status))) &&
         (difficulty === "all" || problem.difficulty === difficulty) &&
         (topic === "all" || (!midAttempt && canonicalTopic(problem.topic) === canonicalTopic(topic))) &&

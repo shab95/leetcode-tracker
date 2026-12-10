@@ -1,8 +1,10 @@
 const { expect, test } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const releaseNotes = require("../../release-notes");
 
 test("a fresh hosted account can finish its first rep and read it back in the Library", async ({ page, context }) => {
   const hosted = await startIsolatedHosted();
+  const latestUpdateTitle = releaseNotes[0].updates[0].title;
   let laterRelease = null;
   try {
     const { cookie } = await hosted.createSession({ id: 1 });
@@ -50,7 +52,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(releaseDialog).toBeHidden();
     await page.getByRole("button", { name: "Do another rep" }).click();
     await expect(releaseDialog).toBeVisible();
-    await expect(releaseDialog.getByText("A better mix of difficulty")).toBeVisible();
+    await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
     await releaseDialog.getByRole("button", { name: "Got it" }).click();
     await page.reload();
     await expect(begin).toBeEnabled();
@@ -71,28 +73,32 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(page).toHaveURL(`${hosted.appOrigin}/changelog`);
     await expect(page.getByRole("heading", { name: "Changelog", level: 1 })).toBeFocused();
     const changelog = page.locator("#changelogView");
-    await expect(changelog.getByText("A better mix of difficulty")).toBeVisible();
+    await expect(changelog.getByText(latestUpdateTitle)).toBeVisible();
     await page.goBack();
     await expect(changelog).toBeHidden();
     await releaseButton.click();
     await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
-    const list = releaseDialog.getByRole("list", { name: "Release updates" });
-    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     await page.keyboard.press("Escape");
     await expect(releaseButton).toBeFocused();
 
     laterRelease = { id: "test-later-release", label: "Later release", updates: [
       { area: "Practice", title: "Newer update", description: "Only this release’s update appears here." },
+      ...Array.from({ length: 5 }, (_, index) => ({
+        area: "Library", title: `Library change ${index + 1}`, description: "Another update in the same release.",
+      })),
     ] };
     await page.goto(`${hosted.appOrigin}/index.html`);
     await expect(releaseDialog.getByText("Newer update")).toBeVisible();
-    await expect(releaseDialog.getByText("A better mix of difficulty")).toHaveCount(0);
+    await expect(releaseDialog.getByText(latestUpdateTitle)).toHaveCount(0);
+    const list = releaseDialog.getByRole("list", { name: "Release updates" });
+    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
     await releaseDialog.getByRole("link", { name: "View changelog" }).click();
     await expect(releaseDialog).toBeHidden();
     await expect(page).toHaveURL(`${hosted.appOrigin}/changelog`);
-    await expect(changelog.getByRole("heading", { level: 2 })).toHaveText(["Later release", "December 2026 update"]);
+    await expect(changelog.getByRole("heading", { level: 2 })).toHaveText(["Later release", ...releaseNotes.map(({ label }) => label)]);
     await page.reload();
-    await expect(changelog.getByText("A better mix of difficulty")).toBeVisible();
+    await expect(changelog.getByText(latestUpdateTitle)).toBeVisible();
     await page.getByRole("navigation", { name: "App sections" }).getByRole("link", { name: "Practice" }).click();
     await expect(begin).toBeEnabled();
     await expect(releaseDialog).toBeHidden();

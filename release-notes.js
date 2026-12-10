@@ -1,6 +1,17 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-library-catalog-lookup",
+    label: "Library search update",
+    updates: [
+      {
+        area: "Library",
+        title: "Log a problem from the study catalog",
+        description: "Search for a problem by its full title and log your attempt, even if the recommendation has moved on.",
+      },
+    ],
+  },
+  {
     id: "2026-12-practice-and-import",
     label: "December 2026 update",
     updates: [
