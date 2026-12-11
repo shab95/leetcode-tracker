@@ -132,3 +132,25 @@ test("the changelog leads with what changes for you, with the reasons folded awa
   await release.getByText("All the details").click();
   await expect(release.locator(".release-update-why").first()).toContainText("Why:");
 });
+
+test("Library: 'Due for review' filter, no review dates on the list, dates on the details", async ({ page }) => {
+  const first = await currentPick(page);
+  const practiceUrl = page.url();
+  await logRep(page, "red", { blocker: "implementation" });
+  const library = () => page.goto(page.url().replace(/\/[^/]*$/, "/library"));
+  await library();
+  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
+  await expect(page.locator("#reviewSummaryStats")).toContainText("Next review");
+  await expect(page.locator("#reviewSummaryStats")).toContainText("Scheduled");
+  await page.goto(practiceUrl);
+  await goToDay(page, 1);
+  await library();
+  const status = page.locator("#statusFilter");
+  await expect(status.locator("option", { hasText: "Stale evidence" })).toHaveCount(0);
+  await expect(page.locator("#listFilter option[value='due']")).toHaveCount(0);
+  await status.selectOption("due");
+  await expect(page.locator("#problemRows tr")).toHaveCount(1);
+  await expect(page.locator("#problemRows tr", { hasText: first })).toHaveCount(1);
+  await expect(page.locator("#problemRows .library-review-cell")).toBeHidden();
+  await expect(page.locator("#practiceV2ProblemTableHead th", { hasText: "Exact-title review" })).toBeHidden();
+});

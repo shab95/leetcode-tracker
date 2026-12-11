@@ -448,3 +448,22 @@ test("ten check-ins two weeks late allow two reviews in a row", () => {
   const result = recommend(checks);
   assert.equal(result.private.v4Lane, "long");
 });
+
+test("v4DueDates gives each started problem the date Auto uses", () => {
+  const dates = engine.v4DueDates({
+    today: TODAY,
+    now: NOW,
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: [
+      problem("reorder-list", [grade(daysBefore(60), "green")]),
+      problem("valid-palindrome", [grade(daysBefore(90), "green")]),
+      problem("two-sum", []),
+    ] },
+    catalog: CATALOG,
+    studyListScope: "neetcode250",
+    v4LaunchDate: "",
+  });
+  assert.equal(dates["reorder-list"].dueDate, TODAY);
+  assert.equal(dates["reorder-list"].lane, "long");
+  assert.equal(dates["valid-palindrome"].retired, true);
+  assert.equal(dates["two-sum"], undefined);
+});

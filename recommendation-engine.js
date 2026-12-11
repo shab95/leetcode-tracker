@@ -1963,6 +1963,35 @@
   // A personal picture of the switch to v4: what is due today under the old and new rules, and a
   // rough projection of how fast the review pile drains at the learner's recent pace. The projection
   // assumes reviews are solved cleanly (new misses add work), so it is an estimate, not a promise.
+  // Each started problem's v4 due date, the same one Auto uses: problem id -> { dueDate, lane, retired }.
+  function v4DueDates(input = {}) {
+    const state = normalizeState(input.state);
+    const { today } = resolveClock(input);
+    const studyListScope = v3StudyScope(state, input.studyListScope);
+    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
+    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
+    const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
+    const overdueAtLaunch = launchDate
+      ? started.filter((problem) => v4ProblemSchedule(problem, launchDate < today ? launchDate : today, { launchDate })?.spread).length
+      : 0;
+    const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
+    const out = {};
+    for (const candidate of buildCandidates(started, catalog, studyListScope)) {
+      const problem = candidate.problem;
+      if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
+      const stubborn = v4IsStubborn(problem, today);
+      if (stubborn || (problemKindFor(candidate) === "drill" && v4HasStruggled(problem, today))) {
+        out[problem.id] = { dueDate: problem.nextReview || "", lane: stubborn ? "stubborn" : "drill", retired: false };
+        continue;
+      }
+      const schedule = v4ProblemSchedule(problem, today, { launchDate, spreadDays });
+      if (!schedule) continue;
+      out[problem.id] = { dueDate: schedule.dueDate || "", lane: schedule.lane === "long" ? "long" : "repair", retired: Boolean(schedule.retired) };
+    }
+    return out;
+  }
+
   function v4PlanSummary(input = {}) {
     const state = normalizeState(input.state);
     const { today } = resolveClock(input);
@@ -3122,6 +3151,7 @@
     recommendNextRepV3,
     recommendNextRepV4,
     v4PlanSummary,
+    v4DueDates,
     v4ProblemSchedule,
     deriveEvidence,
     deriveV2Evidence,
