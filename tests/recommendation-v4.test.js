@@ -401,3 +401,21 @@ test("long checks overdue at launch spread wider when there are many of them", (
   const offsets = slugs.map((slug) => engine.v4ProblemSchedule({ titleSlug: slug, reviewHistory: [grade("2026-01-05", "green")] }, "2026-12-11", { launchDate: "2026-12-11", spreadDays: 80 }).dueDate);
   assert.ok(offsets.some((date) => date > "2027-02-05"), "some checks land past 8 weeks");
 });
+
+test("the plan summary compares the old and new queues and projects the pile", () => {
+  const history = [
+    problem("two-sum", [grade(daysBefore(90), "green")], { nextReview: daysBefore(60) }),
+    problem("group-anagrams", [grade(daysBefore(5), "red", { blocker: "implementation" })], { nextReview: daysBefore(4) }),
+    problem("valid-palindrome", [grade(daysBefore(2), "green")], { nextReview: "2026-12-20" }),
+  ];
+  const plan = engine.v4PlanSummary({
+    today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: history },
+  });
+  assert.equal(plan.oldDue, 2);
+  assert.equal(plan.byLane.repair, 1);
+  assert.equal(plan.byLane.long, 1);
+  assert.equal(plan.projections[0].weekly[0].waiting, plan.dueToday);
+  assert.equal(plan.projections[0].oldWeekly[0].waiting, plan.oldDue);
+  assert.equal(engine.v4PlanSummary({ today: TODAY, catalog: CATALOG, state: { version: 5, problems: [] } }), null);
+});

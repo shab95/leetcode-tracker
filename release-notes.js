@@ -7,6 +7,20 @@ module.exports = [
     summary: "Auto now practices patterns, not memorized answers: new problems by topic, the right follow-up after a miss, and long checks on what you've solved.",
     story: {
       heading: "Why we rebuilt Auto so soon",
+      personal: true,
+      // Shown when there is no practice history yet: averages of 3 simulated learners (typical
+      // success rates, 2 problems a day for 12 weeks) run through the old and new engines.
+      defaultProjection: {
+        caption: "Simulated learner, 2 problems a day for 12 weeks, old rules vs new.",
+        metrics: [
+          { id: "topics", label: "Topics practiced", old: [0, 7, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9], new: [0, 5, 6, 8, 10, 10, 11, 12, 12, 12, 13, 14, 15],
+            note: "Mixing topics trains you to pick the method. The new rules reach 15 topics in 12 weeks; the old ones stayed near 9." },
+          { id: "massed", label: "Crammed re-solves", old: [0, 5, 8, 11, 14, 18, 23, 27, 31, 35, 40, 43, 47], new: [0, 4, 7, 10, 13, 15, 17, 18, 18, 20, 20, 21, 22],
+            note: "Re-solving a problem within 3 days of the last try feels productive but fades fast. The new rules do about half as many, and space the rest out." },
+          { id: "seen", label: "Different problems", old: [0, 9, 16, 22, 29, 35, 41, 47, 53, 60, 66, 72, 78], new: [0, 10, 20, 28, 35, 42, 49, 55, 60, 64, 69, 74, 78],
+            note: "The same number of different problems either way. The new rules get to them sooner and spread them across more topics." },
+        ],
+      },
       sections: [
         {
           title: "The goal",

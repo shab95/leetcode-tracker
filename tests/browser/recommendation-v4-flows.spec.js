@@ -118,4 +118,11 @@ test("the changelog explains why each change was made", async ({ page }) => {
   await expect(story.getByRole("heading", { name: "Why we rebuilt Auto so soon" })).toBeVisible();
   await expect(story.getByRole("heading", { name: "The goal" })).toBeVisible();
   await expect(story.locator(".release-story-stats dt")).toHaveCount(3);
+  // No history yet: a simulated before/after chart with a switch between views.
+  await expect(story.getByRole("heading", { name: "What this means for a new learner" })).toBeVisible();
+  await story.getByRole("button", { name: "Crammed re-solves" }).click();
+  await expect(story.locator(".rules-chart-note")).toContainText("Re-solving a problem within 3 days");
+  await story.getByRole("button", { name: "After" }).click();
+  await expect(story.locator(".rules-chart-old")).toHaveCount(0);
+  await expect(story.locator(".rules-chart-readout")).toHaveText(/new rules 22$/);
 });
