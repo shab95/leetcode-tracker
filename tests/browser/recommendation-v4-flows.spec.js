@@ -110,19 +110,26 @@ test("Other needs a note, and the note says Required", async ({ page }) => {
   await expect(page.locator("#practiceV2Error")).toContainText("what went wrong");
 });
 
-test("the changelog explains why each change was made", async ({ page }) => {
+test("the changelog leads with what changes for you, with the reasons folded away", async ({ page }) => {
   await page.goto(page.url().replace(/\/[^/]*$/, "/changelog"));
-  await expect(page.locator("#changelogView")).toContainText("Practice by pattern");
-  await expect(page.locator("#changelogView .release-update-why").first()).toContainText("Why:");
-  const story = page.locator("#changelogView .release-story");
-  await expect(story.getByRole("heading", { name: "Why we rebuilt Auto so soon" })).toBeVisible();
+  const release = page.locator("#changelogView .changelog-release").first();
+  await expect(release.getByRole("heading", { level: 2 })).toHaveText("Smarter practice");
+  await expect(release.getByRole("heading", { name: "What happens when you practice" })).toBeVisible();
+  await expect(release.locator(".release-changes-list dt")).toHaveCount(4);
+  // No history yet: a simulated before/after chart with a switch between views.
+  const forYou = release.locator(".release-for-you");
+  await expect(forYou.getByRole("heading", { name: "What this means for a learner like you" })).toBeVisible();
+  await forYou.getByRole("button", { name: "Crammed re-solves" }).click();
+  await expect(forYou.locator(".rules-chart-note")).toContainText("Re-solving a problem within 3 days");
+  await forYou.getByRole("button", { name: "Now", exact: true }).click();
+  await expect(forYou.locator(".rules-chart-old")).toHaveCount(0);
+  await expect(forYou.locator(".rules-chart-readout")).toHaveText(/now 22$/);
+  // The reasons and the full details open on demand.
+  const story = release.locator(".release-story");
+  await expect(story).toBeHidden();
+  await release.getByText("Why we changed it").click();
   await expect(story.getByRole("heading", { name: "The goal" })).toBeVisible();
   await expect(story.locator(".release-story-stats dt")).toHaveCount(3);
-  // No history yet: a simulated before/after chart with a switch between views.
-  await expect(story.getByRole("heading", { name: "What this means for a new learner" })).toBeVisible();
-  await story.getByRole("button", { name: "Crammed re-solves" }).click();
-  await expect(story.locator(".rules-chart-note")).toContainText("Re-solving a problem within 3 days");
-  await story.getByRole("button", { name: "New Auto" }).click();
-  await expect(story.locator(".rules-chart-old")).toHaveCount(0);
-  await expect(story.locator(".rules-chart-readout")).toHaveText(/new Auto 22$/);
+  await release.getByText("All the details").click();
+  await expect(release.locator(".release-update-why").first()).toContainText("Why:");
 });

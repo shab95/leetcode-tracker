@@ -2,23 +2,39 @@
 module.exports = [
   {
     id: "2026-12-pattern-practice",
-    label: "Practice by pattern",
+    label: "Smarter practice",
     feature: "recommendationV4",
-    summary: "Auto now practices patterns, not memorized answers: new problems by topic, the right follow-up after a miss, and long checks on what you've solved.",
+    date: "December 2026",
+    tag: "New",
+    summary: "Practice now trains you for problems you haven't seen, and keeps your review pile small.",
+    // The pop-up shows these instead of the full update list.
+    highlights: [
+      "New problems by topic, so you learn to spot the pattern, not remember the answer.",
+      "A miss gets the right follow-up: a similar problem soon, and the original again in about 3 weeks.",
+      "Problems you solved come back for a quick check-in after 6 weeks, then 4 months, then longer.",
+    ],
+    reassurance: "Your history and progress are kept. Nothing to set up.",
+    firstWeek: "Expect more redos than usual for a week or two while older misses clear.",
+    changes: [
+      { you: "Solve a new problem cleanly", next: "You move on in that topic. It comes back for a check-in in about 6 weeks." },
+      { you: "Get the approach wrong, or don't know the trick", next: "A similar problem in 2 days, then the original about 3 weeks later." },
+      { you: "Have the right idea but buggy code", next: "The same problem the next day, then once more about 2 weeks later." },
+      { you: "Miss the same problem twice", next: "It keeps coming back until you solve it cleanly twice, a week apart." },
+    ],
     story: {
-      heading: "Why we rebuilt Auto so soon",
+      heading: "Why we changed it",
       personal: true,
       // Shown when there is no practice history yet: averages of 3 simulated learners (typical
       // success rates, 2 problems a day for 12 weeks) run through the old and new engines.
       defaultProjection: {
-        caption: "Simulated learner doing 2 problems a day for 12 weeks with old Auto and with new Auto.",
+        caption: "Example learner (simulated): 2 problems a day for 12 weeks, before and after this change.",
         metrics: [
           { id: "topics", label: "Topics practiced", title: "Topics practiced so far", yLabel: "Topics", old: [0, 7, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9], new: [0, 5, 6, 8, 10, 10, 11, 12, 12, 12, 13, 14, 15],
-            note: "Mixing topics trains you to pick the method. New Auto reaches 15 topics in 12 weeks; old Auto stayed near 9." },
+            note: "Mixing topics trains you to pick the method. Now: 15 topics in 12 weeks. Before: about 9." },
           { id: "massed", label: "Crammed re-solves", title: "Problems re-solved within 3 days of the last try (total)", yLabel: "Re-solves", old: [0, 5, 8, 11, 14, 18, 23, 27, 31, 35, 40, 43, 47], new: [0, 4, 7, 10, 13, 15, 17, 18, 18, 20, 20, 21, 22],
-            note: "Re-solving a problem within 3 days of the last try feels productive but fades fast. New Auto does about half as many and spaces the rest out." },
+            note: "Re-solving a problem within 3 days of the last try feels productive but fades fast. Now about half as many, with the rest spaced out." },
           { id: "seen", label: "Different problems", title: "Different problems practiced so far", yLabel: "Problems", old: [0, 9, 16, 22, 29, 35, 41, 47, 53, 60, 66, 72, 78], new: [0, 10, 20, 28, 35, 42, 49, 55, 60, 64, 69, 74, 78],
-            note: "The same number of different problems either way. New Auto gets to them sooner and spreads them across more topics." },
+            note: "The same number of different problems either way. Now they come sooner and across more topics." },
         ],
       },
       sections: [
@@ -28,11 +44,11 @@ module.exports = [
         },
         {
           title: "What we found",
-          body: "The old engine scheduled single problems and tried to bring each one back on its own timer. We replayed a real practice history through it at 2 problems a day. The pile of due reviews only grew, and the oldest misses were never reached because new problems and fresh misses kept cutting in line. After 12 weeks, the oldest missed problem in one replay was more than 6 months overdue. A queue that only grows stops being a plan, so tuning it would not have been enough.",
+          body: "The old version scheduled single problems and tried to bring each one back on its own timer. We replayed a real practice history through it at 2 problems a day. The pile of due reviews only grew, and the oldest misses were never reached because new problems and fresh misses kept cutting in line. After 12 weeks, the oldest missed problem in one replay was more than 6 months overdue. A queue that only grows stops being a plan, so tuning it would not have been enough.",
         },
         {
           title: "Why patterns",
-          body: "Re-solving a problem you remember mostly tests whether you remember that answer. Interviews test whether you can solve something new. So Auto now schedules topics: when a topic is due, you get a problem from it that you haven't solved. Exact repeats are kept for the cases where they help: short building blocks you missed, code you couldn't get right, and a later check that a solve has lasted.",
+          body: "Re-solving a problem you remember mostly tests whether you remember that answer. Interviews test whether you can solve something new. So practice now schedules topics: when a topic is due, you get a problem from it that you haven't solved. Exact repeats are kept for the cases where they help: short building blocks you missed, code you couldn't get right, and a later check that a solve has lasted.",
         },
         {
           title: "What the research says",
@@ -40,7 +56,7 @@ module.exports = [
         },
       ],
       stats: [
-        { value: "133 → 61", label: "reviews due on day one for the same practice history, old engine vs new" },
+        { value: "133 → 61", label: "reviews due on day one for the same practice history, before vs now" },
         { value: "189 → 59 days", label: "how late the oldest missed problem was after a 12-week replay at 2 a day" },
         { value: "99 → 136", label: "different problems seen in those same 168 reps" },
       ],
@@ -50,7 +66,7 @@ module.exports = [
       {
         area: "Practice",
         title: "Fresh problems by pattern",
-        description: "Auto now schedules each NeetCode topic and picks a new problem from the topic that is most due.",
+        description: "Practice now tracks each NeetCode topic and picks a new problem from the topic that is most due.",
         why: "Interviews give you problems you haven't seen. Re-solving a problem you remember mostly tests memory, while a new problem in the same topic tests whether you can spot and use the pattern. Practice that mixes topics also trains you to pick the right method, which repeating one problem doesn't.",
       },
       {
