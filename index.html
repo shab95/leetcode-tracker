@@ -1558,7 +1558,7 @@
           </label>
 
           <label class="field">
-            <span>Optional note</span>
+            <span id="backfillNoteLabel">Optional note</span>
             <textarea id="backfillNote" rows="3" placeholder="What do you remember about that attempt?"></textarea>
           </label>
         </section>
@@ -1685,9 +1685,10 @@
           </div>
           <button class="icon-btn" type="submit" aria-label="Close what’s new">×</button>
         </header>
+        <p class="release-notes-summary" id="releaseNotesSummary" hidden></p>
         <ul class="release-notes-updates" id="releaseNotesUpdates" role="list" tabindex="0" aria-label="Release updates"></ul>
         <footer class="release-notes-foot">
-          <a class="ghost-btn" href="/changelog" data-workspace-route="changelog">Why we changed this</a>
+          <a class="ghost-btn" id="releaseNotesChangelogLink" href="/changelog" data-workspace-route="changelog">View changelog</a>
           <button class="primary-btn" type="submit" autofocus>Got it</button>
         </footer>
       </form>

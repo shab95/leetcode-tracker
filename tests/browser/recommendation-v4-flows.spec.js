@@ -114,4 +114,8 @@ test("the changelog explains why each change was made", async ({ page }) => {
   await page.goto(page.url().replace(/\/[^/]*$/, "/changelog"));
   await expect(page.locator("#changelogView")).toContainText("Practice by pattern");
   await expect(page.locator("#changelogView .release-update-why").first()).toContainText("Why:");
+  const story = page.locator("#changelogView .release-story");
+  await expect(story.getByRole("heading", { name: "Why we rebuilt Auto so soon" })).toBeVisible();
+  await expect(story.getByRole("heading", { name: "The goal" })).toBeVisible();
+  await expect(story.locator(".release-story-stats dt")).toHaveCount(3);
 });
