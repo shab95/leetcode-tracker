@@ -11,12 +11,12 @@ module.exports = [
     highlights: [
       "New problems by topic, so you learn to spot the pattern, not remember the answer.",
       "A miss gets the right follow-up: a similar problem soon, and the original again in about 3 weeks.",
-      "Problems you solved come back for a check-in after 2 months, then 4 months, then longer. Easy problems you solved cleanly don't come back.",
+      "Problems you solved come back for a check-in after 2 months, then 4 months, then longer. Easy problems you've always solved cleanly are retired.",
     ],
     reassurance: "Your history and progress are kept. Nothing to set up.",
     firstWeek: "If you have a long history, expect more redos than usual for the first few weeks while older misses clear.",
     changes: [
-      { you: "Solve a new problem cleanly", next: "You move on in that topic. It comes back for a check-in in about 2 months (not for Easy)." },
+      { you: "Solve a new problem cleanly", next: "You move on in that topic. It comes back for a check-in in about 2 months (an Easy you've always solved cleanly is retired)." },
       { you: "Get the approach wrong, or don't know the trick", next: "A similar problem in 2 days, then the original about 3 weeks later." },
       { you: "Have the right idea but buggy code", next: "The same problem the next day (or 3 days for a small slip). Once it's clean, it joins the check-ins." },
       { you: "Miss the same problem twice", next: "It keeps coming back until you solve it cleanly at least a week after your last miss." },
@@ -84,7 +84,7 @@ module.exports = [
       {
         area: "Practice",
         title: "Solved problems come back later",
-        description: "A problem you solved cleanly returns for a check after about 2 months, then 4 months, then 8 months, and the gap keeps doubling. Easy problems solved cleanly every time are retired.",
+        description: "A problem you solved cleanly returns for a check after about 2 months, then 4 months, then 8 months, and the gap keeps doubling. Easy problems solved cleanly every time are retired, except short building-block drills.",
         why: "One clean solve months ago doesn't mean you can still do it. Long, growing gaps check that a solve has lasted without spending many reps on it. Research on spacing finds that for a goal months away, gaps of weeks beat gaps of days. Checks that were already overdue when this shipped are spread out over at least 8 weeks, about one or two a day, so they don't crowd out recent misses.",
       },
       {
