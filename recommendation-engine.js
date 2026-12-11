@@ -36,14 +36,14 @@
   const V4_STUBBORN_MISSES = 2;
   const V4_STUBBORN_SPACING_DAYS = 7;
   const V4_DEEP_REDO_DAYS = 21; // a missed approach, trick or time: the original returns about 3 weeks later
-  const V4_CODE_FOLLOW_UP_DAYS = 14; // a code bug: second redo about 2 weeks after the first clean fix
   const V4_LONG_CHECK_DAYS = Object.freeze([60, 120, 240]); // then keeps doubling
   // Long checks that were already overdue when v4 launched are spread over the following 8 weeks,
   // so the one-time pile does not crowd out recent misses.
   const V4_LAUNCH_DATE = "2026-12-11";
   const V4_LAUNCH_SPREAD_DAYS = 56;
   const V4_RECYCLE_MIN_AGE_DAYS = 30; // a topic with no new problems left brings back a solved one this old
-  const V4_CHECK_BACKLOG_LIMIT = 10; // with this many checks waiting, allow two checks in a row
+  const V4_CHECK_BACKLOG_LIMIT = 10; // with this many misses waiting (or check-ins 2+ weeks late), two reviews in a row
+  const V4_LATE_CHECK_IN_DAYS = 14;
   const EVIDENCE_WINDOW_DAYS = 30;
   const V3_HARD_MEDIUM_WINDOW_DAYS = 180;
   const V3_RECENT_MISS_WINDOW_DAYS = 7;
@@ -1656,9 +1656,9 @@
   }
 
   // Schedule for a solved or missed non-drill problem, walked from its own history.
-  //   clean first solve      -> long checks at 6 weeks, 4 months, 8 months, then doubling
-  //   miss (code bug)        -> redo in 1 day (red) or 3 days (yellow), then once more ~14 days
-  //                             later; cleared after 2 clean solves at least 7 days apart
+  //   clean first solve      -> check-ins at 2 months, 4 months, 8 months, then doubling
+  //                             (an Easy solved cleanly every time, drills aside, is retired)
+  //   miss (code bug)        -> redo in 1 day (red) or 3 days (yellow); one clean redo clears it
   //   miss (any other reason)-> the original returns once, ~21 days after the miss
   //   miss on a long check   -> once cleared, the ladder resumes one rung lower
   function v4ProblemSchedule(problem, today, { launchDate = V4_LAUNCH_DATE, spreadDays = V4_LAUNCH_SPREAD_DAYS } = {}) {
@@ -1710,7 +1710,8 @@
     }
     // An Easy solved cleanly every time isn't worth a full re-solve later; it only returns if its
     // topic runs out of new problems.
-    if (phase === "ladder" && normalizeDifficulty(problem.difficulty) === "Easy" && attempts.every(v4IsCleanSolve)) {
+    const isDrill = problemKinds?.kindFor ? problemKinds.kindFor(String(problem.titleSlug || problem.slug || "")) === "drill" : false;
+    if (phase === "ladder" && !isDrill && normalizeDifficulty(problem.difficulty) === "Easy" && attempts.every(v4IsCleanSolve)) {
       return { lane: "long", taskType: "retention", interval: 0, dueDate: "2099-12-31", rung, spread: false, retired: true };
     }
     if (phase === "ladder") {
@@ -1721,18 +1722,9 @@
       return { lane: "long", taskType: "retention", interval, dueDate, rung, spread };
     }
     if (phase === "missed") {
-      if (!cleanAfterMiss.length) {
-        const interval = miss.route === "redo" ? (miss.grade === "red" ? 1 : 3) : V4_DEEP_REDO_DAYS;
-        return { lane: "repair", taskType: "repair", interval, dueDate: addDaysDate(miss.date, interval), route: miss.route };
-      }
-      return {
-        lane: "repair",
-        taskType: "repair",
-        interval: V4_CODE_FOLLOW_UP_DAYS,
-        dueDate: addDaysDate(cleanAfterMiss.at(-1), V4_CODE_FOLLOW_UP_DAYS),
-        route: miss.route,
-        followUp: true,
-      };
+      // A clean solve after the miss always moves the problem to the ladder, so here it hasn't happened yet.
+      const interval = miss.route === "redo" ? (miss.grade === "red" ? 1 : 3) : V4_DEEP_REDO_DAYS;
+      return { lane: "repair", taskType: "repair", interval, dueDate: addDaysDate(miss.date, interval), route: miss.route };
     }
     return null;
   }
@@ -1835,7 +1827,7 @@
     return properAttempts(problem, { throughDate: today }).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
   }
 
-  // Missed two or more times, and not yet solved cleanly twice at least a week apart since the last miss.
+  // Missed two or more times, and not yet solved cleanly at least a week after the last miss.
   function v4IsStubborn(problem = {}, today = "") {
     const attempts = properAttempts(problem, { throughDate: today });
     const misses = attempts.filter((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
@@ -1952,8 +1944,12 @@
     // With a large check backlog, allow two checks in a row before the next fresh problem.
     // Two reviews in a row only when many misses are waiting; check-ins and drills don't count,
     // so a wave of check-ins can't crowd out new problems.
-    const missesWaiting = [...repairs, ...drills].filter((item) => item.v4Lane === "repair" || item.v4Lane === "stubborn").length;
-    const maxChecksInRow = missesWaiting >= V4_CHECK_BACKLOG_LIMIT ? 2 : 1;
+    // A stubborn drill sits in the drill lane but is still a miss.
+    const missesWaiting = [...repairs, ...drills].filter((item) => item.v4Lane === "repair" || item.v4Lane === "stubborn" || item.stubborn).length;
+    // Check-ins only force two in a row once many are well overdue, so a learner who rarely
+    // misses doesn't fall far behind on them.
+    const lateCheckIns = longChecks.filter((item) => item.v4Lane === "long" && Number(item.daysOverdue) >= V4_LATE_CHECK_IN_DAYS).length;
+    const maxChecksInRow = missesWaiting >= V4_CHECK_BACKLOG_LIMIT || lateCheckIns >= V4_CHECK_BACKLOG_LIMIT ? 2 : 1;
     const checksInRow = recent.findIndex((kind) => kind === "fresh");
     const trailingChecks = checksInRow < 0 ? recent.length : checksInRow;
     if (fresh.candidate && trailingChecks >= maxChecksInRow) return fresh;
@@ -1983,7 +1979,8 @@
       : 0;
     const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
     const byLane = { repair: 0, drill: 0, stubborn: 0, long: 0 };
-    const upcoming = new Map();
+    const upcoming = new Map(); // misses: redos, drills, stubborn
+    const upcomingChecks = new Map(); // check-ins
     let oldDue = 0;
     const oldUpcoming = new Map();
     for (const candidate of buildCandidates(started, catalog, studyListScope)) {
@@ -2004,8 +2001,9 @@
         dueDate = schedule?.dueDate || "";
       }
       if (!dueDate) continue;
+      const pool = lane === "long" ? upcomingChecks : upcoming;
       if (dueDate <= today) byLane[lane] += 1;
-      else upcoming.set(dueDate, (upcoming.get(dueDate) || 0) + 1);
+      else pool.set(dueDate, (pool.get(dueDate) || 0) + 1);
     }
     const dueToday = Object.values(byLane).reduce((sum, count) => sum + count, 0);
     const since = addDaysDate(today, -27);
@@ -2015,38 +2013,45 @@
     const spreadEnds = addDaysDate(launchDate || today, overdueAtLaunch ? spreadDays : 0);
     // Day-by-day pile of waiting reviews: what's due now plus what comes due, minus what gets done.
     // With 10+ waiting, 2 of every 3 reps are reviews; otherwise half.
-    const simulate = (repsPerDay, startBacklog, arrivals, weeks = 16) => {
-      let backlog = startBacklog;
+    // Two pools: misses and check-ins. New rules: two reviews in a row once 10+ misses wait or
+    // check-ins pile up; old rules: once 10+ reviews of any kind wait.
+    const simulate = (repsPerDay, start, arrivals, oldRules = false, weeks = 16) => {
+      let misses = start.misses;
+      let checks = start.checks;
       let clearDate = "";
       let firstWeekNew = 0;
-      const weekly = [{ week: 0, waiting: Math.round(backlog), fresh: 0 }];
+      const weekly = [{ week: 0, waiting: Math.round(misses + checks), fresh: 0 }];
       let weekNew = 0;
       for (let day = 1; day <= 365; day += 1) {
         const date = addDaysDate(today, day);
-        backlog += arrivals.get(date) || 0;
-        const reviewShare = backlog >= V4_CHECK_BACKLOG_LIMIT ? 2 / 3 : 1 / 2;
-        const served = Math.min(backlog, repsPerDay * reviewShare);
-        backlog -= served;
+        misses += arrivals.misses.get(date) || 0;
+        checks += arrivals.checks?.get(date) || 0;
+        const backlog = misses + checks;
+        const heavy = oldRules ? backlog >= V4_CHECK_BACKLOG_LIMIT : misses >= V4_CHECK_BACKLOG_LIMIT || checks >= V4_CHECK_BACKLOG_LIMIT * 2;
+        const served = Math.min(backlog, repsPerDay * (heavy ? 2 / 3 : 1 / 2));
+        const fromMisses = backlog ? served * (misses / backlog) : 0;
+        misses -= fromMisses;
+        checks -= served - fromMisses;
         weekNew += repsPerDay - served;
         if (day <= 7) firstWeekNew += repsPerDay - served;
         if (day % 7 === 0 && day / 7 <= weeks) {
-          weekly.push({ week: day / 7, waiting: Math.round(backlog), fresh: Math.round(weekNew) });
+          weekly.push({ week: day / 7, waiting: Math.round(misses + checks), fresh: Math.round(weekNew) });
           weekNew = 0;
         }
         // Not "clear" while spread-out checks from launch are still landing.
-        if (!clearDate && backlog < V4_CHECK_BACKLOG_LIMIT && date >= spreadEnds) clearDate = date;
+        if (!clearDate && misses + checks < V4_CHECK_BACKLOG_LIMIT && date >= spreadEnds) clearDate = date;
       }
       return { firstWeekNew, clearDate, weekly };
     };
     const project = (repsPerDay) => {
-      const run = simulate(repsPerDay, dueToday, upcoming);
+      const run = simulate(repsPerDay, { misses: dueToday - byLane.long, checks: byLane.long }, { misses: upcoming, checks: upcomingChecks });
       return {
         repsPerDay,
         newPerWeekNow: Math.round(run.firstWeekNew),
         newPerWeekLater: Math.round(repsPerDay * 7 / 2),
         clearDate: run.clearDate,
         weekly: run.weekly,
-        oldWeekly: simulate(repsPerDay, oldDue, oldUpcoming).weekly,
+        oldWeekly: simulate(repsPerDay, { misses: oldDue, checks: 0 }, { misses: oldUpcoming }, true).weekly,
       };
     };
     const faster = Math.max(2, pace + 1);

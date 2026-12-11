@@ -278,8 +278,11 @@ test("a drill solved cleanly gets the same check-ins, and a clean Easy is retire
   assert.notEqual(notYet.public.problemId, "reorder-list");
   const due = recommend([problem("reorder-list", [grade(daysBefore(60), "green")])]);
   assert.equal(due.public.problemId, "reorder-list");
-  const easy = recommend([problem("binary-search", [grade(daysBefore(90), "green")])]);
-  assert.notEqual(easy.public.problemId, "binary-search");
+  const easy = recommend([problem("valid-palindrome", [grade(daysBefore(90), "green")])]);
+  assert.notEqual(easy.public.problemId, "valid-palindrome");
+  // Easy drills keep their check-ins.
+  const easyDrill = recommend([problem("binary-search", [grade(daysBefore(60), "green")])]);
+  assert.equal(easyDrill.public.problemId, "binary-search");
   assert.equal(due.private.v4Lane, "long");
 });
 
@@ -427,4 +430,21 @@ test("a pile of check-ins alone never makes two reviews in a row", () => {
   const lastWasReview = problem(slugs[0], [grade(daysBefore(70), "green"), grade(daysBefore(1), "green")]);
   const result = recommend([lastWasReview, ...checks.slice(1)]);
   assert.equal(result.private.v4Lane, "fresh");
+});
+
+test("stubborn drills count as misses for two reviews in a row", () => {
+  const drills = CATALOG.filter((item) => ProblemKinds.kindFor(item.slug) === "drill").slice(0, 12).map((item) => item.slug);
+  const stuck = drills.map((slug) => problem(slug, [grade(daysBefore(20), "red"), grade(daysBefore(15), "red"), grade(daysBefore(10), "green")], { stage: 0, nextReview: daysBefore(5) }));
+  stuck[0] = problem(drills[0], [grade(daysBefore(20), "red"), grade(daysBefore(15), "red"), grade(daysBefore(1), "green")], { stage: 0, nextReview: daysBefore(0) });
+  // Last reps: a new problem two days ago, then one review yesterday.
+  const result = recommend([...stuck, problem("two-sum", [grade(daysBefore(2), "green")])]);
+  assert.notEqual(result.private.v4Lane, "fresh");
+});
+
+test("ten check-ins two weeks late allow two reviews in a row", () => {
+  const slugs = CATALOG.filter((item) => ProblemKinds.kindFor(item.slug) === "pattern" && item.difficulty === "Medium").slice(0, 12).map((item) => item.slug);
+  const checks = slugs.map((slug) => problem(slug, [grade(daysBefore(80), "green")]));
+  checks[0] = problem(slugs[0], [grade(daysBefore(80), "green"), grade(daysBefore(1), "green")]);
+  const result = recommend(checks);
+  assert.equal(result.private.v4Lane, "long");
 });
