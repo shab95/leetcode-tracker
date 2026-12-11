@@ -238,17 +238,17 @@ test("missing a 4-month check drops the next check-in back to 2 months", () => {
   assert.equal(schedule.dueDate, TODAY);
 });
 
-test("redos and long checks share one queue, most overdue first", () => {
-  const redoFirst = recommend([
-    problem("group-anagrams", [grade(daysBefore(62), "green")]),
-    problem("top-k-frequent-elements", [grade(daysBefore(25), "red", { blocker: "wrong-approach" })]),
-  ]);
-  assert.equal(redoFirst.public.problemId, "top-k-frequent-elements");
-  const longFirst = recommend([
+test("misses go ahead of check-ins unless a check-in is 2+ months later", () => {
+  const missFirst = recommend([
     problem("group-anagrams", [grade(daysBefore(78), "green")]),
     problem("top-k-frequent-elements", [grade(daysBefore(21), "red", { blocker: "wrong-approach" })]),
   ]);
-  assert.equal(longFirst.public.problemId, "group-anagrams");
+  assert.equal(missFirst.public.problemId, "top-k-frequent-elements");
+  const veryLateCheckIn = recommend([
+    problem("group-anagrams", [grade(daysBefore(122), "green")]),
+    problem("top-k-frequent-elements", [grade(daysBefore(21), "red", { blocker: "wrong-approach" })]),
+  ]);
+  assert.equal(veryLateCheckIn.public.problemId, "group-anagrams");
 });
 
 test("the Ready card gives no hints for drills or stubborn problems", () => {

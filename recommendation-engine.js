@@ -44,6 +44,7 @@
   const V4_RECYCLE_MIN_AGE_DAYS = 30; // a topic with no new problems left brings back a solved one this old
   const V4_CHECK_BACKLOG_LIMIT = 10; // with this many misses waiting (or check-ins 2+ weeks late), two reviews in a row
   const V4_LATE_CHECK_IN_DAYS = 14;
+  const V4_MISS_PRIORITY_DAYS = 60; // a miss goes ahead of check-ins unless one is this many days later
   const EVIDENCE_WINDOW_DAYS = 30;
   const V3_HARD_MEDIUM_WINDOW_DAYS = 180;
   const V3_RECENT_MISS_WINDOW_DAYS = 7;
@@ -1919,7 +1920,11 @@
   }
 
   function v4QueueOrder(a, b) {
-    return Number(v4IsQuickRedo(b)) - Number(v4IsQuickRedo(a)) || (b.daysOverdue - a.daysOverdue);
+    // Misses (redos and stubborn problems) go ahead of check-ins and drills, unless the other is
+    // 2+ months later than the miss; within each group, most days late first.
+    const isMiss = (item) => item.v4Lane === "repair" || item.v4Lane === "stubborn" || Boolean(item.stubborn);
+    const key = (item) => (Number(item.daysOverdue) || 0) + (isMiss(item) ? V4_MISS_PRIORITY_DAYS : 0);
+    return Number(v4IsQuickRedo(b)) - Number(v4IsQuickRedo(a)) || (key(b) - key(a));
   }
 
   function selectV4Candidate(candidates, evidence, topics, tooEasy = null) {
@@ -1954,7 +1959,7 @@
     const trailingChecks = checksInRow < 0 ? recent.length : checksInRow;
     if (fresh.candidate && trailingChecks >= maxChecksInRow) return fresh;
     // Repairs, drills, stubborn problems, long checks and goals share one queue: quick code redos
-    // first, then oldest overdue first, so no review waits indefinitely behind newer ones.
+    // first, then misses, then the rest; a check-in 2+ months later than a miss still goes first.
     if (checks.length) return { candidate: checks[0], reason: `${checks[0].v4Lane}-due` };
     if (fresh.candidate) return fresh;
     return { candidate: null, reason: "" };
