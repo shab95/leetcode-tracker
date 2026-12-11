@@ -123,6 +123,7 @@ test("the most overdue topic wins the fresh pick", () => {
 test("a pattern problem missed twice keeps coming back until two spaced clean solves", () => {
   const stubborn = recommend([
     problem("group-anagrams", [grade("2026-10-01", "red"), grade("2026-10-10", "yellow"), grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
+    problem("valid-palindrome", [grade(daysBefore(1), "green")]),
   ]);
   assert.equal(stubborn.public.problemId, "group-anagrams");
   assert.equal(stubborn.private.v4Lane, "stubborn");
@@ -265,7 +266,13 @@ test("the Ready card gives no hints for drills or stubborn problems", () => {
 test("a topic with no new problems left brings back its longest-untouched solved problem", () => {
   const slugs = ["implement-trie-prefix-tree", "design-add-and-search-words-data-structure", "word-search-ii", "extra-characters-in-a-string"];
   const problems = slugs.map((slug, index) => problem(slug, [grade(daysBefore(40 - index), "green")]));
-  const result = recommend(problems);
+  // With room to open topics, a new topic comes before going back over a finished one.
+  const breadthFirst = recommend(problems);
+  assert.ok(breadthFirst.private.reasonCodes.includes("open-new-topic"));
+  // Three shaky topics in progress: no new topic opens, so the finished topic recycles.
+  const shaky = ["valid-palindrome", "best-time-to-buy-and-sell-stock", "search-a-2d-matrix"]
+    .map((slug) => problem(slug, [grade(daysBefore(1), "yellow", { blocker: "implementation" })]));
+  const result = recommend([...problems, ...shaky]);
   assert.equal(result.public.problemId, "implement-trie-prefix-tree");
   assert.ok(result.private.reasonCodes.includes("topic-due"));
 });
@@ -342,4 +349,55 @@ test("Too easy on Choose another leans the next new problem in that topic harder
   });
   assert.equal(harder.private.topic.id, plain.private.topic.id);
   assert.equal(harder.public.difficulty, "Medium");
+});
+
+test("a 1-day code redo is served ahead of a long check that is more days late but on a longer gap", () => {
+  const result = recommend([
+    problem("valid-palindrome", [grade(daysBefore(1), "green")]),
+    problem("group-anagrams", [grade(daysBefore(62), "green")]),
+    problem("top-k-frequent-elements", [grade(daysBefore(3), "red", { blocker: "implementation" })]),
+  ]);
+  assert.equal(result.public.problemId, "top-k-frequent-elements");
+});
+
+test("solving the missed problem itself cleanly clears the pending similar-problem follow-up", () => {
+  const result = recommend([
+    problem("valid-palindrome", [grade(daysBefore(1), "green")]),
+    problem("group-anagrams", [grade(daysBefore(30), "red", { blocker: "wrong-approach" }), grade(daysBefore(8), "green")]),
+  ]);
+  assert.ok(!result.private.reasonCodes.includes("sibling-after-miss"));
+});
+
+test("a hint-assisted green twice in a row moves on to long checks instead of looping", () => {
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: [
+    grade(daysBefore(60), "green", { assistance: "hint" }),
+    grade(daysBefore(30), "green", { assistance: "hint" }),
+  ] }, TODAY, { launchDate: "" });
+  assert.equal(schedule.lane, "long");
+});
+
+test("a shaky topic stops holding back new topics after four new problems", () => {
+  const arrays = [
+    problem("contains-duplicate", [grade(daysBefore(30), "yellow", { blocker: "implementation" }), grade(daysBefore(27), "green"), grade(daysBefore(2), "green")]),
+    problem("valid-anagram", [grade(daysBefore(29), "green")]),
+    problem("two-sum", [grade(daysBefore(28), "yellow", { blocker: "implementation" }), grade(daysBefore(25), "green"), grade(daysBefore(3), "green")]),
+    problem("group-anagrams", [grade(daysBefore(27), "green")]),
+  ];
+  const others = ["valid-palindrome", "best-time-to-buy-and-sell-stock"]
+    .map((slug) => problem(slug, [grade(daysBefore(1), "yellow", { blocker: "implementation" })]));
+  const result = recommend([...arrays, ...others]);
+  assert.ok(result.private.reasonCodes.includes("open-new-topic"), result.private.reasonCodes.join(","));
+});
+
+test("long checks overdue at launch spread wider when there are many of them", () => {
+  const slugs = CATALOG.filter((item) => ProblemKinds.kindFor(item.slug) === "pattern").slice(0, 120).map((item) => item.slug);
+  const problems = slugs.map((slug) => problem(slug, [grade("2026-01-05", "green")]));
+  const result = engine.recommendNextRepV4({
+    today: "2026-12-11", now: "2026-12-11T18:00:00.000Z",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems },
+    catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "2026-12-11",
+  });
+  assert.ok(result.public.problemId);
+  const offsets = slugs.map((slug) => engine.v4ProblemSchedule({ titleSlug: slug, reviewHistory: [grade("2026-01-05", "green")] }, "2026-12-11", { launchDate: "2026-12-11", spreadDays: 80 }).dueDate);
+  assert.ok(offsets.some((date) => date > "2027-02-05"), "some checks land past 8 weeks");
 });

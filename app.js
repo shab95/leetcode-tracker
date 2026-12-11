@@ -136,6 +136,7 @@ const els = {
   backfillApproachSpace: document.querySelector("#backfillApproachSpace"),
   backfillComplexity: document.querySelector("#backfillComplexity"),
   backfillNote: document.querySelector("#backfillNote"),
+  backfillNoteLabel: document.querySelector("#backfillNoteLabel"),
   backfillSaveBtn: document.querySelector("#backfillSaveBtn"),
   backfillCancelBtn: document.querySelector("#backfillCancelBtn"),
   closeBackfillDialogBtn: document.querySelector("#closeBackfillDialogBtn"),
@@ -185,6 +186,8 @@ const els = {
   releaseNotesDialog: document.querySelector("#releaseNotesDialog"),
   releaseNotesLabel: document.querySelector("#releaseNotesLabel"),
   releaseNotesUpdates: document.querySelector("#releaseNotesUpdates"),
+  releaseNotesSummary: document.querySelector("#releaseNotesSummary"),
+  releaseNotesChangelogLink: document.querySelector("#releaseNotesChangelogLink"),
   changelogView: document.querySelector("#changelogView"),
   filterBanner: document.querySelector("#filterBanner"),
   filterBannerText: document.querySelector("#filterBannerText"),
@@ -633,6 +636,7 @@ els.backfillSolutionQuality?.addEventListener("change", () => {
     setBackfillError("");
     syncBackfillDraft();
     if (element === els.backfillDate) updateBackfillDateHint();
+    if (element === els.backfillBlocker) updateBackfillNoteLabel();
   });
   element.addEventListener("change", () => {
     setBackfillError("");
@@ -1999,6 +2003,14 @@ function openReleaseNotes() {
   const release = appEnv.releaseNotes;
   if (!els.releaseNotesDialog || !release?.id || !release.updates?.length || document.querySelector("dialog[open]")) return;
   els.releaseNotesLabel.textContent = release.label;
+  if (els.releaseNotesSummary) {
+    els.releaseNotesSummary.textContent = release.summary || "";
+    els.releaseNotesSummary.hidden = !release.summary;
+  }
+  if (els.releaseNotesChangelogLink) {
+    const explainsWhy = Boolean(release.story || release.updates.some((update) => update.why));
+    els.releaseNotesChangelogLink.textContent = explainsWhy ? "Why we changed this" : "View changelog";
+  }
   els.releaseNotesUpdates.replaceChildren(...buildReleaseUpdates(release));
   els.releaseNotesDialog.showModal();
 }
@@ -2027,6 +2039,46 @@ function buildReleaseUpdates(release, { withWhy = false } = {}) {
   });
 }
 
+function buildReleaseStory(story) {
+  const section = document.createElement("section");
+  section.className = "release-story";
+  const title = document.createElement("h3");
+  title.className = "release-story-heading";
+  title.textContent = story.heading || "Why this changed";
+  section.append(title);
+  for (const part of story.sections || []) {
+    const block = document.createElement("div");
+    block.className = "release-story-part";
+    const label = document.createElement("h4");
+    label.textContent = part.title;
+    const body = document.createElement("p");
+    body.textContent = part.body;
+    block.append(label, body);
+    section.append(block);
+  }
+  if (story.stats?.length) {
+    const stats = document.createElement("dl");
+    stats.className = "release-story-stats";
+    for (const stat of story.stats) {
+      const item = document.createElement("div");
+      const value = document.createElement("dt");
+      value.textContent = stat.value;
+      const label = document.createElement("dd");
+      label.textContent = stat.label;
+      item.append(value, label);
+      stats.append(item);
+    }
+    section.append(stats);
+  }
+  if (story.sources) {
+    const sources = document.createElement("p");
+    sources.className = "release-story-sources";
+    sources.textContent = `Research: ${story.sources}`;
+    section.append(sources);
+  }
+  return section;
+}
+
 function renderChangelog() {
   const releases = [appEnv.releaseNotes, ...(appEnv.pastReleaseNotes || [])].filter((release) => release?.updates?.length);
   if (!releases.length) {
@@ -2042,7 +2094,9 @@ function renderChangelog() {
     updates.className = "release-notes-updates";
     updates.setAttribute("role", "list");
     updates.append(...buildReleaseUpdates(release, { withWhy: true }));
-    card.append(heading, updates);
+    card.append(heading);
+    if (release.story) card.append(buildReleaseStory(release.story));
+    card.append(updates);
     return card;
   }));
 }
@@ -4863,9 +4917,12 @@ function updatePracticeV2SkipSubmit() {
     els.practiceV2SkipFitHint.hidden = !feedback.reasons.includes("too-easy");
     const adaptsDifficulty = practiceScopeValue() === "auto" && !feedback.reasons.includes("too-hard") &&
       isV3FamilyAlgorithm(practiceV2Runtime?.recommendation?.algorithmVersion);
-    els.practiceV2SkipFitHint.textContent = adaptsDifficulty
-      ? "We’ll use the reasons you choose and your practice history to look for a better next pick. An Easy from a different topic can still be a good fit."
-      : "We’ll save this feedback with your skip.";
+    const isV4 = practiceV2Runtime?.recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V4_ALGORITHM_VERSION;
+    els.practiceV2SkipFitHint.textContent = !adaptsDifficulty
+      ? "We’ll save this feedback with your skip."
+      : isV4
+      ? "The next new problem we pick from this topic will be one level harder."
+      : "We’ll use the reasons you choose and your practice history to look for a better next pick. An Easy from a different topic can still be a good fit.";
   }
   els.practiceV2SkipOtherField.hidden = !showOther;
   els.practiceV2SkipOtherInput.disabled = !showOther;
@@ -7905,6 +7962,12 @@ function getPostGradeAttemptMetadata() {
     return null;
   }
 
+  if (blocker === "other" && !String(els.postGradeNotesInput?.value || "").trim()) {
+    els.postGradeBenchmarkError.textContent = "Add a short note saying what went wrong when you choose Other.";
+    els.postGradeNotesInput?.focus();
+    return null;
+  }
+
   els.postGradeBenchmarkError.textContent = "";
   return {
     attemptContext: "cold",
@@ -8638,6 +8701,12 @@ function renderBackfillDialog(problem) {
   updateBackfillReflectionFields();
 }
 
+function updateBackfillNoteLabel() {
+  if (!els.backfillNoteLabel) return;
+  const needsNote = ["red", "yellow"].includes(els.backfillGrade?.value) && els.backfillBlocker?.value === "other";
+  els.backfillNoteLabel.textContent = needsNote ? "Note (required for Other)" : "Optional note";
+}
+
 function updateBackfillReflectionFields() {
   const grade = els.backfillGrade?.value || "";
   const hasGrade = isProperGrade(grade);
@@ -8646,6 +8715,7 @@ function updateBackfillReflectionFields() {
   if (els.backfillElapsed) els.backfillElapsed.disabled = false;
   if (els.backfillAssistanceField) els.backfillAssistanceField.hidden = !["red", "yellow"].includes(grade);
   if (els.backfillBlockerField) els.backfillBlockerField.hidden = !["red", "yellow"].includes(grade);
+  updateBackfillNoteLabel();
   if (els.backfillFrictionField) els.backfillFrictionField.hidden = grade !== "green";
   if (els.backfillApproachGroup) els.backfillApproachGroup.hidden = !hasWorkingSolution;
   if (els.backfillSolutionQualityField) els.backfillSolutionQualityField.hidden = !hasWorkingSolution;
@@ -8971,6 +9041,7 @@ async function saveBackfillAttempt(event) {
     requireTiming: false,
   });
   if (!validation.ok) {
+    if (validation.errors?.note) els.backfillNote?.focus();
     return setBackfillError(Object.values(validation.errors || {}).join(" ") || "Check the past attempt details.") || false;
   }
 

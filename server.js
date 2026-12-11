@@ -81,6 +81,8 @@ const FEATURES = Object.freeze({
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
 });
+// A release tied to a feature flag is only announced where that flag is on.
+const VISIBLE_RELEASE_NOTES = RELEASE_NOTES.filter((release) => !release.feature || FEATURES[release.feature]);
 const PUBLIC_FILES = new Set([
   "/index.html",
   "/app.js",
@@ -243,8 +245,8 @@ app.get("/api/env", (request, response) => {
     authRequired: AUTH_REQUIRED,
     storageMode: IS_HOSTED ? "cloud" : "local",
     features: FEATURES,
-    releaseNotes: RELEASE_NOTES[0] || null,
-    pastReleaseNotes: RELEASE_NOTES.slice(1),
+    releaseNotes: VISIBLE_RELEASE_NOTES[0] || null,
+    pastReleaseNotes: VISIBLE_RELEASE_NOTES.slice(1),
   });
 });
 

@@ -1,6 +1,7 @@
 const { expect, test } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
-const releaseNotes = require("../../release-notes");
+// Releases tied to a feature flag only show where the flag is on; the default test server has them off.
+const releaseNotes = require("../../release-notes").filter((release) => !release.feature);
 
 test("a fresh hosted account can finish its first rep and read it back in the Library", async ({ page, context }) => {
   const hosted = await startIsolatedHosted();
@@ -93,7 +94,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     const list = releaseDialog.getByRole("list", { name: "Release updates" });
     expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
-    await releaseDialog.getByRole("link", { name: "Why we changed this" }).click();
+    await releaseDialog.getByRole("link", { name: "View changelog" }).click();
     await expect(releaseDialog).toBeHidden();
     await expect(page).toHaveURL(`${hosted.appOrigin}/changelog`);
     await expect(changelog.getByRole("heading", { level: 2 })).toHaveText(["Later release", ...releaseNotes.map(({ label }) => label)]);

@@ -3,6 +3,35 @@ module.exports = [
   {
     id: "2026-12-pattern-practice",
     label: "Practice by pattern",
+    feature: "recommendationV4",
+    summary: "Auto now practices patterns, not memorized answers: new problems by topic, the right follow-up after a miss, and long checks on what you've solved.",
+    story: {
+      heading: "Why we rebuilt Auto so soon",
+      sections: [
+        {
+          title: "The goal",
+          body: "This tracker is for getting good at data structures and algorithms and doing well in interviews. In an interview you get a problem you have probably never seen, about 20 minutes for a Medium, and the hard part is spotting which pattern it is. Every rep should train that.",
+        },
+        {
+          title: "What we found",
+          body: "The old engine scheduled single problems and tried to bring each one back on its own timer. We replayed a real practice history through it at 2 problems a day. The pile of due reviews only grew, and the oldest misses were never reached because new problems and fresh misses kept cutting in line. After 12 weeks, the oldest missed problem in one replay was more than 6 months overdue. A queue that only grows stops being a plan, so tuning it would not have been enough.",
+        },
+        {
+          title: "Why patterns",
+          body: "Re-solving a problem you remember mostly tests whether you remember that answer. Interviews test whether you can solve something new. So Auto now schedules topics: when a topic is due, you get a problem from it that you haven't solved. Exact repeats are kept for the cases where they help: short building blocks you missed, code you couldn't get right, and a later check that a solve has lasted.",
+        },
+        {
+          title: "What the research says",
+          body: "Three findings from learning research shaped this. Testing yourself beats rereading. Spreading practice over growing gaps beats cramming, and for a goal months away, gaps of weeks work better than gaps of days. Mixing topics, rather than doing one topic in a block, trains you to choose the method, which is exactly what an interview asks.",
+        },
+      ],
+      stats: [
+        { value: "133 → 61", label: "reviews due on day one for the same practice history, old engine vs new" },
+        { value: "189 → 59 days", label: "how late the oldest missed problem was after a 12-week replay at 2 a day" },
+        { value: "99 → 136", label: "different problems seen in those same 168 reps" },
+      ],
+      sources: "Roediger & Karpicke 2006 (testing effect); Cepeda et al. 2008 (spacing for long retention); Rohrer & Taylor 2007 (mixing problem types).",
+    },
     updates: [
       {
         area: "Practice",
@@ -26,7 +55,7 @@ module.exports = [
         area: "Practice",
         title: "Solved problems come back later",
         description: "A problem you solved cleanly returns for a check after about 6 weeks, then 4 months, then 8 months, and the gap keeps doubling.",
-        why: "One clean solve months ago doesn't mean you can still do it. Long, growing gaps check that a solve has lasted without spending many reps on it. Research on spacing finds that for a goal months away, gaps of weeks beat gaps of days. Checks that were already overdue when this shipped are spread over 8 weeks, so they don't crowd out recent misses.",
+        why: "One clean solve months ago doesn't mean you can still do it. Long, growing gaps check that a solve has lasted without spending many reps on it. Research on spacing finds that for a goal months away, gaps of weeks beat gaps of days. Checks that were already overdue when this shipped are spread out over at least 8 weeks, about one or two a day, so they don't crowd out recent misses.",
       },
       {
         area: "Reflect",

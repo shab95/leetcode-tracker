@@ -31,6 +31,7 @@
   const V4_DRILL_INTERVALS = Object.freeze([1, 3, 7, 14, 30, 60]);
   const V4_STABLE_TOPIC_STAGE = 2;
   const V4_MAX_UNSTABLE_TOPICS = 3;
+  const V4_TOPIC_TRIAL_PROBLEMS = 4; // a shaky topic stops holding back new topics after this many new problems
   const V4_BREAK_DAYS = 7;
   const V4_STUBBORN_MISSES = 2;
   const V4_STUBBORN_SPACING_DAYS = 7;
@@ -1606,10 +1607,16 @@
         topic.stage = Math.max(0, topic.stage - 1);
       }
       topic.lastActivity = maxDate(topic.lastActivity, attempt.date);
+      // A missed approach or time waits for a new problem in this topic; reviews of other
+      // problems in between don't clear it.
       const route = v4MissRoute(attempt);
-      topic.pendingMiss = route === "sibling" || route === "time"
-        ? { route, date: attempt.date, difficulty: attempt.difficulty }
-        : null;
+      if (route === "sibling" || route === "time") {
+        topic.pendingMiss = { route, date: attempt.date, difficulty: attempt.difficulty, titleKey: attempt.titleKey };
+      } else if (attempt.practiceKind === "first" ||
+        (topic.pendingMiss && attempt.titleKey === topic.pendingMiss.titleKey && v4IsCleanSolve(attempt))) {
+        // Cleared by a new problem in the topic, or by solving the missed problem itself cleanly.
+        topic.pendingMiss = null;
+      }
       topics.set(attempt.skillId, topic);
     }
     for (const topic of topics.values()) {
@@ -1636,11 +1643,11 @@
   }
 
   // A stable 0..55 day offset per problem, so the launch backlog lands a few checks per week.
-  function v4SpreadOffset(problem = {}) {
+  function v4SpreadOffset(problem = {}, spreadDays = V4_LAUNCH_SPREAD_DAYS) {
     const key = String(problem.titleSlug || problem.slug || problem.title || problem.id || "");
     let hash = 0;
     for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-    return hash % V4_LAUNCH_SPREAD_DAYS;
+    return hash % Math.max(1, Math.round(spreadDays));
   }
 
   function v4LongCheckDays(rung) {
@@ -1654,7 +1661,7 @@
   //                             later; cleared after 2 clean solves at least 7 days apart
   //   miss (any other reason)-> the original returns once, ~21 days after the miss
   //   miss on a long check   -> once cleared, the ladder resumes one rung lower
-  function v4ProblemSchedule(problem, today, { launchDate = V4_LAUNCH_DATE } = {}) {
+  function v4ProblemSchedule(problem, today, { launchDate = V4_LAUNCH_DATE, spreadDays = V4_LAUNCH_SPREAD_DAYS } = {}) {
     const attempts = properAttempts(problem, { throughDate: today });
     if (!attempts.length) return null;
     let phase = "none";
@@ -1666,10 +1673,19 @@
     for (const attempt of attempts) {
       // A green with help is not a clean solve, so it is scheduled like a miss.
       const isMiss = !v4IsCleanSolve(attempt);
+      const softMiss = isMiss && attempt.grade === "green";
+      if (softMiss && phase === "missed" && miss?.soft) {
+        // A second solve in a row with help or brute force: solved, but not cleanly. Move it to the
+        // long-check ladder instead of returning every 3 weeks forever.
+        phase = "ladder";
+        rung = resumeRung;
+        lastClean = attempt.date;
+        continue;
+      }
       if (isMiss) {
         resumeRung = phase === "ladder" ? Math.max(0, rung - 1) : phase === "missed" ? resumeRung : 0;
         phase = "missed";
-        miss = { date: attempt.date, grade: attempt.grade, route: v4MissRoute(attempt) };
+        miss = { date: attempt.date, grade: attempt.grade, route: v4MissRoute(attempt), soft: softMiss };
         cleanAfterMiss = [];
         continue;
       }
@@ -1696,8 +1712,9 @@
     if (phase === "ladder") {
       const interval = v4LongCheckDays(rung);
       let dueDate = addDaysDate(lastClean, interval);
-      if (launchDate && dueDate < launchDate) dueDate = addDaysDate(launchDate, v4SpreadOffset(problem));
-      return { lane: "long", taskType: "retention", interval, dueDate, rung };
+      const spread = Boolean(launchDate && dueDate < launchDate);
+      if (spread) dueDate = addDaysDate(launchDate, v4SpreadOffset(problem, spreadDays));
+      return { lane: "long", taskType: "retention", interval, dueDate, rung, spread };
     }
     if (phase === "missed") {
       if (!cleanAfterMiss.length) {
@@ -1716,7 +1733,7 @@
     return null;
   }
 
-  function classifyV4Candidate(candidate, topics, today, launchDate = V4_LAUNCH_DATE) {
+  function classifyV4Candidate(candidate, topics, today, { launchDate = V4_LAUNCH_DATE, spreadDays = V4_LAUNCH_SPREAD_DAYS, now = "" } = {}) {
     const kind = problemKindFor(candidate);
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
     const stubborn = v4IsStubborn(candidate.problem, today);
@@ -1724,7 +1741,7 @@
     // Drills that have never gone wrong follow the same long checks as any clean solve.
     const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem, today);
     if (followsProblemSchedule && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
-      const schedule = v4ProblemSchedule(candidate.problem, today, { launchDate });
+      const schedule = v4ProblemSchedule(candidate.problem, today, { launchDate, spreadDays });
       next.v4Schedule = schedule;
       if (!schedule) {
         next.eligible = false;
@@ -1732,9 +1749,12 @@
         return next;
       }
       const daysOverdue = dateDiffDays(schedule.dueDate, today);
-      // Keep v3's same-title cooldowns (24 hours, same day); only its own SRS due date is replaced.
-      const cooledDown = candidate.cooldownBlocked && candidate.cooldownReason !== "scheduled-review-not-due";
-      next.eligible = daysOverdue >= 0 && !cooledDown && candidate.lastAgeDays !== 0 && !candidate.familiarityBlocked && Boolean(candidate.title && candidate.id);
+      // Never the same problem within 24 hours or on the same day, whatever the old SRS date says.
+      const lastAt = candidate.lastAttempt ? attemptOccurrenceTimestamp(candidate.lastAttempt) : NaN;
+      const nowAt = timestampValue(now);
+      const within24h = Number.isFinite(lastAt) && Number.isFinite(nowAt) && nowAt - lastAt >= 0 &&
+        nowAt - lastAt < EXACT_TITLE_COOLDOWN_HOURS * 3600000;
+      next.eligible = daysOverdue >= 0 && !within24h && candidate.lastAgeDays !== 0 && !candidate.familiarityBlocked && Boolean(candidate.title && candidate.id);
       next.v4DueDate = schedule.dueDate;
       if (!next.eligible) {
         next.v4Excluded = daysOverdue < 0 ? "not-due" : "blocked";
@@ -1745,16 +1765,25 @@
       next.due = true;
       next.daysOverdue = daysOverdue;
       next.v4Lane = schedule.lane;
+      next.v4Interval = schedule.interval;
       next.overdueRatio = daysOverdue / schedule.interval;
       return next;
     }
     if (candidate.lane === "retention") {
       const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
       next.v4Lane = kind === "drill" ? "drill" : stubborn ? "stubborn" : "goal";
-      next.overdueRatio = candidate.daysOverdue / V4_DRILL_INTERVALS[stage];
+      next.v4Interval = V4_DRILL_INTERVALS[stage];
+      if (next.v4Lane === "goal" && candidate.goalContext) {
+        // A saved goal is as overdue as its own due date, not the old SRS date.
+        const goalDue = candidate.goalContext.dueDate || candidate.lastAttempt?.date || today;
+        next.daysOverdue = Math.max(Number(candidate.daysOverdue) || 0, dateDiffDays(goalDue, today));
+        next.v4Interval = 7;
+      }
+      next.overdueRatio = next.daysOverdue / next.v4Interval;
     } else if (candidate.lane === "repair") {
       const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
       next.v4Lane = "repair";
+      next.v4Interval = V4_DRILL_INTERVALS[stage];
       next.overdueRatio = candidate.daysOverdue / V4_DRILL_INTERVALS[stage];
     } else if (candidate.lane === "learn" || candidate.lane === "transfer") {
       const topic = topics.get(candidate.skillId);
@@ -1779,7 +1808,8 @@
         .filter((item) => item.skillId === skillId && !item.unseen && !scheduled.has(String(item.id)))
         .filter((item) => !item.familiarityBlocked && !item.futureOnly && item.title && item.id)
         .filter((item) => item.lastAttempt && dateDiffDays(item.lastAttempt.date, today) >= V4_RECYCLE_MIN_AGE_DAYS)
-        .filter((item) => item.lastAttempt.grade === "green")
+        .filter((item) => v4IsCleanSolve(item.lastAttempt) && !item.stubborn)
+        .filter((item) => item.kind !== "drill" || !v4HasStruggled(item.problem, today))
         .sort((a, b) => a.lastAttempt.date.localeCompare(b.lastAttempt.date) || compareV2Candidates(a, b));
       if (!pool.length) continue;
       extra.push({
@@ -1834,7 +1864,8 @@
     // Only shaky topics that still have new problems hold back a new topic; a shaky topic with
     // nothing new left (or outside the current scope) can't be worked on through new problems.
     const topicsWithNew = new Set(freshes.filter((item) => !item.v4Recycled).map((item) => item.skillId));
-    const unstableCount = [...topics.entries()].filter(([id, topic]) => !topic.stable && topicsWithNew.has(id)).length;
+    const unstableCount = [...topics.entries()]
+      .filter(([id, topic]) => !topic.stable && topicsWithNew.has(id) && topic.freshCount < V4_TOPIC_TRIAL_PROBLEMS).length;
     const due = started
       .filter((id) => topics.get(id).overdueRatio >= 0)
       .sort((a, b) => topics.get(b).overdueRatio - topics.get(a).overdueRatio);
@@ -1845,10 +1876,15 @@
 
     let topicId = "";
     let reason = "";
-    if (due.length) {
+    const canOpen = unstarted.length && unstableCount < V4_MAX_UNSTABLE_TOPICS;
+    const topDue = due.length ? topics.get(due[0]) : null;
+    // Breadth before depth: open a new topic before returning to a due topic that is already
+    // steady or has no new problems left, unless that topic is waiting on a follow-up after a miss.
+    const deferDue = canOpen && topDue && !topDue.pendingMiss && (topDue.stable || !topicsWithNew.has(due[0]));
+    if (due.length && !deferDue) {
       topicId = due[0];
       reason = "topic-due";
-    } else if (unstarted.length && unstableCount < V4_MAX_UNSTABLE_TOPICS) {
+    } else if (canOpen) {
       topicId = unstarted[0];
       reason = "open-new-topic";
     } else if (started.length) {
@@ -1879,6 +1915,16 @@
     return { candidate: choices[0] || null, reason };
   }
 
+  // A quick redo after a code bug (due 1-3 days after the miss) goes first; it only comes from a
+  // recent miss and is served once, so it can't hold the rest back for long.
+  function v4IsQuickRedo(item) {
+    return item.v4Lane === "repair" && item.v4Schedule?.route === "redo" && Number(item.v4Interval) <= 3;
+  }
+
+  function v4QueueOrder(a, b) {
+    return Number(v4IsQuickRedo(b)) - Number(v4IsQuickRedo(a)) || (b.daysOverdue - a.daysOverdue);
+  }
+
   function selectV4Candidate(candidates, evidence, topics, tooEasy = null) {
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
@@ -1887,11 +1933,14 @@
       .sort((a, b) => b.daysOverdue - a.daysOverdue || byRisk(a, b));
     const freshes = candidates.filter((item) => item.v4Lane === "fresh");
     const recent = v4LastRepKinds(evidence, 2);
-    const fresh = pickV4Fresh(freshes, topics, evidence, tooEasy);
+    const checks = [...repairs, ...drills, ...longChecks].sort((a, b) => v4QueueOrder(a, b) || byRisk(a, b));
+    // A solved problem brought back for a topic with nothing new left waits while real reviews are due.
+    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy);
 
     const lastGlobal = evidence.allAttemptsGlobal[0] || null;
-    if (lastGlobal && dateDiffDays(lastGlobal.date, evidence.today) >= V4_BREAK_DAYS && drills.length) {
-      return { candidate: drills[0], reason: "return-after-break-drill" };
+    const dueDrills = [...repairs, ...drills, ...longChecks].filter((item) => item.kind === "drill").sort(byRisk);
+    if (lastGlobal && dateDiffDays(lastGlobal.date, evidence.today) >= V4_BREAK_DAYS && dueDrills.length) {
+      return { candidate: dueDrills[0], reason: "return-after-break-drill" };
     }
     // Fresh-first: at most one check (repair or drill) in a row while a fresh problem is available.
     // Checks alternate between repairs and drills so neither queue starves the other.
@@ -1900,9 +1949,8 @@
     const checksInRow = recent.findIndex((kind) => kind === "fresh");
     const trailingChecks = checksInRow < 0 ? recent.length : checksInRow;
     if (fresh.candidate && trailingChecks >= maxChecksInRow) return fresh;
-    // Repairs, drills, stubborn problems and long checks share one queue, oldest overdue first,
-    // so no review waits indefinitely behind newer ones.
-    const checks = [...repairs, ...drills, ...longChecks].sort((a, b) => b.daysOverdue - a.daysOverdue || byRisk(a, b));
+    // Repairs, drills, stubborn problems, long checks and goals share one queue: quick code redos
+    // first, then oldest overdue first, so no review waits indefinitely behind newer ones.
     if (checks.length) return { candidate: checks[0], reason: `${checks[0].v4Lane}-due` };
     if (fresh.candidate) return fresh;
     return { candidate: null, reason: "" };
@@ -1925,11 +1973,18 @@
       ? allCandidates.find((candidate) => String(candidate.id) === tooEasyId || `planned-${candidate.slug}` === tooEasyId || candidate.slug === tooEasyId)
       : null;
     const tooEasy = tooEasyPick ? { skillId: tooEasyPick.skillId, difficulty: tooEasyPick.difficulty } : null;
+    // Long checks that were already overdue at launch are spread out at no more than ~1.5 a day.
+    const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
+    const overdueAtLaunch = launchDate
+      // Counted as of launch day so the spread stays fixed afterwards.
+      ? scopedProblems.filter((problem) => v4ProblemSchedule(problem, launchDate < today ? launchDate : today, { launchDate })?.spread).length
+      : 0;
+    const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
     const considered = allCandidates
       .filter((candidate) => !excluded.has(String(candidate.id)) && !excluded.has(String(candidate.slug)))
       .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
         evidence, today, now, includeFamiliarDeferred, catalog,
-      }), topics, today, input.v4LaunchDate ?? V4_LAUNCH_DATE));
+      }), topics, today, { launchDate, spreadDays, now }));
     const scheduledCandidates = considered.filter((candidate) => candidate.eligible && candidate.v4Lane);
     const candidates = [
       ...scheduledCandidates,
