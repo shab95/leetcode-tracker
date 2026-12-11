@@ -4,14 +4,15 @@ const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
 const fixedTime = new Date("2026-12-05T17:00:00.000Z");
 const test = base.extend({
   seedState: [emptyState, { option: true }],
+  serverEnv: [{}, { option: true }],
   pageErrors: [async ({ page }, use) => {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await use(errors);
     expect(errors).toEqual([]);
   }, { auto: true }],
-  qaOrigin: async ({ seedState }, use) => {
-    const qa = await startIsolatedQa(seedState);
+  qaOrigin: async ({ seedState, serverEnv }, use) => {
+    const qa = await startIsolatedQa(seedState, { env: serverEnv });
     try {
       await use(qa.origin);
     } finally {

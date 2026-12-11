@@ -319,3 +319,27 @@ test("long checks already overdue at launch are spread over the next 8 weeks", (
   const recentMiss = engine.v4ProblemSchedule({ titleSlug: "x", reviewHistory: [grade("2026-11-01", "red", { blocker: "wrong-approach" })] }, "2026-12-20", { launchDate: "2026-12-11" });
   assert.equal(recentMiss.dueDate, "2026-11-22");
 });
+
+test("a brute-force solve counts as too slow: similar problem soon, original about 3 weeks later", () => {
+  const history = [grade(daysBefore(2), "green", { solutionQuality: "brute-force" })];
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY, { launchDate: "" });
+  assert.equal(schedule.lane, "repair");
+  assert.equal(schedule.dueDate, daysBefore(2 - 21));
+  const result = recommend([problem("group-anagrams", history)]);
+  assert.notEqual(result.public.problemId, "group-anagrams");
+  assert.equal(result.private.topic.id, "arrays-and-hashing");
+  assert.ok(result.private.reasonCodes.includes("sibling-after-miss"));
+});
+
+test("Too easy on Choose another leans the next new problem in that topic harder", () => {
+  const plain = recommend([]);
+  assert.equal(plain.public.difficulty, "Easy");
+  const harder = engine.recommendNextRepV4({
+    today: TODAY, now: NOW,
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: [] },
+    catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
+    skippedProblemIds: [plain.public.problemId], tooEasyProblemId: plain.public.problemId,
+  });
+  assert.equal(harder.private.topic.id, plain.private.topic.id);
+  assert.equal(harder.public.difficulty, "Medium");
+});
