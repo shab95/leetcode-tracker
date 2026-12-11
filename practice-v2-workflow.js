@@ -39,7 +39,7 @@
     "time",
     "other",
   ]);
-  // Answers recorded before December 2026. Still accepted and mapped by blockerRoute().
+  // Answers recorded before December 2026. Still accepted; recommendation-engine.js v4MissRoute() maps them.
   const LEGACY_BLOCKERS = Object.freeze([
     "getting-started",
     "strategy",

@@ -1561,14 +1561,16 @@
   // Eligibility (cooldowns, Hard gate, familiarity, future rows) is shared with v3.
   // ---------------------------------------------------------------------------
   // Where a miss goes next, from the learner's "what went wrong" answer (old answers included).
-  const V4_SIBLING_BLOCKERS = new Set(["no-start", "wrong-approach", "missing-trick", "other", "getting-started", "strategy", "optimization"]);
+  // Only a code bug redoes the same problem soon; every other reason (including old and unknown
+  // answers such as "recognition", "explanation" or none) goes to a similar problem first.
+  const V4_CODE_BLOCKERS = new Set(["implementation", "syntax-api", "edge-cases"]);
   const V4_TIME_BLOCKERS = new Set(["time", "time-management"]);
   function v4MissRoute(attempt) {
     if (!attempt || !["red", "yellow"].includes(attempt.grade)) return "";
     const blocker = String(attempt.blocker || "");
-    if (V4_SIBLING_BLOCKERS.has(blocker)) return "sibling";
+    if (V4_CODE_BLOCKERS.has(blocker)) return "redo";
     if (V4_TIME_BLOCKERS.has(blocker)) return "time";
-    return "redo";
+    return "sibling";
   }
 
   function problemKindFor(candidate) {
@@ -1640,7 +1642,8 @@
     let miss = null;
     let cleanAfterMiss = [];
     for (const attempt of attempts) {
-      const isMiss = attempt.grade === "red" || attempt.grade === "yellow";
+      // A green with help is not a clean solve, so it is scheduled like a miss.
+      const isMiss = attempt.grade === "red" || attempt.grade === "yellow" || !qualifiesAsIndependent(attempt);
       if (isMiss) {
         resumeRung = phase === "ladder" ? Math.max(0, rung - 1) : phase === "missed" ? resumeRung : 0;
         phase = "missed";
@@ -1648,7 +1651,6 @@
         cleanAfterMiss = [];
         continue;
       }
-      if (!qualifiesAsIndependent(attempt)) continue;
       if (phase === "none") {
         phase = "ladder";
         rung = 0;
@@ -1693,10 +1695,10 @@
   function classifyV4Candidate(candidate, topics, today) {
     const kind = problemKindFor(candidate);
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
-    const stubborn = v4IsStubborn(candidate.problem);
+    const stubborn = v4IsStubborn(candidate.problem, today);
     next.stubborn = stubborn;
     // Drills that have never gone wrong follow the same long checks as any clean solve.
-    const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem);
+    const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem, today);
     if (followsProblemSchedule && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
       const schedule = v4ProblemSchedule(candidate.problem, today);
       next.v4Schedule = schedule;
@@ -1706,8 +1708,9 @@
         return next;
       }
       const daysOverdue = dateDiffDays(schedule.dueDate, today);
-      const sameDay = candidate.lastAgeDays === 0;
-      next.eligible = daysOverdue >= 0 && !sameDay && !candidate.familiarityBlocked && Boolean(candidate.title && candidate.id);
+      // Keep v3's same-title cooldowns (24 hours, same day); only its own SRS due date is replaced.
+      const cooledDown = candidate.cooldownBlocked && candidate.cooldownReason !== "scheduled-review-not-due";
+      next.eligible = daysOverdue >= 0 && !cooledDown && candidate.lastAgeDays !== 0 && !candidate.familiarityBlocked && Boolean(candidate.title && candidate.id);
       next.v4DueDate = schedule.dueDate;
       if (!next.eligible) {
         next.v4Excluded = daysOverdue < 0 ? "not-due" : "blocked";
@@ -1721,15 +1724,9 @@
       next.overdueRatio = daysOverdue / schedule.interval;
       return next;
     }
-    if (candidate.lane === "retention" && !candidate.goalContext && !v4HasStruggled(candidate.problem)) {
-      // A drill joins the spaced schedule only after it has gone wrong at least once.
-      next.eligible = false;
-      next.v4Excluded = "drill-never-missed";
-      return next;
-    }
     if (candidate.lane === "retention") {
       const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
-      next.v4Lane = kind === "drill" ? "drill" : "stubborn";
+      next.v4Lane = kind === "drill" ? "drill" : stubborn ? "stubborn" : "goal";
       next.overdueRatio = candidate.daysOverdue / V4_DRILL_INTERVALS[stage];
     } else if (candidate.lane === "repair") {
       const stage = Math.max(0, Math.min(V4_DRILL_INTERVALS.length - 1, Number(candidate.problem?.stage) || 0));
@@ -1776,13 +1773,13 @@
     return extra;
   }
 
-  function v4HasStruggled(problem = {}) {
-    return properAttempts(problem).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
+  function v4HasStruggled(problem = {}, today = "") {
+    return properAttempts(problem, { throughDate: today }).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
   }
 
   // Missed two or more times, and not yet solved cleanly twice at least a week apart since the last miss.
-  function v4IsStubborn(problem = {}) {
-    const attempts = properAttempts(problem);
+  function v4IsStubborn(problem = {}, today = "") {
+    const attempts = properAttempts(problem, { throughDate: today });
     const misses = attempts.filter((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
     if (misses.length < V4_STUBBORN_MISSES) return false;
     const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
@@ -1810,7 +1807,10 @@
     const lastSkill = evidence.recentAttempts[0]?.skillId || "";
     const started = [...byTopic.keys()].filter((id) => topics.has(id));
     const unstarted = [...byTopic.keys()].filter((id) => !topics.has(id));
-    const unstableCount = [...topics.values()].filter((topic) => !topic.stable).length;
+    // Only shaky topics that still have new problems hold back a new topic; a shaky topic with
+    // nothing new left (or outside the current scope) can't be worked on through new problems.
+    const topicsWithNew = new Set(freshes.filter((item) => !item.v4Recycled).map((item) => item.skillId));
+    const unstableCount = [...topics.entries()].filter(([id, topic]) => !topic.stable && topicsWithNew.has(id)).length;
     const due = started
       .filter((id) => topics.get(id).overdueRatio >= 0)
       .sort((a, b) => topics.get(b).overdueRatio - topics.get(a).overdueRatio);
@@ -1856,7 +1856,7 @@
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
     const drills = candidates.filter((item) => item.v4Lane === "drill" || item.v4Lane === "stubborn").sort(byRisk);
-    const longChecks = candidates.filter((item) => item.v4Lane === "long")
+    const longChecks = candidates.filter((item) => item.v4Lane === "long" || item.v4Lane === "goal")
       .sort((a, b) => b.daysOverdue - a.daysOverdue || byRisk(a, b));
     const freshes = candidates.filter((item) => item.v4Lane === "fresh");
     const recent = v4LastRepKinds(evidence, 2);
@@ -1878,8 +1878,6 @@
     const checks = [...repairs, ...drills, ...longChecks].sort((a, b) => b.daysOverdue - a.daysOverdue || byRisk(a, b));
     if (checks.length) return { candidate: checks[0], reason: `${checks[0].v4Lane}-due` };
     if (fresh.candidate) return fresh;
-    if (repairs.length) return { candidate: repairs[0], reason: "repair-due" };
-    if (drills.length) return { candidate: drills[0], reason: "drill-due" };
     return { candidate: null, reason: "" };
   }
 

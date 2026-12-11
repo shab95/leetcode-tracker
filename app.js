@@ -867,6 +867,7 @@ els.practiceV2SaveGoalToggle?.addEventListener("change", capturePracticeV2Reflec
   els.practiceV2Complexity,
   els.practiceV2Elapsed,
 ].forEach((control) => control?.addEventListener("input", capturePracticeV2Reflection));
+els.practiceV2Blocker?.addEventListener("input", updatePracticeV2NoteRequirement);
 els.toggleFiltersBtn?.addEventListener("click", toggleLibrarySecondaryFilters);
 els.solutionTabPanel?.addEventListener("click", handleDialogApproachOrGoalAction);
 document.querySelectorAll("[data-v2-grade]").forEach((button) => {
@@ -5561,6 +5562,7 @@ function renderPracticeV2Reflection() {
   const independent = grade === "green";
   if (els.practiceV2AssistanceField) els.practiceV2AssistanceField.hidden = independent;
   if (els.practiceV2BlockerField) els.practiceV2BlockerField.hidden = independent;
+  updatePracticeV2NoteRequirement();
   if (els.practiceV2FrictionField) els.practiceV2FrictionField.hidden = !independent;
   const outcomeGroup = document.getElementById("practiceV2OutcomeGroup");
   if (outcomeGroup) outcomeGroup.hidden = independent && !goalContext;
@@ -7864,6 +7866,14 @@ function showColdCheckCompletion(problemId) {
   els.skipPostGradeNoteBtn.hidden = true;
   els.savePostGradeNoteBtn.hidden = true;
   els.postGradeNote.hidden = false;
+}
+
+// "Other" needs a few words in the note, so the note stops saying Optional while it is chosen.
+function updatePracticeV2NoteRequirement() {
+  const label = document.getElementById("practiceV2NoteRequirement");
+  if (!label) return;
+  const needsNote = !els.practiceV2BlockerField?.hidden && els.practiceV2Blocker?.value === "other";
+  label.textContent = needsNote ? "Required" : "Optional";
 }
 
 function getPostGradeAttemptMetadata() {

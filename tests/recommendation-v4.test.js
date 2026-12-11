@@ -97,7 +97,7 @@ test("a drill that has never gone wrong is not scheduled", () => {
 
 test("a missed problem is redone once due", () => {
   const result = recommend([
-    problem("group-anagrams", [grade("2026-11-30", "red")], { stage: 0, nextReview: "2026-12-01" }),
+    problem("group-anagrams", [grade("2026-11-30", "red", { blocker: "implementation" })], { stage: 0, nextReview: "2026-12-01" }),
   ]);
   assert.equal(result.public.problemId, "group-anagrams");
   assert.equal(result.private.v4Lane, "repair");
@@ -275,4 +275,34 @@ test("a drill solved cleanly gets the same long checks", () => {
   const due = recommend([problem("binary-search", [grade(daysBefore(42), "green")])]);
   assert.equal(due.public.problemId, "binary-search");
   assert.equal(due.private.v4Lane, "long");
+});
+
+test("old or missing miss reasons go to a similar problem first, then the deep redo", () => {
+  for (const blocker of [undefined, "recognition", "explanation", "none"]) {
+    const schedule = engine.v4ProblemSchedule({ reviewHistory: [grade(daysBefore(5), "red", { blocker })] }, TODAY);
+    assert.equal(schedule.dueDate, daysBefore(5 - 21), String(blocker));
+  }
+});
+
+test("a code-bug miss is not redone within 24 hours", () => {
+  const result = engine.recommendNextRepV4({
+    today: TODAY,
+    now: `${TODAY}T07:00:00.000Z`,
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: [
+      problem("group-anagrams", [{ ...grade("2026-12-02", "red", { blocker: "implementation" }), occurredAt: "2026-12-02T23:00:00.000Z" }]),
+    ] },
+    catalog: CATALOG,
+    studyListScope: "neetcode250",
+  });
+  assert.notEqual(result.public.problemId, "group-anagrams");
+});
+
+test("a solve with help is scheduled like a miss, not left due every day", () => {
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: [
+    grade(daysBefore(10), "red", { blocker: "implementation" }),
+    grade(daysBefore(9), "green", { assistance: "hint" }),
+  ] }, TODAY);
+  assert.ok(schedule.dueDate > TODAY);
+  const helpOnly = engine.v4ProblemSchedule({ reviewHistory: [grade(daysBefore(30), "green", { assistance: "hint" })] }, TODAY);
+  assert.ok(helpOnly && helpOnly.lane === "repair");
 });
