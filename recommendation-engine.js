@@ -37,7 +37,7 @@
   const V4_STUBBORN_SPACING_DAYS = 7;
   const V4_DEEP_REDO_DAYS = 21; // a missed approach, trick or time: the original returns about 3 weeks later
   const V4_CODE_FOLLOW_UP_DAYS = 14; // a code bug: second redo about 2 weeks after the first clean fix
-  const V4_LONG_CHECK_DAYS = Object.freeze([42, 120, 240]); // then keeps doubling
+  const V4_LONG_CHECK_DAYS = Object.freeze([60, 120, 240]); // then keeps doubling
   // Long checks that were already overdue when v4 launched are spread over the following 8 weeks,
   // so the one-time pile does not crowd out recent misses.
   const V4_LAUNCH_DATE = "2026-12-11";
@@ -1699,15 +1699,19 @@
         lastClean = attempt.date;
       } else {
         cleanAfterMiss.push(attempt.date);
-        const cleared = miss.route === "redo"
-          ? cleanAfterMiss.length >= 2 && dateDiffDays(cleanAfterMiss[0], cleanAfterMiss.at(-1)) >= V4_STUBBORN_SPACING_DAYS
-          : true;
+        // One clean solve after the miss clears it (a code bug's quick redo included).
+        const cleared = true;
         if (cleared) {
           phase = "ladder";
           rung = resumeRung;
           lastClean = attempt.date;
         }
       }
+    }
+    // An Easy solved cleanly every time isn't worth a full re-solve later; it only returns if its
+    // topic runs out of new problems.
+    if (phase === "ladder" && normalizeDifficulty(problem.difficulty) === "Easy" && attempts.every(v4IsCleanSolve)) {
+      return { lane: "long", taskType: "retention", interval: 0, dueDate: "2099-12-31", rung, spread: false, retired: true };
     }
     if (phase === "ladder") {
       const interval = v4LongCheckDays(rung);
@@ -1837,9 +1841,10 @@
     const misses = attempts.filter((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
     if (misses.length < V4_STUBBORN_MISSES) return false;
     const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
-    const cleanSince = attempts.slice(lastMissIndex + 1).filter(v4IsCleanSolve);
-    if (cleanSince.length < 2) return true;
-    return dateDiffDays(cleanSince[0].date, cleanSince.at(-1).date) < V4_STUBBORN_SPACING_DAYS;
+    // Cleared by one clean solve at least a week after the last miss.
+    const lastMissDate = attempts[lastMissIndex].date;
+    return !attempts.slice(lastMissIndex + 1)
+      .some((attempt) => v4IsCleanSolve(attempt) && dateDiffDays(lastMissDate, attempt.date) >= V4_STUBBORN_SPACING_DAYS);
   }
 
   function v4LastRepKinds(evidence, count) {
@@ -1945,7 +1950,10 @@
     // Fresh-first: at most one check (repair or drill) in a row while a fresh problem is available.
     // Checks alternate between repairs and drills so neither queue starves the other.
     // With a large check backlog, allow two checks in a row before the next fresh problem.
-    const maxChecksInRow = repairs.length + drills.length + longChecks.length >= V4_CHECK_BACKLOG_LIMIT ? 2 : 1;
+    // Two reviews in a row only when many misses are waiting; check-ins and drills don't count,
+    // so a wave of check-ins can't crowd out new problems.
+    const missesWaiting = [...repairs, ...drills].filter((item) => item.v4Lane === "repair" || item.v4Lane === "stubborn").length;
+    const maxChecksInRow = missesWaiting >= V4_CHECK_BACKLOG_LIMIT ? 2 : 1;
     const checksInRow = recent.findIndex((kind) => kind === "fresh");
     const trailingChecks = checksInRow < 0 ? recent.length : checksInRow;
     if (fresh.candidate && trailingChecks >= maxChecksInRow) return fresh;
