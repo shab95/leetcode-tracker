@@ -125,7 +125,7 @@ test("a pattern problem missed twice keeps coming back until two spaced clean so
   ]);
   assert.equal(stubborn.public.problemId, "group-anagrams");
   assert.equal(stubborn.private.v4Lane, "stubborn");
-  assert.match(stubborn.public.publicReason, /key idea/);
+  assert.doesNotMatch(stubborn.public.publicReason, /key idea/);
 
   const settled = recommend([
     problem("group-anagrams", [grade("2026-10-01", "red"), grade("2026-10-10", "yellow"), grade("2026-11-01", "green"), grade("2026-11-20", "green")], { stage: 3, nextReview: "2026-11-30" }),
@@ -146,10 +146,14 @@ test("a missed approach is followed by a sibling problem in the same topic, not 
 
 test("code that would not work is redone on the same problem", () => {
   const result = recommend([
-    problem("group-anagrams", [grade("2026-12-01", "yellow", { blocker: "implementation" })], { stage: 0, nextReview: "2026-12-02" }),
+    problem("group-anagrams", [grade("2026-12-02", "red", { blocker: "implementation" })], { stage: 0, nextReview: "2026-12-03" }),
   ]);
   assert.equal(result.public.problemId, "group-anagrams");
   assert.equal(result.private.v4Lane, "repair");
+  const yellowTooSoon = recommend([
+    problem("group-anagrams", [grade("2026-12-01", "yellow", { blocker: "implementation" })], { stage: 0, nextReview: "2026-12-02" }),
+  ]);
+  assert.notEqual(yellowTooSoon.public.problemId, "group-anagrams");
 });
 
 test("old blocker answers are routed like their new equivalents", () => {
@@ -173,4 +177,94 @@ test("a second missed approach makes the problem stubborn, so it comes back", ()
   // The last rep was a check, so a fresh problem comes first; the stubborn problem waits in the review queue.
   assert.equal(result.private.v4Lane, "fresh");
   assert.ok(result.private.rankedCandidates.some((candidate) => candidate.problemId === "group-anagrams" || candidate.id === "group-anagrams"));
+});
+
+function isServedOrQueued(history) {
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY);
+  return Boolean(schedule && schedule.dueDate <= TODAY);
+}
+
+function daysBefore(days) {
+  const date = new Date(`${TODAY}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
+test("a clean first solve comes back as a long check after about 6 weeks", () => {
+  assert.equal(isServedOrQueued([grade(daysBefore(41), "green")]), false);
+  const due = recommend([problem("group-anagrams", [grade(daysBefore(42), "green")])]);
+  assert.equal(due.public.problemId, "group-anagrams");
+  assert.equal(due.private.v4Lane, "long");
+});
+
+test("long checks move from 6 weeks to 4 months to 8 months, then keep doubling", () => {
+  const first = daysBefore(42 + 119);
+  assert.equal(isServedOrQueued([grade(first, "green"), grade(daysBefore(119), "green")]), false);
+  assert.equal(isServedOrQueued([grade(first, "green"), grade(daysBefore(120), "green")]), true);
+  const third = [grade(daysBefore(42 + 120 + 240), "green"), grade(daysBefore(120 + 240), "green"), grade(daysBefore(240), "green")];
+  assert.equal(isServedOrQueued(third), true);
+  const fourth = [grade(daysBefore(42 + 120 + 240 + 479), "green"), grade(daysBefore(120 + 240 + 479), "green"), grade(daysBefore(240 + 479), "green"), grade(daysBefore(479), "green")];
+  assert.equal(isServedOrQueued(fourth), false);
+  fourth[3] = grade(daysBefore(480), "green");
+  assert.equal(isServedOrQueued(fourth), true);
+});
+
+test("every non-code miss brings the original back once, about 21 days later", () => {
+  for (const blocker of ["no-start", "wrong-approach", "missing-trick", "time", "other"]) {
+    assert.equal(isServedOrQueued([grade(daysBefore(20), "red", { blocker })]), false, `${blocker} waits`);
+    const due = recommend([problem("group-anagrams", [grade(daysBefore(21), "red", { blocker })])]);
+    assert.equal(due.public.problemId, "group-anagrams", `${blocker} returns`);
+    assert.equal(due.private.v4Lane, "repair");
+  }
+});
+
+test("a fixed code bug comes back once more about 2 weeks later, then joins the long checks", () => {
+  const fixed = [grade(daysBefore(16), "red", { blocker: "implementation" }), grade(daysBefore(15), "green")];
+  assert.equal(isServedOrQueued([...fixed.slice(0, 1), grade(daysBefore(13), "green")]), false);
+  const followUp = engine.v4ProblemSchedule({ reviewHistory: [grade(daysBefore(16), "red", { blocker: "implementation" }), grade(daysBefore(14), "green")] }, TODAY);
+  assert.equal(followUp.dueDate, TODAY);
+  assert.equal(followUp.lane, "repair");
+  const cleared = [grade(daysBefore(30), "red", { blocker: "implementation" }), grade(daysBefore(29), "green"), grade(daysBefore(15), "green")];
+  assert.equal(isServedOrQueued(cleared), false);
+});
+
+test("missing a 4-month check drops the next long check back to 6 weeks", () => {
+  const history = [
+    grade(daysBefore(42 + 120 + 21 + 42), "green"),
+    grade(daysBefore(120 + 21 + 42), "green"),
+    grade(daysBefore(21 + 42), "red", { blocker: "wrong-approach" }),
+    grade(daysBefore(42), "green"),
+  ];
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY);
+  assert.equal(schedule.lane, "long");
+  assert.equal(schedule.dueDate, TODAY);
+});
+
+test("redos and long checks share one queue, most overdue first", () => {
+  const redoFirst = recommend([
+    problem("group-anagrams", [grade(daysBefore(44), "green")]),
+    problem("top-k-frequent-elements", [grade(daysBefore(25), "red", { blocker: "wrong-approach" })]),
+  ]);
+  assert.equal(redoFirst.public.problemId, "top-k-frequent-elements");
+  const longFirst = recommend([
+    problem("group-anagrams", [grade(daysBefore(60), "green")]),
+    problem("top-k-frequent-elements", [grade(daysBefore(21), "red", { blocker: "wrong-approach" })]),
+  ]);
+  assert.equal(longFirst.public.problemId, "group-anagrams");
+});
+
+test("the Ready card gives no hints for drills or stubborn problems", () => {
+  const result = recommend([
+    problem("binary-search", [grade("2026-11-20", "red", { blocker: "implementation" })], { stage: 0, nextReview: "2026-11-21" }),
+  ]);
+  assert.equal(result.public.problemId, "binary-search");
+  assert.doesNotMatch(result.public.publicReason, /key idea|boundary|from memory/);
+});
+
+test("a topic with no new problems left brings back its longest-untouched solved problem", () => {
+  const slugs = ["implement-trie-prefix-tree", "design-add-and-search-words-data-structure", "word-search-ii", "extra-characters-in-a-string"];
+  const problems = slugs.map((slug, index) => problem(slug, [grade(daysBefore(40 - index), "green")]));
+  const result = recommend(problems);
+  assert.equal(result.public.problemId, "implement-trie-prefix-tree");
+  assert.ok(result.private.reasonCodes.includes("topic-due"));
 });
