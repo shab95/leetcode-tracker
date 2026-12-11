@@ -18,7 +18,7 @@ function snap(today){let dDrill=[],dRep=[],dOther=[];const topicLast=new Map();
   const pl=catalog.match(p);const t=pl?.topic||p.topic;topicLast.set(t,h.at(-1).date>(topicLast.get(t)||"")?h.at(-1).date:topicLast.get(t));
   const last=h.at(-1);if(!p.nextReview||p.nextReview>today)continue;const od=diff(p.nextReview,today);
   const struggled=h.some(e=>e.grade!=="green");const missN=h.filter(e=>e.grade!=="green").length;const redo=!last.blocker||["implementation","syntax-api","edge-cases","explanation","unknown"].includes(last.blocker)||missN>=2||kinds.kindFor(slugOf(p))==="drill";if(last.grade!=="green"){if(which!=="v4"||redo)dRep.push(od);}else if(kinds.kindFor(slugOf(p))==="drill"&&(which!=="v4"||struggled))dDrill.push(od);else dOther.push(od);}
- if(which==="v4"){let dLong=[];dRep=[];for(const p of state.problems){const k=kinds.kindFor(slugOf(p));if(k==="drill")continue;const sc=engine.v4ProblemSchedule(p,today);if(!sc||sc.dueDate>today)continue;const od=diff(sc.dueDate,today);(sc.lane==="long"?dLong:dRep).push(od);}
+ if(which==="v4"){let dLong=[];dRep=[];for(const p of state.problems){const k=kinds.kindFor(slugOf(p));if(k==="drill")continue;const sc=engine.v4ProblemSchedule(p,today,{launchDate:start});if(!sc||sc.dueDate>today)continue;const od=diff(sc.dueDate,today);(sc.lane==="long"?dLong:dRep).push(od);}
   return {dDrill:dDrill.length,maxDrill:Math.max(0,...dDrill),dRep:dRep.length,maxRep:Math.max(0,...dRep),dLong:dLong.length,maxLong:Math.max(0,...dLong),topics:topicLast.size};}
  const stale=[...topicLast.values()].filter(d=>diff(d,today)>14).length;
  return {dDrill:dDrill.length,maxDrill:Math.max(0,...dDrill),dRep:dRep.length,maxRep:Math.max(0,...dRep),dOtherGreen:dOther.length,topics:topicLast.size,staleTopics14d:stale};}
@@ -26,7 +26,7 @@ let i=0;const lanes={},diffs={},titles=new Set();let fresh=0,freshGreen=0;
 const rows=[];
 for(let d=0;d<days;d++){const today=add(start,d);
  for(let k=0;k<perDay;k++){const now=`${today}T${String(12+k*3).padStart(2,"0")}:00:00.000Z`;
-  const r=rec({today,now,state,catalog:catalog.catalog,studyListScope:"auto"});if(!r.public)break;
+  const r=rec({today,now,state,catalog:catalog.catalog,studyListScope:"auto",v4LaunchDate:start});if(!r.public)break;
   const lane=r.private.v4Lane||r.private.lane;lanes[lane]=(lanes[lane]||0)+1;if(d>=days/2)(global.l2=global.l2||{})[lane]=((global.l2||{})[lane]||0)+1;diffs[r.public.difficulty]=(diffs[r.public.difficulty]||0)+1;titles.add(r.public.title);
   i++;const u=((i*2654435761)%1000)/1000;const isFresh=["fresh","learn","transfer"].includes(lane);
   const g= lane==="repair"?(u<(+process.env.RG||0.5)?"green":u<0.8?"yellow":"red"): (lane==="retention"||lane==="drill"||lane==="long")?(u<0.85?"green":"yellow"):(u<0.6?"green":u<0.85?"yellow":"red");

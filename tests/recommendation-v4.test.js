@@ -51,6 +51,7 @@ function recommend(problems) {
     state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems },
     catalog: CATALOG,
     studyListScope: "neetcode250",
+    v4LaunchDate: "",
   });
 }
 
@@ -180,7 +181,7 @@ test("a second missed approach makes the problem stubborn, so it comes back", ()
 });
 
 function isServedOrQueued(history) {
-  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY);
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY, { launchDate: "" });
   return Boolean(schedule && schedule.dueDate <= TODAY);
 }
 
@@ -235,7 +236,7 @@ test("missing a 4-month check drops the next long check back to 6 weeks", () => 
     grade(daysBefore(21 + 42), "red", { blocker: "wrong-approach" }),
     grade(daysBefore(42), "green"),
   ];
-  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY);
+  const schedule = engine.v4ProblemSchedule({ reviewHistory: history }, TODAY, { launchDate: "" });
   assert.equal(schedule.lane, "long");
   assert.equal(schedule.dueDate, TODAY);
 });
@@ -305,4 +306,16 @@ test("a solve with help is scheduled like a miss, not left due every day", () =>
   assert.ok(schedule.dueDate > TODAY);
   const helpOnly = engine.v4ProblemSchedule({ reviewHistory: [grade(daysBefore(30), "green", { assistance: "hint" })] }, TODAY);
   assert.ok(helpOnly && helpOnly.lane === "repair");
+});
+
+test("long checks already overdue at launch are spread over the next 8 weeks", () => {
+  const offsets = new Set();
+  for (const plan of CATALOG.slice(0, 60)) {
+    const schedule = engine.v4ProblemSchedule({ titleSlug: plan.slug, reviewHistory: [grade("2026-01-05", "green")] }, "2026-12-20", { launchDate: "2026-12-11" });
+    assert.ok(schedule.dueDate >= "2026-12-11" && schedule.dueDate < "2027-02-05", schedule.dueDate);
+    offsets.add(schedule.dueDate);
+  }
+  assert.ok(offsets.size > 30);
+  const recentMiss = engine.v4ProblemSchedule({ titleSlug: "x", reviewHistory: [grade("2026-11-01", "red", { blocker: "wrong-approach" })] }, "2026-12-20", { launchDate: "2026-12-11" });
+  assert.equal(recentMiss.dueDate, "2026-11-22");
 });

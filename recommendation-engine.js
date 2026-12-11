@@ -37,6 +37,10 @@
   const V4_DEEP_REDO_DAYS = 21; // a missed approach, trick or time: the original returns about 3 weeks later
   const V4_CODE_FOLLOW_UP_DAYS = 14; // a code bug: second redo about 2 weeks after the first clean fix
   const V4_LONG_CHECK_DAYS = Object.freeze([42, 120, 240]); // then keeps doubling
+  // Long checks that were already overdue when v4 launched are spread over the following 8 weeks,
+  // so the one-time pile does not crowd out recent misses.
+  const V4_LAUNCH_DATE = "2026-12-11";
+  const V4_LAUNCH_SPREAD_DAYS = 56;
   const V4_RECYCLE_MIN_AGE_DAYS = 30; // a topic with no new problems left brings back a solved one this old
   const V4_CHECK_BACKLOG_LIMIT = 10; // with this many checks waiting, allow two checks in a row
   const EVIDENCE_WINDOW_DAYS = 30;
@@ -1621,6 +1625,14 @@
     return ["Medium", "Hard", "Easy"];
   }
 
+  // A stable 0..55 day offset per problem, so the launch backlog lands a few checks per week.
+  function v4SpreadOffset(problem = {}) {
+    const key = String(problem.titleSlug || problem.slug || problem.title || problem.id || "");
+    let hash = 0;
+    for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return hash % V4_LAUNCH_SPREAD_DAYS;
+  }
+
   function v4LongCheckDays(rung) {
     if (rung < V4_LONG_CHECK_DAYS.length) return V4_LONG_CHECK_DAYS[Math.max(0, rung)];
     return V4_LONG_CHECK_DAYS.at(-1) * 2 ** (rung - V4_LONG_CHECK_DAYS.length + 1);
@@ -1632,7 +1644,7 @@
   //                             later; cleared after 2 clean solves at least 7 days apart
   //   miss (any other reason)-> the original returns once, ~21 days after the miss
   //   miss on a long check   -> once cleared, the ladder resumes one rung lower
-  function v4ProblemSchedule(problem, today) {
+  function v4ProblemSchedule(problem, today, { launchDate = V4_LAUNCH_DATE } = {}) {
     const attempts = properAttempts(problem, { throughDate: today });
     if (!attempts.length) return null;
     let phase = "none";
@@ -1673,7 +1685,9 @@
     }
     if (phase === "ladder") {
       const interval = v4LongCheckDays(rung);
-      return { lane: "long", taskType: "retention", interval, dueDate: addDaysDate(lastClean, interval), rung };
+      let dueDate = addDaysDate(lastClean, interval);
+      if (launchDate && dueDate < launchDate) dueDate = addDaysDate(launchDate, v4SpreadOffset(problem));
+      return { lane: "long", taskType: "retention", interval, dueDate, rung };
     }
     if (phase === "missed") {
       if (!cleanAfterMiss.length) {
@@ -1692,7 +1706,7 @@
     return null;
   }
 
-  function classifyV4Candidate(candidate, topics, today) {
+  function classifyV4Candidate(candidate, topics, today, launchDate = V4_LAUNCH_DATE) {
     const kind = problemKindFor(candidate);
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
     const stubborn = v4IsStubborn(candidate.problem, today);
@@ -1700,7 +1714,7 @@
     // Drills that have never gone wrong follow the same long checks as any clean solve.
     const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem, today);
     if (followsProblemSchedule && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
-      const schedule = v4ProblemSchedule(candidate.problem, today);
+      const schedule = v4ProblemSchedule(candidate.problem, today, { launchDate });
       next.v4Schedule = schedule;
       if (!schedule) {
         next.eligible = false;
@@ -1895,7 +1909,7 @@
       .filter((candidate) => !excluded.has(String(candidate.id)) && !excluded.has(String(candidate.slug)))
       .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
         evidence, today, now, includeFamiliarDeferred, catalog,
-      }), topics, today));
+      }), topics, today, input.v4LaunchDate ?? V4_LAUNCH_DATE));
     const scheduledCandidates = considered.filter((candidate) => candidate.eligible && candidate.v4Lane);
     const candidates = [
       ...scheduledCandidates,
