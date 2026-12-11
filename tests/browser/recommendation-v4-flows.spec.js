@@ -122,7 +122,7 @@ test("the changelog explains why each change was made", async ({ page }) => {
   await expect(story.getByRole("heading", { name: "What this means for a new learner" })).toBeVisible();
   await story.getByRole("button", { name: "Crammed re-solves" }).click();
   await expect(story.locator(".rules-chart-note")).toContainText("Re-solving a problem within 3 days");
-  await story.getByRole("button", { name: "After" }).click();
+  await story.getByRole("button", { name: "New Auto" }).click();
   await expect(story.locator(".rules-chart-old")).toHaveCount(0);
-  await expect(story.locator(".rules-chart-readout")).toHaveText(/new rules 22$/);
+  await expect(story.locator(".rules-chart-readout")).toHaveText(/new Auto 22$/);
 });

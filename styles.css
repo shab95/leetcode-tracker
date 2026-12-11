@@ -10228,3 +10228,34 @@ html[data-theme="dark"] .memory-activity-detail strong {
   font-size: 0.8em;
   color: var(--muted, #5f6972);
 }
+
+.rules-chart-title {
+  margin: 6px 0 2px;
+  font-weight: 600;
+  font-size: 0.92em;
+}
+
+.rules-chart-legend {
+  margin: 0 0 4px;
+  font-size: 0.8em;
+  color: var(--muted, #5f6972);
+  line-height: 1.6;
+}
+
+.rules-chart-key {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--accent, #1d5747);
+}
+
+.rules-chart-key-old {
+  border-top: 2px dashed #8b939c;
+}
+
+.rules-chart-ytitle {
+  fill: var(--muted, #5f6972);
+  font-size: 11px;
+}
