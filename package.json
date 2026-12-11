@@ -12,7 +12,7 @@
     "simulate:recommendations": "node tools/recommendation-replay.js",
     "check:browser": "playwright test",
     "check:release": "npm run check && npm run check:browser && npm audit --audit-level=high",
-    "check": "node --check app.js && node --check server.js && node --check db-store.js && node --check state-v4.js && node --check state-v5.js && node --check catalog-memberships.js && node --check hard-learning-paths.js && node --check recommendation-engine.js && node --check practice-v2-workflow.js && node --check practice-ready-layout.js && node --check data/approach-ladders.js && node --check service-worker.js && node --check extension/leetcode-history/popup.js && node --check extension/leetcode-history/tracker-bridge.js && node --test tests/*.test.js"
+    "check": "node --check app.js && node --check server.js && node --check db-store.js && node --check state-v4.js && node --check state-v5.js && node --check catalog-memberships.js && node --check hard-learning-paths.js && node --check recommendation-engine.js && node --check practice-v2-workflow.js && node --check practice-ready-layout.js && node --check data/approach-ladders.js && node --check data/problem-kinds.js && node --check service-worker.js && node --check extension/leetcode-history/popup.js && node --check extension/leetcode-history/tracker-bridge.js && node --test tests/*.test.js"
   },
   "engines": {
     "node": ">=22.13.0"

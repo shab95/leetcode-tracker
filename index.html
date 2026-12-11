@@ -261,16 +261,15 @@
                     </select>
                   </label>
                   <label id="practiceV2BlockerField">
-                    <span>Main blocker</span>
+                    <span>What went wrong?</span>
                     <select id="practiceV2Blocker">
                       <option value="">Choose one</option>
-                      <option value="getting-started">Getting started</option>
-                      <option value="strategy">Deriving a complete strategy</option>
-                      <option value="optimization">Did not find the optimal solution</option>
-                      <option value="implementation">Implementing the idea</option>
-                      <option value="syntax-api">Syntax or API recall</option>
-                      <option value="edge-cases">Edge cases</option>
-                      <option value="explanation">Complexity explanation</option>
+                      <option value="no-start">Didn’t know where to start</option>
+                      <option value="wrong-approach">Had an approach, but it was wrong or too slow</option>
+                      <option value="missing-trick">Needed a trick I didn’t know</option>
+                      <option value="implementation">Knew the approach, couldn’t get the code working</option>
+                      <option value="time">Ran out of time</option>
+                      <option value="other">Other (describe it in the note)</option>
                     </select>
                   </label>
                 </div>
@@ -322,7 +321,7 @@
                 <span class="reflect-group-label">Optional notes &amp; context</span>
                 <div class="practice-v2-fields">
                   <label class="practice-v2-note">
-                    <span>Note for future you <small>Optional</small></span>
+                    <span>Note for future you <small id="practiceV2NoteRequirement">Optional</small></span>
                     <textarea id="practiceV2Note" rows="2" placeholder="One invariant, mistake, or edge case worth remembering"></textarea>
                   </label>
                   <div class="practice-v2-optional-grid">
@@ -497,17 +496,16 @@
                   </select>
                 </label>
                 <label>
-                  <span>Main blocker</span>
+                  <span>What went wrong?</span>
                   <select id="postGradeBlockerInput">
                     <option value="">Choose one</option>
-                    <option value="none">No blocker</option>
-                    <option value="recognition">Recognizing the pattern</option>
-                    <option value="strategy">Deriving the strategy</option>
-                    <option value="implementation">Implementing the idea</option>
-                    <option value="syntax-api">Syntax or API recall</option>
-                    <option value="edge-cases">Edge cases</option>
-                    <option value="time">Time pressure</option>
-                    <option value="explanation">Explaining the solution</option>
+                    <option value="none">Nothing went wrong</option>
+                    <option value="no-start">Didn’t know where to start</option>
+                    <option value="wrong-approach">Had an approach, but it was wrong or too slow</option>
+                    <option value="missing-trick">Needed a trick I didn’t know</option>
+                    <option value="implementation">Knew the approach, couldn’t get the code working</option>
+                    <option value="time">Ran out of time</option>
+                    <option value="other">Other (describe it in the note)</option>
                   </select>
                 </label>
                 <label>
@@ -1491,17 +1489,15 @@
           </label>
 
           <label class="field" id="backfillBlockerField">
-            <span>Main blocker</span>
+            <span>What went wrong?</span>
             <select id="backfillBlocker">
               <option value="unknown">I don't remember</option>
-              <option value="getting-started">Getting started</option>
-              <option value="strategy">Strategy</option>
-              <option value="optimization">Optimization</option>
-              <option value="implementation">Implementation</option>
-              <option value="syntax-api">Syntax / API</option>
-              <option value="edge-cases">Edge cases</option>
-              <option value="explanation">Explanation</option>
-              <option value="time-management">Time management</option>
+              <option value="no-start">Didn’t know where to start</option>
+              <option value="wrong-approach">Approach was wrong or too slow</option>
+              <option value="missing-trick">Needed a trick I didn’t know</option>
+              <option value="implementation">Couldn’t get the code working</option>
+              <option value="time">Ran out of time</option>
+              <option value="other">Other</option>
             </select>
           </label>
 
@@ -1769,6 +1765,7 @@
     <script src="/data/neetcode-250.js"></script>
     <script src="/catalog-memberships.js"></script>
     <script src="/data/approach-ladders.js"></script>
+    <script src="/data/problem-kinds.js"></script>
     <script src="/milestone-celebrations.js"></script>
     <script src="/state-v4.js"></script>
     <script src="/state-v5.js?v=auto-study-scope"></script>

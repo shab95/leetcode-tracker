@@ -1,6 +1,37 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-pattern-practice",
+    label: "Practice by pattern",
+    updates: [
+      {
+        area: "Practice",
+        title: "Fresh problems by pattern",
+        description: "Auto now schedules each NeetCode topic and picks a new problem from the topic that is most due.",
+      },
+      {
+        area: "Practice",
+        title: "Drills come back after a miss",
+        description: "Short building-block problems, such as Binary Search and Valid Parentheses, return on a short schedule once you miss them.",
+      },
+      {
+        area: "Practice",
+        title: "Problems that keep beating you",
+        description: "After two misses, a problem returns until you solve it cleanly twice, at least a week apart.",
+      },
+      {
+        area: "Practice",
+        title: "Solved problems come back later",
+        description: "A problem you solved cleanly returns for a check after about 6 weeks, then 4 months, then 8 months, and the gap keeps doubling.",
+      },
+      {
+        area: "Reflect",
+        title: "Say what went wrong",
+        description: "Pick from six reasons. A code bug brings the same problem back within days. Other misses bring a similar problem soon and the original about 3 weeks later.",
+      },
+    ],
+  },
+  {
     id: "2026-12-library-catalog-lookup",
     label: "Library search update",
     updates: [

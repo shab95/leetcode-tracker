@@ -30,11 +30,20 @@
   ]);
   const SKIP_REASONS = Object.freeze([...BAD_PICK_REASONS, "mark-familiar"]);
   const ASSISTANCE = Object.freeze(["none", "hint", "solution", "editorial", "ai", "person"]);
+  // Why a red or yellow attempt went wrong. The answer decides what v4 serves next.
   const BLOCKERS = Object.freeze([
+    "no-start",
+    "wrong-approach",
+    "missing-trick",
+    "implementation",
+    "time",
+    "other",
+  ]);
+  // Answers recorded before December 2026. Still accepted; recommendation-engine.js v4MissRoute() maps them.
+  const LEGACY_BLOCKERS = Object.freeze([
     "getting-started",
     "strategy",
     "optimization",
-    "implementation",
     "syntax-api",
     "edge-cases",
     "explanation",
@@ -455,8 +464,10 @@
       if (!ASSISTANCE.includes(assistance) && !(historical && assistance === HISTORICAL_UNKNOWN)) {
         errors.assistance = "Choose whether you used help.";
       }
-      if (!BLOCKERS.includes(blocker) && !(historical && blocker === HISTORICAL_UNKNOWN)) {
-        errors.blocker = "Choose the main blocker for this result.";
+      if (!BLOCKERS.includes(blocker) && !LEGACY_BLOCKERS.includes(blocker) && !(historical && blocker === HISTORICAL_UNKNOWN)) {
+        errors.blocker = "Choose what went wrong.";
+      } else if (blocker === "other" && !String(drafts.shared.note || "").trim()) {
+        errors.note = "Add a few words about what went wrong.";
       }
     }
     const approachDraft = normalizeApproachDraft({ ...draft?.shared, ...draft?.approach, ...(draft || {}) });
@@ -628,6 +639,7 @@
     APPROACH_TIERS,
     ASSISTANCE,
     BLOCKERS,
+    LEGACY_BLOCKERS,
     COMPLEXITY_STATUSES,
     CUSTOM_APPROACH_KEY,
     GOAL_OUTCOMES,
