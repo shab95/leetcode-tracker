@@ -85,7 +85,7 @@ module.exports = [
         area: "Practice",
         title: "Solved problems come back later",
         description: "A problem you solved cleanly returns for a check after about 2 months, then 4 months, then 8 months, and the gap keeps doubling. Easy problems solved cleanly every time are retired, except short building-block drills.",
-        why: "One clean solve months ago doesn't mean you can still do it. Long, growing gaps check that a solve has lasted without spending many reps on it. Research on spacing finds that for a goal months away, gaps of weeks beat gaps of days. Checks that were already overdue when this shipped are spread out over at least 8 weeks, about one or two a day, so they don't crowd out recent misses.",
+        why: "One clean solve months ago doesn't mean you can still do it. Long, growing gaps check that a solve has lasted without spending many reps on it. Research on spacing finds that for a goal months away, gaps of weeks beat gaps of days. Checks that were already overdue when this shipped are spread out over at least 8 weeks, about one or two a day, so they don't crowd out recent misses. Problems you missed go ahead of check-ins, unless a check-in is 2+ months late.",
       },
       {
         area: "Reflect",
