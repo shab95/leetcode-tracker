@@ -1695,7 +1695,9 @@
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
     const stubborn = v4IsStubborn(candidate.problem);
     next.stubborn = stubborn;
-    if (kind !== "drill" && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
+    // Drills that have never gone wrong follow the same long checks as any clean solve.
+    const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem);
+    if (followsProblemSchedule && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
       const schedule = v4ProblemSchedule(candidate.problem, today);
       next.v4Schedule = schedule;
       if (!schedule) {

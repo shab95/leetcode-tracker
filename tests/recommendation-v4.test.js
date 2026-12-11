@@ -268,3 +268,11 @@ test("a topic with no new problems left brings back its longest-untouched solved
   assert.equal(result.public.problemId, "implement-trie-prefix-tree");
   assert.ok(result.private.reasonCodes.includes("topic-due"));
 });
+
+test("a drill solved cleanly gets the same long checks", () => {
+  const notYet = recommend([problem("binary-search", [grade(daysBefore(41), "green")])]);
+  assert.notEqual(notYet.public.problemId, "binary-search");
+  const due = recommend([problem("binary-search", [grade(daysBefore(42), "green")])]);
+  assert.equal(due.public.problemId, "binary-search");
+  assert.equal(due.private.v4Lane, "long");
+});
