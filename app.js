@@ -1999,16 +1999,40 @@ function openReleaseNotes() {
   const release = appEnv.releaseNotes;
   if (!els.releaseNotesDialog || !release?.id || !release.updates?.length || document.querySelector("dialog[open]")) return;
   els.releaseNotesLabel.textContent = release.label;
+  const plan = release.highlights ? currentPlanSummary() : null;
   if (els.releaseNotesSummary) {
-    els.releaseNotesSummary.textContent = release.summary || "";
+    const personal = plan ? ` Your review queue drops from ${plan.oldDue} to ${plan.dueToday}.` : "";
+    els.releaseNotesSummary.textContent = release.summary ? `${release.summary}${personal}` : "";
     els.releaseNotesSummary.hidden = !release.summary;
   }
   if (els.releaseNotesChangelogLink) {
     const explainsWhy = Boolean(release.story || release.updates.some((update) => update.why));
-    els.releaseNotesChangelogLink.textContent = explainsWhy ? "Why we changed this" : "View changelog";
+    els.releaseNotesChangelogLink.textContent = release.highlights
+      ? "See what this means for you"
+      : explainsWhy ? "Why we changed this" : "View changelog";
   }
-  els.releaseNotesUpdates.replaceChildren(...buildReleaseUpdates(release));
+  els.releaseNotesUpdates.replaceChildren(...(release.highlights ? buildReleaseHighlights(release) : buildReleaseUpdates(release)));
   els.releaseNotesDialog.showModal();
+}
+
+function buildReleaseHighlights(release) {
+  const items = release.highlights.map((text) => {
+    const item = document.createElement("li");
+    item.className = "release-highlight";
+    const body = document.createElement("p");
+    body.textContent = text;
+    item.append(body);
+    return item;
+  });
+  if (release.reassurance) {
+    const item = document.createElement("li");
+    item.className = "release-highlight release-highlight-quiet";
+    const body = document.createElement("p");
+    body.textContent = release.reassurance;
+    item.append(body);
+    items.push(item);
+  }
+  return items;
 }
 
 function buildReleaseUpdates(release, { withWhy = false } = {}) {
@@ -2042,13 +2066,11 @@ function formatPlanDate(isoDate) {
   return date.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 }
 
-// "What this means for you": the learner's own queue under the old and new rules, and a rough
-// projection of reviews and new problems at their recent pace.
-function buildPersonalPlanSummary() {
+// The learner's own queue before and after the change, or null when the history is too short.
+function currentPlanSummary() {
   if (!isFeatureEnabled("recommendationV4") || !PRACTICE_V2_ENGINE?.v4PlanSummary) return null;
-  let plan = null;
   try {
-    plan = PRACTICE_V2_ENGINE.v4PlanSummary({
+    return PRACTICE_V2_ENGINE.v4PlanSummary({
       state: buildTrackerStatePayload({}, { includeImportHistory: false }),
       catalog: practiceV2Catalog(),
       studyListScope: practiceScopeValue(),
@@ -2058,40 +2080,56 @@ function buildPersonalPlanSummary() {
   } catch {
     return null;
   }
-  if (!plan) return null;
-  const box = document.createElement("div");
-  box.className = "release-story-personal";
-  const title = document.createElement("h4");
-  title.textContent = "What this means for you";
-  box.append(title);
-  const add = (text) => {
+}
+
+// "For you": a hero number, a few plain lines and the before/after chart. Learners with a short
+// history see the simulated example instead.
+function buildForYouCard(release) {
+  const plan = currentPlanSummary();
+  const card = document.createElement("section");
+  card.className = "release-for-you";
+  const title = document.createElement("h3");
+  title.textContent = plan ? "What this means for you" : "What this means for a learner like you";
+  card.append(title);
+  const add = (text, className = "") => {
     const line = document.createElement("p");
+    if (className) line.className = className;
     line.textContent = text;
-    box.append(line);
+    card.append(line);
   };
+  if (!plan) {
+    if (release.firstWeek) add("Once you've practiced a few weeks, this shows your own numbers.", "release-for-you-muted");
+    if (release.story?.defaultProjection) card.append(buildRulesComparisonChart(release.story.defaultProjection));
+    return card;
+  }
+  const hero = document.createElement("div");
+  hero.className = "release-hero";
+  const value = document.createElement("p");
+  value.className = "release-hero-value";
+  value.textContent = `${plan.oldDue} → ${plan.dueToday}`;
+  const label = document.createElement("p");
+  label.className = "release-hero-label";
+  label.textContent = "reviews due today, before vs now";
+  hero.append(value, label);
+  card.append(hero);
   const lanes = [
     [plan.byLane.repair, "redos after a miss"],
-    [plan.byLane.drill, "drills"],
+    [plan.byLane.drill, "short building-block problems"],
     [plan.byLane.stubborn, "problems that keep beating you"],
-    [plan.byLane.long, "long checks"],
-  ].filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`);
-  add(`Today old Auto would count ${plan.oldDue} of your problems as due for review. New Auto counts ${plan.dueToday}${lanes.length ? `: ${lanes.join(", ")}` : ""}.`);
+    [plan.byLane.long, "check-ins on solved problems"],
+  ].filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`);
+  if (lanes.length) add(`Your ${plan.dueToday}: ${lanes.join(", ")}.`);
   if (plan.spreadCount) {
-    add(`${plan.spreadCount} problems you solved a while ago were already overdue for a check. They come back a few at a time over the next ${plan.spreadWeeks} weeks instead of all at once.`);
+    add(`${plan.spreadCount} older solves were due for a check-in. They come back a few at a time over ${plan.spreadWeeks} weeks.`);
   }
-  const [current, faster] = plan.projections;
-  const paceText = `${plan.pace} ${plan.pace === 1 ? "problem" : "problems"} a day`;
-  const paceLead = plan.recentReps ? `You've been doing about ${paceText} lately. At that pace` : `At ${paceText}`;
+  const [current] = plan.projections;
+  const paceText = `${plan.pace} a day`;
   add(current.clearDate
-    ? `${paceLead} you'd get about ${current.newPerWeekNow} new problems a week while you work through reviews, rising to about ${current.newPerWeekLater} a week once fewer than 10 are waiting, around ${formatPlanDate(current.clearDate)}.`
-    : `${paceLead} you'd get about ${current.newPerWeekNow} new problems a week, and reviews would keep most of your time for the next year.`);
-  if (faster?.clearDate) {
-    add(faster.clearDate === current.clearDate
-      ? `At ${faster.repsPerDay} a day, you'd get about ${faster.newPerWeekNow} new problems a week right away.`
-      : `At ${faster.repsPerDay} a day, you'd get about ${faster.newPerWeekNow} new problems a week now, and the review pile would be down by around ${formatPlanDate(faster.clearDate)}.`);
-  }
+    ? `At ${paceText}${plan.recentReps ? " (your recent pace)" : ""}: about ${current.newPerWeekNow} new problems a week now, ${current.newPerWeekLater} a week once fewer than 10 reviews wait (around ${formatPlanDate(current.clearDate)}).`
+    : `At ${paceText}: about ${current.newPerWeekNow} new problems a week, with reviews taking most of your time for now.`);
+  if (release.firstWeek) add(release.firstWeek, "release-for-you-muted");
   const paceLabel = (repsPerDay) => `${repsPerDay} a day`;
-  box.append(buildRulesComparisonChart({
+  card.append(buildRulesComparisonChart({
     caption: "Rough projection from your own history, assuming a steady pace and reviews that go cleanly. New misses add reviews.",
     metrics: plan.projections.map((projection, index) => ({
       id: `pace-${index}`,
@@ -2100,10 +2138,10 @@ function buildPersonalPlanSummary() {
       yLabel: "Reviews waiting",
       old: projection.oldWeekly.map((point) => point.waiting),
       new: projection.weekly.map((point) => point.waiting),
-      note: "Old Auto puts every problem you've done on a short timer, so its pile of reviews starts much higher.",
+      note: "Before, every problem you'd done sat on a short timer, so the pile started much higher.",
     })),
   }));
-  return box;
+  return card;
 }
 
 // A small two-line chart, old rules vs new, with metric tabs, a Before/After/Both switch,
@@ -2146,13 +2184,13 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
   chartTitle.className = "rules-chart-title";
   const legend = document.createElement("p");
   legend.className = "rules-chart-legend";
-  legend.innerHTML = '<span class="rules-chart-key rules-chart-key-old"></span>Old Auto: brings back each problem you\'ve done on its own timer' +
-    '<br><span class="rules-chart-key rules-chart-key-new"></span>New Auto: new problems by topic, with redos only where they help';
+  legend.innerHTML = '<span class="rules-chart-key rules-chart-key-old"></span>Before: every problem you\'ve done came back on its own timer' +
+    '<br><span class="rules-chart-key rules-chart-key-new"></span>Now: new problems by topic, with redos only where they help';
   wrap.append(controls, chartTitle, legend, svg, readout, note, tableWrap, figcaption);
 
   let metric = metrics[0];
   let view = "both";
-  const views = [["before", "Old Auto"], ["after", "New Auto"], ["both", "Compare"]];
+  const views = [["before", "Before"], ["after", "Now"], ["both", "Compare"]];
   const pad = { left: 52, right: 96, top: 14, bottom: 30 };
   const width = viewWidth - pad.left - pad.right;
   const height = 230 - pad.top - pad.bottom;
@@ -2164,9 +2202,9 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
   };
   const describe = (index) => {
     const parts = [];
-    if (view !== "after") parts.push(`old Auto ${metric.old[index]}`);
-    if (view !== "before") parts.push(`new Auto ${metric.new[index]}`);
-    return `${index ? `${xLabel} ${index}` : "Now"}, ${metric.yLabel.toLowerCase()}: ${parts.join(", ")}`;
+    if (view !== "after") parts.push(`before ${metric.old[index]}`);
+    if (view !== "before") parts.push(`now ${metric.new[index]}`);
+    return `${index ? `${xLabel} ${index}` : "Today"}, ${metric.yLabel.toLowerCase()}: ${parts.join(", ")}`;
   };
   function render() {
     const count = metric.old.length;
@@ -2175,7 +2213,7 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
     const x = (index) => pad.left + (index / (count - 1)) * width;
     const y = (value) => pad.top + height - (value / niceMax) * height;
     svg.replaceChildren();
-    svg.setAttribute("aria-label", `${metric.yLabel}: old Auto ends at ${metric.old.at(-1)}, new Auto at ${metric.new.at(-1)}`);
+    svg.setAttribute("aria-label", `${metric.yLabel}: before ends at ${metric.old.at(-1)}, now at ${metric.new.at(-1)}`);
     chartTitle.textContent = metric.title || metric.label;
     const yTitle = el("text", { x: 0, y: 0, class: "rules-chart-ytitle", "text-anchor": "middle",
       transform: `translate(12 ${pad.top + height / 2}) rotate(-90)` }, metric.yLabel);
@@ -2186,11 +2224,11 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
     svg.append(yTitle);
     const step = viewWidth < 600 ? (count > 10 ? 8 : 4) : (count > 10 ? 4 : 2);
     for (let index = 0; index < count; index += step) {
-      svg.append(el("text", { x: x(index), y: pad.top + height + 18, "text-anchor": "middle", class: "rules-chart-axis" }, index ? `${xLabel} ${index}` : "Now"));
+      svg.append(el("text", { x: x(index), y: pad.top + height + 18, "text-anchor": "middle", class: "rules-chart-axis" }, index ? `${xLabel} ${index}` : "Today"));
     }
     const series = [
-      ["old", "Old Auto", metric.old, view !== "after"],
-      ["new", "New Auto", metric.new, view !== "before"],
+      ["old", "Before", metric.old, view !== "after"],
+      ["new", "Now", metric.new, view !== "before"],
     ];
     const labelYs = [];
     for (const [key, label, values, shown] of series) {
@@ -2236,9 +2274,9 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
     readout.textContent = describe(count - 1);
     note.textContent = metric.note || "";
     note.hidden = !metric.note;
-    const head = `<tr><th scope="col">${xLabel}</th><th scope="col">Old Auto</th><th scope="col">New Auto</th></tr>`;
+    const head = `<tr><th scope="col">${xLabel}</th><th scope="col">Before</th><th scope="col">Now</th></tr>`;
     table.innerHTML = head + metric.old.map((value, index) =>
-      `<tr><th scope="row">${index || "Now"}</th><td>${value}</td><td>${metric.new[index]}</td></tr>`).join("");
+      `<tr><th scope="row">${index || "Today"}</th><td>${value}</td><td>${metric.new[index]}</td></tr>`).join("");
     for (const button of metricGroup.children) button.setAttribute("aria-pressed", String(button.dataset.id === metric.id));
     for (const button of viewGroup.children) button.setAttribute("aria-pressed", String(button.dataset.id === view));
   }
@@ -2265,13 +2303,38 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
   return wrap;
 }
 
-function buildReleaseStory(story) {
+function buildReleaseChanges(release) {
   const section = document.createElement("section");
-  section.className = "release-story";
+  section.className = "release-changes";
   const title = document.createElement("h3");
-  title.className = "release-story-heading";
-  title.textContent = story.heading || "Why this changed";
-  section.append(title);
+  title.textContent = "What happens when you practice";
+  const list = document.createElement("dl");
+  list.className = "release-changes-list";
+  for (const change of release.changes) {
+    const row = document.createElement("div");
+    const you = document.createElement("dt");
+    you.textContent = change.you;
+    const next = document.createElement("dd");
+    next.textContent = change.next;
+    row.append(you, next);
+    list.append(row);
+  }
+  section.append(title, list);
+  return section;
+}
+
+function buildFold(summaryText, ...children) {
+  const fold = document.createElement("details");
+  fold.className = "release-fold";
+  const summary = document.createElement("summary");
+  summary.textContent = summaryText;
+  fold.append(summary, ...children);
+  return fold;
+}
+
+function buildReleaseStory(story) {
+  const section = document.createElement("div");
+  section.className = "release-story";
   for (const part of story.sections || []) {
     const block = document.createElement("div");
     block.className = "release-story-part";
@@ -2296,18 +2359,6 @@ function buildReleaseStory(story) {
     }
     section.append(stats);
   }
-  if (story.personal) {
-    const personal = buildPersonalPlanSummary();
-    if (personal) section.append(personal);
-    else if (story.defaultProjection) {
-      const box = document.createElement("div");
-      box.className = "release-story-personal";
-      const title = document.createElement("h4");
-      title.textContent = "What this means for a new learner";
-      box.append(title, buildRulesComparisonChart(story.defaultProjection));
-      section.append(box);
-    }
-  }
   if (story.sources) {
     const sources = document.createElement("p");
     sources.className = "release-story-sources";
@@ -2315,6 +2366,33 @@ function buildReleaseStory(story) {
     section.append(sources);
   }
   return section;
+}
+
+function buildReleaseHeader(release) {
+  const header = document.createElement("header");
+  header.className = "changelog-release-head";
+  if (release.date || release.tag) {
+    const meta = document.createElement("p");
+    meta.className = "changelog-release-meta";
+    if (release.tag) {
+      const tag = document.createElement("span");
+      tag.className = "changelog-release-tag";
+      tag.textContent = release.tag;
+      meta.append(tag);
+    }
+    if (release.date) meta.append(release.date);
+    header.append(meta);
+  }
+  const heading = document.createElement("h2");
+  heading.textContent = release.label;
+  header.append(heading);
+  if (release.summary && release.highlights) {
+    const summary = document.createElement("p");
+    summary.className = "changelog-release-summary";
+    summary.textContent = release.summary;
+    header.append(summary);
+  }
+  return header;
 }
 
 function renderChangelog() {
@@ -2326,15 +2404,30 @@ function renderChangelog() {
   els.changelogView.replaceChildren(...releases.map((release) => {
     const card = document.createElement("article");
     card.className = "panel changelog-release";
-    const heading = document.createElement("h2");
-    heading.textContent = release.label;
     const updates = document.createElement("ul");
     updates.className = "release-notes-updates";
     updates.setAttribute("role", "list");
     updates.append(...buildReleaseUpdates(release, { withWhy: true }));
-    card.append(heading);
-    if (release.story) card.append(buildReleaseStory(release.story));
-    card.append(updates);
+    card.append(buildReleaseHeader(release));
+    if (!release.highlights) {
+      // Older releases: the update list as before.
+      card.append(updates);
+      return card;
+    }
+    const body = document.createElement("div");
+    body.className = "changelog-release-body";
+    if (release.story?.personal) body.append(buildForYouCard(release));
+    if (release.changes?.length) body.append(buildReleaseChanges(release));
+    if (release.reassurance) {
+      const note = document.createElement("p");
+      note.className = "release-reassurance";
+      note.textContent = release.reassurance;
+      body.append(note);
+    }
+    if (release.story) body.append(buildFold(release.story.heading || "Why we changed it", buildReleaseStory(release.story)));
+    updates.classList.add("release-details-list");
+    body.append(buildFold("All the details", updates));
+    card.append(body);
     return card;
   }));
 }
