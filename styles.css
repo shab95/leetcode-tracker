@@ -10380,3 +10380,9 @@ html[data-theme="dark"] .memory-activity-detail strong {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* v4: review dates stay off the Library list; a problem's details show them. */
+.library-view.library-v4 #problemsPanel .library-review-cell,
+.library-view.library-v4 #practiceV2ProblemTableHead th:nth-child(3) {
+  display: none !important;
+}

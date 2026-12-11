@@ -2910,8 +2910,11 @@ function render() {
 
 function renderLibraryTerminology() {
   const usesAdaptivePractice = isFeatureEnabled("practiceV2");
-  const mode = usesAdaptivePractice ? "v2" : "legacy";
+  const usesV4 = usesAdaptivePractice && isFeatureEnabled("recommendationV4");
+  const mode = usesAdaptivePractice ? (usesV4 ? "v4" : "v2") : "legacy";
   els.libraryView?.classList.toggle("library-v2", usesAdaptivePractice);
+  // v4: review dates stay off the list. Open a problem to see when it comes back.
+  els.libraryView?.classList.toggle("library-v4", usesV4);
   if (els.practiceV2ProblemTableHead) els.practiceV2ProblemTableHead.hidden = !usesAdaptivePractice;
   if (els.legacyProblemTableHead) els.legacyProblemTableHead.hidden = usesAdaptivePractice;
   if (els.stageReference) els.stageReference.hidden = usesAdaptivePractice;
@@ -2936,20 +2939,20 @@ function renderLibraryTerminology() {
       <option value="repair">Needs repair</option>
       <option value="assisted">Assisted</option>
       <option value="independent">Independent</option>
-      <option value="stale">Stale evidence</option>
+      ${usesV4 ? `<option value="due">Due for review</option>` : `<option value="stale">Stale evidence</option>`}
     `;
     els.listFilter.innerHTML = `
       <option value="neetcode250">NeetCode 250</option>
       <option value="blind75">Blind 75</option>
       <option value="neetcode150">NeetCode 150</option>
-      <option value="due">Due exact-title reviews</option>
+      ${usesV4 ? "" : `<option value="due">Due exact-title reviews</option>`}
       <option value="other">Other</option>
     `;
     els.sortSelect.innerHTML = `
       <option value="recentPractice">Recently practiced</option>
       <option value="studyListOrder">Study-list order</option>
       <option value="title">A-Z</option>
-      <option value="due">Next exact-title review</option>
+      ${usesV4 ? "" : `<option value="due">Next exact-title review</option>`}
       <option value="difficulty">Difficulty</option>
       <option value="topic">Topic</option>
     `;
@@ -6739,7 +6742,7 @@ function renderPracticeV2LibraryRow(problem) {
     <td class="library-evidence-cell">
       <div class="library-evidence">
         <span class="evidence-badge evidence-${escapeAttr(evidence.key)}">${escapeHtml(evidence.label)}</span>
-        ${evidence.stale ? `<span class="evidence-modifier">Stale</span>` : ""}
+        ${evidence.stale && !isFeatureEnabled("recommendationV4") ? `<span class="evidence-modifier">Stale</span>` : ""}
         <small>${escapeHtml(evidence.detail)}</small>
       </div>
     </td>
@@ -6991,6 +6994,7 @@ function getFilteredProblems(recorded) {
   const topic = els.topicFilter.value;
   const list = els.listFilter.value;
   const usesAdaptivePractice = isFeatureEnabled("practiceV2");
+  const v4Dates = status === "due" ? currentV4DueDates() : null;
   let candidates = recorded;
   if (list !== "other" && list !== "due") {
     const bySlug = new Map(recorded.map((problem) => [problemIdentitySlug(problem), problem]));
@@ -7027,7 +7031,9 @@ function getFilteredProblems(recorded) {
         .toLowerCase();
       return (
         (!query || haystack.includes(query) || (querySlug && querySlug === problemIdentitySlug(problem))) &&
-        (status === "all" || (!midAttempt && (usesAdaptivePractice ? evidenceFilterMatches(usesAdaptivePractice ? getProblemEvidenceSummary(problem) : evidence, status) : derivedStatus === status))) &&
+        (status === "all" || (!midAttempt && (status === "due" && v4Dates
+          ? isV4ProblemDue(v4Dates, problem)
+          : usesAdaptivePractice ? evidenceFilterMatches(usesAdaptivePractice ? getProblemEvidenceSummary(problem) : evidence, status) : derivedStatus === status))) &&
         (difficulty === "all" || problem.difficulty === difficulty) &&
         (topic === "all" || (!midAttempt && canonicalTopic(problem.topic) === canonicalTopic(topic))) &&
         (list !== "other" || !effectiveMemberships(problem).includes("neetcode250")) &&
@@ -7037,6 +7043,39 @@ function getFilteredProblems(recorded) {
       );
     })
     .sort(sortProblems);
+}
+
+// v4 due dates for every started problem, the same ones Auto uses. Null when v4 is off.
+function currentV4DueDates() {
+  if (!isFeatureEnabled("practiceV2") || !isFeatureEnabled("recommendationV4") || !PRACTICE_V2_ENGINE?.v4DueDates) return null;
+  try {
+    return PRACTICE_V2_ENGINE.v4DueDates({
+      state: buildTrackerStatePayload({}, { includeImportHistory: false }),
+      catalog: practiceV2Catalog(),
+      studyListScope: practiceScopeValue(),
+      today: toIsoDate(new Date()),
+      now: new Date().toISOString(),
+    });
+  } catch {
+    return null;
+  }
+}
+
+function isV4ProblemDue(v4Dates, problem) {
+  const entry = v4Dates?.[problem.id];
+  return Boolean(entry && !entry.retired && entry.dueDate && isReviewDue(entry.dueDate));
+}
+
+// Shown on a problem's details when v4 is on.
+function v4ReviewSummary(problem) {
+  const entry = currentV4DueDates()?.[problem.id];
+  if (!entry || !entry.dueDate) return { label: "Not scheduled", detail: "Starts after your first graded attempt." };
+  if (entry.retired) return { label: "Retired", detail: "Solved cleanly every time, so it won't come back." };
+  if (isReviewDue(entry.dueDate)) {
+    const late = getDaysOverdue(entry.dueDate);
+    return { label: "Due for review", detail: late > 0 ? `Since ${formatDate(entry.dueDate)}` : "Today" };
+  }
+  return { label: "Scheduled", detail: `Comes back ${formatDate(entry.dueDate)}` };
 }
 
 function evidenceFilterMatches(evidence, filter) {
@@ -9834,7 +9873,8 @@ function renderPracticeV2ProblemEvidence(problem) {
 
   const evidence = getProblemEvidenceSummary(problem);
   const latest = latestProperGradeEntry(problem);
-  const exactReview = getExactReviewSummary(problem);
+  const usesV4 = isFeatureEnabled("recommendationV4");
+  const exactReview = usesV4 ? v4ReviewSummary(problem) : getExactReviewSummary(problem);
   const skillId = PRACTICE_V2_ENGINE?.skillIdFor(problem.topic);
   const skill = buildMemoryEvidenceModel().skills.find((item) => item.id === skillId) || null;
   const elapsed = latest?.durationMinutes || latest?.elapsedMinutes;
@@ -9853,13 +9893,13 @@ function renderPracticeV2ProblemEvidence(problem) {
       ? "Historical context only"
       : "No honest result";
   const stats = [
-    ["Problem evidence", `${evidence.label}${evidence.stale ? " · stale" : ""}`],
+    ["Problem evidence", `${evidence.label}${evidence.stale && !usesV4 ? " · stale" : ""}`],
     ["Last checked", latest?.date ? formatDate(latest.date) : "Not yet"],
     ["Latest result", latestOutcome],
     ["Approach efficiency", latest && latest.grade !== "red" ? solutionQualityLabel(latest.solutionQuality) || "Not recorded" : "Not applicable"],
     ["Help / friction", support],
     ["Stopwatch", elapsed ? `${elapsed} min` : "Not recorded"],
-    ["Exact-title recall", `${exactReview.label} · ${exactReview.detail}`],
+    [usesV4 ? "Next review" : "Exact-title recall", `${exactReview.label} · ${exactReview.detail}`],
   ];
 
   els.reviewSummaryStats.innerHTML = stats
@@ -9880,7 +9920,7 @@ function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   } else if (!latest) {
     next.push("Current assessment");
   } else {
-    if (evidence?.stale) next.push("Fresh check");
+    if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Fresh check");
     if (latest.grade === "red") next.push("Repair the main blocker");
     if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Independent result");
     if (latest.solutionQuality === "suboptimal") next.push("Improve time or auxiliary space");
