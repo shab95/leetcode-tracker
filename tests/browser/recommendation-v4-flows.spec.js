@@ -55,25 +55,24 @@ test("wrong approach: a similar problem in 2 days, the original 3 weeks after th
   expect(await goToDay(page, 21)).toBe(first);
 });
 
-test("code bug: the same problem the next day, then once more about 2 weeks after the fix", async ({ page }) => {
+test("code bug: the same problem the next day, then a check-in 2 months after the fix", async ({ page }) => {
   const first = await currentPick(page);
   await logRep(page, "red", { blocker: "implementation" });
   expect(await goToDay(page, 1)).toBe(first);
   await logRep(page, "green");
-  const between = await goToDay(page, 3);
+  const between = await goToDay(page, 15);
   expect(between).not.toBe(first);
   await logRep(page, "green");
-  expect(await goToDay(page, 15)).toBe(first);
+  expect(await goToDay(page, 61)).toBe(first);
 });
 
-test("clean solve: back as a long check after 6 weeks, not before", async ({ page }) => {
+test("clean solve of an Easy: retired, not back after 2 months", async ({ page }) => {
   const first = await currentPick(page);
   await logRep(page, "green");
   const next = await goToDay(page, 1);
   expect(next).not.toBe(first);
   await logRep(page, "green");
-  expect(await goToDay(page, 41)).not.toBe(first);
-  expect(await goToDay(page, 42)).toBe(first);
+  expect(await goToDay(page, 61)).not.toBe(first);
 });
 
 test("brute force counts as too slow: the original comes back 3 weeks later", async ({ page }) => {
@@ -123,7 +122,7 @@ test("the changelog leads with what changes for you, with the reasons folded awa
   await expect(forYou.locator(".rules-chart-note")).toContainText("Re-solving a problem within 3 days");
   await forYou.getByRole("button", { name: "Now", exact: true }).click();
   await expect(forYou.locator(".rules-chart-old")).toHaveCount(0);
-  await expect(forYou.locator(".rules-chart-readout")).toHaveText(/now 22$/);
+  await expect(forYou.locator(".rules-chart-readout")).toHaveText(/now 23$/);
   // The reasons and the full details open on demand.
   const story = release.locator(".release-story");
   await expect(story).toBeHidden();

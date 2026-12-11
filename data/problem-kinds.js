@@ -1,8 +1,11 @@
 // Practice kind for each NeetCode 250 problem (v4 recommendations).
 // drill: re-solve the same problem on a spaced schedule (reusable building block).
-// trick: one problem-specific insight; never re-served on a timer.
+// trick: one problem-specific insight.
 // pattern: practiced through fresh problems in the same topic.
-// basic: solve once; not scheduled.
+// basic: a warm-up problem.
+// Owner decision (Dec 2026): every kind gets the same follow-ups after a miss and the same
+// check-ins after a clean solve (except clean Easies, which retire); only missed drills use the
+// short drill timer.
 // Source: three independent classifications, majority vote (Dec 2026), plus two owner calls
 // (valid-parentheses, sum-of-two-integers -> drill). Unlisted problems default to "pattern".
 (function attachProblemKinds(root, factory) {
