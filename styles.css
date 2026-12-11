@@ -9888,6 +9888,19 @@ html[data-theme="dark"] .memory-period button[aria-pressed="true"] {
   background: var(--workspace-hover);
 }
 
+.memory-activity-bars[data-dense] {
+  gap: 1px;
+}
+
+.memory-activity-bars[data-dense] button {
+  padding: 0;
+  border-radius: 2px 2px 0 0;
+}
+
+.memory-activity-bars[data-dense] button > span {
+  border-radius: 1px 1px 0 0;
+}
+
 html[data-theme="dark"] .memory-activity-bars button:is(:hover, [aria-pressed="true"]) {
   background: #ffffff21;
 }
