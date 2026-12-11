@@ -1956,6 +1956,104 @@
     return { candidate: null, reason: "" };
   }
 
+  // A personal picture of the switch to v4: what is due today under the old and new rules, and a
+  // rough projection of how fast the review pile drains at the learner's recent pace. The projection
+  // assumes reviews are solved cleanly (new misses add work), so it is an estimate, not a promise.
+  function v4PlanSummary(input = {}) {
+    const state = normalizeState(input.state);
+    const { today } = resolveClock(input);
+    const studyListScope = v3StudyScope(state, input.studyListScope);
+    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
+    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
+    const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
+    if (!started.length) return null;
+    const overdueAtLaunch = launchDate
+      ? started.filter((problem) => v4ProblemSchedule(problem, launchDate < today ? launchDate : today, { launchDate })?.spread).length
+      : 0;
+    const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
+    const byLane = { repair: 0, drill: 0, stubborn: 0, long: 0 };
+    const upcoming = new Map();
+    let oldDue = 0;
+    const oldUpcoming = new Map();
+    for (const candidate of buildCandidates(started, catalog, studyListScope)) {
+      const problem = candidate.problem;
+      if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
+      if (problem.nextReview && problem.nextReview <= today) oldDue += 1;
+      else if (problem.nextReview) oldUpcoming.set(problem.nextReview, (oldUpcoming.get(problem.nextReview) || 0) + 1);
+      const kind = problemKindFor(candidate);
+      const stubborn = v4IsStubborn(problem, today);
+      let lane;
+      let dueDate;
+      if (stubborn || (kind === "drill" && v4HasStruggled(problem, today))) {
+        lane = stubborn ? "stubborn" : "drill";
+        dueDate = problem.nextReview || "";
+      } else {
+        const schedule = v4ProblemSchedule(problem, today, { launchDate, spreadDays });
+        lane = schedule?.lane === "long" ? "long" : "repair";
+        dueDate = schedule?.dueDate || "";
+      }
+      if (!dueDate) continue;
+      if (dueDate <= today) byLane[lane] += 1;
+      else upcoming.set(dueDate, (upcoming.get(dueDate) || 0) + 1);
+    }
+    const dueToday = Object.values(byLane).reduce((sum, count) => sum + count, 0);
+    const since = addDaysDate(today, -27);
+    const recentReps = started.reduce((sum, problem) =>
+      sum + properAttempts(problem, { throughDate: today }).filter((attempt) => attempt.date >= since).length, 0);
+    const pace = recentReps ? Math.max(1, Math.round((recentReps / 28) * 2) / 2) : 2;
+    const spreadEnds = addDaysDate(launchDate || today, overdueAtLaunch ? spreadDays : 0);
+    // Day-by-day pile of waiting reviews: what's due now plus what comes due, minus what gets done.
+    // With 10+ waiting, 2 of every 3 reps are reviews; otherwise half.
+    const simulate = (repsPerDay, startBacklog, arrivals, weeks = 16) => {
+      let backlog = startBacklog;
+      let clearDate = "";
+      let firstWeekNew = 0;
+      const weekly = [{ week: 0, waiting: Math.round(backlog), fresh: 0 }];
+      let weekNew = 0;
+      for (let day = 1; day <= 365; day += 1) {
+        const date = addDaysDate(today, day);
+        backlog += arrivals.get(date) || 0;
+        const reviewShare = backlog >= V4_CHECK_BACKLOG_LIMIT ? 2 / 3 : 1 / 2;
+        const served = Math.min(backlog, repsPerDay * reviewShare);
+        backlog -= served;
+        weekNew += repsPerDay - served;
+        if (day <= 7) firstWeekNew += repsPerDay - served;
+        if (day % 7 === 0 && day / 7 <= weeks) {
+          weekly.push({ week: day / 7, waiting: Math.round(backlog), fresh: Math.round(weekNew) });
+          weekNew = 0;
+        }
+        // Not "clear" while spread-out checks from launch are still landing.
+        if (!clearDate && backlog < V4_CHECK_BACKLOG_LIMIT && date >= spreadEnds) clearDate = date;
+      }
+      return { firstWeekNew, clearDate, weekly };
+    };
+    const project = (repsPerDay) => {
+      const run = simulate(repsPerDay, dueToday, upcoming);
+      return {
+        repsPerDay,
+        newPerWeekNow: Math.round(run.firstWeekNew),
+        newPerWeekLater: Math.round(repsPerDay * 7 / 2),
+        clearDate: run.clearDate,
+        weekly: run.weekly,
+        oldWeekly: simulate(repsPerDay, oldDue, oldUpcoming).weekly,
+      };
+    };
+    const faster = Math.max(2, pace + 1);
+    const projections = [project(pace), ...(faster !== pace ? [project(faster)] : [])];
+    return {
+      today,
+      oldDue,
+      dueToday,
+      byLane,
+      spreadCount: overdueAtLaunch,
+      spreadWeeks: Math.ceil(spreadDays / 7),
+      pace,
+      recentReps,
+      projections,
+    };
+  }
+
   function recommendNextRepV4(input = {}) {
     const state = normalizeState(input.state);
     const { today, now } = resolveClock(input);
@@ -3008,6 +3106,7 @@
     recommendNextRepV22,
     recommendNextRepV3,
     recommendNextRepV4,
+    v4PlanSummary,
     v4ProblemSchedule,
     deriveEvidence,
     deriveV2Evidence,

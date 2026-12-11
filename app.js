@@ -2039,6 +2039,224 @@ function buildReleaseUpdates(release, { withWhy = false } = {}) {
   });
 }
 
+function formatPlanDate(isoDate) {
+  if (!isoDate) return "";
+  const date = new Date(`${isoDate}T12:00:00`);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+}
+
+// "What this means for you": the learner's own queue under the old and new rules, and a rough
+// projection of reviews and new problems at their recent pace.
+function buildPersonalPlanSummary() {
+  if (!isFeatureEnabled("recommendationV4") || !PRACTICE_V2_ENGINE?.v4PlanSummary) return null;
+  let plan = null;
+  try {
+    plan = PRACTICE_V2_ENGINE.v4PlanSummary({
+      state: buildTrackerStatePayload({}, { includeImportHistory: false }),
+      catalog: practiceV2Catalog(),
+      studyListScope: practiceScopeValue(),
+      today: toIsoDate(new Date()),
+      now: new Date().toISOString(),
+    });
+  } catch {
+    return null;
+  }
+  if (!plan) return null;
+  const box = document.createElement("div");
+  box.className = "release-story-personal";
+  const title = document.createElement("h4");
+  title.textContent = "What this means for you";
+  box.append(title);
+  const add = (text) => {
+    const line = document.createElement("p");
+    line.textContent = text;
+    box.append(line);
+  };
+  const lanes = [
+    [plan.byLane.repair, "redos after a miss"],
+    [plan.byLane.drill, "drills"],
+    [plan.byLane.stubborn, "problems that keep beating you"],
+    [plan.byLane.long, "long checks"],
+  ].filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`);
+  add(`Today the old rules count ${plan.oldDue} of your problems as due. The new rules count ${plan.dueToday}${lanes.length ? `: ${lanes.join(", ")}` : ""}.`);
+  if (plan.spreadCount) {
+    add(`${plan.spreadCount} problems you solved a while ago were already overdue for a check. They come back a few at a time over the next ${plan.spreadWeeks} weeks instead of all at once.`);
+  }
+  const [current, faster] = plan.projections;
+  const paceText = `${plan.pace} ${plan.pace === 1 ? "problem" : "problems"} a day`;
+  const paceLead = plan.recentReps ? `You've been doing about ${paceText} lately. At that pace` : `At ${paceText}`;
+  add(current.clearDate
+    ? `${paceLead} you'd get about ${current.newPerWeekNow} new problems a week while you work through reviews, rising to about ${current.newPerWeekLater} a week once fewer than 10 are waiting, around ${formatPlanDate(current.clearDate)}.`
+    : `${paceLead} you'd get about ${current.newPerWeekNow} new problems a week, and reviews would keep most of your time for the next year.`);
+  if (faster?.clearDate) {
+    add(faster.clearDate === current.clearDate
+      ? `At ${faster.repsPerDay} a day, you'd get about ${faster.newPerWeekNow} new problems a week right away.`
+      : `At ${faster.repsPerDay} a day, you'd get about ${faster.newPerWeekNow} new problems a week now, and the review pile would be down by around ${formatPlanDate(faster.clearDate)}.`);
+  }
+  const paceLabel = (repsPerDay) => `${repsPerDay} a day`;
+  box.append(buildRulesComparisonChart({
+    caption: "Rough projection from your own history: reviews waiting each week if you keep a steady pace and your reviews go cleanly. New misses add reviews.",
+    metrics: plan.projections.map((projection, index) => ({
+      id: `pace-${index}`,
+      label: index || !plan.recentReps ? `At ${paceLabel(projection.repsPerDay)}` : `Your pace (${paceLabel(projection.repsPerDay)})`,
+      old: projection.oldWeekly.map((point) => point.waiting),
+      new: projection.weekly.map((point) => point.waiting),
+      note: "Reviews waiting. The old rules count every solved problem on a short timer, so the pile starts much higher.",
+    })),
+  }));
+  return box;
+}
+
+// A small two-line chart, old rules vs new, with metric tabs, a Before/After/Both switch,
+// a hover readout and a table view.
+function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
+  const wrap = document.createElement("figure");
+  wrap.className = "rules-chart";
+  const controls = document.createElement("div");
+  controls.className = "rules-chart-controls";
+  const metricGroup = document.createElement("div");
+  metricGroup.className = "rules-chart-tabs";
+  metricGroup.setAttribute("role", "group");
+  metricGroup.setAttribute("aria-label", "What to show");
+  const viewGroup = document.createElement("div");
+  viewGroup.className = "rules-chart-tabs";
+  viewGroup.setAttribute("role", "group");
+  viewGroup.setAttribute("aria-label", "Before or after");
+  controls.append(metricGroup, viewGroup);
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  // Narrow screens get a narrower drawing so text stays readable instead of shrinking.
+  const viewWidth = window.innerWidth < 600 ? 360 : 600;
+  svg.setAttribute("viewBox", `0 0 ${viewWidth} 230`);
+  svg.setAttribute("class", "rules-chart-svg");
+  svg.setAttribute("role", "img");
+  const readout = document.createElement("p");
+  readout.className = "rules-chart-readout";
+  readout.setAttribute("aria-live", "polite");
+  const note = document.createElement("p");
+  note.className = "rules-chart-note";
+  const tableWrap = document.createElement("details");
+  tableWrap.className = "rules-chart-table";
+  const summary = document.createElement("summary");
+  summary.textContent = "Show as a table";
+  const table = document.createElement("table");
+  tableWrap.append(summary, table);
+  const figcaption = document.createElement("figcaption");
+  figcaption.textContent = caption;
+  wrap.append(controls, svg, readout, note, tableWrap, figcaption);
+
+  let metric = metrics[0];
+  let view = "both";
+  const views = [["before", "Before"], ["after", "After"], ["both", "Both"]];
+  const pad = { left: 34, right: 96, top: 14, bottom: 30 };
+  const width = viewWidth - pad.left - pad.right;
+  const height = 230 - pad.top - pad.bottom;
+  const el = (name, attrs = {}, text = "") => {
+    const node = document.createElementNS(svgNs, name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    if (text) node.textContent = text;
+    return node;
+  };
+  const describe = (index) => {
+    const parts = [];
+    if (view !== "after") parts.push(`old rules ${metric.old[index]}`);
+    if (view !== "before") parts.push(`new rules ${metric.new[index]}`);
+    return `${xLabel} ${index}: ${parts.join(", ")}`;
+  };
+  function render() {
+    const count = metric.old.length;
+    const max = Math.max(1, ...metric.old, ...metric.new);
+    const niceMax = Math.ceil(max / 5) * 5;
+    const x = (index) => pad.left + (index / (count - 1)) * width;
+    const y = (value) => pad.top + height - (value / niceMax) * height;
+    svg.replaceChildren();
+    svg.setAttribute("aria-label", `${metric.label}: old rules end at ${metric.old.at(-1)}, new rules at ${metric.new.at(-1)}`);
+    for (const tick of [0, niceMax / 2, niceMax]) {
+      svg.append(el("line", { x1: pad.left, x2: pad.left + width, y1: y(tick), y2: y(tick), class: "rules-chart-grid" }));
+      svg.append(el("text", { x: pad.left - 6, y: y(tick) + 4, "text-anchor": "end", class: "rules-chart-axis" }, String(Math.round(tick))));
+    }
+    const step = viewWidth < 600 ? (count > 10 ? 8 : 4) : (count > 10 ? 4 : 2);
+    for (let index = 0; index < count; index += step) {
+      svg.append(el("text", { x: x(index), y: pad.top + height + 18, "text-anchor": "middle", class: "rules-chart-axis" }, index ? `${xLabel} ${index}` : "Now"));
+    }
+    const series = [
+      ["old", "Old rules", metric.old, view !== "after"],
+      ["new", "New rules", metric.new, view !== "before"],
+    ];
+    const labelYs = [];
+    for (const [key, label, values, shown] of series) {
+      if (!shown) continue;
+      const path = values.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(" ");
+      svg.append(el("path", { d: path, class: `rules-chart-line rules-chart-${key}` }));
+      let labelY = y(values.at(-1)) + 4;
+      // Keep end labels apart, nudging upward so they never sit on the x-axis labels.
+      for (const other of labelYs) if (Math.abs(other - labelY) < 14) labelY = other - 14;
+      labelYs.push(labelY);
+      svg.append(el("text", { x: x(count - 1) + 8, y: labelY, class: `rules-chart-label rules-chart-label-${key}` }, `${label} ${values.at(-1)}`));
+    }
+    const cursor = el("line", { y1: pad.top, y2: pad.top + height, class: "rules-chart-cursor", visibility: "hidden" });
+    svg.append(cursor);
+    const dots = series.filter(([, , , shown]) => shown).map(([key]) => {
+      const dot = el("circle", { r: 4.5, class: `rules-chart-dot rules-chart-${key}`, visibility: "hidden" });
+      svg.append(dot);
+      return [key, dot];
+    });
+    const hit = el("rect", { x: pad.left - 10, y: pad.top, width: width + 20, height, fill: "transparent" });
+    svg.append(hit);
+    const show = (index) => {
+      cursor.setAttribute("x1", x(index));
+      cursor.setAttribute("x2", x(index));
+      cursor.setAttribute("visibility", "visible");
+      for (const [key, dot] of dots) {
+        dot.setAttribute("cx", x(index));
+        dot.setAttribute("cy", y(metric[key][index]));
+        dot.setAttribute("visibility", "visible");
+      }
+      readout.textContent = describe(index);
+    };
+    hit.addEventListener("pointermove", (event) => {
+      const box = svg.getBoundingClientRect();
+      const local = ((event.clientX - box.left) / box.width) * viewWidth;
+      show(Math.max(0, Math.min(count - 1, Math.round(((local - pad.left) / width) * (count - 1)))));
+    });
+    hit.addEventListener("pointerleave", () => {
+      cursor.setAttribute("visibility", "hidden");
+      for (const [, dot] of dots) dot.setAttribute("visibility", "hidden");
+      readout.textContent = describe(count - 1);
+    });
+    readout.textContent = describe(count - 1);
+    note.textContent = metric.note || "";
+    note.hidden = !metric.note;
+    const head = `<tr><th scope="col">${xLabel}</th><th scope="col">Old rules</th><th scope="col">New rules</th></tr>`;
+    table.innerHTML = head + metric.old.map((value, index) =>
+      `<tr><th scope="row">${index || "Now"}</th><td>${value}</td><td>${metric.new[index]}</td></tr>`).join("");
+    for (const button of metricGroup.children) button.setAttribute("aria-pressed", String(button.dataset.id === metric.id));
+    for (const button of viewGroup.children) button.setAttribute("aria-pressed", String(button.dataset.id === view));
+  }
+  for (const item of metrics) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "rules-chart-tab";
+    button.dataset.id = item.id;
+    button.textContent = item.label;
+    button.addEventListener("click", () => { metric = item; render(); });
+    metricGroup.append(button);
+  }
+  if (metrics.length < 2) metricGroup.hidden = true;
+  for (const [id, label] of views) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "rules-chart-tab";
+    button.dataset.id = id;
+    button.textContent = label;
+    button.addEventListener("click", () => { view = id; render(); });
+    viewGroup.append(button);
+  }
+  render();
+  return wrap;
+}
+
 function buildReleaseStory(story) {
   const section = document.createElement("section");
   section.className = "release-story";
@@ -2069,6 +2287,18 @@ function buildReleaseStory(story) {
       stats.append(item);
     }
     section.append(stats);
+  }
+  if (story.personal) {
+    const personal = buildPersonalPlanSummary();
+    if (personal) section.append(personal);
+    else if (story.defaultProjection) {
+      const box = document.createElement("div");
+      box.className = "release-story-personal";
+      const title = document.createElement("h4");
+      title.textContent = "What this means for a new learner";
+      box.append(title, buildRulesComparisonChart(story.defaultProjection));
+      section.append(box);
+    }
   }
   if (story.sources) {
     const sources = document.createElement("p");
