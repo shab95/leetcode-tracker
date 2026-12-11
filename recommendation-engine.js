@@ -1967,7 +1967,9 @@
     const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
     const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
     const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
-    if (!started.length) return null;
+    // A very short history says too little to project from; the caller shows a general example instead.
+    const minProblems = input.minProblems ?? 15;
+    if (!started.length || started.length < minProblems) return null;
     const overdueAtLaunch = launchDate
       ? started.filter((problem) => v4ProblemSchedule(problem, launchDate < today ? launchDate : today, { launchDate })?.spread).length
       : 0;

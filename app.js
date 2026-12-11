@@ -2075,7 +2075,7 @@ function buildPersonalPlanSummary() {
     [plan.byLane.stubborn, "problems that keep beating you"],
     [plan.byLane.long, "long checks"],
   ].filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`);
-  add(`Today the old rules count ${plan.oldDue} of your problems as due. The new rules count ${plan.dueToday}${lanes.length ? `: ${lanes.join(", ")}` : ""}.`);
+  add(`Today old Auto would count ${plan.oldDue} of your problems as due for review. New Auto counts ${plan.dueToday}${lanes.length ? `: ${lanes.join(", ")}` : ""}.`);
   if (plan.spreadCount) {
     add(`${plan.spreadCount} problems you solved a while ago were already overdue for a check. They come back a few at a time over the next ${plan.spreadWeeks} weeks instead of all at once.`);
   }
@@ -2092,13 +2092,15 @@ function buildPersonalPlanSummary() {
   }
   const paceLabel = (repsPerDay) => `${repsPerDay} a day`;
   box.append(buildRulesComparisonChart({
-    caption: "Rough projection from your own history: reviews waiting each week if you keep a steady pace and your reviews go cleanly. New misses add reviews.",
+    caption: "Rough projection from your own history, assuming a steady pace and reviews that go cleanly. New misses add reviews.",
     metrics: plan.projections.map((projection, index) => ({
       id: `pace-${index}`,
       label: index || !plan.recentReps ? `At ${paceLabel(projection.repsPerDay)}` : `Your pace (${paceLabel(projection.repsPerDay)})`,
+      title: `Reviews waiting each week at ${paceLabel(projection.repsPerDay)}`,
+      yLabel: "Reviews waiting",
       old: projection.oldWeekly.map((point) => point.waiting),
       new: projection.weekly.map((point) => point.waiting),
-      note: "Reviews waiting. The old rules count every solved problem on a short timer, so the pile starts much higher.",
+      note: "Old Auto puts every problem you've done on a short timer, so its pile of reviews starts much higher.",
     })),
   }));
   return box;
@@ -2140,12 +2142,18 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
   tableWrap.append(summary, table);
   const figcaption = document.createElement("figcaption");
   figcaption.textContent = caption;
-  wrap.append(controls, svg, readout, note, tableWrap, figcaption);
+  const chartTitle = document.createElement("p");
+  chartTitle.className = "rules-chart-title";
+  const legend = document.createElement("p");
+  legend.className = "rules-chart-legend";
+  legend.innerHTML = '<span class="rules-chart-key rules-chart-key-old"></span>Old Auto: brings back each problem you\'ve done on its own timer' +
+    '<br><span class="rules-chart-key rules-chart-key-new"></span>New Auto: new problems by topic, with redos only where they help';
+  wrap.append(controls, chartTitle, legend, svg, readout, note, tableWrap, figcaption);
 
   let metric = metrics[0];
   let view = "both";
-  const views = [["before", "Before"], ["after", "After"], ["both", "Both"]];
-  const pad = { left: 34, right: 96, top: 14, bottom: 30 };
+  const views = [["before", "Old Auto"], ["after", "New Auto"], ["both", "Compare"]];
+  const pad = { left: 52, right: 96, top: 14, bottom: 30 };
   const width = viewWidth - pad.left - pad.right;
   const height = 230 - pad.top - pad.bottom;
   const el = (name, attrs = {}, text = "") => {
@@ -2156,9 +2164,9 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
   };
   const describe = (index) => {
     const parts = [];
-    if (view !== "after") parts.push(`old rules ${metric.old[index]}`);
-    if (view !== "before") parts.push(`new rules ${metric.new[index]}`);
-    return `${xLabel} ${index}: ${parts.join(", ")}`;
+    if (view !== "after") parts.push(`old Auto ${metric.old[index]}`);
+    if (view !== "before") parts.push(`new Auto ${metric.new[index]}`);
+    return `${index ? `${xLabel} ${index}` : "Now"}, ${metric.yLabel.toLowerCase()}: ${parts.join(", ")}`;
   };
   function render() {
     const count = metric.old.length;
@@ -2167,18 +2175,22 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
     const x = (index) => pad.left + (index / (count - 1)) * width;
     const y = (value) => pad.top + height - (value / niceMax) * height;
     svg.replaceChildren();
-    svg.setAttribute("aria-label", `${metric.label}: old rules end at ${metric.old.at(-1)}, new rules at ${metric.new.at(-1)}`);
+    svg.setAttribute("aria-label", `${metric.yLabel}: old Auto ends at ${metric.old.at(-1)}, new Auto at ${metric.new.at(-1)}`);
+    chartTitle.textContent = metric.title || metric.label;
+    const yTitle = el("text", { x: 0, y: 0, class: "rules-chart-ytitle", "text-anchor": "middle",
+      transform: `translate(12 ${pad.top + height / 2}) rotate(-90)` }, metric.yLabel);
     for (const tick of [0, niceMax / 2, niceMax]) {
       svg.append(el("line", { x1: pad.left, x2: pad.left + width, y1: y(tick), y2: y(tick), class: "rules-chart-grid" }));
       svg.append(el("text", { x: pad.left - 6, y: y(tick) + 4, "text-anchor": "end", class: "rules-chart-axis" }, String(Math.round(tick))));
     }
+    svg.append(yTitle);
     const step = viewWidth < 600 ? (count > 10 ? 8 : 4) : (count > 10 ? 4 : 2);
     for (let index = 0; index < count; index += step) {
       svg.append(el("text", { x: x(index), y: pad.top + height + 18, "text-anchor": "middle", class: "rules-chart-axis" }, index ? `${xLabel} ${index}` : "Now"));
     }
     const series = [
-      ["old", "Old rules", metric.old, view !== "after"],
-      ["new", "New rules", metric.new, view !== "before"],
+      ["old", "Old Auto", metric.old, view !== "after"],
+      ["new", "New Auto", metric.new, view !== "before"],
     ];
     const labelYs = [];
     for (const [key, label, values, shown] of series) {
@@ -2224,7 +2236,7 @@ function buildRulesComparisonChart({ caption, metrics, xLabel = "Week" }) {
     readout.textContent = describe(count - 1);
     note.textContent = metric.note || "";
     note.hidden = !metric.note;
-    const head = `<tr><th scope="col">${xLabel}</th><th scope="col">Old rules</th><th scope="col">New rules</th></tr>`;
+    const head = `<tr><th scope="col">${xLabel}</th><th scope="col">Old Auto</th><th scope="col">New Auto</th></tr>`;
     table.innerHTML = head + metric.old.map((value, index) =>
       `<tr><th scope="row">${index || "Now"}</th><td>${value}</td><td>${metric.new[index]}</td></tr>`).join("");
     for (const button of metricGroup.children) button.setAttribute("aria-pressed", String(button.dataset.id === metric.id));

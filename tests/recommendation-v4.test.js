@@ -409,7 +409,7 @@ test("the plan summary compares the old and new queues and projects the pile", (
     problem("valid-palindrome", [grade(daysBefore(2), "green")], { nextReview: "2026-12-20" }),
   ];
   const plan = engine.v4PlanSummary({
-    today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
+    today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "", minProblems: 0,
     state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: history },
   });
   assert.equal(plan.oldDue, 2);
@@ -418,4 +418,7 @@ test("the plan summary compares the old and new queues and projects the pile", (
   assert.equal(plan.projections[0].weekly[0].waiting, plan.dueToday);
   assert.equal(plan.projections[0].oldWeekly[0].waiting, plan.oldDue);
   assert.equal(engine.v4PlanSummary({ today: TODAY, catalog: CATALOG, state: { version: 5, problems: [] } }), null);
+  // A short history (under 15 problems) falls back to the general example.
+  assert.equal(engine.v4PlanSummary({ today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: history } }), null);
 });
