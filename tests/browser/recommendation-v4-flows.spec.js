@@ -1,0 +1,117 @@
+// End-to-end v4 flows: drive the real app, move the clock forward, and check what Auto serves.
+const { test, expect, emptyState } = require("./qa-fixture");
+const { loadStudyCatalog } = require("../../study-catalog.js");
+
+const CATALOG = loadStudyCatalog().catalog;
+const topicOf = (title) => CATALOG.find((entry) => entry.title === title)?.topic;
+const START = new Date("2026-12-05T17:00:00.000Z");
+const dayAfter = (days) => new Date(START.getTime() + days * 86400000);
+
+test.use({ serverEnv: { FEATURE_RECOMMENDATION_V4: "true" }, seedState: emptyState });
+
+const readyTitle = (page) => page.locator("#practiceV2ReadyTitle");
+
+async function currentPick(page) {
+  const refresh = page.getByRole("button", { name: "Refresh recommendation" });
+  const another = page.getByRole("button", { name: "Do another rep" });
+  const begin = page.getByRole("button", { name: "Begin rep", exact: true });
+  await expect.poll(async () => (await readyTitle(page).isVisible()) || (await another.isVisible())).toBe(true);
+  await expect(readyTitle(page)).not.toHaveText(/Finding the strongest/);
+  if (await another.isVisible()) await another.click();
+  if (await refresh.isVisible()) await refresh.click();
+  await expect(begin).toBeVisible();
+  return (await readyTitle(page).textContent()).trim();
+}
+
+async function goToDay(page, days) {
+  await page.clock.setFixedTime(dayAfter(days));
+  await page.reload();
+  return currentPick(page);
+}
+
+async function logRep(page, grade, { blocker = "", assistance = "solution", quality = "expected", note = "" } = {}) {
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator(`[data-v2-grade="${grade}"]`).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  if (grade !== "green") {
+    await page.getByLabel("Assistance used").selectOption(assistance);
+    await page.locator("#practiceV2Blocker").selectOption(blocker);
+  }
+  if (grade !== "red") await page.locator("#practiceV2SolutionQuality").selectOption(quality);
+  if (note) await page.locator("#practiceV2Note").fill(note);
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+}
+
+test("wrong approach: a similar problem in 2 days, the original 3 weeks after the miss", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: "wrong-approach" });
+  const dayTwo = await goToDay(page, 2);
+  expect(dayTwo).not.toBe(first);
+  expect(topicOf(dayTwo)).toBe(topicOf(first));
+  await logRep(page, "green");
+  expect(await goToDay(page, 20)).not.toBe(first);
+  expect(await goToDay(page, 21)).toBe(first);
+});
+
+test("code bug: the same problem the next day, then once more about 2 weeks after the fix", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: "implementation" });
+  expect(await goToDay(page, 1)).toBe(first);
+  await logRep(page, "green");
+  const between = await goToDay(page, 3);
+  expect(between).not.toBe(first);
+  await logRep(page, "green");
+  expect(await goToDay(page, 15)).toBe(first);
+});
+
+test("clean solve: back as a long check after 6 weeks, not before", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "green");
+  const next = await goToDay(page, 1);
+  expect(next).not.toBe(first);
+  await logRep(page, "green");
+  expect(await goToDay(page, 41)).not.toBe(first);
+  expect(await goToDay(page, 42)).toBe(first);
+});
+
+test("brute force counts as too slow: the original comes back 3 weeks later", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "green", { quality: "brute-force" });
+  const dayTwo = await goToDay(page, 2);
+  expect(dayTwo).not.toBe(first);
+  expect(topicOf(dayTwo)).toBe(topicOf(first));
+  await logRep(page, "green");
+  expect(await goToDay(page, 21)).toBe(first);
+});
+
+test("two misses make a problem stubborn: it keeps coming back", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: "implementation" });
+  expect(await goToDay(page, 1)).toBe(first);
+  await logRep(page, "red", { blocker: "wrong-approach" });
+  const later = await goToDay(page, 3);
+  expect(later).not.toBe(first);
+  await logRep(page, "green");
+  expect(await goToDay(page, 4)).toBe(first);
+});
+
+test("Other needs a note, and the note says Required", async ({ page }) => {
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator('[data-v2-grade="red"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Assistance used").selectOption("solution");
+  await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Optional");
+  await page.locator("#practiceV2Blocker").selectOption("other");
+  await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Required");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2Error")).toContainText("what went wrong");
+});
+
+test("the changelog explains why each change was made", async ({ page }) => {
+  await page.goto(page.url().replace(/\/[^/]*$/, "/changelog"));
+  await expect(page.locator("#changelogView")).toContainText("Practice by pattern");
+  await expect(page.locator("#changelogView .release-update-why").first()).toContainText("Why:");
+});

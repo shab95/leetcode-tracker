@@ -14,10 +14,10 @@ async function copyAppFiles(from, to, extensions) {
     .map((entry) => copyFile(path.join(from, entry.name), path.join(to, entry.name))));
 }
 
-function startServer(checkout) {
+function startServer(checkout, extraEnv = {}) {
   const server = spawn(process.execPath, ["server.js"], {
     cwd: checkout,
-    env: { TRACKER_ENV: "qa", PORT: "0", HOST: "127.0.0.1", TZ: "America/New_York" },
+    env: { TRACKER_ENV: "qa", PORT: "0", HOST: "127.0.0.1", TZ: "America/New_York", ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
@@ -44,7 +44,7 @@ function startServer(checkout) {
   return { server, origin };
 }
 
-async function startIsolatedQa(seedState = emptyState) {
+async function startIsolatedQa(seedState = emptyState, { env = {} } = {}) {
   const checkout = await mkdtemp(path.join(os.tmpdir(), "tracker-test-"));
   let server;
   async function close() {
@@ -68,7 +68,7 @@ async function startIsolatedQa(seedState = emptyState) {
       symlink(path.join(root, "node_modules"), path.join(checkout, "node_modules"), "junction"),
       writeFile(path.join(data, "fixtures", "qa-state.json"), JSON.stringify(seedState)),
     ]);
-    const started = startServer(checkout);
+    const started = startServer(checkout, env);
     server = started.server;
     return { origin: await started.origin, close };
   } catch (error) {

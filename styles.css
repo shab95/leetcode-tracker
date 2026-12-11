@@ -9957,3 +9957,10 @@ html[data-theme="dark"] .memory-activity-detail strong {
   .memory-activity-labels { padding-inline-start: 23px; }
   .memory-activity-bars button { padding-inline: 0; }
 }
+
+.release-update-why {
+  margin-top: 6px;
+  color: var(--muted, #5b6472);
+  font-size: 0.92em;
+  line-height: 1.5;
+}

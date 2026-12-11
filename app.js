@@ -1999,8 +1999,8 @@ function openReleaseNotes() {
   els.releaseNotesDialog.showModal();
 }
 
-function buildReleaseUpdates(release) {
-  return release.updates.map(({ area, title, description }) => {
+function buildReleaseUpdates(release, { withWhy = false } = {}) {
+  return release.updates.map(({ area, title, description, why }) => {
     const item = document.createElement("li");
     const label = document.createElement("p");
     const content = document.createElement("div");
@@ -2010,6 +2010,14 @@ function buildReleaseUpdates(release) {
     heading.textContent = title;
     detail.textContent = description;
     content.append(heading, detail);
+    if (withWhy && why) {
+      const reason = document.createElement("p");
+      reason.className = "release-update-why";
+      const lead = document.createElement("strong");
+      lead.textContent = "Why: ";
+      reason.append(lead, why);
+      content.append(reason);
+    }
     item.append(label, content);
     return item;
   });
@@ -2029,7 +2037,7 @@ function renderChangelog() {
     const updates = document.createElement("ul");
     updates.className = "release-notes-updates";
     updates.setAttribute("role", "list");
-    updates.append(...buildReleaseUpdates(release));
+    updates.append(...buildReleaseUpdates(release, { withWhy: true }));
     card.append(heading, updates);
     return card;
   }));
@@ -5812,6 +5820,10 @@ function renderPracticeV2Completion() {
 function getNextPracticeV2Rep() {
   if (!practiceV2Runtime) return;
   const fresh = PRACTICE_V2_WORKFLOW.createRuntime();
+  // Problems finished or skipped earlier are only held back for the rest of that day. A rep saved
+  // yesterday must not hide today's due redo of the same problem.
+  const lastRepDay = toIsoDate(new Date(practiceV2Runtime.attemptEndedAt || practiceV2Runtime.startedAt || Date.now()));
+  if (lastRepDay !== toIsoDate(new Date())) practiceV2Runtime.skippedProblemIds = [];
   practiceV2Runtime.phase = "ready";
   practiceV2Runtime.recommendation = null;
   practiceV2Runtime.recommendationDate = "";

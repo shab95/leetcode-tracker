@@ -1569,7 +1569,17 @@
   // answers such as "recognition", "explanation" or none) goes to a similar problem first.
   const V4_CODE_BLOCKERS = new Set(["implementation", "syntax-api", "edge-cases"]);
   const V4_TIME_BLOCKERS = new Set(["time", "time-management"]);
+  // A green with a brute-force solution is treated as "Had an approach, but it was wrong or too slow".
+  function v4IsBruteForce(attempt) {
+    return attempt?.grade === "green" && attempt.solutionQuality === "brute-force";
+  }
+
+  function v4IsCleanSolve(attempt) {
+    return qualifiesAsIndependent(attempt) && !v4IsBruteForce(attempt);
+  }
+
   function v4MissRoute(attempt) {
+    if (v4IsBruteForce(attempt)) return "sibling";
     if (!attempt || !["red", "yellow"].includes(attempt.grade)) return "";
     const blocker = String(attempt.blocker || "");
     if (V4_CODE_BLOCKERS.has(blocker)) return "redo";
@@ -1589,10 +1599,10 @@
       const topic = topics.get(attempt.skillId) || { stage: 0, freshCount: 0, lastActivity: "" };
       if (attempt.practiceKind === "first") {
         topic.freshCount += 1;
-        topic.stage = qualifiesAsIndependent(attempt)
+        topic.stage = v4IsCleanSolve(attempt)
           ? Math.min(V4_TOPIC_INTERVALS.length - 1, topic.stage + 1)
           : Math.max(0, topic.stage - 1);
-      } else if (!qualifiesAsIndependent(attempt)) {
+      } else if (!v4IsCleanSolve(attempt)) {
         topic.stage = Math.max(0, topic.stage - 1);
       }
       topic.lastActivity = maxDate(topic.lastActivity, attempt.date);
@@ -1655,7 +1665,7 @@
     let cleanAfterMiss = [];
     for (const attempt of attempts) {
       // A green with help is not a clean solve, so it is scheduled like a miss.
-      const isMiss = attempt.grade === "red" || attempt.grade === "yellow" || !qualifiesAsIndependent(attempt);
+      const isMiss = !v4IsCleanSolve(attempt);
       if (isMiss) {
         resumeRung = phase === "ladder" ? Math.max(0, rung - 1) : phase === "missed" ? resumeRung : 0;
         phase = "missed";
@@ -1797,7 +1807,7 @@
     const misses = attempts.filter((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
     if (misses.length < V4_STUBBORN_MISSES) return false;
     const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
-    const cleanSince = attempts.slice(lastMissIndex + 1).filter(qualifiesAsIndependent);
+    const cleanSince = attempts.slice(lastMissIndex + 1).filter(v4IsCleanSolve);
     if (cleanSince.length < 2) return true;
     return dateDiffDays(cleanSince[0].date, cleanSince.at(-1).date) < V4_STUBBORN_SPACING_DAYS;
   }
@@ -1811,7 +1821,7 @@
     });
   }
 
-  function pickV4Fresh(freshes, topics, evidence) {
+  function pickV4Fresh(freshes, topics, evidence, tooEasy = null) {
     if (!freshes.length) return { candidate: null, reason: "" };
     const byTopic = new Map();
     for (const item of freshes) {
@@ -1851,7 +1861,10 @@
 
     const stage = topics.get(topicId)?.stage ?? 0;
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
-    const preferred = pendingMiss
+    const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
+    const preferred = tooEasy && tooEasy.skillId === topicId && harderThan[tooEasy.difficulty]
+      ? harderThan[tooEasy.difficulty]
+      : pendingMiss
       ? [pendingMiss.difficulty, ...(pendingMiss.route === "time" ? [] : ["Easy", "Medium"]), ...v4PreferredDifficulties(stage)]
           .filter((value, index, list) => value && list.indexOf(value) === index)
       : v4PreferredDifficulties(stage);
@@ -1866,7 +1879,7 @@
     return { candidate: choices[0] || null, reason };
   }
 
-  function selectV4Candidate(candidates, evidence, topics) {
+  function selectV4Candidate(candidates, evidence, topics, tooEasy = null) {
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
     const drills = candidates.filter((item) => item.v4Lane === "drill" || item.v4Lane === "stubborn").sort(byRisk);
@@ -1874,7 +1887,7 @@
       .sort((a, b) => b.daysOverdue - a.daysOverdue || byRisk(a, b));
     const freshes = candidates.filter((item) => item.v4Lane === "fresh");
     const recent = v4LastRepKinds(evidence, 2);
-    const fresh = pickV4Fresh(freshes, topics, evidence);
+    const fresh = pickV4Fresh(freshes, topics, evidence, tooEasy);
 
     const lastGlobal = evidence.allAttemptsGlobal[0] || null;
     if (lastGlobal && dateDiffDays(lastGlobal.date, evidence.today) >= V4_BREAK_DAYS && drills.length) {
@@ -1905,7 +1918,14 @@
     const topics = v4TopicStates(evidence, today);
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
-    const considered = buildCandidates(scopedProblems, catalog, studyListScope)
+    const allCandidates = buildCandidates(scopedProblems, catalog, studyListScope);
+    // "Too easy" on Choose another: the next new problem in that topic leans harder.
+    const tooEasyId = String(input.tooEasyProblemId || "");
+    const tooEasyPick = tooEasyId
+      ? allCandidates.find((candidate) => String(candidate.id) === tooEasyId || `planned-${candidate.slug}` === tooEasyId || candidate.slug === tooEasyId)
+      : null;
+    const tooEasy = tooEasyPick ? { skillId: tooEasyPick.skillId, difficulty: tooEasyPick.difficulty } : null;
+    const considered = allCandidates
       .filter((candidate) => !excluded.has(String(candidate.id)) && !excluded.has(String(candidate.slug)))
       .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
         evidence, today, now, includeFamiliarDeferred, catalog,
@@ -1919,7 +1939,7 @@
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
     const pinnedPool = input.resumingAttempt ? considered.filter((candidate) => candidate.taskType) : candidates;
     const pinnedWinner = findPinnedCandidate(pinnedPool, pinnedProblemId, V4_ALGORITHM_VERSION, today);
-    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(candidates, evidence, topics);
+    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(candidates, evidence, topics, tooEasy);
     const winner = selection.candidate;
 
     if (!winner) {
