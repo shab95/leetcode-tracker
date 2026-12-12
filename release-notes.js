@@ -23,6 +23,23 @@ module.exports = [
     ],
   },
   {
+    id: "2026-12-memory-all-time",
+    label: "Memory: your whole history",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Memory",
+        title: "See all of your practice activity",
+        description: "Practice activity has an All time tab next to 7 days and 30 days. It starts at your first graded rep and groups longer histories by week or month.",
+      },
+      {
+        area: "Memory",
+        title: "Study list progress for all time",
+        description: "Switch Study list progress between 30 days and All time to see every problem you've ever graded, not just recent ones.",
+      },
+    ],
+  },
+  {
     id: "2026-12-pattern-practice",
     label: "Smarter practice",
     feature: "recommendationV4",
