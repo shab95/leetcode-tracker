@@ -9970,3 +9970,24 @@ html[data-theme="dark"] .memory-activity-detail strong {
   .memory-activity-labels { padding-inline-start: 23px; }
   .memory-activity-bars button { padding-inline: 0; }
 }
+
+#listProgressPanel {
+  --activity-lime: #1d5747;
+}
+
+html[data-theme="dark"] #listProgressPanel {
+  --activity-lime: #d9fa92;
+}
+
+#listProgressPanel .memory-section-head .memory-period {
+  flex-shrink: 0;
+}
+
+#listProgressPanel .memory-period button {
+  white-space: nowrap;
+}
+
+#listProgressPanel .memory-period button:focus-visible {
+  outline: 2px solid var(--activity-lime);
+  outline-offset: 1px;
+}

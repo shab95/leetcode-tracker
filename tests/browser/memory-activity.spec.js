@@ -76,3 +76,30 @@ test.describe("long history", () => {
     await expect(chart.locator("#memoryActivityDetail")).toContainText("Dec 5");
   });
 });
+
+test.describe("study list progress", () => {
+  test.use({ seedState: { ...emptyState, problems: [{
+    id: "my-two-sum", title: "Two Sum", titleSlug: "two-sum", topic: "Arrays and Hashing",
+    status: "review", difficulty: "Easy", stage: 2, nextReview: "2026-12-20", reviewHistory: [
+      { id: "a", date: "2025-03-04", grade: "green", assistance: "none" },
+    ],
+  }] } });
+
+  test("Study list progress All time counts older grades", async ({ page }) => {
+    await page.getByRole("link", { name: "Memory", exact: true }).click();
+    const panel = page.locator("#listProgressPanel");
+    const first = panel.locator(".list-progress-item").first();
+    await expect(first).toContainText("have current graded evidence");
+    await expect(first.locator(".list-progress-legend")).toContainText("0 independent");
+
+    await panel.getByRole("button", { name: "All time", exact: true }).click();
+    await expect(panel.getByRole("button", { name: "All time", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(first).toContainText("1 of");
+    await expect(first).toContainText("have been graded");
+    await expect(first.locator(".list-progress-legend")).toContainText("1 independent");
+    await expect(first.locator(".list-progress-legend")).toContainText("never graded");
+
+    await panel.getByRole("button", { name: "30 days", exact: true }).click();
+    await expect(first.locator(".list-progress-legend")).toContainText("0 independent");
+  });
+});
