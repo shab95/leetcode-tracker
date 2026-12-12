@@ -260,6 +260,12 @@ test("the Ready card gives no hints for drills or stubborn problems", () => {
 });
 
 test("a topic with no new problems left brings back its longest-untouched solved problem", () => {
+  // Without the full LeetCode catalog (no overflow problems), as before December 2026.
+  const listOnly = CATALOG.filter((item) => !item.extended);
+  const recommend = (problems) => engine.recommendNextRepV4({
+    today: TODAY, now: NOW, catalog: listOnly, studyListScope: "neetcode250", v4LaunchDate: "",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems },
+  });
   const slugs = ["implement-trie-prefix-tree", "design-add-and-search-words-data-structure", "word-search-ii", "extra-characters-in-a-string"];
   const problems = slugs.map((slug, index) => problem(slug, [grade(daysBefore(40 - index), "green")]));
   // With room to open topics, a new topic comes before going back over a finished one.

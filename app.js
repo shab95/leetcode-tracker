@@ -52,11 +52,18 @@ const DEFAULT_FEATURES = {
 const BLIND_75 = window.BLIND_75 || [];
 const NEETCODE_150 = window.NEETCODE_150 || [];
 const NEETCODE_250 = window.NEETCODE_250 || [];
+const LEETCODE_CATALOG = window.LEETCODE_CATALOG || [];
 const BUILT_IN_CATALOG = window.CatalogMemberships?.buildCatalog({
   blind75: BLIND_75,
   neetcode150: NEETCODE_150,
   neetcode250: NEETCODE_250,
+  leetcode: LEETCODE_CATALOG,
 }) || { catalog: [] };
+// Long lists (All LeetCode) show this many rows at first; "Show more" adds another page.
+// Lists up to LIBRARY_FULL_LIST_MAX rows (every study list) still show in full.
+const LIBRARY_PAGE_SIZE = 100;
+const LIBRARY_FULL_LIST_MAX = 300;
+let libraryRowLimit = LIBRARY_PAGE_SIZE;
 const STUDY_LISTS = {
   blind75: { label: "Blind 75", membership: "blind75", problems: BLIND_75 },
   neetcode150: { label: "NeetCode 150", membership: "neetcode150", problems: NEETCODE_150 },
@@ -653,6 +660,11 @@ els.backfillDialog?.addEventListener("cancel", (event) => {
 els.titleInput?.addEventListener("input", maybeAutofillNewProblemFromCatalog);
 els.titleInput?.addEventListener("change", maybeAutofillNewProblemFromCatalog);
 els.problemRows?.addEventListener("click", (event) => {
+  if (event.target.closest("[data-library-more]")) {
+    libraryRowLimit += LIBRARY_PAGE_SIZE;
+    renderLibrary();
+    return;
+  }
   const importedHistory = event.target.closest("[data-imported-history]");
   if (importedHistory) {
     openImportedLeetcodeProblem(importedHistory.dataset.importedHistory);
@@ -975,7 +987,10 @@ document.querySelectorAll(".grade-actions").forEach((group) => {
   els.difficultyFilter,
   els.topicFilter,
   els.listFilter,
-].forEach((control) => control.addEventListener("input", render));
+].forEach((control) => control.addEventListener("input", () => {
+  libraryRowLimit = LIBRARY_PAGE_SIZE;
+  render();
+}));
 els.sortSelect.addEventListener("input", () => {
   tableSort = sortSelectValueToTableSort(els.sortSelect.value);
   render();
@@ -2947,6 +2962,7 @@ function renderLibraryTerminology() {
     `;
     els.listFilter.innerHTML = `
       <option value="neetcode250">NeetCode 250</option>
+      <option value="leetcode">All LeetCode</option>
       <option value="blind75">Blind 75</option>
       <option value="neetcode150">NeetCode 150</option>
       ${usesV4 ? "" : `<option value="due">Due exact-title reviews</option>`}
@@ -2975,6 +2991,7 @@ function renderLibraryTerminology() {
   `;
   els.listFilter.innerHTML = `
     <option value="neetcode250">NeetCode 250</option>
+    <option value="leetcode">All LeetCode</option>
     <option value="blind75">Blind 75</option>
     <option value="neetcode150">NeetCode 150</option>
     <option value="due">Due reviews</option>
@@ -6652,7 +6669,9 @@ function renderRows(rows) {
   if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = rows.length > 0;
 
   const fragment = document.createDocumentFragment();
-  rows.forEach((problem) => {
+  const shown = rows.length <= LIBRARY_FULL_LIST_MAX ? rows.length : libraryRowLimit;
+  const hiddenRows = Math.max(0, rows.length - shown);
+  rows.slice(0, shown).forEach((problem) => {
     const tr = document.createElement("tr");
     if (problem.leetcodeLibraryOnly && !isPracticeV2LibraryAttemptActive(problem)) {
       tr.innerHTML = renderImportedLeetcodeLibraryRow(problem);
@@ -6733,6 +6752,13 @@ function renderRows(rows) {
 
     fragment.appendChild(tr);
   });
+  if (hiddenRows > 0) {
+    const tr = document.createElement("tr");
+    tr.className = "library-more-row";
+    const columns = els.problemRows.closest("table")?.querySelectorAll("thead th").length || 1;
+    tr.innerHTML = `<td colspan="${columns}"><button class="ghost-btn small-btn" type="button" data-library-more>Show ${Math.min(LIBRARY_PAGE_SIZE, hiddenRows)} more</button> <small>${hiddenRows} more match these filters. Search or filter to narrow them down.</small></td>`;
+    fragment.appendChild(tr);
+  }
   els.problemRows.replaceChildren(fragment);
 }
 
@@ -7059,11 +7085,17 @@ function getFilteredProblems(recorded) {
   let candidates = recorded;
   if (list !== "other" && list !== "due") {
     const bySlug = new Map(recorded.map((problem) => [problemIdentitySlug(problem), problem]));
+    const inCatalog = new Set();
     candidates = BUILT_IN_CATALOG.catalog
-      .filter((plan) => plan.listMemberships.includes(list))
-      .map((plan) => bySlug.get(plan.slug) || {
-        ...plan, id: `catalog:${plan.slug}`, titleSlug: plan.slug, status: "todo", stage: 0, catalogOnly: true,
+      .filter((plan) => list === "leetcode" || plan.listMemberships.includes(list))
+      .map((plan) => {
+        inCatalog.add(plan.slug);
+        return bySlug.get(plan.slug) || {
+          ...plan, id: `catalog:${plan.slug}`, titleSlug: plan.slug, status: "todo", stage: 0, catalogOnly: true,
+        };
       });
+    // All LeetCode also keeps your own problems that aren't in the catalog (premium, custom).
+    if (list === "leetcode") candidates.push(...recorded.filter((problem) => !inCatalog.has(problemIdentitySlug(problem))));
   }
 
   return candidates
@@ -9337,7 +9369,7 @@ async function openBackfillDialog(targetProblemId = "", returnTarget = "history"
   if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return;
   const fromCatalog = returnTarget === "catalog";
   const plan = fromCatalog ? BUILT_IN_CATALOG.match?.({ titleSlug: targetProblemId }) : null;
-  if (fromCatalog && (!plan?.listMemberships.includes("neetcode250") || isPracticeV2MidAttempt(plan))) return;
+  if (fromCatalog && (!plan || isPracticeV2MidAttempt(plan))) return;
   let id = typeof targetProblemId === "string" && targetProblemId ? targetProblemId : els.problemId.value;
   const fromLibraryRow = fromCatalog || (typeof targetProblemId === "string" && Boolean(targetProblemId) && returnTarget === "library");
 
@@ -10535,7 +10567,7 @@ function renderImportedLeetcodeLibraryRow(problem) {
   const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
     <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
   const open = `<a class="library-external-link" href="${escapeAttr(entry.url)}" target="_blank" rel="noreferrer">Open on LeetCode <span aria-hidden="true">↗</span></a>`;
-  const backfill = effectiveMemberships(problem).includes("neetcode250") ? renderLibraryBackfillButton(problem) : "";
+  const backfill = BUILT_IN_CATALOG.match?.(problem) ? renderLibraryBackfillButton(problem) : "";
   if (!isFeatureEnabled("practiceV2")) {
     return `<td>${titles}</td><td>${evidence}</td><td>—</td><td>${escapeHtml(problem.difficulty)}</td>
       <td>${escapeHtml(problem.topic)}</td><td>0</td><td>—</td><td><div class="row-actions">${backfill}${open}</div></td>`;
@@ -10859,6 +10891,11 @@ function getStudyListOrder(problem, studyList) {
 
 function getCatalogOrder(problem, scope = "all") {
   const canonical = BUILT_IN_CATALOG.match(problem);
+  if (scope === "leetcode") {
+    // Most liked on LeetCode first.
+    const rank = Number(canonical?.popularityRank);
+    return Number.isInteger(rank) && rank > 0 ? rank : Number.MAX_SAFE_INTEGER;
+  }
   const membership = scope === "all" ? "neetcode250" : scope;
   const order = Number(canonical?.listOrders?.[membership]);
   return Number.isInteger(order) && order > 0 ? order : Number.MAX_SAFE_INTEGER;

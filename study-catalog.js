@@ -12,7 +12,9 @@ function loadStudyCatalog() {
   loadBrowserList(root, "blind-75.js");
   loadBrowserList(root, "neetcode-150.js");
   loadBrowserList(root, "neetcode-250.js");
+  loadBrowserList(root, "leetcode-catalog.js");
   return CatalogMemberships.buildCatalog({
+    leetcode: root.LEETCODE_CATALOG,
     blind75: root.BLIND_75,
     neetcode150: root.NEETCODE_150,
     neetcode250: root.NEETCODE_250,

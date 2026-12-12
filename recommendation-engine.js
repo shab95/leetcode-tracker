@@ -1824,6 +1824,56 @@
     return extra;
   }
 
+  // Full LeetCode catalog (Dec 2026): problems outside every study list are overflow. The study
+  // list in scope stays the core path; a topic only gets an overflow problem (most liked first)
+  // once it has no new list problems left. Overflow problems you've started are reviewed like any other.
+  function v4Catalogs(inputCatalog, scope) {
+    const all = Array.isArray(inputCatalog) ? inputCatalog : [];
+    const core = filterCatalogByStudyScope(all, scope).filter((plan) => !plan?.extended);
+    const overflow = all.filter((plan) => plan?.extended);
+    return { core, overflow, catalog: overflow.length ? [...core, ...overflow] : core };
+  }
+
+  function v4ScopedProblems(problems, scope, core, overflow) {
+    const inScope = filterProblemsByStudyScope(problems, scope, core);
+    if (!overflow.length) return inScope;
+    const kept = new Set(inScope);
+    return (Array.isArray(problems) ? problems : []).filter((problem) => kept.has(problem) || findCatalogMatch(problem, overflow));
+  }
+
+  // Overflow picks go most liked first, so only the top few unstarted problems per topic and
+  // difficulty need scoring; started ones always stay (they come in through your own problems).
+  const V4_OVERFLOW_POOL_PER_BUCKET = 12;
+  function v4OverflowPool(overflow, problems, excluded = new Set()) {
+    if (!overflow.length) return overflow;
+    const started = new Set((problems || []).map((problem) => candidateSlug(problem)));
+    const counts = new Map();
+    return overflow
+      .filter((plan) => !started.has(candidateSlug(plan)) && !excluded.has(candidateSlug(plan)) && !excluded.has(`planned-${candidateSlug(plan)}`))
+      .sort((a, b) => (Number(a.popularityRank) || 1e9) - (Number(b.popularityRank) || 1e9))
+      .filter((plan) => {
+        const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}`;
+        const count = counts.get(key) || 0;
+        counts.set(key, count + 1);
+        return count < V4_OVERFLOW_POOL_PER_BUCKET;
+      });
+  }
+
+  function v4MarkOverflow(candidates, overflow) {
+    if (!overflow.length) return candidates;
+    const overflowSlugs = new Set(overflow.map((plan) => candidateSlug(plan)));
+    for (const candidate of candidates) {
+      if (overflowSlugs.has(candidate.slug) && !CURRICULUM_LISTS.some((list) => candidate.listMemberships?.includes(list))) candidate.v4Overflow = true;
+    }
+    return candidates;
+  }
+
+  // New overflow problems only for topics with no new core problems left.
+  function v4DropUnneededOverflow(candidates) {
+    const coreFreshTopics = new Set(candidates.filter((item) => item.v4Lane === "fresh" && !item.v4Overflow).map((item) => item.skillId));
+    return candidates.filter((item) => !(item.v4Lane === "fresh" && item.v4Overflow && coreFreshTopics.has(item.skillId)));
+  }
+
   function v4HasStruggled(problem = {}, today = "") {
     return properAttempts(problem, { throughDate: today }).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
   }
@@ -1973,8 +2023,8 @@
     const state = normalizeState(input.state);
     const { today } = resolveClock(input);
     const studyListScope = v3StudyScope(state, input.studyListScope);
-    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
-    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const { core, overflow, catalog } = v4Catalogs(input.catalog, studyListScope);
+    const scopedProblems = v4ScopedProblems(state.problems, studyListScope, core, overflow);
     const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
     const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
     const overdueAtLaunch = launchDate
@@ -1982,7 +2032,9 @@
       : 0;
     const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
     const out = {};
-    for (const candidate of buildCandidates(started, catalog, studyListScope)) {
+    // Only started problems matter here; unstarted overflow entries would just be skipped.
+    const startedCatalog = overflow.length ? [...core, ...started.map((problem) => findCatalogMatch(problem, overflow)).filter(Boolean)] : catalog;
+    for (const candidate of buildCandidates(started, startedCatalog, studyListScope)) {
       const problem = candidate.problem;
       if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
       const stubborn = v4IsStubborn(problem, today);
@@ -2001,8 +2053,8 @@
     const state = normalizeState(input.state);
     const { today } = resolveClock(input);
     const studyListScope = v3StudyScope(state, input.studyListScope);
-    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
-    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const { core, overflow, catalog } = v4Catalogs(input.catalog, studyListScope);
+    const scopedProblems = v4ScopedProblems(state.problems, studyListScope, core, overflow);
     const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
     const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
     // A very short history says too little to project from; the caller shows a general example instead.
@@ -2017,7 +2069,9 @@
     const upcomingChecks = new Map(); // check-ins
     let oldDue = 0;
     const oldUpcoming = new Map();
-    for (const candidate of buildCandidates(started, catalog, studyListScope)) {
+    // Only started problems matter here; unstarted overflow entries would just be skipped.
+    const startedCatalog = overflow.length ? [...core, ...started.map((problem) => findCatalogMatch(problem, overflow)).filter(Boolean)] : catalog;
+    for (const candidate of buildCandidates(started, startedCatalog, studyListScope)) {
       const problem = candidate.problem;
       if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
       if (problem.nextReview && problem.nextReview <= today) oldDue += 1;
@@ -2107,13 +2161,14 @@
     const state = normalizeState(input.state);
     const { today, now } = resolveClock(input);
     const studyListScope = v3StudyScope(state, input.studyListScope);
-    const catalog = filterCatalogByStudyScope(input.catalog, studyListScope);
-    const scopedProblems = filterProblemsByStudyScope(state.problems, studyListScope, catalog);
+    const { core, overflow, catalog } = v4Catalogs(input.catalog, studyListScope);
+    const scopedProblems = v4ScopedProblems(state.problems, studyListScope, core, overflow);
     const evidence = deriveV3Evidence(state, { today, now, catalog: input.catalog, studyListScope });
     const topics = v4TopicStates(evidence, today);
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
-    const allCandidates = buildCandidates(scopedProblems, catalog, studyListScope);
+    const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(overflow, scopedProblems, excluded)] : catalog;
+    const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
     const tooEasyId = String(input.tooEasyProblemId || "");
     const tooEasyPick = tooEasyId
@@ -2132,7 +2187,7 @@
       .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
         evidence, today, now, includeFamiliarDeferred, catalog,
       }), topics, today, { launchDate, spreadDays, now }));
-    const scheduledCandidates = considered.filter((candidate) => candidate.eligible && candidate.v4Lane);
+    const scheduledCandidates = v4DropUnneededOverflow(considered.filter((candidate) => candidate.eligible && candidate.v4Lane));
     const candidates = [
       ...scheduledCandidates,
       ...v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today),
@@ -2183,7 +2238,7 @@
         url: winner.url,
         difficulty: winner.difficulty,
         familiarityLimitReached: Boolean(winner.familiarityLimitReached),
-        ...(studyListScope === "auto" ? { curriculumList: CURRICULUM_LISTS[curriculumIndex(winner)] } : {}),
+        ...(studyListScope === "auto" && !winner.v4Overflow ? { curriculumList: CURRICULUM_LISTS[curriculumIndex(winner)] } : {}),
         ...(winner.goalContext ? { goalTarget: { id: winner.goalContext.id, goalType: winner.goalContext.goalType, targetTier: winner.goalContext.targetTier, targetComplexity: winner.goalContext.targetComplexity } } : {}),
         publicReason: winner.goalContext ? publicV3Reason(winner) : publicV22Reason(winner.taskType),
         evidenceStatus: publicEvidenceStatusFor(winner.taskType),
@@ -2199,7 +2254,7 @@
         primarySkillIds: [winner.skillId],
         patternId: winner.patternId,
         goalContext: winner.goalContext || null,
-        reasonCodes: [...winner.reasonCodes, `v4-${winner.v4Lane}`, ...(selection.reason ? [selection.reason] : [])],
+        reasonCodes: [...winner.reasonCodes, `v4-${winner.v4Lane}`, ...(winner.v4Overflow ? ["v4-overflow"] : []), ...(selection.reason ? [selection.reason] : [])],
         score: winner.score,
         scoreComponents: winner.scoreComponents,
         rationale: winner.v4Lane === "repair" && winner.lastAttempt
@@ -2347,6 +2402,11 @@
   }
 
   function catalogOrderForScope(plan = {}, studyListScope = "all") {
+    // Full-catalog problems outside the study lists rank after every list problem, most liked first.
+    if (plan.extended) {
+      const popularity = Number(plan.popularityRank);
+      return 10000 + (Number.isInteger(popularity) && popularity > 0 ? popularity : 9999);
+    }
     const membership = studyListScope === "auto"
       ? CURRICULUM_LISTS[curriculumIndex(plan)]
       : studyListScope === "all" ? "neetcode250" : studyListScope;
@@ -2541,13 +2601,29 @@
     };
   }
 
+  // The full LeetCode catalog has ~3,000 entries, so matches go through a cached index per catalog
+  // array instead of a scan. First entry wins for a slug or title, like the old scan.
+  const catalogIndexCache = new WeakMap();
+  function catalogIndex(catalog) {
+    let index = catalogIndexCache.get(catalog);
+    if (index) return index;
+    index = { bySlug: new Map(), byTitle: new Map() };
+    for (const plan of catalog) {
+      const slug = candidateSlug(plan);
+      const title = normalizeTitle(plan.title);
+      if (slug && !index.bySlug.has(slug)) index.bySlug.set(slug, plan);
+      if (title && !index.byTitle.has(title)) index.byTitle.set(title, plan);
+    }
+    catalogIndexCache.set(catalog, index);
+    return index;
+  }
+
   function findCatalogMatch(problem, catalog = []) {
+    if (!Array.isArray(catalog) || !catalog.length) return null;
     const slug = candidateSlug(problem);
     const title = normalizeTitle(problem.title);
-    return catalog.find((plan) => (
-      (slug && candidateSlug(plan) === slug) ||
-      (title && normalizeTitle(plan.title) === title)
-    )) || null;
+    const index = catalogIndex(catalog);
+    return (slug && index.bySlug.get(slug)) || (title && index.byTitle.get(title)) || null;
   }
 
   function properAttempts(problem = {}, options = {}) {

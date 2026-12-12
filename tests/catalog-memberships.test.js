@@ -4,7 +4,7 @@ const { loadStudyCatalog } = require("../study-catalog.js");
 
 test("canonical catalog is a 75 / 150 / 250 hierarchy with unique candidates", () => {
   const catalog = loadStudyCatalog();
-  assert.equal(catalog.catalog.length, 250);
+  assert.equal(catalog.catalog.filter((problem) => !problem.extended).length, 250);
   assert.equal(catalog.catalog.filter((problem) => problem.listMemberships.includes("blind75")).length, 75);
   assert.equal(catalog.catalog.filter((problem) => problem.listMemberships.includes("neetcode150")).length, 150);
   assert.equal(catalog.catalog.filter((problem) => problem.listMemberships.includes("neetcode250")).length, 250);
