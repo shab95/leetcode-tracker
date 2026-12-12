@@ -13,7 +13,7 @@ module.exports = [
       {
         area: "Settings",
         title: "Tell us if you have LeetCode Premium",
-        description: "Premium problems stay out of Practice and All LeetCode until you turn on I have LeetCode Premium in Settings. Ones you've already done are always kept.",
+        description: "Premium problems stay out of Practice until you turn on I have LeetCode Premium in Settings. Your history on them is always kept.",
       },
       {
         area: "Practice",

@@ -113,13 +113,17 @@ test("premium problems are only picked as new ones with the LeetCode Premium set
   assert.equal(premiumIds(off).length, 0);
   const on = run(true);
   assert.ok(premiumIds(on).length > 0 || isPremium(on), "premium problems are candidates with Premium");
-  // A premium problem you've already practiced is still reviewed without Premium.
+  // Without Premium, a premium problem you've practiced is left out too, reviews included; its
+  // history is kept and the review comes back when the setting is turned on.
   const missed = problem("meeting-rooms", [grade(daysBefore(30), "red", { blocker: "wrong-approach" })], { stage: 0 });
-  const review = engine.recommendNextRepV4({
+  const input = (leetcodePremium) => ({
     today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
-    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: [missed] },
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250", leetcodePremium }, problems: [missed] },
   });
-  assert.equal(review.public.problemId, "meeting-rooms");
+  assert.notEqual(engine.recommendNextRepV4(input(false)).public.problemId, "meeting-rooms");
+  assert.equal(engine.v4DueDates(input(false))["meeting-rooms"], undefined);
+  assert.equal(engine.recommendNextRepV4(input(true)).public.problemId, "meeting-rooms");
+  assert.ok(engine.v4DueDates(input(true))["meeting-rooms"]?.dueDate);
 });
 
 test("a started full-catalog problem is reviewed like any other, even in a study-list scope", () => {

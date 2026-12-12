@@ -1869,17 +1869,22 @@
     return candidates;
   }
 
-  // Settings > "I have LeetCode Premium". Off (the default): premium problems you haven't tried are
-  // never picked as new ones. Premium problems you've already practiced or imported are still reviewed.
+  // Settings > "I have LeetCode Premium". Off (the default): Practice leaves out every premium
+  // problem, new ones and reviews of ones you've practiced (owner decision, Dec 2026). Their history
+  // is kept; turning the switch back on brings their reviews back.
   function v4HasPremium(state) {
     return state?.trainingProfile?.leetcodePremium === true;
   }
 
+  function v4PremiumSlugs(catalog) {
+    return new Set((catalog || []).filter((plan) => plan?.premium).map((plan) => candidateSlug(plan)));
+  }
+
   function v4DropLockedPremium(candidates, catalog, hasPremium) {
     if (hasPremium) return candidates;
-    const premiumSlugs = new Set(catalog.filter((plan) => plan?.premium).map((plan) => candidateSlug(plan)));
+    const premiumSlugs = v4PremiumSlugs(catalog);
     if (!premiumSlugs.size) return candidates;
-    return candidates.filter((item) => !(item.v4Lane === "fresh" && !item.v4Recycled && premiumSlugs.has(item.slug)));
+    return candidates.filter((item) => !premiumSlugs.has(item.slug));
   }
 
   // New overflow problems only for topics with no new core problems left.
@@ -2048,7 +2053,9 @@
     const out = {};
     // Only started problems matter here; unstarted overflow entries would just be skipped.
     const startedCatalog = overflow.length ? [...core, ...started.map((problem) => findCatalogMatch(problem, overflow)).filter(Boolean)] : catalog;
+    const lockedPremium = v4HasPremium(state) ? new Set() : v4PremiumSlugs(input.catalog);
     for (const candidate of buildCandidates(started, startedCatalog, studyListScope)) {
+      if (lockedPremium.has(candidate.slug)) continue;
       const problem = candidate.problem;
       if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
       const stubborn = v4IsStubborn(problem, today);
@@ -2206,7 +2213,7 @@
       considered.filter((candidate) => candidate.eligible && candidate.v4Lane), catalog, hasPremium));
     const candidates = [
       ...scheduledCandidates,
-      ...v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today),
+      ...v4DropLockedPremium(v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today), catalog, hasPremium),
     ].sort(compareV2Candidates);
 
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
