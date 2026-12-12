@@ -144,6 +144,7 @@ const els = {
   blindAttempted: document.querySelector("#blindAttempted"),
   listProgressPanel: document.querySelector("#listProgressPanel"),
   listProgressCards: document.querySelector("#listProgressCards"),
+  listProgressPeriod: document.querySelector("#listProgressPeriod"),
   checkedSkillCount: document.querySelector("#checkedSkillCount"),
   independentSkillCount: document.querySelector("#independentSkillCount"),
   transferSkillCount: document.querySelector("#transferSkillCount"),
@@ -569,6 +570,8 @@ let leaderboardSort = {
   lifetime: { column: "uniqueGradedProblems", direction: "desc" },
 };
 let memoryActivityDays = 30; // 7, 30, or "all"
+let listProgressRange = "recent"; // "recent" (evidence window) or "all"
+const LIST_PROGRESS_ALL_TIME_DAYS = 36500;
 let notificationConfig = { available: false, configured: false, vapidPublicKey: "", settings: null, reason: "" };
 let currentPushSubscription = null;
 let notificationMutationInFlight = false;
@@ -912,6 +915,12 @@ els.memoryActivityPeriod.addEventListener("click", (event) => {
   if (!control || control.getAttribute("aria-pressed") === "true") return;
   memoryActivityDays = control.dataset.memoryDays === "all" ? "all" : Number(control.dataset.memoryDays);
   renderMemoryActivity();
+});
+els.listProgressPeriod?.addEventListener("click", (event) => {
+  const control = event.target.closest("[data-list-range]");
+  if (!control || control.getAttribute("aria-pressed") === "true") return;
+  listProgressRange = control.dataset.listRange === "all" ? "all" : "recent";
+  renderStudyListProgress();
 });
 els.memoryActivityBars.addEventListener("click", (event) => {
   const day = event.target.closest("[data-memory-date]");
@@ -3911,6 +3920,12 @@ function renderStudyListProgress() {
     return;
   }
 
+  const allTime = listProgressRange === "all";
+  els.listProgressPeriod?.querySelectorAll("[data-list-range]").forEach((button) => {
+    const range = button.dataset.listRange === "all" ? "all" : "recent";
+    if (range === "recent") button.textContent = `${PRACTICE_V2_EVIDENCE_WINDOW_DAYS} days`;
+    button.setAttribute("aria-pressed", String(range === listProgressRange));
+  });
   const now = new Date();
   const today = toIsoDate(now);
   const lists = Object.values(STUDY_LISTS).map((studyList) => ({
@@ -3920,9 +3935,12 @@ function renderStudyListProgress() {
       catalog: studyList.problems,
       today,
       now: now.toISOString(),
-      windowDays: PRACTICE_V2_EVIDENCE_WINDOW_DAYS,
+      windowDays: allTime ? LIST_PROGRESS_ALL_TIME_DAYS : PRACTICE_V2_EVIDENCE_WINDOW_DAYS,
     }),
   }));
+  const copy = allTime
+    ? { measured: "have been graded", qualifier: "", unmeasured: "never graded" }
+    : { measured: "have current graded evidence", qualifier: "recent ", unmeasured: "no current grade" };
 
   els.listProgressCards.innerHTML = lists
     .map(({ label, summary }) => {
@@ -3930,9 +3948,9 @@ function renderStudyListProgress() {
       const developingWidth = summary.total ? (summary.developing / summary.total) * 100 : 0;
       const ariaLabel = [
         `${label}:`,
-        `${summary.independent} recent independent,`,
-        `${summary.developing} recent developing,`,
-        `${summary.unmeasured} without a current grade.`,
+        `${summary.independent} ${copy.qualifier}independent,`,
+        `${summary.developing} ${copy.qualifier}developing,`,
+        `${summary.unmeasured} ${allTime ? "never graded" : "without a current grade"}.`,
       ].join(" ");
 
       return `
@@ -3940,7 +3958,7 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
-              <p><strong>${summary.measured}</strong> of ${summary.total} have current graded evidence</p>
+              <p><strong>${summary.measured}</strong> of ${summary.total} ${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${summary.total}</strong>
           </div>
@@ -3951,7 +3969,7 @@ function renderStudyListProgress() {
           <div class="list-progress-legend">
             <span><i class="legend-swatch independent" aria-hidden="true"></i><strong>${summary.independent}</strong> independent</span>
             <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing</span>
-            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${summary.unmeasured}</strong> no current grade</span>
+            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${summary.unmeasured}</strong> ${copy.unmeasured}</span>
           </div>
         </article>
       `;

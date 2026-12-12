@@ -10453,3 +10453,24 @@ html[data-theme="dark"] .memory-activity-detail strong {
 .library-view.library-v4 #practiceV2ProblemTableHead th:nth-child(3) {
   display: none !important;
 }
+
+#listProgressPanel {
+  --activity-lime: #1d5747;
+}
+
+html[data-theme="dark"] #listProgressPanel {
+  --activity-lime: #d9fa92;
+}
+
+#listProgressPanel .memory-section-head .memory-period {
+  flex-shrink: 0;
+}
+
+#listProgressPanel .memory-period button {
+  white-space: nowrap;
+}
+
+#listProgressPanel .memory-period button:focus-visible {
+  outline: 2px solid var(--activity-lime);
+  outline-offset: 1px;
+}

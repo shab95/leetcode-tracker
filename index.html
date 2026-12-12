@@ -936,7 +936,10 @@
         <section class="panel list-progress-panel" id="listProgressPanel" aria-labelledby="memoryListTitle" hidden>
           <div class="memory-section-head">
             <h2 id="memoryListTitle">Study list progress</h2>
-            <span>Last 30 days</span>
+            <div class="memory-period" id="listProgressPeriod" role="group" aria-label="Study list progress date range">
+              <button type="button" data-list-range="30" aria-pressed="true">30 days</button>
+              <button type="button" data-list-range="all" aria-pressed="false">All time</button>
+            </div>
           </div>
           <div class="list-progress-grid" id="listProgressCards"></div>
         </section>
