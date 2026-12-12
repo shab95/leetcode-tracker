@@ -275,13 +275,14 @@ test("the shared catalog deduplicates a canonical URL without sharing private ac
     `);
     DbStore.ensureNormalizedSchema(db);
     const catalog = loadStudyCatalog();
-    const shared = { ...problem, url: "https://example.test/private", title: "Fizz Buzz" };
+    // A premium problem: it is not in the built-in catalog, so it goes to the shared table.
+    const shared = { ...problem, slug: "one-edit-distance", url: "https://example.test/private", title: "One Edit Distance" };
     const alice = history.fromDetails(shared, [{ date: "2026-12-01", accepted: true }], { capturedAt });
     const bob = history.fromDetails(shared, [{ date: "2026-12-03", accepted: false }], { capturedAt });
     assert.equal(DbStore.saveUserState(db, 1, { ...createEmptyState(), leetcodeImportHistory: [alice] }, { catalog }).status, 200);
     assert.equal(DbStore.saveUserState(db, 2, { ...createEmptyState(), leetcodeImportHistory: [bob] }, { catalog }).status, 200);
     const rows = db.prepare("SELECT slug, title, url FROM leetcode_catalog").all().map((row) => ({ ...row }));
-    assert.deepEqual(rows, [{ slug: "fizz-buzz", title: "Fizz Buzz", url: "https://leetcode.com/problems/fizz-buzz/" }]);
+    assert.deepEqual(rows, [{ slug: "one-edit-distance", title: "One Edit Distance", url: "https://leetcode.com/problems/one-edit-distance/" }]);
     for (const [id, user] of [[1, alice], [2, bob]]) {
       const state = DbStore.hydrateUserState(db, id, { catalog });
       assert.deepEqual(state.leetcodeImportHistory, [user]);

@@ -25,7 +25,10 @@
   function slugFromUrl(value) {
     try { return new URL(value || "").pathname.split("/").filter(Boolean).at(-1) || ""; } catch { return ""; }
   }
-  function buildCatalog({ blind75 = [], neetcode150 = [], neetcode250 = [] } = {}) {
+  // leetcode: the full LeetCode catalog (data/leetcode-catalog.js). It is not a study list: its
+  // problems get no membership, only `extended: true` when they are in none of the lists above,
+  // plus LeetCode metadata (number, tags, likes, popularityRank) on every matching entry.
+  function buildCatalog({ blind75 = [], neetcode150 = [], neetcode250 = [], leetcode = [] } = {}) {
     const lists = { blind75, neetcode150, neetcode250 };
     const bySlug = new Map();
     const byTitle = new Map();
@@ -47,6 +50,20 @@
         bySlug.set(key, existing);
         if (title) byTitle.set(title, existing);
       }
+    }
+    for (const item of leetcode || []) {
+      const slug = problemSlug(item);
+      if (!slug) continue;
+      const meta = { number: item.number, tags: item.tags || [], likes: item.likes, popularityRank: item.popularityRank };
+      const existing = bySlug.get(slug);
+      if (existing) {
+        Object.assign(existing, meta);
+        continue;
+      }
+      const entry = { ...item, slug, listMemberships: [], listOrders: {}, extended: true };
+      bySlug.set(slug, entry);
+      const title = normalizeTitle(item.title);
+      if (title && !byTitle.has(title)) byTitle.set(title, entry);
     }
     const catalog = [...bySlug.values()];
     const match = (problem) => {

@@ -1,6 +1,23 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-full-leetcode-library",
+    label: "Every LeetCode problem",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Library",
+        title: "All free LeetCode problems in your Library",
+        description: "Pick All LeetCode under Study list to browse about 3,200 problems, most liked first. Search by title and log an attempt from any row.",
+      },
+      {
+        area: "Practice",
+        title: "New problems after you finish a topic",
+        description: "Your study list still comes first. Once a topic has no new list problems left, Practice picks the most liked LeetCode problem you haven't tried in that topic.",
+      },
+    ],
+  },
+  {
     id: "2026-12-pattern-practice",
     label: "Smarter practice",
     feature: "recommendationV4",

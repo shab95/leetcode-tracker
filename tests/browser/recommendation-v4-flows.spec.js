@@ -111,8 +111,9 @@ test("Other needs a note, and the note says Required", async ({ page }) => {
 
 test("the changelog leads with what changes for you, with the reasons folded away", async ({ page }) => {
   await page.goto(page.url().replace(/\/[^/]*$/, "/changelog"));
-  const release = page.locator("#changelogView .changelog-release").first();
-  await expect(release.getByRole("heading", { level: 2 })).toHaveText("Smarter practice");
+  const release = page.locator("#changelogView .changelog-release")
+    .filter({ has: page.getByRole("heading", { level: 2, name: "Smarter practice" }) });
+  await expect(release).toHaveCount(1);
   await expect(release.getByRole("heading", { name: "What happens when you practice" })).toBeVisible();
   await expect(release.locator(".release-changes-list dt")).toHaveCount(4);
   // No history yet: a simulated before/after chart with a switch between views.

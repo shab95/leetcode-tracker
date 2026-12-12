@@ -99,6 +99,7 @@ const PUBLIC_FILES = new Set([
   "/data/blind-75.js",
   "/data/neetcode-150.js",
   "/data/neetcode-250.js",
+  "/data/leetcode-catalog.js",
   "/data/approach-ladders.js",
   "/data/problem-kinds.js",
   "/catalog-memberships.js",
