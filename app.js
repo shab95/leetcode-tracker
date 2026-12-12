@@ -142,6 +142,7 @@ const els = {
   blindAttempted: document.querySelector("#blindAttempted"),
   listProgressPanel: document.querySelector("#listProgressPanel"),
   listProgressCards: document.querySelector("#listProgressCards"),
+  listProgressPeriod: document.querySelector("#listProgressPeriod"),
   checkedSkillCount: document.querySelector("#checkedSkillCount"),
   independentSkillCount: document.querySelector("#independentSkillCount"),
   transferSkillCount: document.querySelector("#transferSkillCount"),
@@ -564,7 +565,9 @@ let leaderboardSort = {
   readiness: { column: "independentSkills", direction: "desc" },
   lifetime: { column: "uniqueGradedProblems", direction: "desc" },
 };
-let memoryActivityDays = 30;
+let memoryActivityDays = 30; // 7, 30, or "all"
+let listProgressRange = "recent"; // "recent" (evidence window) or "all"
+const LIST_PROGRESS_ALL_TIME_DAYS = 36500;
 let notificationConfig = { available: false, configured: false, vapidPublicKey: "", settings: null, reason: "" };
 let currentPushSubscription = null;
 let notificationMutationInFlight = false;
@@ -904,8 +907,14 @@ for (const list of [els.attentionTopicRows, els.attentionTopics]) {
 els.memoryActivityPeriod.addEventListener("click", (event) => {
   const control = event.target.closest("[data-memory-days]");
   if (!control || control.getAttribute("aria-pressed") === "true") return;
-  memoryActivityDays = Number(control.dataset.memoryDays);
+  memoryActivityDays = control.dataset.memoryDays === "all" ? "all" : Number(control.dataset.memoryDays);
   renderMemoryActivity();
+});
+els.listProgressPeriod?.addEventListener("click", (event) => {
+  const control = event.target.closest("[data-list-range]");
+  if (!control || control.getAttribute("aria-pressed") === "true") return;
+  listProgressRange = control.dataset.listRange === "all" ? "all" : "recent";
+  renderStudyListProgress();
 });
 els.memoryActivityBars.addEventListener("click", (event) => {
   const day = event.target.closest("[data-memory-date]");
@@ -3505,6 +3514,12 @@ function renderStudyListProgress() {
     return;
   }
 
+  const allTime = listProgressRange === "all";
+  els.listProgressPeriod?.querySelectorAll("[data-list-range]").forEach((button) => {
+    const range = button.dataset.listRange === "all" ? "all" : "recent";
+    if (range === "recent") button.textContent = `${PRACTICE_V2_EVIDENCE_WINDOW_DAYS} days`;
+    button.setAttribute("aria-pressed", String(range === listProgressRange));
+  });
   const now = new Date();
   const today = toIsoDate(now);
   const lists = Object.values(STUDY_LISTS).map((studyList) => ({
@@ -3514,9 +3529,12 @@ function renderStudyListProgress() {
       catalog: studyList.problems,
       today,
       now: now.toISOString(),
-      windowDays: PRACTICE_V2_EVIDENCE_WINDOW_DAYS,
+      windowDays: allTime ? LIST_PROGRESS_ALL_TIME_DAYS : PRACTICE_V2_EVIDENCE_WINDOW_DAYS,
     }),
   }));
+  const copy = allTime
+    ? { measured: "have been graded", qualifier: "", unmeasured: "never graded" }
+    : { measured: "have current graded evidence", qualifier: "recent ", unmeasured: "no current grade" };
 
   els.listProgressCards.innerHTML = lists
     .map(({ label, summary }) => {
@@ -3524,9 +3542,9 @@ function renderStudyListProgress() {
       const developingWidth = summary.total ? (summary.developing / summary.total) * 100 : 0;
       const ariaLabel = [
         `${label}:`,
-        `${summary.independent} recent independent,`,
-        `${summary.developing} recent developing,`,
-        `${summary.unmeasured} without a current grade.`,
+        `${summary.independent} ${copy.qualifier}independent,`,
+        `${summary.developing} ${copy.qualifier}developing,`,
+        `${summary.unmeasured} ${allTime ? "never graded" : "without a current grade"}.`,
       ].join(" ");
 
       return `
@@ -3534,7 +3552,7 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
-              <p><strong>${summary.measured}</strong> of ${summary.total} have current graded evidence</p>
+              <p><strong>${summary.measured}</strong> of ${summary.total} ${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${summary.total}</strong>
           </div>
@@ -3545,7 +3563,7 @@ function renderStudyListProgress() {
           <div class="list-progress-legend">
             <span><i class="legend-swatch independent" aria-hidden="true"></i><strong>${summary.independent}</strong> independent</span>
             <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing</span>
-            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${summary.unmeasured}</strong> no current grade</span>
+            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${summary.unmeasured}</strong> ${copy.unmeasured}</span>
           </div>
         </article>
       `;
@@ -3706,28 +3724,77 @@ function renderEvidenceChart(evidence = buildMemoryEvidenceModel()) {
   }
 }
 
+function getMemoryActivityBuckets(today, entries) {
+  if (memoryActivityDays !== "all") {
+    const first = addDays(today, 1 - memoryActivityDays);
+    return { unit: "day", keys: Array.from({ length: memoryActivityDays }, (_, index) => toIsoDate(addDays(first, index))) };
+  }
+  const earliest = entries.reduce((min, entry) => (entry.date < min ? entry.date : min), toIsoDate(today));
+  const first = parseIsoDate(earliest);
+  const spanDays = Math.round((today - first) / 86400000) + 1;
+  if (spanDays <= 60) {
+    const length = Math.max(spanDays, 7);
+    const start = addDays(today, 1 - length);
+    return { unit: "day", keys: Array.from({ length }, (_, index) => toIsoDate(addDays(start, index))) };
+  }
+  if (spanDays <= 7 * 104) {
+    const keys = [];
+    for (let week = startOfWeekMonday(first); week <= today; week = addDays(week, 7)) keys.push(toIsoDate(week));
+    return { unit: "week", keys };
+  }
+  const keys = [];
+  for (let month = new Date(first.getFullYear(), first.getMonth(), 1); month <= today; month = new Date(month.getFullYear(), month.getMonth() + 1, 1)) {
+    keys.push(toIsoDate(month));
+  }
+  return { unit: "month", keys };
+}
+
+function memoryActivityBucketKey(date, unit) {
+  if (unit === "day") return date;
+  const value = parseIsoDate(date);
+  return toIsoDate(unit === "week" ? startOfWeekMonday(value) : new Date(value.getFullYear(), value.getMonth(), 1));
+}
+
+function memoryActivityBucketLabel(key, unit, options = {}) {
+  const start = parseIsoDate(key);
+  if (unit === "month") return start.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+  const format = { month: "short", day: "numeric", ...(options.withYear ? { year: "numeric" } : {}) };
+  const startLabel = start.toLocaleDateString(undefined, format);
+  if (unit === "week" && options.detail) return `${startLabel} – ${addDays(start, 6).toLocaleDateString(undefined, format)}`;
+  return startLabel;
+}
+
 function renderMemoryActivity() {
   const today = dateOnly(new Date());
-  const first = addDays(today, 1 - memoryActivityDays);
-  const days = new Map(Array.from({ length: memoryActivityDays }, (_, index) => [toIsoDate(addDays(first, index)), [0, 0, 0]]));
-  for (const entry of getActivitySessions()) {
-    const counts = days.get(entry.date);
-    if (!counts || !isProperGrade(entry.grade) || !isHistoryEntryAtOrBeforeNow(entry)) continue;
+  const todayIso = toIsoDate(today);
+  const entries = getActivitySessions().filter((entry) => entry.date && entry.date <= todayIso
+    && isProperGrade(entry.grade) && isHistoryEntryAtOrBeforeNow(entry));
+  const { unit, keys } = getMemoryActivityBuckets(today, entries);
+  const days = new Map(keys.map((key) => [key, [0, 0, 0]]));
+  const practicedDates = new Set();
+  for (const entry of entries) {
+    const counts = days.get(memoryActivityBucketKey(entry.date, unit));
+    if (!counts) continue;
     const outcome = entry.grade === "red" ? 2 : isIndependentHistoryEntry(entry) ? 0 : 1;
     counts[outcome] += 1;
+    practicedDates.add(entry.date);
   }
 
   const dates = [...days.keys()];
   const totals = [...days.values()].map(([independent, assisted, repair]) => independent + assisted + repair);
   const reps = totals.reduce((sum, total) => sum + total, 0);
   const peak = Math.max(2, 2 * Math.ceil(Math.max(...totals) / 2));
-  const label = (date) => parseIsoDate(date).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  els.memoryActivityDates.textContent = `${label(dates[0])} – ${label(dates.at(-1))}`;
+  const allTime = memoryActivityDays === "all";
+  const label = (date) => memoryActivityBucketLabel(date, unit, { withYear: allTime });
+  const earliest = entries.reduce((min, entry) => (entry.date < min ? entry.date : min), todayIso);
+  els.memoryActivityDates.textContent = allTime
+    ? (reps ? `Since ${memoryActivityBucketLabel(earliest, "day", { withYear: true })}${unit === "day" ? "" : ` · by ${unit}`}` : "All time")
+    : `${label(dates[0])} – ${label(dates.at(-1))}`;
   els.memoryActivityRepCount.textContent = reps;
   els.memoryActivityIndependent.textContent = [...days.values()].reduce((sum, counts) => sum + counts[0], 0);
-  els.memoryActivityDayCount.textContent = totals.filter(Boolean).length;
+  els.memoryActivityDayCount.textContent = practicedDates.size;
   els.memoryActivityPeriod.querySelectorAll("[data-memory-days]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(Number(button.dataset.memoryDays) === memoryActivityDays));
+    button.setAttribute("aria-pressed", String(button.dataset.memoryDays === String(memoryActivityDays)));
   });
   els.memoryActivityPlot.hidden = reps === 0;
   els.memoryActivityLabels.hidden = reps === 0;
@@ -3738,21 +3805,28 @@ function renderMemoryActivity() {
     return;
   }
 
+  const unitName = { day: "Daily", week: "Weekly", month: "Monthly" }[unit];
+  const unitNoun = { day: "days", week: "weeks", month: "months" }[unit];
+  els.memoryActivityBars.setAttribute("aria-label", `${unitName} practice. Use left and right arrow keys to move between ${unitNoun}.`);
   const activeDay = els.memoryActivityBars.querySelector('[aria-pressed="true"]');
   const restoreFocus = els.memoryActivityBars.contains(document.activeElement);
-  const selectedDate = days.has(activeDay?.dataset.memoryDate) ? activeDay.dataset.memoryDate : dates.at(-1);
+  const sameUnit = els.memoryActivityBars.dataset.unit === unit;
+  const selectedDate = sameUnit && days.has(activeDay?.dataset.memoryDate) ? activeDay.dataset.memoryDate : dates.at(-1);
+  els.memoryActivityBars.dataset.unit = unit;
   els.memoryActivityPeak.textContent = peak;
   els.memoryActivityMidpoint.textContent = peak / 2;
   els.memoryActivityLabels.innerHTML = [dates[0], dates[Math.floor(dates.length / 2)], dates.at(-1)]
     .map((date) => `<span>${escapeHtml(label(date))}</span>`).join("");
-  els.memoryActivityBars.style.setProperty("--activity-days", memoryActivityDays);
+  els.memoryActivityBars.style.setProperty("--activity-days", dates.length);
+  els.memoryActivityBars.toggleAttribute("data-dense", dates.length > 31);
   els.memoryActivityBars.innerHTML = [...days].map(([date, counts], index) => {
     const description = counts.map((count, grade) => `${count} ${MEMORY_ACTIVITY_OUTCOMES[grade].toLowerCase()}`).join(", ");
     const selected = date === selectedDate;
     const stack = totals[index] ? counts.map((count, grade) => count > 0
       ? `<i class="memory-activity-grade-${grade}" style="height:${count / peak * 100}%"></i>`
       : "").join("") : '<i class="memory-activity-zero"></i>';
-    return `<button type="button" data-memory-date="${date}" data-counts="${counts.join(",")}" aria-label="${escapeAttr(`${label(date)}: ${description}`)}" aria-pressed="${selected}" tabindex="${selected ? 0 : -1}"><span aria-hidden="true">${stack}</span></button>`;
+    const name = memoryActivityBucketLabel(date, unit, { detail: true, withYear: allTime });
+    return `<button type="button" data-memory-date="${date}" data-memory-label="${escapeAttr(name)}" data-counts="${counts.join(",")}" aria-label="${escapeAttr(`${name}: ${description}`)}" aria-pressed="${selected}" tabindex="${selected ? 0 : -1}"><span aria-hidden="true">${stack}</span></button>`;
   }).join("");
   const selected = els.memoryActivityBars.querySelector('[aria-pressed="true"]');
   selectMemoryActivityDay(selected);
@@ -3767,7 +3841,8 @@ function selectMemoryActivityDay(day) {
   }
   day.setAttribute("aria-pressed", "true");
   day.tabIndex = 0;
-  const label = parseIsoDate(day.dataset.memoryDate).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const label = day.dataset.memoryLabel
+    || parseIsoDate(day.dataset.memoryDate).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const counts = day.dataset.counts.split(",").map(Number);
   els.memoryActivityDetail.innerHTML = `<strong>${escapeHtml(label)}</strong>${counts.map((count, index) => `
     <span><i class="memory-activity-grade-${index}" aria-hidden="true"></i>${count} ${MEMORY_ACTIVITY_OUTCOMES[index].toLowerCase()}</span>
