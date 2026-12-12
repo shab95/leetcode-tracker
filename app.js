@@ -4991,7 +4991,7 @@ function renderLeetcodePremiumSetting() {
   if (els.leetcodePremiumStatus) {
     els.leetcodePremiumStatus.textContent = hasLeetcodePremium()
       ? "Premium problems can be picked as new problems and show in All LeetCode."
-      : "Premium problems you haven't tried stay out of Practice and All LeetCode.";
+      : "Premium problems stay out of Practice, reviews included. Your history on them is kept.";
   }
 }
 
