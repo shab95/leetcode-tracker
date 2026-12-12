@@ -246,8 +246,12 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     const initialPick = await tracker.locator("#practiceV2ReadyTitle").textContent();
     const originalViewport = tracker.viewportSize();
     await tracker.setViewportSize({ width: 390, height: 844 });
-    await expect(firstRunImport).toBeInViewport({ ratio: 1 });
+    // Begin rep must fit on the first phone screen. The import card sits right under the Ready card,
+    // so whether it also fits depends on fonts and title length; it only has to be one scroll away.
     await expect(tracker.getByRole("button", { name: "Begin rep", exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(firstRunImport).toBeVisible();
+    await firstRunImport.scrollIntoViewIfNeeded();
+    await expect(firstRunImport).toBeInViewport({ ratio: 1 });
     await firstRunImport.click();
     await expect(tracker).toHaveURL(`${settingsOrigin}/settings`);
     await expect(review.getByRole("heading", { name: "Bring your LeetCode history" })).toBeVisible();

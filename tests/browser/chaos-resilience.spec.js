@@ -64,7 +64,12 @@ test("messy legacy JSON backup heals invalid dates, NaN counts, unsafe URLs, and
   await expect(page.locator("#problemRows")).toContainText("Contains Duplicate");
 
   await page.reload();
-  const state = await (await request.get(`${qa.origin}/api/state`)).json();
+  // The import saves to the server in the background, so wait for the healed rows to land there.
+  let state;
+  await expect.poll(async () => {
+    state = await (await request.get(`${qa.origin}/api/state`)).json();
+    return state.problems.filter((p) => p.titleSlug === "valid-parentheses").length;
+  }).toBe(1);
 
   const vpRows = state.problems.filter((p) => p.titleSlug === "valid-parentheses");
   const dup = state.problems.find((p) => p.titleSlug === "contains-duplicate");

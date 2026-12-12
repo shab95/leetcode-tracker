@@ -182,6 +182,7 @@ const app = express();
 const stateRequestBody = [requireJsonBody, express.json({ limit: MAX_STATE_BYTES, inflate: false })];
 const controlRequestBody = [requireJsonBody, express.json({ limit: 32 * 1024, inflate: false })];
 let httpServer;
+const SHUTDOWN_GRACE_MS = 5_000;
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
@@ -731,6 +732,37 @@ httpServer = app.listen(PORT, HOST, () => {
   }
 });
 httpServer.ref();
+
+// Railway stops the old instance with SIGTERM on every redeploy and when the service sleeps.
+// Without a handler Node dies from the signal, npm reports "command failed", and Railway
+// emails a "Deployment crashed" alert. Finish in-flight requests, close SQLite, and exit 0.
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}, shutting down`);
+  const forceExit = setTimeout(() => {
+    console.warn("Shutdown took too long; closing open connections");
+    httpServer.closeAllConnections?.();
+    finish();
+  }, SHUTDOWN_GRACE_MS);
+  forceExit.unref();
+  httpServer.close(finish);
+  httpServer.closeIdleConnections?.();
+}
+let finished = false;
+function finish() {
+  if (finished) return;
+  finished = true;
+  try {
+    db?.close();
+  } catch (error) {
+    console.warn("Could not close SQLite cleanly", error?.code || error?.message || error);
+  }
+  process.exit(0);
+}
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+process.once("SIGINT", () => shutdown("SIGINT"));
 
 if (IS_HOSTED && FEATURES.phoneReminders && NOTIFICATIONS_CONFIGURED) {
   setInterval(() => {

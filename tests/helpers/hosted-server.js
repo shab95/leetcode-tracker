@@ -134,9 +134,17 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       };
     }
 
+    async function stop(signal = "SIGTERM") {
+      const exited = once(server, "exit");
+      server.kill(signal);
+      const [code, signalCode] = await exited;
+      return { code, signal: signalCode };
+    }
+
     return {
       origin,
       appOrigin,
+      stop,
       sqlitePath,
       sessionSecret: testSessionSecret,
       createSession,

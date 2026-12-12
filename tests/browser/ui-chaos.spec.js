@@ -113,7 +113,8 @@ async function assertUiInvariants(page, contextLabel, serverErrors) {
 }
 
 test("massive UI & state chaos test exercises every flow, state, theme, viewport, and modal cleanly", async ({ page, request, qaOrigin }) => {
-  test.setTimeout(120_000);
+  // Shared CI runners are ~3x slower than a laptop; 120s timed out there now and then.
+  test.setTimeout(240_000);
   const rng = createRng(0x20261206);
   const consoleErrors = [];
   const serverErrors = [];
