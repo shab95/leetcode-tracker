@@ -27,7 +27,7 @@
   }
   // leetcode: the full LeetCode catalog (data/leetcode-catalog.js). It is not a study list: its
   // problems get no membership, only `extended: true` when they are in none of the lists above,
-  // plus LeetCode metadata (number, tags, likes, popularityRank) on every matching entry.
+  // plus LeetCode metadata (number, tags, likes, popularityRank, premium) on every matching entry.
   function buildCatalog({ blind75 = [], neetcode150 = [], neetcode250 = [], leetcode = [] } = {}) {
     const lists = { blind75, neetcode150, neetcode250 };
     const bySlug = new Map();
@@ -54,7 +54,7 @@
     for (const item of leetcode || []) {
       const slug = problemSlug(item);
       if (!slug) continue;
-      const meta = { number: item.number, tags: item.tags || [], likes: item.likes, popularityRank: item.popularityRank };
+      const meta = { number: item.number, tags: item.tags || [], likes: item.likes, popularityRank: item.popularityRank, premium: Boolean(item.premium) };
       const existing = bySlug.get(slug);
       if (existing) {
         Object.assign(existing, meta);
