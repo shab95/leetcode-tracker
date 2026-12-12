@@ -7,8 +7,13 @@ module.exports = [
     updates: [
       {
         area: "Library",
-        title: "All free LeetCode problems in your Library",
-        description: "Pick All LeetCode under Study list to browse about 3,200 problems, most liked first. Search by title and log an attempt from any row.",
+        title: "Every LeetCode problem in your Library",
+        description: "Pick All LeetCode under Study list to browse about 3,700 problems, most liked first. Search by title and log an attempt from any row.",
+      },
+      {
+        area: "Settings",
+        title: "Tell us if you have LeetCode Premium",
+        description: "Premium problems stay out of Practice and All LeetCode until you turn on I have LeetCode Premium in Settings. Ones you've already done are always kept.",
       },
       {
         area: "Practice",

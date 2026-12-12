@@ -1844,11 +1844,12 @@
   // Overflow picks go most liked first, so only the top few unstarted problems per topic and
   // difficulty need scoring; started ones always stay (they come in through your own problems).
   const V4_OVERFLOW_POOL_PER_BUCKET = 12;
-  function v4OverflowPool(overflow, problems, excluded = new Set()) {
+  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false) {
     if (!overflow.length) return overflow;
     const started = new Set((problems || []).map((problem) => candidateSlug(problem)));
     const counts = new Map();
     return overflow
+      .filter((plan) => hasPremium || !plan.premium)
       .filter((plan) => !started.has(candidateSlug(plan)) && !excluded.has(candidateSlug(plan)) && !excluded.has(`planned-${candidateSlug(plan)}`))
       .sort((a, b) => (Number(a.popularityRank) || 1e9) - (Number(b.popularityRank) || 1e9))
       .filter((plan) => {
@@ -1866,6 +1867,19 @@
       if (overflowSlugs.has(candidate.slug) && !CURRICULUM_LISTS.some((list) => candidate.listMemberships?.includes(list))) candidate.v4Overflow = true;
     }
     return candidates;
+  }
+
+  // Settings > "I have LeetCode Premium". Off (the default): premium problems you haven't tried are
+  // never picked as new ones. Premium problems you've already practiced or imported are still reviewed.
+  function v4HasPremium(state) {
+    return state?.trainingProfile?.leetcodePremium === true;
+  }
+
+  function v4DropLockedPremium(candidates, catalog, hasPremium) {
+    if (hasPremium) return candidates;
+    const premiumSlugs = new Set(catalog.filter((plan) => plan?.premium).map((plan) => candidateSlug(plan)));
+    if (!premiumSlugs.size) return candidates;
+    return candidates.filter((item) => !(item.v4Lane === "fresh" && !item.v4Recycled && premiumSlugs.has(item.slug)));
   }
 
   // New overflow problems only for topics with no new core problems left.
@@ -2167,7 +2181,8 @@
     const topics = v4TopicStates(evidence, today);
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
-    const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(overflow, scopedProblems, excluded)] : catalog;
+    const hasPremium = v4HasPremium(state);
+    const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(overflow, scopedProblems, excluded, hasPremium)] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
     const tooEasyId = String(input.tooEasyProblemId || "");
@@ -2187,7 +2202,8 @@
       .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
         evidence, today, now, includeFamiliarDeferred, catalog,
       }), topics, today, { launchDate, spreadDays, now }));
-    const scheduledCandidates = v4DropUnneededOverflow(considered.filter((candidate) => candidate.eligible && candidate.v4Lane));
+    const scheduledCandidates = v4DropUnneededOverflow(v4DropLockedPremium(
+      considered.filter((candidate) => candidate.eligible && candidate.v4Lane), catalog, hasPremium));
     const candidates = [
       ...scheduledCandidates,
       ...v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today),

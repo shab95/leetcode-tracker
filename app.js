@@ -220,6 +220,8 @@ const els = {
   leaderboardSortSelect: document.querySelector("#leaderboardSortSelect"),
   leaderboardTabStatus: document.querySelector("#leaderboardTabStatus"),
   leaderboardTabToggle: document.querySelector("#leaderboardTabToggle"),
+  leetcodePremiumToggle: document.querySelector("#leetcodePremiumToggle"),
+  leetcodePremiumStatus: document.querySelector("#leetcodePremiumStatus"),
   leaderboardView: document.querySelector("#leaderboardView"),
   leaderboardViewNote: document.querySelector("#leaderboardViewNote"),
   leetcodeImportDialog: document.querySelector("#leetcodeImportDialog"),
@@ -1024,6 +1026,9 @@ themeModeInputs.forEach((input) => {
   input.addEventListener("change", () => {
     if (input.checked) setThemePreference(input.value);
   });
+});
+els.leetcodePremiumToggle?.addEventListener("change", () => {
+  setLeetcodePremium(Boolean(els.leetcodePremiumToggle.checked));
 });
 els.leaderboardTabToggle?.addEventListener("change", () => {
   setLeaderboardTabPreference(Boolean(els.leaderboardTabToggle.checked));
@@ -2472,6 +2477,7 @@ function rememberReleaseNotes() {
 }
 
 function renderDataManagementInfo() {
+  renderLeetcodePremiumSetting();
   if (els.releaseNotesBtn) els.releaseNotesBtn.hidden = !appEnv.releaseNotes?.id;
   if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? (appEnv.isQa ? "QA cloud" : "Private beta cloud") : appEnv.isQa ? "QA" : "Production";
   if (els.dataStateFile) {
@@ -2925,6 +2931,7 @@ function render() {
   renderImportMeta();
   updateLeetcodeImportStatus();
   renderNotificationControls();
+  renderLeetcodePremiumSetting();
   renderStats();
   renderDailyPicks();
   renderMinimumPractice();
@@ -4993,6 +5000,40 @@ function practiceScopeValue() {
   return STATE_V5?.STUDY_LIST_SCOPES?.includes(scope) ? scope : "auto";
 }
 
+function hasLeetcodePremium() {
+  return trainingProfile?.leetcodePremium === true;
+}
+
+function renderLeetcodePremiumSetting() {
+  if (els.leetcodePremiumToggle) els.leetcodePremiumToggle.checked = hasLeetcodePremium();
+  if (els.leetcodePremiumStatus) {
+    els.leetcodePremiumStatus.textContent = hasLeetcodePremium()
+      ? "Premium problems can be picked as new problems and show in All LeetCode."
+      : "Premium problems you haven't tried stay out of Practice and All LeetCode.";
+  }
+}
+
+// Saved with the training profile. A waiting pick is cleared so the next one follows the new
+// setting; an attempt already in progress is left alone.
+function setLeetcodePremium(enabled) {
+  if (blockTrackerMutationWhileSaving()) {
+    renderLeetcodePremiumSetting();
+    return;
+  }
+  trainingProfile = { ...trainingProfile, leetcodePremium: Boolean(enabled) };
+  if (practiceV2Runtime?.phase === "ready") {
+    practiceV2Runtime.recommendation = null;
+    practiceV2Runtime.recommendationDate = "";
+    practiceV2Runtime.skippedProblemIds = [];
+    practiceV2Runtime.rotationHistory = [];
+    practiceV2Runtime.actionNotice = "";
+    persistPracticeV2Runtime();
+  }
+  renderLeetcodePremiumSetting();
+  render();
+  void persist();
+}
+
 function changePracticeV2Scope() {
   if (!practiceV2Runtime || practiceV2Runtime.phase !== "ready" || !els.practiceV2Scope || practiceV2FamiliarMutationInFlight) return;
   const nextScope = els.practiceV2Scope.value;
@@ -7028,10 +7069,11 @@ function latestActiveFamiliarityEntry(problem) {
 
 function renderMembershipBadges(problem) {
   const memberships = effectiveMemberships(problem);
+  const premium = BUILT_IN_CATALOG.match?.(problem)?.premium ? `<span class="mini-pill">Premium</span>` : "";
   return Object.values(STUDY_LISTS)
     .filter((list) => memberships.includes(list.membership))
     .map((list) => `<span class="mini-pill">${escapeHtml(list.label)}</span>`)
-    .join("");
+    .join("") + premium;
 }
 
 function renderTopicOptions() {
@@ -7112,8 +7154,12 @@ function getFilteredProblems(recorded) {
           ...plan, id: `catalog:${plan.slug}`, titleSlug: plan.slug, status: "todo", stage: 0, catalogOnly: true,
         };
       });
-    // All LeetCode also keeps your own problems that aren't in the catalog (premium, custom).
-    if (list === "leetcode") candidates.push(...recorded.filter((problem) => !inCatalog.has(problemIdentitySlug(problem))));
+    // All LeetCode also keeps your own problems that aren't in the catalog (custom ones).
+    if (list === "leetcode") {
+      candidates.push(...recorded.filter((problem) => !inCatalog.has(problemIdentitySlug(problem))));
+      // Without Premium, premium problems you haven't practiced or imported stay hidden.
+      if (!hasLeetcodePremium()) candidates = candidates.filter((problem) => !(problem.catalogOnly && problem.premium));
+    }
   }
 
   return candidates

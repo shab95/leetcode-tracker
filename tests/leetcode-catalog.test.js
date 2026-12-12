@@ -42,11 +42,12 @@ function recommend(problems, scope = "neetcode250") {
   });
 }
 
-test("the full catalog adds the free LeetCode problems with only public metadata", () => {
+test("the full catalog adds the LeetCode problems with only public metadata", () => {
   const extended = CATALOG.filter((item) => item.extended);
-  assert.ok(extended.length > 2800, `${extended.length} extra problems`);
+  assert.ok(extended.length > 3300, `${extended.length} extra problems`);
+  assert.ok(extended.filter((item) => item.premium).length > 400, "premium problems are included and marked");
   assert.equal(CATALOG.filter((item) => !item.extended).length, 250);
-  const allowed = new Set(["number", "title", "slug", "difficulty", "topic", "tags", "likes", "popularityRank", "url", "listMemberships", "listOrders", "extended"]);
+  const allowed = new Set(["number", "title", "slug", "difficulty", "topic", "tags", "likes", "popularityRank", "url", "listMemberships", "listOrders", "extended", "premium"]);
   for (const item of extended) {
     assert.deepEqual(Object.keys(item).filter((key) => !allowed.has(key)), [], item.slug);
     assert.ok(["Easy", "Medium", "Hard"].includes(item.difficulty), item.slug);
@@ -93,6 +94,32 @@ test("a topic with no new list problems left gets the most liked new LeetCode pr
   assert.equal(result.public.curriculumList, undefined);
   const sameTopic = CATALOG.filter((item) => item.extended && item.topic === "Tries" && item.difficulty === pick.difficulty);
   assert.equal(pick.slug, sameTopic.sort((a, b) => a.popularityRank - b.popularityRank)[0].slug);
+});
+
+test("premium problems are only picked as new ones with the LeetCode Premium setting on", () => {
+  // NeetCode 250's premium problems are marked too.
+  assert.equal(STUDY.match({ titleSlug: "meeting-rooms" }).premium, true);
+  assert.equal(STUDY.match({ titleSlug: "two-sum" }).premium, false);
+  const finished = CATALOG.filter((item) => item.listMemberships.includes("neetcode250") && !item.premium)
+    .map((item, index) => problem(item.slug, [grade(daysBefore(300 - (index % 200)), "green")]));
+  const run = (leetcodePremium) => engine.recommendNextRepV4({
+    today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250", leetcodePremium }, problems: finished },
+  });
+  const isPremium = (result) => Boolean(STUDY.match({ titleSlug: result.public.problemId.replace(/^planned-/, "") })?.premium);
+  const premiumIds = (result) => result.private.rankedCandidates.filter((item) => STUDY.match({ titleSlug: String(item.problemId || item.id || "").replace(/^planned-/, "") })?.premium);
+  const off = run(false);
+  assert.ok(!isPremium(off), "no premium pick without Premium");
+  assert.equal(premiumIds(off).length, 0);
+  const on = run(true);
+  assert.ok(premiumIds(on).length > 0 || isPremium(on), "premium problems are candidates with Premium");
+  // A premium problem you've already practiced is still reviewed without Premium.
+  const missed = problem("meeting-rooms", [grade(daysBefore(30), "red", { blocker: "wrong-approach" })], { stage: 0 });
+  const review = engine.recommendNextRepV4({
+    today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems: [missed] },
+  });
+  assert.equal(review.public.problemId, "meeting-rooms");
 });
 
 test("a started full-catalog problem is reviewed like any other, even in a study-list scope", () => {
