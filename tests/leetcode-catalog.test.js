@@ -145,3 +145,13 @@ test("a recommendation over the full catalog stays fast", () => {
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 1500, `took ${elapsed} ms`);
 });
+
+test("every title has a traceable pattern classification and NC250 never uses a tag fallback", () => {
+  const patterns = require("../data/practice-patterns");
+  for (const plan of CATALOG) {
+    const pattern = patterns.describe(plan);
+    assert.ok(pattern.id && ["curated", "tag", "topic"].includes(pattern.source));
+    if (!plan.extended) assert.equal(pattern.source, "curated", plan.slug);
+    if (pattern.source === "topic") assert.equal(pattern.canUnlock, false);
+  }
+});

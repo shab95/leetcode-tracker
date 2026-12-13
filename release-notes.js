@@ -1,6 +1,34 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-practice-follow-ups",
+    label: "More control over your next rep",
+    feature: "recommendationV4",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Practice",
+        title: "A different topic when you ask",
+        description: "Choose “Wanted a different topic” and we’ll switch topics whenever another one is available. After two skipped retries, we’ll look for a different kind of practice.",
+      },
+      {
+        area: "Library",
+        title: "One review schedule",
+        description: "Your saved rep and Library now show the same review plan. Marking a problem familiar pauses its review until the deferral ends or you undo it.",
+      },
+      {
+        area: "Practice",
+        title: "Closer matches after a missed approach",
+        description: "When there’s a good match, your follow-up will test the same technique on a different problem.",
+      },
+      {
+        area: "Practice",
+        title: "More named approaches",
+        description: "You can now log the approach and expected time and space costs for 27 more problems, including Next Permutation and Move Zeroes.",
+      },
+    ],
+  },
+  {
     id: "2026-12-full-leetcode-library",
     label: "Every LeetCode problem",
     date: "December 2026",

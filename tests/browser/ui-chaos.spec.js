@@ -112,7 +112,14 @@ async function assertUiInvariants(page, contextLabel, serverErrors) {
   }
 }
 
-test("massive UI & state chaos test exercises every flow, state, theme, viewport, and modal cleanly", async ({ page, request, qaOrigin }) => {
+for (const policy of ["v3", "v4"]) {
+  test.describe(policy, () => {
+    test.use({ serverEnv: { FEATURE_RECOMMENDATION_V4: String(policy === "v4") } });
+    test("UI chaos across practice, themes, viewports and modals", exercisePractice);
+  });
+}
+
+async function exercisePractice({ page, request, qaOrigin }) {
   // Shared CI runners are ~3x slower than a laptop; 120s timed out there now and then.
   test.setTimeout(240_000);
   const rng = createRng(0x20261206);
@@ -418,4 +425,4 @@ test("massive UI & state chaos test exercises every flow, state, theme, viewport
   expect(finalState.problems.some((p) => (p.reviewHistory || []).length > 0)).toBe(true);
   expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
   expect(serverErrors, "Unexpected 5xx responses").toEqual([]);
-});
+}

@@ -9,9 +9,14 @@ const { APPROACH_TIERS } = require("../state-v5.js");
 
 const CATALOG = loadStudyCatalog().catalog;
 
-test("every NeetCode 250 problem has named approaches with time and space complexity", () => {
-  const catalog = CATALOG.filter((item) => item.listMemberships.includes("neetcode250"));
-  assert.equal(catalog.length, 250);
+test("all NC250 titles and curated extensions have named approaches, practice kinds and complexities", () => {
+  const patterns = require("../data/practice-patterns");
+  const kinds = require("../data/problem-kinds");
+  const catalog = CATALOG.filter((item) => !item.extended || patterns.describe(item).source === "curated");
+  assert.equal(catalog.filter((item) => !item.extended).length, 250);
+  assert.ok(catalog.filter((item) => item.extended).length >= 27);
+  assert.deepEqual(Object.keys(ApproachLadders.LADDERS).sort(), catalog.map((item) => item.slug).sort());
+  assert.deepEqual(Object.keys(kinds.BY_SLUG).sort(), Object.keys(ApproachLadders.LADDERS).sort());
 
   for (const item of catalog) {
     const ladder = ApproachLadders.getApproachLadder(item.slug);

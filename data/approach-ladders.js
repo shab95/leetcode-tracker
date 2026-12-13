@@ -54,7 +54,7 @@
     }),
   });
 
-  // Complexity and technique presets for the NeetCode 250 catalog.
+  // Complexity and technique presets for the NeetCode 250 and reviewed extensions.
   // Format per tier: [tierCode, tierKey, label, time, space, techniqueHint]
   const RAW_LADDERS = {
     "contains-duplicate": [
@@ -992,6 +992,88 @@
     ],
     "minimum-array-end": [
       ["o", "fill-unset-bits", "Insert bits of n − 1 into zero positions of x", "O(log(x + 1) + log(n + 1))", "O(1)", "Preserve every set bit of x and fill uncovered positions from least significant to most significant"],
+    ],
+    // Extended catalog. h denotes tree height, and aux excludes the output.
+    "find-first-and-last-position-of-element-in-sorted-array": [
+      ["o", "binary-search", "Two boundary searches", "O(log n)", "O(1)", "Find the first position at least the target and the first strictly greater"],
+    ],
+    "next-permutation": [
+      ["o", "permutation-step", "Pivot, swap and reverse", "O(n)", "O(1)", "Swap the rightmost ascent with its smallest larger successor and reverse the suffix"],
+    ],
+    "move-zeroes": [
+      ["o", "in-place-partition", "Stable write pointer", "O(n)", "O(1)", "Write nonzero values in order and fill the remaining suffix with zeros"],
+    ],
+    "lowest-common-ancestor-of-a-binary-tree": [
+      ["o", "tree-dfs", "Postorder subtree search", "O(n)", "O(h)", "Return a matched node or combine matches from both children at their parent"],
+    ],
+    "palindrome-linked-list": [
+      ["o", "list-reversal", "Reverse and compare halves", "O(n)", "O(1)", "Find the midpoint, reverse the second half, compare and restore"],
+    ],
+    "symmetric-tree": [
+      ["o", "tree-dfs", "Recursive mirror pairs", "O(n)", "O(h)", "Compare opposite children in pairs, including nulls"],
+    ],
+    "intersection-of-two-linked-lists": [
+      ["o", "pointer-switch", "Switch heads at each end", "O(m + n)", "O(1)", "Walk equal total distances by switching lists at null and comparing node identity"],
+    ],
+    "palindrome-number": [
+      ["o", "digit-arithmetic", "Reverse half the digits", "O(d) for d digits", "O(1)", "Handle negatives and trailing zeros before comparing the two halves"],
+    ],
+    "linked-list-cycle-ii": [
+      ["o", "fast-slow", "Floyd cycle entry", "O(n)", "O(1)", "After meeting, restart one pointer at the head and advance both one step"],
+    ],
+    "pascals-triangle": [
+      ["o", "row-dp", "Build from the previous row", "O(n^2)", "O(n^2) incl. output", "Fill interior entries from the two parents above"],
+    ],
+    "find-peak-element": [
+      ["o", "binary-search", "Binary search by slope", "O(log n)", "O(1)", "Keep the uphill side by comparing the midpoint with its right neighbor"],
+    ],
+    "flatten-binary-tree-to-linked-list": [
+      ["o", "tree-dfs", "Reverse preorder traversal", "O(n)", "O(h)", "Visit right then left before linking each node to its successor"],
+    ],
+    "longest-valid-parentheses": [
+      ["o", "stack", "Stack of unmatched indices", "O(n)", "O(n)", "Track the last unmatched boundary to measure each valid suffix"],
+    ],
+    "middle-of-the-linked-list": [
+      ["o", "fast-slow", "Fast and slow pointers", "O(n)", "O(1)", "Advance the fast pointer twice per step while two steps are available"],
+    ],
+    "find-all-anagrams-in-a-string": [
+      ["o", "fixed-window", "Fixed-length frequency window", "O(n + m)", "O(1) aux", "Slide a window the size of the pattern and compare 26 lowercase counts"],
+    ],
+    "swap-nodes-in-pairs": [
+      ["o", "list-reversal", "Iterative pair rewiring", "O(n)", "O(1)", "Use a dummy predecessor and reconnect each swapped pair to the remainder"],
+    ],
+    "single-element-in-a-sorted-array": [
+      ["o", "binary-search", "Even-aligned binary search", "O(log n)", "O(1)", "Align the midpoint to an even index and check whether its pair is intact"],
+    ],
+    "search-a-2d-matrix-ii": [
+      ["o", "matrix-staircase", "Staircase search from a corner", "O(m + n)", "O(1)", "From the top right, drop a column for large values or a row for small ones"],
+    ],
+    "sort-list": [
+      ["o", "merge-list", "Bottom-up merge sort", "O(n log n)", "O(1) aux", "Merge adjacent runs in place and double the run length each pass"],
+    ],
+    "all-nodes-distance-k-in-binary-tree": [
+      ["o", "tree-bfs", "Parent map and level traversal", "O(n)", "O(n)", "Add parent links and visit each node once up to distance k from the target"],
+    ],
+    "binary-tree-zigzag-level-order-traversal": [
+      ["o", "tree-bfs", "Level-order traversal with alternating writes", "O(n)", "O(w) aux for width w", "Write each level at forward or reversed indices"],
+    ],
+    "maximal-rectangle": [
+      ["o", "monotonic-stack", "Histogram per row", "O(m * n)", "O(n)", "Maintain consecutive heights per column and solve each histogram with a stack"],
+    ],
+    "convert-sorted-array-to-binary-search-tree": [
+      ["o", "tree-construction", "Recursive midpoint construction", "O(n)", "O(log n) aux", "Choose middle roots recursively using index ranges without copying subarrays"],
+    ],
+    "path-sum-iii": [
+      ["o", "prefix-sum", "Prefix counts on the current path", "O(n) expected", "O(h)", "Count matching prefix sums and remove the current sum while backtracking"],
+    ],
+    "3sum-closest": [
+      ["o", "sorted-sum", "Sort and scan with two pointers", "O(n^2)", "O(log n) sort stack", "Fix one value and move the other pointers toward the target"],
+    ],
+    "integer-to-english-words": [
+      ["o", "digit-arithmetic", "Format groups of three digits", "O(1) for 32-bit input", "O(1) for 32-bit input", "Spell each nonzero group and add its scale, handling zero separately"],
+    ],
+    "fizz-buzz": [
+      ["o", "simulation", "Divisibility scan", "O(n) fixed-width integers", "O(1) aux", "Append both applicable labels before falling back to the number"],
     ],
   };
 

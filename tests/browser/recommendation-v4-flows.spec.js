@@ -155,3 +155,52 @@ test("Library: 'Due for review' filter, no review dates on the list, dates on th
   await expect(page.locator("#problemRows .library-review-cell")).toBeHidden();
   await expect(page.locator("#practiceV2ProblemTableHead th", { hasText: "Exact-title review" })).toBeHidden();
 });
+
+test("requesting a different topic changes it on every skip, including after reload", async ({ page }) => {
+  let title = await currentPick(page);
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("button", { name: "Choose another", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Why choose another problem?" });
+    await dialog.getByRole("checkbox", { name: "Wanted a different topic" }).check();
+    await dialog.getByRole("button", { name: "Skip problem", exact: true }).click();
+    await expect(readyTitle(page)).not.toHaveText(title);
+    await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
+    await page.reload();
+    const next = await currentPick(page);
+    expect(topicOf(next)).not.toBe(topicOf(title));
+    title = next;
+  }
+});
+
+for (const [grade, expected] of [["red", "Dec 26"], ["green", "Retired"]]) {
+  test(`v4 ${grade} completion agrees with Library after reload`, async ({ page }) => {
+    const first = await currentPick(page);
+    await logRep(page, grade, { blocker: "wrong-approach" });
+    await expect(page.locator("#practiceV2CompleteReview")).toContainText(expected);
+    await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
+    await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
+    await expect(page.locator("#reviewSummaryStats")).toContainText(expected);
+    await expect(page.locator("dialog[open]")).not.toContainText("exact-title recall Dec");
+  });
+}
+
+test("a familiar deferral hides a due repair until restored", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: "implementation" });
+  expect(await goToDay(page, 1)).toBe(first);
+  await page.getByRole("button", { name: "Choose another", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Why choose another problem?" });
+  await dialog.getByRole("checkbox", { name: /Mark familiar for later review/ }).check();
+  await dialog.getByRole("button", { name: "Skip and review later" }).click();
+  await expect(page.locator("#practiceV2ActionStatus")).toContainText("Dec 13");
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.locator("#statusFilter").selectOption("due");
+  await expect(page.locator("#resultCount")).toHaveText("0 problems");
+  await page.locator("#statusFilter").selectOption("all");
+  await page.getByRole("button", { name: `Open details for ${first}` }).click();
+  await expect(page.locator("#reviewSummaryStats")).toContainText("Marked familiar");
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await page.getByRole("button", { name: "Restore previous pick" }).click();
+  await expect(readyTitle(page)).toHaveText(first);
+});

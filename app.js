@@ -2149,6 +2149,7 @@ function buildForYouCard(release) {
     [plan.byLane.repair, "redos after a miss"],
     [plan.byLane.drill, "short building-block problems"],
     [plan.byLane.stubborn, "problems that keep beating you"],
+    [plan.byLane.goal, "approach goals"],
     [plan.byLane.long, "check-ins on solved problems"],
   ].filter(([count]) => count > 0).map(([count, text]) => `${count} ${text}`);
   if (lanes.length) add(`Your ${plan.dueToday}: ${lanes.join(", ")}.`);
@@ -5392,7 +5393,7 @@ function updatePracticeV2SkipSubmit() {
     els.practiceV2SkipFitHint.textContent = !adaptsDifficulty
       ? "We’ll save this feedback with your skip."
       : isV4
-      ? "The next new problem we pick from this topic will be one level harder."
+      ? "We’ll look for a harder problem in this topic if one is available."
       : "We’ll use the reasons you choose and your practice history to look for a better next pick. An Easy from a different topic can still be a good fit.";
   }
   els.practiceV2SkipOtherField.hidden = !showOther;
@@ -5547,7 +5548,9 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
   }
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
-  practiceV2Runtime.actionNotice = "Different problem selected.";
+  practiceV2Runtime.actionNotice = nextRecommendation.private?.reasonCodes?.includes("only-topic-available")
+    ? "Only this topic is available right now. Here’s a different problem."
+    : "Different problem selected.";
   persistPracticeV2Runtime();
   render();
 }
@@ -6328,7 +6331,11 @@ function renderPracticeV2Completion() {
   els.practiceV2CompleteSummary.textContent = `${copy?.[1] || "The saved result will guide the next recommendation."}${solutionQualityCopy}`;
   els.practiceV2CompleteSkill.textContent = completion.topic;
   els.practiceV2CompleteEvidence.textContent = PRACTICE_V2_WORKFLOW.completionPlanUpdate(completion);
-  els.practiceV2CompleteReview.textContent = completion.nextReview
+  const dates = currentV4DueDates();
+  const review = dates && v4ReviewSummary({ id: completion.problemId }, dates);
+  els.practiceV2CompleteReview.textContent = review
+    ? [review.label, review.detail].filter(Boolean).join(" · ")
+    : completion.nextReview
     ? `${completion.scheduleReason === "baseline-preserved" ? "Baseline kept · " : ["early-clean-hold", "overdue-hold"].includes(completion.scheduleReason) ? "Still due " : "Next "}${formatDate(completion.nextReview)}`
     : "No exact-title review scheduled";
 
@@ -6716,10 +6723,11 @@ function renderLibrary() {
   const hasOther = recorded.some((problem) => !effectiveMemberships(problem).includes("neetcode250"));
   if (otherOption) otherOption.hidden = !hasOther;
   if (!hasOther && els.listFilter.value === "other") els.listFilter.value = "neetcode250";
-  renderRows(getFilteredProblems(recorded));
+  const dates = currentV4DueDates();
+  renderRows(getFilteredProblems(recorded, dates), dates);
 }
 
-function renderRows(rows) {
+function renderRows(rows, dates) {
   renderFilterBanner();
   renderSortHeaders();
   els.resultCount.textContent = `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
@@ -6740,7 +6748,7 @@ function renderRows(rows) {
     }
     if (isFeatureEnabled("practiceV2")) {
       tr.className = "library-v2-row";
-      tr.innerHTML = renderPracticeV2LibraryRow(problem);
+      tr.innerHTML = renderPracticeV2LibraryRow(problem, dates);
       fragment.appendChild(tr);
       return;
     }
@@ -6828,7 +6836,7 @@ function renderLibraryBackfillButton(problem, buttonClass = "small-btn") {
   return `<button class="ghost-btn ${buttonClass} library-backfill-btn" type="button" ${target} aria-label="Log attempt for ${escapeAttr(problem.title)}">Log attempt</button>`;
 }
 
-function renderPracticeV2LibraryRow(problem) {
+function renderPracticeV2LibraryRow(problem, dates) {
   const activeAttempt = isPracticeV2LibraryAttemptActive(problem);
   const phase = practiceV2Runtime?.phase || "ready";
   const evidence = activeAttempt
@@ -6843,7 +6851,7 @@ function renderPracticeV2LibraryRow(problem) {
     : getProblemEvidenceSummary(problem);
   const exactReview = activeAttempt
     ? { label: phase === "ready" ? "Hidden while queued" : "Hidden during attempt", detail: "Your exact-title schedule is unchanged." }
-    : getExactReviewSummary(problem);
+    : dates ? v4ReviewSummary(problem, dates) : getExactReviewSummary(problem);
   const titleNode = activeAttempt || problem.catalogOnly || problem.leetcodeLibraryOnly
     ? `<strong class="library-problem-title${activeAttempt ? " is-locked" : ""}">${escapeHtml(problem.title)}</strong>`
     : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
@@ -7133,7 +7141,7 @@ function renderImportMeta() {
   els.importMeta.textContent = `Imported ${importMeta.rowCount} rows from ${importMeta.sourceFileName} on ${formatDate(importMeta.importedAt)}. Saved to the local server file; imported solved problems count as prior attempts.`;
 }
 
-function getFilteredProblems(recorded) {
+function getFilteredProblems(recorded, v4Dates) {
   const query = els.searchInput.value.trim().toLowerCase();
   const querySlug = slugFromUrl(query) || slugifyTitle(query);
   const status = els.statusFilter.value;
@@ -7141,7 +7149,6 @@ function getFilteredProblems(recorded) {
   const topic = els.topicFilter.value;
   const list = els.listFilter.value;
   const usesAdaptivePractice = isFeatureEnabled("practiceV2");
-  const v4Dates = status === "due" ? currentV4DueDates() : null;
   let candidates = recorded;
   if (list !== "other" && list !== "due") {
     const bySlug = new Map(recorded.map((problem) => [problemIdentitySlug(problem), problem]));
@@ -7199,12 +7206,14 @@ function getFilteredProblems(recorded) {
           )))
       );
     })
-    .sort(sortProblems);
+    .sort((a, b) => sortProblems(a, b, v4Dates));
 }
 
-// v4 due dates for every started problem, the same ones Auto uses. Null when v4 is off.
+// Reserve null for v4 being off. A failed calculation must never show the old schedule.
+const V4_SCHEDULE_UNAVAILABLE = Object.freeze({});
 function currentV4DueDates() {
-  if (!isFeatureEnabled("practiceV2") || !isFeatureEnabled("recommendationV4") || !PRACTICE_V2_ENGINE?.v4DueDates) return null;
+  if (!isFeatureEnabled("practiceV2") || !isFeatureEnabled("recommendationV4")) return null;
+  if (!PRACTICE_V2_ENGINE?.v4DueDates) return V4_SCHEDULE_UNAVAILABLE;
   try {
     return PRACTICE_V2_ENGINE.v4DueDates({
       state: buildTrackerStatePayload({}, { includeImportHistory: false }),
@@ -7214,20 +7223,29 @@ function currentV4DueDates() {
       now: new Date().toISOString(),
     });
   } catch {
-    return null;
+    return V4_SCHEDULE_UNAVAILABLE;
   }
 }
 
 function isV4ProblemDue(v4Dates, problem) {
   const entry = v4Dates?.[problem.id];
-  return Boolean(entry && !entry.retired && entry.dueDate && isReviewDue(entry.dueDate));
+  return Boolean(entry && !entry.retired && !entry.coolingDown && !entry.deferredUntil && entry.dueDate && isReviewDue(entry.dueDate));
 }
 
 // Shown on a problem's details when v4 is on.
-function v4ReviewSummary(problem) {
-  const entry = currentV4DueDates()?.[problem.id];
-  if (!entry || !entry.dueDate) return { label: "Not scheduled", detail: "Starts after your first graded attempt." };
-  if (entry.retired) return { label: "Retired", detail: "Solved cleanly every time, so it won't come back." };
+function v4ReviewSummary(problem, dates = currentV4DueDates()) {
+  const entry = dates?.[problem.id];
+  if (!dates || dates === V4_SCHEDULE_UNAVAILABLE) return { label: "Schedule unavailable", detail: "Refresh to try again." };
+  if (!entry?.dueDate) {
+    if (BUILT_IN_CATALOG.match(problem)?.premium && !hasLeetcodePremium()) {
+      return { label: "Paused", detail: "LeetCode Premium is off." };
+    }
+    return { label: "Not scheduled", detail: hasProperGradeHistory(problem) ? "Outside your practice scope." : "Starts after your first graded attempt." };
+  }
+  if (entry.deferredUntil) return { label: "Marked familiar", detail: `Eligible again from ${formatDate(entry.deferredUntil)}` };
+  if (entry.coolingDown) return { label: "Scheduled", detail: "Available after the 24-hour break." };
+  if (entry.retired) return { label: "Retired", detail: "No routine review scheduled." };
+  if (entry.lane === "goal") return { label: "Approach goal", detail: `Due ${formatDate(entry.dueDate)}` };
   if (isReviewDue(entry.dueDate)) {
     const late = getDaysOverdue(entry.dueDate);
     return { label: "Due for review", detail: late > 0 ? `Since ${formatDate(entry.dueDate)}` : "Today" };
@@ -7240,7 +7258,7 @@ function evidenceFilterMatches(evidence, filter) {
   return evidence.key === filter;
 }
 
-function sortProblems(a, b) {
+function sortProblems(a, b, v4Dates) {
   const difficultyRank = { Easy: 1, Medium: 2, Hard: 3 };
   const statusRank = { todo: 1, solving: 2, review: 3, solved: 4 };
   const direction = tableSort.direction === "desc" ? -1 : 1;
@@ -7248,8 +7266,8 @@ function sortProblems(a, b) {
   let result = 0;
 
   if (tableSort.column === "nextReview") {
-    const aReviewDate = isSeenUnverified(a) ? "" : getPracticeV2EffectiveReviewDate(a);
-    const bReviewDate = isSeenUnverified(b) ? "" : getPracticeV2EffectiveReviewDate(b);
+    const aReviewDate = v4Dates ? v4Dates[a.id]?.dueDate || "" : isSeenUnverified(a) ? "" : getPracticeV2EffectiveReviewDate(a);
+    const bReviewDate = v4Dates ? v4Dates[b.id]?.dueDate || "" : isSeenUnverified(b) ? "" : getPracticeV2EffectiveReviewDate(b);
     result = compareReviewDates(aReviewDate, bReviewDate, tableSort.direction);
   } else if (tableSort.column === "updated") {
     result = new Date(a.updatedAt || 0) - new Date(b.updatedAt || 0);
@@ -8652,6 +8670,7 @@ function historyStageSummary(entry) {
         ? "Independent evidence"
         : "Assisted evidence";
     const source = entry.backfilled ? "Manual backfill · " : "";
+    if (isFeatureEnabled("recommendationV4")) return source + evidence;
     const nextReview = entry.nextReview ? ` · exact-title recall ${formatDate(entry.nextReview)}` : "";
     return `${source}${evidence}${nextReview}${heldReasonLabel(entry)}`;
   }

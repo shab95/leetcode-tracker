@@ -473,8 +473,8 @@ test("2500-action multi-feature chaos test surfaces edge cases across goals, fam
         const capacityMinutes = pickOne(rng, [15, 25, 35, 45, 60]);
         const scope = state.practicePlan?.studyListScope || "auto";
         const engineRoll = rng();
-        const engineMode = engineRoll < 0.7 ? "v3" : engineRoll < 0.88 ? "v22" : "v2";
-        const recommender = engineMode === "v3"
+        const engineMode = engineRoll < 0.4 ? "v4" : engineRoll < 0.7 ? "v3" : engineRoll < 0.88 ? "v22" : "v2";
+        const recommender = engineMode === "v4" ? engine.recommendNextRepV4 : engineMode === "v3"
           ? engine.recommendNextRepV3
           : engineMode === "v22"
             ? engine.recommendNextRepV22

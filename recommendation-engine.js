@@ -2,8 +2,10 @@
   let hardLearningPaths = root?.HardLearningPaths;
   let catalogMemberships = root?.CatalogMemberships;
   let problemKinds = root?.ProblemKinds;
+  let practicePatterns = root?.PracticePatterns;
   if (typeof module === "object" && module.exports && typeof require === "function") {
     catalogMemberships = require("./catalog-memberships.js");
+    practicePatterns = require("./data/practice-patterns.js");
     try {
       hardLearningPaths = require("./hard-learning-paths.js");
     } catch (error) {
@@ -15,10 +17,10 @@
       if (error.code !== "MODULE_NOT_FOUND") throw error;
     }
   }
-  const api = factory(hardLearningPaths, catalogMemberships, problemKinds);
+  const api = factory(hardLearningPaths, catalogMemberships, problemKinds, practicePatterns);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.PracticeV2Engine = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships, problemKinds) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships, problemKinds, practicePatterns) {
   "use strict";
 
   const ALGORITHM_VERSION = "readiness-v1.9";
@@ -1111,7 +1113,7 @@
     );
 
     const unseen = attempts.length === 0;
-    const patternGateOpen = candidate.patternKnown && pattern.hardUnlocked;
+    const patternGateOpen = (candidate.patternKnown && pattern.hardUnlocked) || Boolean(candidate.transferReady);
     const hardPlan = unseen && candidate.difficulty === "Hard" && !patternGateOpen
       ? findCatalogMatch(candidate.problem, catalog)
       : null;
@@ -1563,7 +1565,7 @@
   // - Fresh: an unseen problem in the topic that is most overdue for practice.
   // - Drill: building-block problems come back on their exact-title schedule.
   // - Repair: a missed (red/yellow) problem is redone once it is due.
-  // - Solved problems that are not drills are never re-served on a timer.
+  // - Long checks use the same schedule in Practice, Library and the plan summary.
   // Eligibility (cooldowns, Hard gate, familiarity, future rows) is shared with v3.
   // ---------------------------------------------------------------------------
   // Where a miss goes next, from the learner's "what went wrong" answer (old answers included).
@@ -1670,7 +1672,7 @@
     let resumeRung = 0;
     let lastClean = "";
     let miss = null;
-    let cleanAfterMiss = [];
+
     for (const attempt of attempts) {
       // A green with help is not a clean solve, so it is scheduled like a miss.
       const isMiss = !v4IsCleanSolve(attempt);
@@ -1687,7 +1689,6 @@
         resumeRung = phase === "ladder" ? Math.max(0, rung - 1) : phase === "missed" ? resumeRung : 0;
         phase = "missed";
         miss = { date: attempt.date, grade: attempt.grade, route: v4MissRoute(attempt), soft: softMiss };
-        cleanAfterMiss = [];
         continue;
       }
       if (phase === "none") {
@@ -1699,14 +1700,9 @@
         if (dateDiffDays(lastClean, attempt.date) >= v4LongCheckDays(rung) / 2) rung += 1;
         lastClean = attempt.date;
       } else {
-        cleanAfterMiss.push(attempt.date);
-        // One clean solve after the miss clears it (a code bug's quick redo included).
-        const cleared = true;
-        if (cleared) {
-          phase = "ladder";
-          rung = resumeRung;
-          lastClean = attempt.date;
-        }
+        phase = "ladder";
+        rung = resumeRung;
+        lastClean = attempt.date;
       }
     }
     // An Easy solved cleanly every time isn't worth a full re-solve later; it only returns if its
@@ -1730,6 +1726,30 @@
     return null;
   }
 
+  // Keep the stored stage history intact for drills and older policies. All v4
+  // consumers resolve the effective date, including deferrals, from this plan.
+  function v4ReviewPlan(candidate, today, options) {
+    const { problem } = candidate;
+    const stubborn = v4IsStubborn(problem, today);
+    const drill = problemKindFor(candidate) === "drill" && v4HasStruggled(problem, today);
+    let schedule;
+    if (stubborn || drill) {
+      const last = candidate.lastAttempt;
+      // Some legacy histories only stored a date on the attempt. Without
+      // either date, v3 admits a miss immediately and a clean solve after 45 days.
+      const dueDate = eligibleNextReview(problem, last, candidate.hasFutureAttempts) ||
+        (last?.grade === "green" ? addDaysDate(last.date, V2_DELAYED_RETENTION_DAYS) : last?.date);
+      schedule = { lane: stubborn ? "stubborn" : "drill", dueDate };
+    } else {
+      schedule = v4ProblemSchedule(problem, today, options);
+    }
+    const familiarUntil = candidate.familiarEligibleAgainAt;
+    if (candidate.familiarityBlocked && familiarUntil > today) {
+      return { ...schedule, deferredUntil: familiarUntil, dueDate: maxDate(schedule?.dueDate, familiarUntil) };
+    }
+    return schedule;
+  }
+
   function classifyV4Candidate(candidate, topics, today, { launchDate = V4_LAUNCH_DATE, spreadDays = V4_LAUNCH_SPREAD_DAYS, now = "" } = {}) {
     const kind = problemKindFor(candidate);
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
@@ -1738,7 +1758,7 @@
     // Drills that have never gone wrong follow the same long checks as any clean solve.
     const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem, today);
     if (followsProblemSchedule && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
-      const schedule = v4ProblemSchedule(candidate.problem, today, { launchDate, spreadDays });
+      const schedule = v4ReviewPlan(candidate, today, { launchDate, spreadDays });
       next.v4Schedule = schedule;
       if (!schedule) {
         next.eligible = false;
@@ -1973,13 +1993,22 @@
       : v4PreferredDifficulties(stage);
     if (pendingMiss && reason === "topic-due") reason = pendingMiss.route === "time" ? "same-topic-after-time" : "sibling-after-miss";
     const pool = byTopic.get(topicId);
-    const nonBasic = pool.filter((item) => item.kind !== "basic");
-    const choices = (nonBasic.length ? nonBasic : pool).slice().sort((a, b) =>
+    // Prefer the closest technique within the eligible topic. A requested
+    // difficulty change wins; don't jump to Hard just to force a match.
+    const wanted = pendingMiss?.route === "sibling" && !tooEasy
+      ? evidence.transferBySlug.get(pendingMiss.titleKey) : null;
+    const matches = wanted && wanted.source !== "topic"
+      ? pool.filter((item) => item.transferPattern?.id === wanted.id &&
+          (item.difficulty === pendingMiss.difficulty || item.difficulty === "Medium" && pendingMiss.difficulty === "Hard"))
+      : [];
+    const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");
+    const fallback = matches.length ? matches : pool;
+    const choices = (nonBasic.length ? nonBasic : fallback).slice().sort((a, b) =>
       preferred.indexOf(a.difficulty) - preferred.indexOf(b.difficulty) ||
       curriculumIndex(a) - curriculumIndex(b) ||
       a.catalogOrder - b.catalogOrder ||
       a.slug.localeCompare(b.slug));
-    return { candidate: choices[0] || null, reason };
+    return { candidate: choices[0] || null, reason, matchedPattern: matches.length > 0 };
   }
 
   // A quick redo after a code bug (due 1-3 days after the miss) goes first; it only comes from a
@@ -2034,15 +2063,12 @@
     return { candidate: null, reason: "" };
   }
 
-  // A personal picture of the switch to v4: what is due today under the old and new rules, and a
-  // rough projection of how fast the review pile drains at the learner's recent pace. The projection
-  // assumes reviews are solved cleanly (new misses add work), so it is an estimate, not a promise.
   // Each started problem's v4 due date, the same one Auto uses: problem id -> { dueDate, lane, retired }.
   function v4DueDates(input = {}) {
     const state = normalizeState(input.state);
-    const { today } = resolveClock(input);
+    const { today, now } = resolveClock(input);
     const studyListScope = v3StudyScope(state, input.studyListScope);
-    const { core, overflow, catalog } = v4Catalogs(input.catalog, studyListScope);
+    const { core, overflow } = v4Catalogs(input.catalog, studyListScope);
     const scopedProblems = v4ScopedProblems(state.problems, studyListScope, core, overflow);
     const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
     const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
@@ -2051,30 +2077,46 @@
       : 0;
     const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
     const out = {};
-    // Only started problems matter here; unstarted overflow entries would just be skipped.
-    const startedCatalog = overflow.length ? [...core, ...started.map((problem) => findCatalogMatch(problem, overflow)).filter(Boolean)] : catalog;
+    const goals = buildV3GoalMap(state);
     const lockedPremium = v4HasPremium(state) ? new Set() : v4PremiumSlugs(input.catalog);
-    for (const candidate of buildCandidates(started, startedCatalog, studyListScope)) {
-      if (lockedPremium.has(candidate.slug)) continue;
-      const problem = candidate.problem;
-      if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
-      const stubborn = v4IsStubborn(problem, today);
-      if (stubborn || (problemKindFor(candidate) === "drill" && v4HasStruggled(problem, today))) {
-        out[problem.id] = { dueDate: problem.nextReview || "", lane: stubborn ? "stubborn" : "drill", retired: false };
+    for (const problem of scopedProblems) {
+      const slug = candidateSlug(problem);
+      if (lockedPremium.has(slug)) continue;
+      const familiarEligibleAgainAt = normalizeDate(latestActiveFamiliarity(problem, { today, now })?.eligibleAgainAt);
+      const goal = goals.get(`id:${problem.id}`) || goals.get(`slug:${slug}`);
+      const goalDue = goal && (!goal.dueDate || goal.dueDate <= today);
+      const attempts = properAttempts(problem, { throughDate: today, throughTimestamp: now });
+      const last = attempts.at(-1);
+      const schedule = v4ReviewPlan({
+        problem, slug, familiarEligibleAgainAt,
+        lastAttempt: last, hasFutureAttempts: attempts.length < properAttempts(problem).length,
+        familiarityBlocked: !goalDue && familiarEligibleAgainAt > today,
+      }, today, { launchDate, spreadDays });
+      if (!schedule) continue;
+      if (!last) {
+        if (schedule.deferredUntil) out[problem.id] = { ...schedule, lane: "familiar" };
         continue;
       }
-      const schedule = v4ProblemSchedule(problem, today, { launchDate, spreadDays });
-      if (!schedule) continue;
-      out[problem.id] = { dueDate: schedule.dueDate || "", lane: schedule.lane === "long" ? "long" : "repair", retired: Boolean(schedule.retired) };
+      const goalDate = goal && (goal.dueDate || today);
+      const goalFirst = goalDate && (!schedule.dueDate || goalDate < schedule.dueDate);
+      const dueDate = goalFirst ? goalDate : schedule.dueDate;
+      const coolingDown = last.date === today || exactTitleCooldown({}, last, { today, now }).blocked;
+      out[problem.id] = {
+        dueDate, lane: goalFirst ? "goal" : schedule.lane,
+        retired: !goalFirst && Boolean(schedule.retired),
+        ...(!goalFirst && schedule.deferredUntil ? { deferredUntil: schedule.deferredUntil } : {}),
+        ...(coolingDown && dueDate <= today ? { coolingDown: true } : {}),
+      };
     }
     return out;
   }
 
+  // Project at the learner's recent pace, assuming clean reviews. New misses add work.
   function v4PlanSummary(input = {}) {
     const state = normalizeState(input.state);
     const { today } = resolveClock(input);
     const studyListScope = v3StudyScope(state, input.studyListScope);
-    const { core, overflow, catalog } = v4Catalogs(input.catalog, studyListScope);
+    const { core, overflow } = v4Catalogs(input.catalog, studyListScope);
     const scopedProblems = v4ScopedProblems(state.problems, studyListScope, core, overflow);
     const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
     const started = scopedProblems.filter((problem) => properAttempts(problem, { throughDate: today }).length);
@@ -2085,31 +2127,19 @@
       ? started.filter((problem) => v4ProblemSchedule(problem, launchDate < today ? launchDate : today, { launchDate })?.spread).length
       : 0;
     const spreadDays = Math.max(V4_LAUNCH_SPREAD_DAYS, Math.ceil(overdueAtLaunch / 1.5));
-    const byLane = { repair: 0, drill: 0, stubborn: 0, long: 0 };
+    const dates = v4DueDates(input);
+    const byLane = { repair: 0, drill: 0, stubborn: 0, long: 0, goal: 0 };
     const upcoming = new Map(); // misses: redos, drills, stubborn
     const upcomingChecks = new Map(); // check-ins
     let oldDue = 0;
     const oldUpcoming = new Map();
-    // Only started problems matter here; unstarted overflow entries would just be skipped.
-    const startedCatalog = overflow.length ? [...core, ...started.map((problem) => findCatalogMatch(problem, overflow)).filter(Boolean)] : catalog;
-    for (const candidate of buildCandidates(started, startedCatalog, studyListScope)) {
-      const problem = candidate.problem;
-      if (!problem || !properAttempts(problem, { throughDate: today }).length) continue;
+    for (const problem of started) {
+      const entry = dates[problem.id];
+      if (!entry) continue;
       if (problem.nextReview && problem.nextReview <= today) oldDue += 1;
       else if (problem.nextReview) oldUpcoming.set(problem.nextReview, (oldUpcoming.get(problem.nextReview) || 0) + 1);
-      const kind = problemKindFor(candidate);
-      const stubborn = v4IsStubborn(problem, today);
-      let lane;
-      let dueDate;
-      if (stubborn || (kind === "drill" && v4HasStruggled(problem, today))) {
-        lane = stubborn ? "stubborn" : "drill";
-        dueDate = problem.nextReview || "";
-      } else {
-        const schedule = v4ProblemSchedule(problem, today, { launchDate, spreadDays });
-        lane = schedule?.lane === "long" ? "long" : "repair";
-        dueDate = schedule?.dueDate || "";
-      }
-      if (!dueDate) continue;
+      if (!entry.dueDate || entry.retired || entry.coolingDown) continue;
+      const { lane, dueDate } = entry;
       const pool = lane === "long" ? upcomingChecks : upcoming;
       if (dueDate <= today) byLane[lane] += 1;
       else pool.set(dueDate, (pool.get(dueDate) || 0) + 1);
@@ -2178,6 +2208,33 @@
     };
   }
 
+  function addTransferEvidence(candidates, evidence, catalog, problems, today, now) {
+    const bySlug = new Map();
+    const mediums = new Map();
+    const key = (topic, pattern) => `${skillIdFor(topic)}:${pattern.id}`;
+    for (const problem of problems) {
+      const plan = findCatalogMatch(problem, catalog);
+      const pattern = practicePatterns?.describe(plan);
+      if (!pattern) continue;
+      bySlug.set(candidateSlug(plan), pattern);
+      if (plan.difficulty !== "Medium" || !pattern.canUnlock) continue;
+      const latest = properAttempts(problem, { throughDate: today, throughTimestamp: now }).at(-1);
+      if (!latest || dateDiffDays(latest.date, today) > V3_HARD_MEDIUM_WINDOW_DAYS || !qualifiesForHardUnlockV3(latest)) continue;
+      const bucket = key(plan.topic, pattern);
+      if (!mediums.has(bucket)) mediums.set(bucket, new Set());
+      mediums.get(bucket).add(candidateSlug(plan));
+    }
+    evidence.transferBySlug = bySlug;
+    for (const candidate of candidates) {
+      const plan = findCatalogMatch(candidate, catalog);
+      const pattern = practicePatterns?.describe(plan);
+      candidate.transferPattern = pattern;
+      if (candidate.v4Overflow && pattern?.canUnlock && candidate.difficulty === "Hard") {
+        candidate.transferReady = (mediums.get(key(candidate.topic, pattern))?.size || 0) >= V2_HARD_MEDIUM_GATE;
+      }
+    }
+  }
+
   function recommendNextRepV4(input = {}) {
     const state = normalizeState(input.state);
     const { today, now } = resolveClock(input);
@@ -2191,11 +2248,19 @@
     const hasPremium = v4HasPremium(state);
     const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(overflow, scopedProblems, excluded, hasPremium)] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
+    addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
-    const tooEasyId = String(input.tooEasyProblemId || "");
-    const tooEasyPick = tooEasyId
-      ? allCandidates.find((candidate) => String(candidate.id) === tooEasyId || `planned-${candidate.slug}` === tooEasyId || candidate.slug === tooEasyId)
-      : null;
+    // Excluded overflow titles are absent from pickCatalog. Resolve their
+    // skill from the full catalog before applying one-turn feedback.
+    function feedbackPick(id) {
+      if (!id) return null;
+      const slug = String(id).replace(/^planned-/, "");
+      const existing = allCandidates.find((item) => String(item.id) === String(id) || item.slug === slug);
+      if (existing) return existing;
+      const plan = catalog.find((item) => candidateSlug(item) === slug);
+      return plan ? { skillId: skillIdFor(plan.topic), difficulty: plan.difficulty } : null;
+    }
+    const tooEasyPick = feedbackPick(input.tooEasyProblemId);
     const tooEasy = tooEasyPick ? { skillId: tooEasyPick.skillId, difficulty: tooEasyPick.difficulty } : null;
     // Long checks that were already overdue at launch are spread out at no more than ~1.5 a day.
     const launchDate = input.v4LaunchDate ?? V4_LAUNCH_DATE;
@@ -2219,7 +2284,18 @@
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
     const pinnedPool = input.resumingAttempt ? considered.filter((candidate) => candidate.taskType) : candidates;
     const pinnedWinner = findPinnedCandidate(pinnedPool, pinnedProblemId, V4_ALGORITHM_VERSION, today);
-    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(candidates, evidence, topics, tooEasy);
+    let pool = candidates;
+    const skippedSkill = feedbackPick(input.rotateAwayFromProblemId)?.skillId;
+    if (skippedSkill) {
+      const otherTopics = pool.filter((item) => item.skillId !== skippedSkill);
+      if (otherTopics.length) pool = otherTopics;
+    }
+    if (input.afterConsecutiveRepairSkips) {
+      const alternatives = pool.filter((item) => !item.stubborn && item.v4Lane !== "repair" &&
+        (item.v4Lane !== "fresh" || item.difficulty !== "Hard"));
+      if (alternatives.length) pool = alternatives;
+    }
+    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy);
     const winner = selection.candidate;
 
     if (!winner) {
@@ -2250,7 +2326,7 @@
     }
 
     const recommendationId = buildRecommendationIdFor(V4_ALGORITHM_VERSION, today, winner);
-    const ranked = [winner, ...candidates.filter((candidate) => candidate !== winner)];
+    const ranked = [winner, ...pool.filter((candidate) => candidate !== winner)];
     const topic = topics.get(winner.skillId) || null;
     return {
       algorithmVersion: V4_ALGORITHM_VERSION,
@@ -2271,13 +2347,20 @@
         taskType: winner.taskType,
         lane: winner.lane,
         v4Lane: winner.v4Lane,
+        transferPattern: winner.transferPattern || null,
         problemKind: winner.kind,
         topic: topic ? { id: winner.skillId, stage: topic.stage, dueDate: topic.dueDate, overdueRatio: topic.overdueRatio } : { id: winner.skillId, stage: 0, started: false },
         experience: winner.experience,
         primarySkillIds: [winner.skillId],
         patternId: winner.patternId,
         goalContext: winner.goalContext || null,
-        reasonCodes: [...winner.reasonCodes, `v4-${winner.v4Lane}`, ...(winner.v4Overflow ? ["v4-overflow"] : []), ...(selection.reason ? [selection.reason] : [])],
+        reasonCodes: [
+          ...winner.reasonCodes, `v4-${winner.v4Lane}`,
+          ...(selection.matchedPattern ? ["matched-technique"] : []),
+          ...(skippedSkill && !pinnedWinner ? [winner.skillId === skippedSkill ? "only-topic-available" : "topic-rotated"] : []),
+          ...(winner.v4Overflow ? ["v4-overflow"] : []),
+          ...(selection.reason ? [selection.reason] : []),
+        ],
         score: winner.score,
         scoreComponents: winner.scoreComponents,
         rationale: winner.v4Lane === "repair" && winner.lastAttempt

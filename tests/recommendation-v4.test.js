@@ -57,7 +57,7 @@ function recommend(problems) {
 
 test("problem kinds cover the NeetCode 250 with the four kinds", () => {
   const kinds = Object.values(ProblemKinds.BY_SLUG);
-  assert.equal(kinds.length, 250);
+  for (const plan of CATALOG.filter((item) => !item.extended)) assert.ok(ProblemKinds.BY_SLUG[plan.slug], plan.slug);
   assert.ok(kinds.every((kind) => ProblemKinds.KINDS.includes(kind)));
   assert.equal(ProblemKinds.kindFor("reverse-linked-list"), "drill");
   assert.equal(ProblemKinds.kindFor("not-a-catalog-problem"), "pattern");
@@ -472,4 +472,75 @@ test("v4DueDates gives each started problem the date Auto uses", () => {
   assert.equal(dates["reorder-list"].lane, "long");
   assert.equal(dates["valid-palindrome"].retired, true);
   assert.equal(dates["two-sum"], undefined);
+});
+
+test("requesting a new topic with one available topic falls back, and two repair skips escape to fresh practice", () => {
+  const input = {
+    catalog: CATALOG.filter((plan) => ["two-sum", "group-anagrams"].includes(plan.slug)),
+    today: TODAY, now: NOW, studyListScope: "auto", state: { problems: [] },
+    skippedProblemIds: ["planned-two-sum"], rotateAwayFromProblemId: "planned-two-sum",
+  };
+  const fallback = engine.recommendNextRepV4(input);
+  assert.equal(fallback.public.problemId, "planned-group-anagrams");
+  assert.ok(fallback.private.reasonCodes.includes("only-topic-available"));
+  const missed = problem("group-anagrams", [grade(daysBefore(3), "red", { blocker: "implementation" })]);
+  const rotation = { ...input, catalog: CATALOG, state: { problems: [missed] }, rotateAwayFromProblemId: "" };
+  assert.equal(engine.recommendNextRepV4(rotation).private.v4Lane, "repair");
+  assert.equal(engine.recommendNextRepV4({ ...rotation, afterConsecutiveRepairSkips: true }).private.v4Lane, "fresh");
+});
+
+test("v4 excludes an active familiar deferral from due dates and workload, and revocation restores both", () => {
+  const deferred = { kind: "familiarity", date: daysBefore(1), eligibleAgainAt: "2026-12-09" };
+  const missed = problem("group-anagrams", [grade(daysBefore(5), "red", { blocker: "implementation" }), deferred]);
+  const input = { today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "auto", minProblems: 0, state: { problems: [missed] } };
+  assert.equal(engine.v4DueDates(input)[missed.id].dueDate, "2026-12-09");
+  assert.equal(engine.v4PlanSummary(input).dueToday, 0);
+  assert.notEqual(engine.recommendNextRepV4(input).public.problemId, missed.id);
+  deferred.revokedAt = NOW;
+  assert.equal(engine.v4DueDates(input)[missed.id].dueDate, daysBefore(4));
+  assert.equal(engine.v4PlanSummary(input).dueToday, 1);
+  assert.equal(engine.recommendNextRepV4(input).public.problemId, missed.id);
+});
+
+test("a drill with a missing baseline date uses the same fallback in Library and Auto", () => {
+  const drill = problem("reverse-linked-list", [grade(daysBefore(5), "red")]);
+  const input = { today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "auto", state: { problems: [drill] } };
+  assert.equal(engine.v4DueDates(input)[drill.id].dueDate, daysBefore(5));
+  assert.equal(engine.recommendNextRepV4(input).public.problemId, drill.id);
+  drill.reviewHistory[0].nextReview = "2026-12-09";
+  assert.equal(engine.v4DueDates(input)[drill.id].dueDate, "2026-12-09");
+  assert.notEqual(engine.recommendNextRepV4(input).public.problemId, drill.id);
+});
+
+test("saved approach goal appears on the due date even for an otherwise retired Easy", () => {
+  const solved = problem("two-sum", [grade(daysBefore(8), "green")]);
+  const goal = { id: "goal", problemId: solved.id, status: "active", goalType: "optimize", dueDate: TODAY };
+  const input = { today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "auto", state: { problems: [solved], practiceGoals: [goal] } };
+  assert.equal(engine.v4DueDates(input)[solved.id].lane, "goal");
+  assert.equal(engine.recommendNextRepV4(input).public.goalTarget.id, goal.id);
+});
+
+test("v4 favors matching techniques and never exposes them on Ready", () => {
+  for (const [slug, pattern] of [["accounts-merge", "union-find"], ["jump-game", "reachability"], ["search-in-rotated-sorted-array-ii", "rotated-search"]]) {
+    const result = recommend([problem(slug, [grade(daysBefore(2), "red", { blocker: "wrong-approach" })])]);
+    assert.equal(result.private.transferPattern.id, pattern);
+    assert.ok(result.private.reasonCodes.includes("matched-technique"));
+    assert.equal(result.public.transferPattern, undefined);
+    assert.notEqual(result.public.problemId, slug);
+  }
+});
+
+test("a free overflow Hard requires two distinct recent independent matching Mediums", () => {
+  const plans = ["accounts-merge", "redundant-connection", "making-a-large-island"].map(planned);
+  const run = (second) => engine.recommendNextRepV4({
+    today: TODAY, now: NOW, catalog: plans, studyListScope: "auto",
+    state: { problems: [
+      problem("accounts-merge", [grade(daysBefore(5), "green"), grade(daysBefore(4), "green")]),
+      problem("redundant-connection", [second]),
+    ] },
+  });
+  assert.equal(run(grade(daysBefore(3), "green")).public.problemId, "planned-making-a-large-island");
+  for (const attempt of [grade(daysBefore(3), "green", { assistance: "hint" }), grade(daysBefore(3), "green", { solutionQuality: "brute-force" }), grade(daysBefore(181), "green")]) {
+    assert.notEqual(run(attempt).public?.problemId, "planned-making-a-large-island");
+  }
 });

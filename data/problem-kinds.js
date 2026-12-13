@@ -1,4 +1,4 @@
-// Practice kind for each NeetCode 250 problem (v4 recommendations).
+// Practice kind for NeetCode 250 and curated extensions (v4 recommendations).
 // drill: re-solve the same problem on a spaced schedule (reusable building block).
 // trick: one problem-specific insight.
 // pattern: practiced through fresh problems in the same topic.
@@ -266,6 +266,34 @@
     "add-binary": "basic",
     "bitwise-and-of-numbers-range": "trick",
     "minimum-array-end": "trick",
+    // Extended catalog.
+    "find-first-and-last-position-of-element-in-sorted-array": "pattern",
+    "next-permutation": "trick",
+    "move-zeroes": "basic",
+    "lowest-common-ancestor-of-a-binary-tree": "pattern",
+    "palindrome-linked-list": "pattern",
+    "symmetric-tree": "pattern",
+    "intersection-of-two-linked-lists": "trick",
+    "palindrome-number": "trick",
+    "linked-list-cycle-ii": "pattern",
+    "pascals-triangle": "basic",
+    "find-peak-element": "pattern",
+    "flatten-binary-tree-to-linked-list": "pattern",
+    "longest-valid-parentheses": "pattern",
+    "middle-of-the-linked-list": "basic",
+    "find-all-anagrams-in-a-string": "pattern",
+    "swap-nodes-in-pairs": "drill",
+    "single-element-in-a-sorted-array": "trick",
+    "search-a-2d-matrix-ii": "pattern",
+    "sort-list": "pattern",
+    "all-nodes-distance-k-in-binary-tree": "pattern",
+    "binary-tree-zigzag-level-order-traversal": "pattern",
+    "maximal-rectangle": "pattern",
+    "convert-sorted-array-to-binary-search-tree": "pattern",
+    "path-sum-iii": "pattern",
+    "3sum-closest": "pattern",
+    "integer-to-english-words": "trick",
+    "fizz-buzz": "basic",
   });
   function kindFor(slug) {
     return BY_SLUG[String(slug || "").toLowerCase()] || "pattern";
