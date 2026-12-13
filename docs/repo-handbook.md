@@ -1,6 +1,6 @@
 # DSA Tracker repository handbook
 
-Verified December 9, 2026 (Eastern time). Production serves the **Library search update** from commit `45103cd`, Railway deployment `26271278-ea33-41be-b164-88221942b46f`. This handbook describes the running website, the source it shares with QA, and the separate Chrome extension release.
+Updated December 13, 2026 (Eastern time). The recommendation changes build on website revision `6217418`. Verify the running release and flags in `/api/env` before troubleshooting. The website and Chrome extension ship separately.
 
 ## Start here
 
@@ -30,7 +30,7 @@ The website uses plain JavaScript, HTML, and CSS. Express serves the application
 | Area | How it works |
 | --- | --- |
 | **Practice** | Shows one next rep. The flow is **Ready → Solve → Grade → Reflect → Done**. A live rep can capture elapsed time, pick-fit feedback, energy, and an optional approach recall goal. |
-| **Library** | Opens with all 250 NeetCode titles. Existing tracker attempts and imported history attach to the matching catalog row. An untouched title shows **Unseen**. The catalog is displayed from shared metadata, so opening the Library does not create 250 practice records per user. |
+| **Library** | Opens with all 250 NeetCode titles. All LeetCode expands to the larger catalog subject to Premium visibility. Existing tracker attempts and imported history attach to the matching catalog row. An untouched title shows **Unseen**. The catalog is displayed from shared metadata, so opening the Library does not create 250 practice records per user. |
 | **Log past attempt** | Available directly from a catalog row. Choose the original date and outcome. Duration, approach details, and notes can be entered when known. A new tracker problem record and its first attempt are saved together. Browsing or canceling the form leaves no empty record behind. Finish or cancel an active rep to log separate history for that same title. |
 | **Problem details** | Shows dated History and saved approaches and goals. Catalog metadata is locked for canonical problems. Existing personal notes remain editable. |
 | **Memory** | Summarizes dated graded practice, topic evidence, review status, and study-list progress. |
@@ -54,7 +54,7 @@ In schema and export code, `sessions` is the historical name for activity rows. 
 
 ## Recommendations and review evidence
 
-- **Engine** — `readiness-v3.0` is a deterministic policy in [recommendation-engine.js](../recommendation-engine.js). It selects among eligible repair, recall, and new or transfer reps using graded history, topic and pattern evidence, review dates, recent practice, and scope.
+- **Engine** — `readiness-v4.0` is a deterministic policy in [recommendation-engine.js](../recommendation-engine.js). It combines topic practice with scheduled check-ins, repairs and approach goals. The practice workflow is still called V2. Storage uses schema v5. These versions change independently.
 - **Auto** — The default scope draws from the shared catalog. It prefers foundational lists for new practice and can use NeetCode 150 and 250 as the learner's evidence and available candidates change. Fixed scopes are also available.
 - **After a grade** — Green adds independent evidence when applicable and schedules recall. Yellow and red can make the title a repair candidate when due. Approach quality, cooldowns, prerequisites, active goals, and familiarity can affect eligibility.
 - **After a backfill** — The selected attempt date drives the history and schedule. Saving can rerank an idle Ready card using the new evidence. A past attempt may already be due when it is added today.
@@ -62,12 +62,21 @@ In schema and export code, `sessions` is the historical name for activity rows. 
 
 LeetCode submission history is separate context in the Library. Graded tracker reps and manual backfills supply the recommendation evidence.
 
+### V4 changes in this branch
+
+- **Different topic** applies to the next pick across repairs, reviews and fresh work. If all eligible alternatives belong to the same topic, show an explanation. Preserve a rep already in progress.
+- **Review dates** come from `v4DueDates` for completion, Library, details and workload. Older `nextReview` values still matter for missed drills, persistent misses and the older policies. A past grade in History is evidence of what happened on that date.
+- **Follow-ups** use [practice-patterns.js](../data/practice-patterns.js). After a conceptual miss, prefer another eligible title in the same topic and technique at comparable difficulty. A missed Hard may step down to Medium. The initial card hides the pattern. A distinct transfer gate for extended Hards looks for two different matching Mediums with recent independent results within 180 days. Only a limited set of named pattern families qualifies. Topic-only fallback never satisfies this gate.
+- **Coverage** spans 3,720 titles. For 277 problems, the selected primary technique has a corresponding practice kind and approach ladder. Another 3,096 have tag-derived labels and 347 have only a topic. For each additional curated slug, update the pattern, [kind](../data/problem-kinds.js) and [approach presets](../data/approach-ladders.js) together. Never infer the user's actual solution or its complexity from topic tags.
+
+Run `node tools/audit-practice-patterns.js --gaps` to list missing fields in JSON, free problems first. Run `node tools/audit-practice-patterns.js` to simulate a single conceptual miss on each free non-drill NC250 problem. A trusted earlier checkout's recommendation-engine.js can be supplied as an argument for comparison. In this fixture, the deployed and proposed policies picked the same topic in 189 of 189 cases. The same technique rose from 48 to 126 cases, and from 45 to 124 of 124 cases with a comparable free core alternative. This measures selection against our own taxonomy. Measure independent follow-up solves and later retention separately.
+
 ### Debug a recommendation
 
 1. Capture the expected title, actual title, date and timezone, study scope, and workflow phase. Also record whether the title was skipped, marked familiar, or already left in Ready yesterday.
 2. Check the title's **History** and exact-title review date. A future review, recent graded attempt, familiarity deferral, or a Hard acquisition gate can make a title ineligible. An import with an Accepted result is still import context.
 3. Reproduce with a synthetic or sanitized export and a fixed date. Check the chosen title's lane and `reasonCodes` in the replay output. Inspect `scoreComponents` in the engine when you need to explain a ranking decision. Separate eligibility from ranking. A valid title can still lose to another eligible title.
-4. Use the [recommendation tests](../tests/recommendation-v3.test.js) for policy changes and the [Practice browser tests](../tests/browser/practice.spec.js) when a saved queue, skip, or refresh is involved.
+4. Use the [recommendation tests](../tests/recommendation-v4.test.js) for policy changes and the [Practice browser tests](../tests/browser/practice.spec.js) when a saved queue, skip, or refresh is involved.
 
 ```bash
 REPLAY_STATE=data/fixtures/qa-state.json \
@@ -75,7 +84,7 @@ REPLAY_STATE=data/fixtures/qa-state.json \
   npm run simulate:recommendations
 ```
 
-The [replay tool](../tools/recommendation-replay.js) reports policy traces and counts such as topic repeats, exact repeats, difficulty mix, and novelty. It compares the original policy, V2, and V3 on simulated reps. Use a specific input file so the result is reproducible. A replay compares policy behavior. Real learning outcomes require real follow-up evidence.
+The older [replay tool](../tools/recommendation-replay.js) reports policy traces and counts such as topic repeats, exact repeats, difficulty mix, and novelty. It compares the original policy, V2, and V3 on simulated reps. Use a specific input file so the result is reproducible. A replay compares policy behavior. Real learning outcomes require real follow-up evidence.
 
 ## Source map
 
@@ -116,7 +125,7 @@ An older deployment artifact, a per-user backup, and a whole-volume database sna
 
 The extension reads the visible Progress page in the user's signed-in LeetCode tab, including expanded submission lists and pagination. LeetCode controls that sign-in. The tracker uses its own Google sign-in. The extension requests temporary access to the selected tab and keeps the scan in Chrome storage until the user reviews and saves it on the tracker website. Submitted code and LeetCode credentials are outside the import payload.
 
-The work-in-progress **0.4.5** package reads LeetCode’s submission list from the signed-in Progress tab ([submission-api.js](../extension/leetcode-history/submission-api.js)). Each row keeps the LeetCode submission ID, exact time, local date, result, and language, and rescans match by ID. If the list request fails, the scan falls back to reading Progress pages, which give dates and results without IDs. The Library groups submissions by date and shows missing verdicts as **Result unavailable**. The submission list is an unpublished LeetCode API, so a change on their side sends scans to the slower Progress fallback. A December 10, 2026 test read 1,103 submissions across 181 problems in about 11 seconds. The website release above was built with the **0.4.4** extension package. Hosted import is currently **off** in production. The **0.4.5** Chrome Web Store update and enabling hosted import are separate release actions.
+The **0.4.5** package reads LeetCode’s submission list from the signed-in Progress tab ([submission-api.js](../extension/leetcode-history/submission-api.js)). Each row keeps the LeetCode submission ID, exact time, local date, result, and language, and rescans match by ID. If the list request fails, the scan falls back to reading Progress pages, which give dates and results without IDs. The Library groups submissions by date and shows missing verdicts as **Result unavailable**. The submission list is an unpublished LeetCode API, so a change on their side sends scans to the slower Progress fallback. A December 10, 2026 test read 1,103 submissions across 181 problems in about 11 seconds. Hosted import is currently **off** in production. The **0.4.5** Chrome Web Store update and enabling hosted import are separate release actions.
 
 - [LeetCode Progress](https://leetcode.com/progress/)
 - [Chrome Web Store listing](https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige)
@@ -148,10 +157,10 @@ Use Node.js 22.13 or newer. Run `npm start` for local mode. The release check ru
 | Change | Fastest relevant check |
 | --- | --- |
 | Catalog, aliases, or state normalization | `node --test tests/catalog-memberships.test.js tests/state-v5-migration.test.js` |
-| Recommendation or grade behavior | `node --test tests/recommendation-v3.test.js tests/practice-v2-workflow.test.js` |
+| Recommendation or grade behavior | `node --test tests/recommendation-v4.test.js tests/leetcode-catalog.test.js tests/practice-v2-workflow.test.js` |
 | Library, past attempts, or saved history | `npx playwright test tests/browser/evidence-consistency.spec.js tests/browser/problem-details.spec.js` |
 | Hosted accounts, stale writes, or startup | `npx playwright test tests/browser/client-boundaries.spec.js tests/browser/hosted-practice.spec.js` |
-| Chrome extension | `npm run package:extension`, then `npx playwright test tests/browser/extension-import.spec.js` |
+| Chrome extension | `npm run package:extension`, then `npx playwright test tests/browser/extension-*.spec.js` |
 
 For a Library or Practice release, also smoke-test the first session on a fresh account and a returning account. On Library load, expect 250 unique catalog rows, zero synthetic attempts, and existing attempts attached to their titles. Log and reload a first attempt in QA. Check that canceling leaves no record, a failed save preserves the form, and retrying creates one attempt. Use a narrow viewport for the Library and backfill dialog.
 
@@ -165,22 +174,28 @@ For a Library or Practice release, also smoke-test the first session on a fresh 
 | Connected source | `shab95/leetcode-tracker`, branch `codex-private-beta-cloud-sync` |
 | Persistent storage | Railway volume mounted at `/data`; the configured `SQLITE_PATH` must point inside it |
 | Public origin | `https://leetcode-tracker-production-4cb5.up.railway.app` |
-| Health check | `GET /api/health`, configured in [railway.json](../railway.json) |
+| Health check | `GET /api/health`, 300-second timeout |
 
 Railway holds `AUTH_REQUIRED`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`, `SESSION_SECRET`, `ALLOWED_EMAILS`, and `SQLITE_PATH`. Optional variables control the feature flags and Web Push. Keep actual credentials, invite lists, database files, and Railway authentication material out of Git.
+
+### Railway configuration migration
+
+[.railway/railway.ts](../.railway/railway.ts) keeps QA on `qa` with its own 5,000 MB volume, production on `codex-private-beta-cloud-sync` with its 500 MB volume, and both mounted at `/data`. Variables stay managed outside the file. This migration changes deployment configuration only. It does not copy or upgrade SQLite.
+
+Preview `railway config plan --environment qa` and `railway config plan --environment production` separately. The reviewed initial changes are the start command, health path and timeout only. Stop for any unexpected volume removal, branch, region or secret change. Apply the approved plan to QA first. Check deployment success, health, flags and a signed-in read before production. Both environments passed deployment and health checks on December 13 before removal of the legacy railway.json.
 
 ### Feature switches
 
 | Area | What to check |
 | --- | --- |
-| Practice and recommendation policy | `FEATURE_PRACTICE_V2` selects the workflow. `FEATURE_RECOMMENDATION_V3` selects the normal policy, with V2.2 and V2 controlled by their own flags. Check `/api/env` before debugging a behavior difference between QA and production. |
+| Practice and recommendation policy | `FEATURE_PRACTICE_V2` selects the workflow. `FEATURE_RECOMMENDATION_V4` selects v4. V3, V2.2 and V2 have separate fallback flags. Check `/api/env` before debugging a behavior difference between QA and production. |
 | LeetCode | `FEATURE_LEETCODE_IMPORT` controls hosted import access. `FEATURE_LEETCODE_IMPORT_WEB_STORE` selects the installation link in the guide. A local ZIP, a published store version, and an enabled import flow are distinct release states. |
 | Reminders | `FEATURE_PHONE_REMINDERS` and valid VAPID configuration are both needed. Test on staging with an opted-in browser. |
 | Optional panels | Friend Pulse and Recovery Lane each have their own feature switch. |
 
-The verified production snapshot has adaptive Practice and V3 enabled. Hosted import, phone reminders, Friend Pulse, and Recovery Lane are off. Use the live endpoint for later checks.
+The December 13, 2026 production snapshot had adaptive Practice and v4 enabled. Hosted import was off in production and enabled in QA.
 
-### How the latest website release was shipped
+### Historical deployment example from December 9
 
 1. Isolate the intended changes in a clean checkout and confirm the diff. This release combined the full catalog Library, direct backfill, and alias fixes. The separate importer work remained in the development checkout.
 2. Add a unique entry to [release-notes.js](../release-notes.js). Returning users see **What’s new** on Practice when they are between reps. The changelog page keeps the older entries.
@@ -205,7 +220,7 @@ Use [hosting and recovery](online-hosting-plan.md) for configuration, backups, a
 
 - **Website** — Verify the clean checkout, release notes, and expected feature flags. Record the commit and Railway deployment ID. A successful health check confirms the service responds. Follow it with signed-in reads and a UI check of the feature being released.
 - **Extension** — Match the manifest, versioned ZIP, server download link, and intended Chrome Web Store version. Verify the bundled artifact against the repository source. Treat store review, publication, and hosted enablement as separate checks. Use an installed copy of the released version for a real hosted import smoke test once the feature is enabled.
-- **Both** — Confirm which path is being released. The case above shipped the Library and alias fixes while the newer importer stayed separate.
+- **Both** — Confirm which path is being released. The December 9 release shipped the Library and alias fixes while the newer importer stayed separate.
 
 ### Quick triage
 
@@ -236,6 +251,13 @@ For a handoff, start with the shipped commit, Railway deployment ID, live change
 
 ## Next steps
 
-1. **Finish importer 0.4.5 as a separate release.** Verify the installed Chrome Web Store build on a signed-in LeetCode account. Check the full scan, account preview, hosted save, and a repeat import. Once those checks pass, enable hosted import for the beta rollout.
-2. **Observe onboarding with learners already doing LeetCode.** Watch them go from import to the first recommendation. Track whether they finish a first rep, whether they return for another, and why they skip. Use the sessions to find gaps in the import instructions and practice flow.
-3. **Evaluate import-aware recommendations in QA.** Compare the current policy with a version that can use recent imported acceptance as a signal for a recall check. Require a graded tracker attempt for independent mastery. Compare both policies on the same histories and review the picks side by side before changing production.
+1. Before enabling imports, test a signed-in QA import, an unchanged rescan, a new submission and a truncated rescan. Check that the previously saved rows survive and that recommendations stay the same. Keep the production flag off until a separate rollout decision.
+2. Check pattern follow-ups on varied histories including skips, mixed topics, sparse practice and return after a break. Track skips separately from wrong attempts. Compare unassisted solves on new titles and delayed check-ins, accounting for who returned to practice.
+3. Prioritize the next metadata batches using the gap report and actual eligible picks. Verify each approach, complexity and practice kind against the problem's constraints.
+4. If building an optional live companion, start with user-initiated submission sync and a quick self-assessment. Keep the extension source public. Any future code analysis needs an explicit opt-in, a preview of the selected code, and an independent retention policy. Keep service keys on the backend. The current extension has no background coaching or AI integration.
+
+### Proposed reconciliation before enabling imports
+
+Keep tracker attempts and external submissions as separate records. Match submissions by LeetCode identity and submission ID. For each canonical problem, associate multiple submissions with one tracker attempt only where the account and attempt window agree and the assignment is unambiguous. A matching date alone is insufficient. Preserve the user's grade and notes. Never count the linked submissions as additional reps. Re-evaluate links after a backfill or correction. Keep ambiguous matches out of scoring pending review and allow unlinking.
+
+For recent unmatched activity, offer a single optional reflection for each plausible practice episode. Grouping should be a derived view over the submissions. Preserve the original events. A confirmed reflection becomes one linked tracker attempt. For a new account, use breadth and recency of past acceptances to suggest a diagnostic problem in a familiar topic. Require independent evidence before awarding mastery. These rules are proposed and have no effect on the current engine.
