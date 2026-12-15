@@ -380,6 +380,9 @@ const els = {
   practiceV2BackGradeBtn: document.querySelector("#practiceV2BackGradeBtn"),
   practiceV2CompleteTitle: document.querySelector("#practiceV2CompleteTitle"),
   practiceV2CompleteSummary: document.querySelector("#practiceV2CompleteSummary"),
+  practiceV2CompleteKicker: document.querySelector("#practiceV2CompleteKicker"),
+  practiceV2CompleteEvidenceLabel: document.querySelector("#practiceV2CompleteEvidenceLabel"),
+  practiceV2CompleteReviewLabel: document.querySelector("#practiceV2CompleteReviewLabel"),
   practiceV2CompleteSkill: document.querySelector("#practiceV2CompleteSkill"),
   practiceV2CompleteEvidence: document.querySelector("#practiceV2CompleteEvidence"),
   practiceV2CompleteReview: document.querySelector("#practiceV2CompleteReview"),
@@ -6279,6 +6282,7 @@ async function savePracticeV2Rep(event) {
     title: savedProblem?.title || recommendation.public.title,
     topic: savedProblem?.topic || "General",
     grade: practiceV2Runtime.provisionalGrade,
+    assistance: savedEntry?.assistance || "",
     recommendationRationale: recommendation.private.rationale,
     nextReview: savedEntry?.nextReview || savedProblem?.nextReview || "",
     scheduleReason: gradeResult.preserveBaselineForGoal
@@ -6333,6 +6337,15 @@ function renderPracticeV2Completion() {
   els.practiceV2CompleteEvidence.textContent = PRACTICE_V2_WORKFLOW.completionPlanUpdate(completion);
   const dates = currentV4DueDates();
   const review = dates && v4ReviewSummary({ id: completion.problemId }, dates);
+  const v4Copy = dates && dates !== V4_SCHEDULE_UNAVAILABLE ? v4CompletionCopy(completion, dates[completion.problemId]) : null;
+  if (els.practiceV2CompleteKicker) els.practiceV2CompleteKicker.textContent = v4Copy ? "Rep saved" : "Evidence captured";
+  if (els.practiceV2CompleteEvidenceLabel) els.practiceV2CompleteEvidenceLabel.textContent = v4Copy ? "What happens next" : "Plan update";
+  if (els.practiceV2CompleteReviewLabel) els.practiceV2CompleteReviewLabel.textContent = v4Copy ? "This problem" : "Exact-title review";
+  if (v4Copy) {
+    els.practiceV2CompleteTitle.textContent = v4Copy.title;
+    els.practiceV2CompleteSummary.textContent = v4Copy.summary;
+    els.practiceV2CompleteEvidence.textContent = v4Copy.next;
+  }
   els.practiceV2CompleteReview.textContent = review
     ? [review.label, review.detail].filter(Boolean).join(" · ")
     : completion.nextReview
@@ -7251,6 +7264,38 @@ function v4ReviewSummary(problem, dates = currentV4DueDates()) {
     return { label: "Due for review", detail: late > 0 ? `Since ${formatDate(entry.dueDate)}` : "Today" };
   }
   return { label: "Scheduled", detail: `Comes back ${formatDate(entry.dueDate)}` };
+}
+
+// Done screen wording for v4: what was saved and when this problem returns, by its v4 lane.
+function v4CompletionCopy(completion, entry) {
+  const independent = completion.grade === "green" && !["hint", "solution", "editorial", "person", "ai"].includes(String(completion.assistance || "none"));
+  const bruteForce = completion.approachTier === "brute-force" || completion.solutionQuality === "brute-force";
+  const title = completion.grade === "red"
+    ? "Missed this time."
+    : completion.grade === "yellow"
+    ? "Partly solved."
+    : !independent
+    ? "Solved with help."
+    : bruteForce
+    ? "Solved with brute force."
+    : "Solved on your own.";
+  const summary = completion.grade === "red" || completion.grade === "yellow"
+    ? "A miss tells the plan what to work on. It doesn't count against you."
+    : !independent || bruteForce
+    ? "Saved. It counts as solved, but not yet cleanly."
+    : "Clean solve saved.";
+  const when = entry?.dueDate ? formatDate(entry.dueDate) : "";
+  const weeks = entry?.dueDate ? Math.round(Math.max(0, -getDaysOverdue(entry.dueDate)) / 7) : 0;
+  const gap = weeks >= 8 ? `about ${Math.round(weeks / 4.3)} months` : weeks >= 2 ? `about ${weeks} weeks` : "";
+  let next;
+  if (!entry?.dueDate) next = "Your next rep will be picked from your plan.";
+  else if (entry.retired) next = "A clean Easy, so it won't come back on a timer. Your next reps go to new problems.";
+  else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${when}.`;
+  else if (entry.lane === "long") next = `It comes back for a check-in on ${when}${gap ? `, ${gap} from now` : ""}. Until then you'll get new problems in this topic.`;
+  else if (entry.lane === "drill") next = `A building-block problem you've missed before, so it comes back on ${when} to lock it in. One clean solve a week or more after the miss moves it to check-ins every few months.`;
+  else if (entry.lane === "stubborn") next = `This one has beaten you more than once, so it comes back on ${when}. A clean solve a week or more after the last miss clears it.`;
+  else next = `You'll redo this problem on ${when}. Before then, the plan may give you a related problem in this topic.`;
+  return { title, summary, next };
 }
 
 function evidenceFilterMatches(evidence, filter) {

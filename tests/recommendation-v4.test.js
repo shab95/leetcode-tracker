@@ -83,10 +83,23 @@ test("an overdue topic is served through an unseen problem in that topic", () =>
 
 test("a drill that has gone wrong before comes back when due", () => {
   const result = recommend([
-    problem("reverse-linked-list", [grade("2026-11-01", "red"), grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
+    problem("reverse-linked-list", [grade("2026-11-17", "red"), grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
   ]);
   assert.equal(result.public.problemId, "reverse-linked-list");
   assert.equal(result.private.v4Lane, "drill");
+});
+
+test("a clean drill solve a week or more after the miss moves it to long check-ins", () => {
+  const drill = problem("reverse-linked-list", [grade("2026-09-07", "red"), grade("2026-12-01", "green")], { stage: 1, nextReview: "2026-12-04" });
+  const input = { today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "auto", state: { problems: [drill] } };
+  const entry = engine.v4DueDates(input)[drill.id];
+  assert.equal(entry.lane, "long");
+  assert.equal(entry.dueDate, "2027-01-30");
+  // A redo inside the week keeps the short drill schedule.
+  const early = problem("reverse-linked-list", [grade("2026-11-28", "red"), grade("2026-12-01", "green")], { stage: 1, nextReview: "2026-12-04" });
+  const earlyEntry = engine.v4DueDates({ ...input, state: { problems: [early] } })[early.id];
+  assert.equal(earlyEntry.lane, "drill");
+  assert.equal(earlyEntry.dueDate, "2026-12-04");
 });
 
 test("a drill that has never gone wrong is not scheduled", () => {

@@ -1755,7 +1755,7 @@
     const next = { ...candidate, kind, scoreComponents: { ...candidate.scoreComponents } };
     const stubborn = v4IsStubborn(candidate.problem, today);
     next.stubborn = stubborn;
-    // Drills that have never gone wrong follow the same long checks as any clean solve.
+    // Drills with no uncleared miss follow the same long checks as any clean solve.
     const followsProblemSchedule = kind !== "drill" || !v4HasStruggled(candidate.problem, today);
     if (followsProblemSchedule && !stubborn && !candidate.unseen && !candidate.goalContext && !candidate.futureOnly) {
       const schedule = v4ReviewPlan(candidate, today, { launchDate, spreadDays });
@@ -1913,8 +1913,15 @@
     return candidates.filter((item) => !(item.v4Lane === "fresh" && item.v4Overflow && coreFreshTopics.has(item.skillId)));
   }
 
+  // A drill stays on its short exact-problem schedule after a miss, until one clean solve at least
+  // a week after the last miss clears it. Then it joins the long check-ins like any clean solve.
   function v4HasStruggled(problem = {}, today = "") {
-    return properAttempts(problem, { throughDate: today }).some((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
+    const attempts = properAttempts(problem, { throughDate: today });
+    const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
+    if (lastMissIndex < 0) return false;
+    const lastMissDate = attempts[lastMissIndex].date;
+    return !attempts.slice(lastMissIndex + 1)
+      .some((attempt) => v4IsCleanSolve(attempt) && dateDiffDays(lastMissDate, attempt.date) >= V4_STUBBORN_SPACING_DAYS);
   }
 
   // Missed two or more times, and not yet solved cleanly at least a week after the last miss.
