@@ -6029,7 +6029,7 @@ function renderPracticeV2Reflection() {
   const drafts = practiceV2Runtime.reflectionDrafts;
   const ad = practiceV2Runtime.approachDraft || {};
   const goalContext = practiceV2Runtime.recommendation?.private?.goalContext || null;
-  const labels = { red: "Could not solve", yellow: "Solved with help or heavy friction", green: "Solved independently" };
+  const labels = { red: "Could not solve", yellow: historyGradeLabel("yellow"), green: "Solved independently" };
   if (els.practiceV2SelectedGrade) {
     els.practiceV2SelectedGrade.textContent = labels[grade] || "";
     els.practiceV2SelectedGrade.dataset.grade = grade;
@@ -7263,7 +7263,7 @@ function v4ReviewSummary(problem, dates = currentV4DueDates()) {
     const late = getDaysOverdue(entry.dueDate);
     return { label: "Due for review", detail: late > 0 ? `Since ${formatDate(entry.dueDate)}` : "Today" };
   }
-  return { label: "Scheduled", detail: `Comes back ${formatDate(entry.dueDate)}` };
+  return { label: "Scheduled", detail: `Eligible from ${formatDate(entry.dueDate)}` };
 }
 
 // Done screen wording for v4: what was saved and when this problem returns, by its v4 lane.
@@ -7273,28 +7273,34 @@ function v4CompletionCopy(completion, entry) {
   const title = completion.grade === "red"
     ? "Missed this time."
     : completion.grade === "yellow"
-    ? "Partly solved."
+    ? `${historyGradeLabel("yellow")}.`
     : !independent
     ? "Solved with help."
     : bruteForce
     ? "Solved with brute force."
     : "Solved on your own.";
-  const summary = completion.grade === "red" || completion.grade === "yellow"
-    ? "A miss tells the plan what to work on. It doesn't count against you."
+  const summary = completion.grade === "yellow"
+    ? "Saved as solved. A follow-up will help you practice the part that took extra work."
+    : completion.grade === "red"
+    ? "Your attempt is saved. We’ll use it to plan your next review."
     : !independent || bruteForce
     ? "Saved. It counts as solved, but not yet cleanly."
     : "Clean solve saved.";
   const when = entry?.dueDate ? formatDate(entry.dueDate) : "";
-  const weeks = entry?.dueDate ? Math.round(Math.max(0, -getDaysOverdue(entry.dueDate)) / 7) : 0;
-  const gap = weeks >= 8 ? `about ${Math.round(weeks / 4.3)} months` : weeks >= 2 ? `about ${weeks} weeks` : "";
+  // Round the distance between local midnights so a clock change doesn't lose a day.
+  const days = entry?.dueDate ? Math.round((parseIsoDate(entry.dueDate) - dateOnly(new Date())) / 86400000) : 0;
+  const gap = days >= 56 ? `about ${Math.round(days / 30.44)} months` : days >= 14 ? `about ${Math.round(days / 7)} weeks` : "";
+  const timing = gap ? `${when} (${gap} from now)` : when;
   let next;
   if (!entry?.dueDate) next = "Your next rep will be picked from your plan.";
-  else if (entry.retired) next = "A clean Easy, so it won't come back on a timer. Your next reps go to new problems.";
-  else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${when}.`;
-  else if (entry.lane === "long") next = `It comes back for a check-in on ${when}${gap ? `, ${gap} from now` : ""}. Until then you'll get new problems in this topic.`;
-  else if (entry.lane === "drill") next = `A building-block problem you've missed before, so it comes back on ${when} to lock it in. One clean solve a week or more after the miss moves it to check-ins every few months.`;
-  else if (entry.lane === "stubborn") next = `This one has beaten you more than once, so it comes back on ${when}. A clean solve a week or more after the last miss clears it.`;
-  else next = `You'll redo this problem on ${when}. Before then, the plan may give you a related problem in this topic.`;
+  else if (entry.retired) next = "You’ve always solved this Easy independently, so it has no routine review.";
+  else if (entry.deferredUntil) next = `You marked this problem familiar. It’s eligible again from ${timing}.`;
+  else if (entry.coolingDown) next = "This problem is eligible again after the 24-hour break.";
+  else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${timing}.`;
+  else if (entry.lane === "long") next = `Eligible for a check-in from ${timing}. Your next pick depends on what else is due.`;
+  else if (entry.lane === "drill" || entry.lane === "stubborn") {
+    next = `Eligible for review from ${timing}. Solve it cleanly at least a week after your last red or yellow to move to longer check-ins.`;
+  } else next = `Eligible for review from ${timing}. You may see a related problem first.`;
   return { title, summary, next };
 }
 
@@ -8687,7 +8693,7 @@ function heldReasonLabel(entry) {
 function historyGradeLabel(grade) {
   const labels = {
     red: "Could not solve",
-    yellow: "Solved with hints / slow",
+    yellow: "Solved with help or heavy friction",
     green: "Solved cleanly",
     imported: "Imported prior attempt",
   };

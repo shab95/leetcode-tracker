@@ -102,7 +102,45 @@ test("a clean drill solve a week or more after the miss moves it to long check-i
   assert.equal(earlyEntry.dueDate, "2026-12-04");
 });
 
-test("a drill that has never gone wrong is not scheduled", () => {
+test("an early drill redo cannot count as the first long check, even after a long break", () => {
+  const drill = problem("serialize-and-deserialize-binary-tree", [
+    grade("2026-08-19", "red"), grade("2026-08-23", "green"), grade("2026-10-21", "green"),
+  ], { nextReview: "2026-10-28" });
+  const input = { catalog: CATALOG, studyListScope: "auto", state: { problems: [drill] } };
+  const on = (today) => ({ ...input, today, now: today + "T18:00:00Z" });
+  const due = (date) => engine.v4DueDates(on(date))[drill.id].dueDate;
+  assert.equal(due("2026-12-14"), "2026-12-20");
+  assert.notEqual(engine.recommendNextRepV4(on("2026-12-19")).public.problemId, drill.id);
+  assert.equal(engine.recommendNextRepV4(on("2026-12-20")).public.problemId, drill.id);
+  drill.reviewHistory.push(grade("2026-12-20", "green"));
+  assert.equal(due("2026-12-20"), "2027-04-19");
+  drill.reviewHistory.push(grade("2027-04-19", "green"));
+  assert.equal(due("2027-04-19"), "2027-12-15");
+});
+
+test("drill recovery needs a clean solve seven days from the latest red or yellow", () => {
+  for (const miss of ["red", "yellow"]) {
+    const drill = problem("redundant-connection", [
+      grade("2026-10-21", miss), grade("2026-10-22", "green"),
+      grade("2026-12-07", miss), grade("2026-12-13", "green"),
+    ], { nextReview: "2026-12-17" });
+    const entry = () => engine.v4DueDates({
+      today: "2026-12-14", now: "2026-12-14T18:00:00Z",
+      catalog: CATALOG, studyListScope: "auto", state: { problems: [drill] },
+    })[drill.id];
+    assert.equal(entry().lane, "stubborn");
+    for (const extra of [{ assistance: "hint" }, { solutionQuality: "brute-force" }]) {
+      drill.reviewHistory.push(grade("2026-12-14", "green", extra));
+      assert.equal(entry().lane, "stubborn");
+      drill.reviewHistory.pop();
+    }
+    drill.reviewHistory.push(grade("2026-12-14", "green"));
+    assert.equal(entry().lane, "long");
+    assert.equal(entry().dueDate, "2027-02-12");
+  }
+});
+
+test("a clean drill is not due on its old three-day schedule", () => {
   const result = recommend([
     problem("reverse-linked-list", [grade("2026-11-20", "green")], { stage: 1, nextReview: "2026-11-23" }),
   ]);

@@ -60,10 +60,25 @@ test("code bug: the same problem the next day, then a check-in 2 months after th
   await logRep(page, "red", { blocker: "implementation" });
   expect(await goToDay(page, 1)).toBe(first);
   await logRep(page, "green");
+  await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Eligible for a check-in from Feb 4");
+  await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 2 months");
+  await expect(page.locator("#practiceV2CompleteReview")).toContainText("Eligible from Feb 4");
   const between = await goToDay(page, 15);
   expect(between).not.toBe(first);
   await logRep(page, "green");
   expect(await goToDay(page, 61)).toBe(first);
+});
+
+test("yellow keeps its solved label and gives a review window without promising a pick", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "yellow", { blocker: "wrong-approach", assistance: "hint" });
+  await expect(page.locator("#practiceV2CompleteTitle")).toHaveText("Solved with help or heavy friction.");
+  await expect(page.locator("#practiceV2CompleteSummary")).not.toContainText(/miss|partly/i);
+  await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Eligible for review from Dec 26");
+  await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 3 weeks");
+  await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
+  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
+  await expect(page.locator("#reviewSummaryStats")).toContainText("Eligible from Dec 26");
 });
 
 test("clean solve of an Easy: retired, not back after 2 months", async ({ page }) => {

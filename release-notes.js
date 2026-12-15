@@ -1,6 +1,29 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-drill-recovery",
+    label: "Clearer review dates",
+    feature: "recommendationV4",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Practice",
+        title: "A fresh start after a tough drill",
+        description: "Solve a drill cleanly at least a week after your last red or yellow and your first long check-in is set for 60 days later. Earlier retries won’t push it out to four months. We’ve applied this to your past reps too.",
+      },
+      {
+        area: "Practice",
+        title: "Yellow still means solved",
+        description: "If you solved a problem with help or heavy friction, you’ll see that same result after you save it and in History.",
+      },
+      {
+        area: "Library",
+        title: "Know when a problem can return",
+        description: "Practice and Library show when a problem becomes eligible for review. Other problems may take priority that day.",
+      },
+    ],
+  },
+  {
     id: "2026-12-practice-follow-ups",
     label: "More control over your next rep",
     feature: "recommendationV4",

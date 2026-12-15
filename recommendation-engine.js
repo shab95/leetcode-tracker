@@ -1658,7 +1658,8 @@
     return V4_LONG_CHECK_DAYS.at(-1) * 2 ** (rung - V4_LONG_CHECK_DAYS.length + 1);
   }
 
-  // Schedule for a solved or missed non-drill problem, walked from its own history.
+  // Replay long check-ins only from a drill's first qualifying recovery. Earlier
+  // redos belong to the short schedule, even years later when replaying history.
   //   clean first solve      -> check-ins at 2 months, 4 months, 8 months, then doubling
   //                             (an Easy solved cleanly every time, drills aside, is retired)
   //   miss (code bug)        -> redo in 1 day (red) or 3 days (yellow); one clean redo clears it
@@ -1667,13 +1668,17 @@
   function v4ProblemSchedule(problem, today, { launchDate = V4_LAUNCH_DATE, spreadDays = V4_LAUNCH_SPREAD_DAYS } = {}) {
     const attempts = properAttempts(problem, { throughDate: today });
     if (!attempts.length) return null;
+    const isDrill = problemKindFor({ slug: candidateSlug(problem) || problem.id }) === "drill";
+    const recovery = isDrill ? v4Recovery(attempts) : null;
+    // v4ReviewPlan handles active drill retries. Exclude them from the launch backlog too.
+    if (recovery?.pending) return null;
     let phase = "none";
     let rung = 0;
     let resumeRung = 0;
     let lastClean = "";
     let miss = null;
 
-    for (const attempt of attempts) {
+    for (const attempt of recovery?.clearedAt != null ? attempts.slice(recovery.clearedAt) : attempts) {
       // A green with help is not a clean solve, so it is scheduled like a miss.
       const isMiss = !v4IsCleanSolve(attempt);
       const softMiss = isMiss && attempt.grade === "green";
@@ -1707,7 +1712,6 @@
     }
     // An Easy solved cleanly every time isn't worth a full re-solve later; it only returns if its
     // topic runs out of new problems.
-    const isDrill = problemKinds?.kindFor ? problemKinds.kindFor(String(problem.titleSlug || problem.slug || "")) === "drill" : false;
     if (phase === "ladder" && !isDrill && normalizeDifficulty(problem.difficulty) === "Easy" && attempts.every(v4IsCleanSolve)) {
       return { lane: "long", taskType: "retention", interval: 0, dueDate: "2099-12-31", rung, spread: false, retired: true };
     }
@@ -1913,27 +1917,32 @@
     return candidates.filter((item) => !(item.v4Lane === "fresh" && item.v4Overflow && coreFreshTopics.has(item.skillId)));
   }
 
-  // A drill stays on its short exact-problem schedule after a miss, until one clean solve at least
-  // a week after the last miss clears it. Then it joins the long check-ins like any clean solve.
-  function v4HasStruggled(problem = {}, today = "") {
-    const attempts = properAttempts(problem, { throughDate: today });
-    const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
-    if (lastMissIndex < 0) return false;
-    const lastMissDate = attempts[lastMissIndex].date;
-    return !attempts.slice(lastMissIndex + 1)
-      .some((attempt) => v4IsCleanSolve(attempt) && dateDiffDays(lastMissDate, attempt.date) >= V4_STUBBORN_SPACING_DAYS);
+  // Eligibility and long-check replay must agree on the same recovery attempt.
+  // Only a red or yellow resets the clock. An assisted green cannot clear it.
+  function v4Recovery(attempts) {
+    let misses = 0;
+    let lastMissDate = "";
+    let clearedAt = null;
+    for (const [index, attempt] of attempts.entries()) {
+      if (attempt.grade === "red" || attempt.grade === "yellow") {
+        misses += 1;
+        lastMissDate = attempt.date;
+        clearedAt = null;
+      } else if (lastMissDate && clearedAt === null && v4IsCleanSolve(attempt) &&
+          dateDiffDays(lastMissDate, attempt.date) >= V4_STUBBORN_SPACING_DAYS) {
+        clearedAt = index;
+      }
+    }
+    return { misses, clearedAt, pending: misses > 0 && clearedAt === null };
   }
 
-  // Missed two or more times, and not yet solved cleanly at least a week after the last miss.
+  function v4HasStruggled(problem = {}, today = "") {
+    return v4Recovery(properAttempts(problem, { throughDate: today })).pending;
+  }
+
   function v4IsStubborn(problem = {}, today = "") {
-    const attempts = properAttempts(problem, { throughDate: today });
-    const misses = attempts.filter((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
-    if (misses.length < V4_STUBBORN_MISSES) return false;
-    const lastMissIndex = attempts.findLastIndex((attempt) => attempt.grade === "red" || attempt.grade === "yellow");
-    // Cleared by one clean solve at least a week after the last miss.
-    const lastMissDate = attempts[lastMissIndex].date;
-    return !attempts.slice(lastMissIndex + 1)
-      .some((attempt) => v4IsCleanSolve(attempt) && dateDiffDays(lastMissDate, attempt.date) >= V4_STUBBORN_SPACING_DAYS);
+    const recovery = v4Recovery(properAttempts(problem, { throughDate: today }));
+    return recovery.pending && recovery.misses >= V4_STUBBORN_MISSES;
   }
 
   function v4LastRepKinds(evidence, count) {
