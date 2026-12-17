@@ -260,20 +260,69 @@ test("older summaries and timed records survive a rescan without becoming indivi
   assert.equal(saved.coverage, "partial");
 });
 
-test("the shared catalog deduplicates a canonical URL without sharing private activity", () => {
+function createImportTestDatabase() {
   const db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE users (id INTEGER PRIMARY KEY);
+    INSERT INTO users VALUES (1),(2);
+    CREATE TABLE tracker_state (
+      user_id INTEGER PRIMARY KEY, version INTEGER, revision INTEGER, state_json TEXT, saved_at TEXT
+    );
+    CREATE TABLE state_backups (
+      id INTEGER PRIMARY KEY, user_id INTEGER, revision INTEGER, state_json TEXT, created_at TEXT, reason TEXT
+    );
+  `);
+  DbStore.ensureNormalizedSchema(db);
+  return db;
+}
+
+test("a repeated scan keeps eight graded reps intact and the two missed titles import-only", (t) => {
+  const db = createImportTestDatabase();
+  t.after(() => db.close());
+  const catalog = loadStudyCatalog();
+  const plans = catalog.catalog.filter((plan) => !plan.premium && !plan.extended).slice(0, 10);
+  const day = (i) => `2026-12-${String(i + 1).padStart(2, "0")}`;
+  const problems = plans.slice(0, 8).map((plan, i) => ({
+    ...plan, id: plan.slug, titleSlug: plan.slug, stage: 1,
+    reviewHistory: [{
+      id: `grade-${i}`, attemptId: `attempt-${i}`, date: day(i), occurredAt: `${day(i)}T15:06:00Z`,
+      startedAt: `${day(i)}T15:00:00Z`, attemptEndedAt: `${day(i)}T15:05:00Z`,
+      grade: "green", backfilled: false, assistance: i === 0 ? "hint" : "none", solutionQuality: "expected", note: `rep ${i}`,
+    }],
+  }));
+  const save = (state) => {
+    assert.equal(DbStore.saveUserState(db, 1, state, { catalog }).status, 200);
+    return DbStore.hydrateUserState(db, 1, { catalog });
+  };
+  const pick = (state) => require("../recommendation-engine").recommendNextRepV4({
+    state, today: "2026-12-13", now: "2026-12-13T17:00:00Z", catalog: catalog.catalog, studyListScope: "auto",
+  }).public?.problemId;
+  const original = save({ ...createEmptyState(), problems });
+  const baseline = pick(original);
+  assert.ok(baseline);
+  let state = original;
+  for (const capturedAt of ["2026-12-11T17:00:00Z", "2026-12-12T17:00:00Z"]) {
+    const scan = plans.map((plan, i) => history.fromApiSubmissions(plan, [
+      apiRow(String(1000 + 2 * i), Date.parse(`${day(i)}T15:01:00Z`) / 1000, "Wrong Answer"),
+      apiRow(String(1001 + 2 * i), Date.parse(`${day(i)}T15:02:00Z`) / 1000, "Accepted"),
+    ], { capturedAt }));
+    state = save({ ...state, leetcodeImportHistory: history.mergeEntries(state.leetcodeImportHistory, scan) });
+    const ids = state.leetcodeImportHistory.flatMap((entry) => entry.submissions.map((row) => row.id));
+    assert.equal(ids.length, 20);
+    assert.equal(new Set(ids).size, 20);
+    assert.deepEqual(state.problems.map((p) => p.reviewHistory), original.problems.map((p) => p.reviewHistory));
+    assert.equal(state.problems.length, 8);
+    assert.deepEqual(state.sessions, original.sessions);
+    const logged = new Set(state.problems.map((p) => p.titleSlug));
+    assert.deepEqual(state.leetcodeImportHistory.filter((entry) => !logged.has(entry.slug)).map((entry) => entry.slug).sort(),
+      plans.slice(8).map((plan) => plan.slug).sort());
+    assert.equal(pick(state), baseline);
+  }
+});
+
+test("the shared catalog deduplicates a canonical URL without sharing private activity", () => {
+  const db = createImportTestDatabase();
   try {
-    db.exec(`
-      CREATE TABLE users (id INTEGER PRIMARY KEY);
-      INSERT INTO users VALUES (1),(2);
-      CREATE TABLE tracker_state (
-        user_id INTEGER PRIMARY KEY, version INTEGER, revision INTEGER, state_json TEXT, saved_at TEXT
-      );
-      CREATE TABLE state_backups (
-        id INTEGER PRIMARY KEY, user_id INTEGER, revision INTEGER, state_json TEXT, created_at TEXT, reason TEXT
-      );
-    `);
-    DbStore.ensureNormalizedSchema(db);
     const catalog = loadStudyCatalog();
     // A problem newer than the built-in catalog, so it goes to the shared table.
     const shared = { ...problem, slug: "a-brand-new-problem", url: "https://example.test/private", title: "A Brand New Problem" };
@@ -292,4 +341,60 @@ test("the shared catalog deduplicates a canonical URL without sharing private ac
   } finally {
     db.close();
   }
+});
+
+test("an incomplete API rescan retains a missing acceptance and never duplicates IDs", () => {
+  const first = history.fromApiSubmissions(problem, [apiRow("1", 1701000200, "Accepted"), apiRow("2", 1701000400, "Wrong Answer")], { capturedAt });
+  const next = history.fromApiSubmissions(problem, [
+    apiRow("1", null, "Accepted"), apiRow("2", 1701000400, "Internal Error"), apiRow("3", 1701000600, "Runtime Error"),
+  ], { capturedAt: "2026-12-08T00:00:00Z" });
+  assert.equal(next.coverage, "partial");
+  assert.equal(next.reportedSubmissions, 3);
+  const [merged] = history.mergeEntries([first], [next]);
+  assert.equal(merged.coverage, "partial");
+  assert.deepEqual(merged.submissions.map((row) => [row.id, row.result]), [["3", "Runtime Error"], ["2", "Wrong Answer"], ["1", "Accepted"]]);
+  assert.equal(merged.everAccepted, true);
+  assert.equal(merged.lastAccepted, false);
+  assert.deepEqual(history.mergeEntries([merged], [next]), [merged]);
+  assert.deepEqual(history.mergeEntries([next], [first]), [merged]);
+});
+
+test("shorter complete snapshots cannot erase verified submissions or regress last activity", () => {
+  const first = history.fromApiSubmissions(problem, [apiRow("1", 1701000200, "Wrong Answer"), apiRow("2", 1701900400, "Accepted")], { capturedAt });
+  const shorter = history.fromApiSubmissions(problem, [apiRow("1", 1701000200, "Wrong Answer")],
+    { capturedAt: "2026-12-08T00:00:00Z" });
+  const [merged] = history.mergeEntries([first], [shorter]);
+  assert.deepEqual(merged.submissions, first.submissions);
+  assert.equal(merged.coverage, "partial");
+  assert.equal(merged.lastSubmitted, first.lastSubmitted);
+  assert.equal(merged.lastAccepted, true);
+  assert.deepEqual(history.mergeEntries([merged], [shorter]), [merged]);
+  const fallback = history.fromDetails({ ...problem, reportedSubmissions: 1 }, [{ date: first.submissions[1].date, result: "Wrong Answer" }],
+    { capturedAt: "2026-12-09T00:00:00Z", complete: true });
+  assert.deepEqual(history.mergeEntries([merged], [fallback])[0].submissions, first.submissions);
+});
+
+test("a shorter complete Progress page cannot erase anonymous same-day submissions", () => {
+  const failed = { date: "2026-12-01", result: "Wrong Answer" };
+  const solved = { date: "2026-12-02", result: "Accepted" };
+  const old = history.fromDetails({ ...problem, reportedSubmissions: 3, lastAccepted: true }, [failed, failed, solved],
+    { complete: true, capturedAt });
+  const shorter = history.fromDetails({ ...problem, reportedSubmissions: 1, lastAccepted: false }, [failed],
+    { complete: true, capturedAt: "2026-12-08T00:00:00Z" });
+  const [saved] = history.mergeEntries([old], [shorter]);
+  assert.equal(saved.coverage, "partial");
+  assert.deepEqual(saved.submissions, old.submissions);
+  assert.equal(saved.lastAccepted, true);
+  assert.deepEqual(history.mergeEntries([saved], [shorter]), [saved]);
+});
+
+test("the same ID moving across local dates is one event with the improved verdict", () => {
+  const old = history.fromApiSubmissions(problem, [apiRow("9", 1701000200, "Unavailable")], { capturedAt });
+  const updated = history.fromApiSubmissions(problem, [apiRow("9", 1701000200, "Accepted")], { capturedAt: "2026-12-08T00:00:00Z" });
+  updated.submissions[0].date = "2023-11-27";
+  const [saved] = history.mergeEntries([old], [updated]);
+  assert.equal(saved.submissions.length, 1);
+  assert.equal(saved.submissions[0].date, old.submissions[0].date);
+  assert.equal(saved.submissions[0].result, "Accepted");
+  assert.equal(saved.lastAccepted, true);
 });

@@ -19,11 +19,13 @@ async function readLeetcodeSubmissionPages(cursor, maxRequests) {
         body: JSON.stringify({ query, variables: { offset, limit: 20, lastKey: lastKey ?? null } }),
       });
       if (!response.ok) return { ok: false, status: response.status };
-      data = (await response.json())?.data?.submissionList;
+      const payload = await response.json();
+      if (payload?.errors?.length) return { ok: false };
+      data = payload?.data?.submissionList;
     } catch {
       return { ok: false };
     }
-    if (!data || !Array.isArray(data.submissions)) return { ok: false };
+    if (!data || typeof data.hasNext !== "boolean" || !Array.isArray(data.submissions) || (data.hasNext && !data.submissions.length)) return { ok: false };
     for (const row of data.submissions) {
       rows.push({ id: String(row?.id ?? ""), title: row?.title, titleSlug: row?.titleSlug,
         statusDisplay: row?.statusDisplay, lang: row?.lang, timestamp: row?.timestamp });

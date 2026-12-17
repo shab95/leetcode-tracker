@@ -143,10 +143,11 @@ async function captureFromSubmissionList(tabId, capturedAt) {
   }
   if (rows.length >= MAX_API_SUBMISSIONS) return null;
 
+  let skipped = 0;
   const byProblem = new Map();
   for (const row of rows) {
     const slug = typeof row.titleSlug === "string" ? row.titleSlug.toLowerCase() : "";
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) { skipped++; continue; }
     const group = byProblem.get(slug) || { title: row.title, rows: [] };
     group.rows.push(row);
     byProblem.set(slug, group);
@@ -160,7 +161,10 @@ async function captureFromSubmissionList(tabId, capturedAt) {
     slug, title: byProblem.get(slug).title, difficulty: difficulties[slug] || "",
   }, byProblem.get(slug).rows, { capturedAt })).filter(Boolean);
   if (!history.length) return null;
-  return { history, capturedAt, captureId: crypto.randomUUID(), pages: 0, partialProblems: 0, stoppedBecause: "", source: "submission-list" };
+  const partialProblems = history.filter((entry) => entry.coverage !== "complete").length;
+  const stoppedBecause = skipped || history.length < byProblem.size
+    ? "Some problems couldn’t be read. Check your history before saving." : "";
+  return { history, capturedAt, captureId: crypto.randomUUID(), pages: 0, partialProblems, stoppedBecause, source: "submission-list" };
 }
 
 async function runInLeetcodeTab(tabId, func, args) {

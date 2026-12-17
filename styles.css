@@ -2220,6 +2220,65 @@ h3 {
   gap: 8px;
 }
 
+.import-impact,
+.import-reflections {
+  display: grid;
+  gap: 6px;
+  padding: 15px 16px;
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--tint-accent);
+  overflow-wrap: anywhere;
+}
+
+.import-impact small {
+  color: var(--accent);
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.import-impact strong {
+  font-size: 1.1rem;
+  line-height: 1.25;
+}
+
+.import-impact p,
+.import-reflections p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.import-reflections {
+  background: var(--surface-subtle);
+}
+
+.import-reflections button {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.import-reflections b {
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.import-reflections button:hover b {
+  text-decoration: underline;
+}
+
 .leetcode-import-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

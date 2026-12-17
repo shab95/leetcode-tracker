@@ -241,12 +241,36 @@ test("the packaged extension reads LeetCode's submission list and rescans by sub
     await expect(tracker.locator("#leetcodeImportCard")).toBeVisible();
     await tracker.bringToFront();
     await send();
+    await expect(review).toContainText("1 new submission. 22 already saved.");
     await review.getByRole("button", { name: "Save import" }).click();
     await expect.poll(storedCapture).toBeUndefined();
     const saved = (await readHostedState(tracker)).leetcodeImportHistory;
     const ids = saved.flatMap((entry) => entry.submissions.map((row) => row.id));
     expect(ids).toHaveLength(23);
     expect(new Set(ids).size).toBe(23);
+
+    // A broken timestamp and a shorter page must not delete earlier verified history.
+    submissionPages = [{ lastKey: null, hasNext: false, submissions: [
+      { ...firstList[0], timestamp: null },
+      submission("7000", "sort-an-array", "Sort an Array", "Runtime Error", "2026-12-10T20:00:00Z"),
+    ] }];
+    await tracker.goto(progressUrl);
+    await tracker.bringToFront();
+    await popup.locator("#captureBtn").evaluate((button) => button.click());
+    await expect(popup.locator("#statusText")).toContainText("Some details were missing");
+    await tracker.goto(`${settingsOrigin}/settings`);
+    await expect(tracker.locator("#leetcodeImportCard")).toBeVisible();
+    await tracker.bringToFront();
+    await send();
+    await expect(review).toContainText("Some submission details were missing");
+    await expect(review).toContainText("1 new submission. 0 already saved.");
+    await review.getByRole("button", { name: "Save import" }).click();
+    await expect.poll(storedCapture).toBeUndefined();
+    const rescanned = (await readHostedState(tracker)).leetcodeImportHistory;
+    const rows = rescanned.flatMap((entry) => entry.submissions);
+    expect(rows).toHaveLength(24);
+    expect(rows.find((row) => row.id === "5003")).toMatchObject({ result: "Accepted", lang: "python3" });
+    expect(rows.find((row) => row.id === "7000")).toMatchObject({ result: "Runtime Error" });
 
     // When the list is unavailable, the scan falls back to reading Progress pages.
     listFailure = true;

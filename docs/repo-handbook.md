@@ -1,6 +1,6 @@
 # DSA Tracker repository handbook
 
-Updated December 13, 2026 (Eastern time). The recommendation changes build on website revision `6217418`. Verify the running release and flags in `/api/env` before troubleshooting. The website and Chrome extension ship separately.
+Updated December 17, 2026 (Eastern time). The QA import experiment builds on website revision `b1f2bc7`. Verify the running release and flags in `/api/env` before troubleshooting. The website and Chrome extension ship separately.
 
 ## Start here
 
@@ -60,7 +60,7 @@ In schema and export code, `sessions` is the historical name for activity rows. 
 - **After a backfill** — The selected attempt date drives the history and schedule. Saving can rerank an idle Ready card using the new evidence. A past attempt may already be due when it is added today.
 - **Familiar and Restore** — Marking a title familiar records an ungraded deferral. A new-day refresh clears ordinary skips and can leave a familiarity action available to restore. Restoring that action cancels the matching deferral. The earlier entry remains visible in History as undone.
 
-LeetCode submission history is separate context in the Library. Graded tracker reps and manual backfills supply the recommendation evidence.
+Graded tracker reps and manual backfills supply evidence for review schedules and mastery. Only the hosted QA experiment uses imported activity to adjust fresh picks.
 
 ### V4 changes in this branch
 
@@ -123,9 +123,13 @@ An older deployment artifact, a per-user backup, and a whole-volume database sna
 
 ## Chrome extension and LeetCode
 
-The extension reads the visible Progress page in the user's signed-in LeetCode tab, including expanded submission lists and pagination. LeetCode controls that sign-in. The tracker uses its own Google sign-in. The extension requests temporary access to the selected tab and keeps the scan in Chrome storage until the user reviews and saves it on the tracker website. Submitted code and LeetCode credentials are outside the import payload.
+**Keep hosted imports off for production and new users.** Use the [isolated QA environment](qa-environment.md) to validate 0.4.6. A listing on the Chrome Web Store does not enable the hosted feature.
 
-The **0.4.5** package reads LeetCode’s submission list from the signed-in Progress tab ([submission-api.js](../extension/leetcode-history/submission-api.js)). Each row keeps the LeetCode submission ID, exact time, local date, result, and language, and rescans match by ID. If the list request fails, the scan falls back to reading Progress pages, which give dates and results without IDs. The Library groups submissions by date and shows missing verdicts as **Result unavailable**. The submission list is an unpublished LeetCode API, so a change on their side sends scans to the slower Progress fallback. A December 10, 2026 test read 1,103 submissions across 181 problems in about 11 seconds. Hosted import is currently **off** in production. The **0.4.5** Chrome Web Store update and enabling hosted import are separate release actions.
+1. The user signs into LeetCode and starts a scan from Progress. [submission-api.js](../extension/leetcode-history/submission-api.js) reads the paginated list from that tab. It requests IDs, problem identifiers, submission times, verdicts and languages. Credentials and submitted code stay out of the tracker payload.
+2. The extension stores the pending scan in Chrome. Review hands it to the signed-in tracker tab. Only Save import persists it to the hosted account. The preview shows the destination account. The tracker cannot verify that two scans used the same LeetCode identity.
+3. Where IDs exist, the preview distinguishes new submissions from matches. A rescan adds unseen IDs, fills missing verdicts and retains identified records omitted from a later scan. A malformed timestamp leaves a gap, so a partial scan can still contribute the valid rows.
+4. If the list is unavailable, Progress provides dates and results without IDs. For partial or shorter scans, combine observations by date and verdict using the highest observed multiplicity. A complete replacement with at least as many rows may revise anonymous observations. Exact cross-scan identity is unknowable for those rows. Show the uncertainty in the preview.
+5. The Library groups submissions by local date. “Accepted at least once” and the last submission's status are separate. An unavailable verdict stays unknown. A saved import leaves grades, goals and review dates alone. See [QA recommendations](#qa-recommendations) for the effect on fresh picks.
 
 - [LeetCode Progress](https://leetcode.com/progress/)
 - [Chrome Web Store listing](https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige)
@@ -137,9 +141,9 @@ The **0.4.5** package reads LeetCode’s submission list from the signed-in Prog
 | **Scan** | [capture-worker.js](../extension/leetcode-history/capture-worker.js) advances through Progress. [progress-page.js](../extension/leetcode-history/progress-page.js) reads the visible problem and submission tables. A changed filter or page can leave a partial capture. |
 | **Keep the scan** | [capture-storage.js](../extension/leetcode-history/capture-storage.js) stores the pending capture in Chrome. Closing the popup is fine while the Progress tab stays available. |
 | **Open preview** | [tracker-bridge.js](../extension/leetcode-history/tracker-bridge.js) checks the hosted Settings page, signed-in account, and session binding before handing off the scan. Check the active Chrome profile, host permissions, and the account shown in the preview. |
-| **Save and merge** | The tracker saves into the active account through its usual state API. [session-history.js](../extension/leetcode-history/session-history.js) normalizes results and reconciles repeat scans. A complete rescan can replace a problem's captured history. A partial capture preserves earlier evidence. |
+| **Save and merge** | The tracker saves into the active account through its usual state API. [session-history.js](../extension/leetcode-history/session-history.js) normalizes results and reconciles repeat scans. Missing IDs in later scans never delete previously identified submissions. Reject an oversized merge and keep the saved state and pending scan. |
 
-For 0.4.5 QA, check all outer and nested Progress pages, same-date submissions with different verdicts, multiple identical rows, missing results, a partial scan, an account switch, canceling the preview, and a failed or oversized save. A successful save acknowledges the capture so Chrome can clear it. The previous QA replay used 179 problems and 1,094 live submission rows, including three with unavailable verdicts. Saving the capture twice kept the same row count.
+For 0.4.6 QA, check all outer and nested Progress pages, same-date submissions with different verdicts, multiple identical rows, missing results, a partial scan, an account switch, canceling the preview, and a failed or oversized save. A successful save acknowledges the capture so Chrome can clear it. The previous QA replay used 179 problems and 1,094 live submission rows, including three with unavailable verdicts. Saving the capture twice kept the same row count.
 
 ## Local QA and releases
 
@@ -251,13 +255,21 @@ For a handoff, start with the shipped commit, Railway deployment ID, live change
 
 ## Next steps
 
-1. Before enabling imports, test a signed-in QA import, an unchanged rescan, a new submission and a truncated rescan. Check that the previously saved rows survive and that recommendations stay the same. Keep the production flag off until a separate rollout decision.
+1. Before enabling imports, test a signed-in QA import, an unchanged rescan, a new submission and a truncated rescan. Check that previously saved rows survive, overlaps and unchanged rescans keep the same pick, and only new external evidence can adjust fresh suggestions. Keep the production flag off until a separate rollout decision.
 2. Check pattern follow-ups on varied histories including skips, mixed topics, sparse practice and return after a break. Track skips separately from wrong attempts. Compare unassisted solves on new titles and delayed check-ins, accounting for who returned to practice.
 3. Prioritize the next metadata batches using the gap report and actual eligible picks. Verify each approach, complexity and practice kind against the problem's constraints.
 4. If building an optional live companion, start with user-initiated submission sync and a quick self-assessment. Keep the extension source public. Any future code analysis needs an explicit opt-in, a preview of the selected code, and an independent retention policy. Keep service keys on the backend. The current extension has no background coaching or AI integration.
 
-### Proposed reconciliation before enabling imports
+### QA recommendations
 
-Keep tracker attempts and external submissions as separate records. Match submissions by LeetCode identity and submission ID. For each canonical problem, associate multiple submissions with one tracker attempt only where the account and attempt window agree and the assignment is unambiguous. A matching date alone is insufficient. Preserve the user's grade and notes. Never count the linked submissions as additional reps. Re-evaluate links after a backfill or correction. Keep ambiguous matches out of scoring pending review and allow unlinking.
+[QA Settings](https://leetcode-tracker-qa.up.railway.app/settings) → **View saved history** shows the current breakdown. **Review new scan** previews changes before saving. Use the [QA extension](qa-environment.md#testing-an-extension-release-against-qa) to send a scan to QA. Never use a production account as a test fixture.
 
-For recent unmatched activity, offer a single optional reflection for each plausible practice episode. Grouping should be a derived view over the submissions. Preserve the original events. A confirmed reflection becomes one linked tracker attempt. For a new account, use breadth and recency of past acceptances to suggest a diagnostic problem in a familiar topic. Require independent evidence before awarding mastery. These rules are proposed and have no effect on the current engine.
+1. **Storage.** Preserve graded attempts and LeetCode submission records independently. A submission ID identifies a LeetCode event only. The tracker has no verified link from a submission to a rep. Re-importing several submissions for one problem does not create reps.
+2. **Overlap.** Compare the most recent activity day on each canonical title with its last graded day. A grade on that day or later protects the entire title, including two solves on the same date without timers. Later activity on a graded title can prompt an optional reflection. Neither case changes the review schedule or the ranking. The preview counts titles with a new latest day separately from the count of new submission IDs.
+3. **Fresh picks.** The website passes `useImportExposure: true` only in hosted QA with imports, Practice v2 and recommendation v4 enabled. The engine prefers a comparable fresh alternative to a title seen in the last seven calendar days. An acceptance on the most recent activity day within 180 days also lowers the priority of an ungraded title. In an ungraded topic, at least three distinct accepted curated titles in scope, including one Medium or Hard, can suggest a Medium first. These are provisional thresholds. This never awards mastery, unlocks a Hard or bypasses a due review. A started rep or a queue changed by skips is preserved.
+4. **Optional reflection.** When Practice is ready, saved history shows up to three eligible catalog titles with ungraded activity from the past 14 calendar days. Log rep opens the usual backfill form with the date suggested and no grade selected. A confirmed backfill is a real grade. A matching prompt goes away after the grade. Older attempts can still be added from the Library.
+5. **Save safety.** A scan checks for an active rep in other responsive same-account tabs via BroadcastChannel. Suspended tabs, other browsers and devices can be missed. Normal revision conflicts still apply. Save the projected pick and merged history in one write and update the client only after success. The extension keeps a pending scan until the tracker acknowledges it.
+
+Run `node --test tests/import-exposure.test.js tests/leetcode-session-history.test.js` for policy and storage, then `npx playwright test tests/browser/import-recommendation.spec.js` for hosted UI cases. Set `QA_PROOF_DIR` to a local folder to capture screenshots with synthetic accounts. The browser fixtures use the real tracker server and an isolated SQLite database. Submission histories in those tests are synthetic.
+
+Before widening access, validate with voluntary real scans. Compare how often people choose another problem because the suggestion was too easy or too familiar, along with independent first attempts and delayed reviews. Keep ungraded activity separate in that analysis. Confirm account identity before considering automatic continuous sync.

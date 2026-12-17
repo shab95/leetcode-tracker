@@ -1954,7 +1954,86 @@
     });
   }
 
-  function pickV4Fresh(freshes, topics, evidence, tooEasy = null) {
+  // A scan describes exposure. Never turn a submission into a grade, mastery,
+  // technique evidence, or a due date. Same-day overlap needs no timer or ID.
+  function v4ImportExposure(input = {}) {
+    const { today, now } = resolveClock(input);
+    const state = normalizeState(input.state);
+    const profiles = Object.create(null);
+    const summary = { covered: 0, newer: 0, external: 0 };
+    const history = state.leetcodeImportHistory;
+    if (!Array.isArray(history) || !history.length) return { profiles, summary };
+
+    const graded = new Map();
+    for (const problem of state.problems) {
+      const slug = candidateSlug(problem);
+      const date = properAttempts(problem, { throughDate: today, throughTimestamp: now }).at(-1)?.date;
+      if (date && date > (graded.get(slug) || "")) graded.set(slug, date);
+    }
+    for (const entry of history) {
+      if (!entry?.slug) continue;
+      const slug = candidateSlug({ slug: entry.slug });
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
+      function observe(date, accepted) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || !normalizeDate(date)) return;
+        const previous = profiles[slug];
+        if (previous && date < previous.lastDate) return;
+        const grade = graded.get(slug);
+        const status = !grade ? "external" : date <= grade ? "covered" : "newer";
+        const verdict = typeof accepted === "boolean" ? accepted : null;
+        if (!previous || date > previous.lastDate) {
+          profiles[slug] = { status, lastDate: date, accepted: verdict };
+        } else if (verdict === true || previous.accepted === null) {
+          previous.accepted = verdict;
+        }
+      }
+      const rows = Array.isArray(entry.submissions) ? entry.submissions : [];
+      const futureDays = new Set();
+      for (const row of rows) {
+        if (row?.at && timestampValue(row.at) > timestampValue(now)) {
+          futureDays.add(row.date);
+          continue;
+        }
+        observe(row?.date, row?.result === "Accepted" || row?.accepted);
+      }
+      for (const day of Array.isArray(entry.activity) ? entry.activity : []) {
+        if (!futureDays.has(day?.date)) observe(day?.date, day?.accepted);
+      }
+      // A summary can add a missing day. Don't revive a future timestamp via its day summary.
+      if (!rows.some((row) => row?.date === entry.lastSubmitted)) observe(entry.lastSubmitted, entry.lastAccepted);
+    }
+    for (const profile of Object.values(profiles)) summary[profile.status]++;
+    return { profiles, summary };
+  }
+
+  // QA policy. Recent activity competes only with other fresh choices. Three
+  // distinct recent acceptances including a Medium can suggest a Medium first
+  // in an ungraded topic. This never unlocks a Hard or advances a topic stage.
+  function v4FreshExposure(input, catalog, hasPremium, today) {
+    const { profiles } = v4ImportExposure(input);
+    const recent = new Set();
+    const accepted = new Set();
+    const bySkill = new Map();
+    for (const plan of catalog) {
+      if (plan.premium && !hasPremium) continue;
+      const slug = candidateSlug(plan);
+      const profile = profiles[slug];
+      if (profile?.status !== "external") continue;
+      const age = dateDiffDays(profile.lastDate, today);
+      if (age < 7) recent.add(slug);
+      if (!profile.accepted || age > 180 || accepted.has(slug)) continue;
+      accepted.add(slug);
+      if (plan.extended) continue; // Only curated titles inform the initial difficulty.
+      const skill = skillIdFor(plan.topic);
+      const stats = bySkill.get(skill) || { count: 0, medium: false };
+      stats.count++;
+      stats.medium ||= plan.difficulty === "Medium" || plan.difficulty === "Hard";
+      bySkill.set(skill, stats);
+    }
+    return { recent, accepted, bySkill };
+  }
+
+  function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure) {
     if (!freshes.length) return { candidate: null, reason: "" };
     const byTopic = new Map();
     for (const item of freshes) {
@@ -1998,7 +2077,9 @@
       reason = "open-new-topic";
     }
 
-    const stage = topics.get(topicId)?.stage ?? 0;
+    const prior = exposure?.bySkill.get(topicId);
+    const suggestMedium = !topics.has(topicId) && prior?.medium && prior.count >= 3;
+    const stage = topics.get(topicId)?.stage ?? (suggestMedium ? 1 : 0);
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
     const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
     const preferred = tooEasy && tooEasy.skillId === topicId && harderThan[tooEasy.difficulty]
@@ -2019,12 +2100,24 @@
       : [];
     const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");
     const fallback = matches.length ? matches : pool;
-    const choices = (nonBasic.length ? nonBasic : fallback).slice().sort((a, b) =>
+    const seen = (item) => exposure?.recent.has(item.slug) ? 2 : exposure?.accepted.has(item.slug) ? 1 : 0;
+    // Decide the topic and difficulty before avoiding repeats. Removing recent
+    // titles up front can accidentally leave a learner with only Hards.
+    const options = nonBasic.length ? nonBasic : fallback;
+    const target = preferred.find((level) => options.some((item) => item.difficulty === level));
+    let peers = exposure ? options.filter((item) => item.difficulty === target) : options.slice();
+    if (exposure && peers.length && peers.every((item) => exposure.recent.has(item.slug))) {
+      peers = fallback.filter((item) => item.difficulty === target);
+    }
+    const choices = peers.sort((a, b) =>
       preferred.indexOf(a.difficulty) - preferred.indexOf(b.difficulty) ||
+      seen(a) - seen(b) ||
+      Number(a.kind === "basic") - Number(b.kind === "basic") ||
       curriculumIndex(a) - curriculumIndex(b) ||
       a.catalogOrder - b.catalogOrder ||
       a.slug.localeCompare(b.slug));
-    return { candidate: choices[0] || null, reason, matchedPattern: matches.length > 0 };
+    return { candidate: choices[0] || null, reason, matchedPattern: matches.length > 0,
+      importMedium: Boolean(suggestMedium && !tooEasy && choices[0]?.difficulty === "Medium") };
   }
 
   // A quick redo after a code bug (due 1-3 days after the miss) goes first; it only comes from a
@@ -2041,7 +2134,7 @@
     return Number(v4IsQuickRedo(b)) - Number(v4IsQuickRedo(a)) || (key(b) - key(a));
   }
 
-  function selectV4Candidate(candidates, evidence, topics, tooEasy = null) {
+  function selectV4Candidate(candidates, evidence, topics, tooEasy, exposure) {
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
     const drills = candidates.filter((item) => item.v4Lane === "drill" || item.v4Lane === "stubborn").sort(byRisk);
@@ -2051,7 +2144,7 @@
     const recent = v4LastRepKinds(evidence, 2);
     const checks = [...repairs, ...drills, ...longChecks].sort((a, b) => v4QueueOrder(a, b) || byRisk(a, b));
     // A solved problem brought back for a topic with nothing new left waits while real reviews are due.
-    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy);
+    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy, exposure);
 
     const lastGlobal = evidence.allAttemptsGlobal[0] || null;
     const dueDrills = [...repairs, ...drills, ...longChecks].filter((item) => item.kind === "drill").sort(byRisk);
@@ -2311,7 +2404,9 @@
         (item.v4Lane !== "fresh" || item.difficulty !== "Hard"));
       if (alternatives.length) pool = alternatives;
     }
-    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy);
+    const exposure = input.useImportExposure === true && !pinnedWinner && state.leetcodeImportHistory?.length
+      ? v4FreshExposure(input, catalog, hasPremium, today) : null;
+    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure);
     const winner = selection.candidate;
 
     if (!winner) {
@@ -2372,6 +2467,7 @@
         goalContext: winner.goalContext || null,
         reasonCodes: [
           ...winner.reasonCodes, `v4-${winner.v4Lane}`,
+          ...(selection.importMedium ? ["import-medium-assessment"] : []),
           ...(selection.matchedPattern ? ["matched-technique"] : []),
           ...(skippedSkill && !pinnedWinner ? [winner.skillId === skippedSkill ? "only-topic-available" : "topic-rotated"] : []),
           ...(winner.v4Overflow ? ["v4-overflow"] : []),
@@ -3354,6 +3450,7 @@
     recommendNextRepV3,
     recommendNextRepV4,
     v4PlanSummary,
+    v4ImportExposure,
     v4DueDates,
     v4ProblemSchedule,
     deriveEvidence,

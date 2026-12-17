@@ -1,0 +1,284 @@
+const { test: base, expect } = require("@playwright/test");
+const path = require("node:path");
+const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { loadStudyCatalog } = require("../../study-catalog");
+
+const test = base.extend({
+  page: async ({ page, context }, use) => {
+    const hosted = await startIsolatedHosted({ importQA: true });
+    try {
+      const { cookie } = await hosted.createSession({ id: 1 });
+      const [name, value] = cookie.split("=");
+      await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+      await context.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== hosted.appOrigin) return route.abort();
+        const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
+        const response = await route.fetch({ url: hosted.origin + url.pathname + url.search, headers, maxRedirects: 0 });
+        return route.fulfill({ response });
+      });
+      await page.goto(hosted.appOrigin);
+      await expect(page.locator("#accountLabel")).toHaveText("invited@example.test");
+      await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+      await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+      await use(page);
+    } finally {
+      await hosted.close();
+    }
+  },
+});
+
+async function readState(page) {
+  return page.evaluate(async () => {
+    const { sessionBinding } = await (await fetch("/api/me")).json();
+    const response = await fetch("/api/state", { headers: { "X-Tracker-Session": sessionBinding } });
+    if (!response.ok) throw new Error(`Could not read hosted state (${response.status})`);
+    return response.json();
+  });
+}
+
+const problems = [
+  { slug: "two-sum", title: "Two Sum", difficulty: "Easy" },
+  { slug: "contains-duplicate", title: "Contains Duplicate", difficulty: "Easy" },
+  { slug: "valid-anagram", title: "Valid Anagram", difficulty: "Easy" },
+  { slug: "group-anagrams", title: "Group Anagrams", difficulty: "Medium" },
+];
+
+const yesterday = () => Math.floor(Date.now() / 1000) - 86400;
+
+async function openScan(page, timestamp = yesterday()) {
+  await openScanRecords(page, problems.map((problem, index) => ({ problem, timestamp: timestamp - index * 3600 })));
+}
+
+async function openScanRecords(page, records) {
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#leetcodeImportReviewBtn")).toBeEnabled();
+  await page.evaluate((records) => {
+    const history = records.map(({ problem, timestamp }, index) => window.LeetcodeSessionHistory.fromApiSubmissions(problem, [
+      { id: String(100 + index), timestamp, statusDisplay: "Accepted" },
+    ]));
+    window.postMessage({ source: "leetcode-progress-extension", type: "LEETCODE_PROGRESS_CAPTURED", history }, location.origin);
+  }, records);
+  await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
+}
+
+async function saveAndReturn(page) {
+  await page.getByRole("button", { name: "Save import" }).click();
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+}
+
+async function proof(page, name) {
+  if (process.env.QA_PROOF_DIR) {
+    await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, name + ".png"), fullPage: false, animations: "disabled" });
+  }
+}
+
+test("a recent scan replaces the ready Easy with a new Medium and a rescan keeps that pick", async ({ page }) => {
+  const initial = await readState(page);
+  const timestamp = yesterday();
+  await proof(page, "before-import");
+  await openScan(page, timestamp);
+  await expect(page.locator(".import-impact")).toContainText("Two Sum → Top K Frequent Elements");
+  await proof(page, "first-preview");
+  await saveAndReturn(page);
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
+  await expect(page.locator("#practiceV2BeginBtn")).toBeVisible();
+  const title = await page.locator("#practiceV2ReadyTitle").innerText();
+  expect(problems.map((problem) => problem.title)).not.toContain(title);
+  await proof(page, "after-import");
+
+  await openScan(page, timestamp);
+  await expect(page.locator("#leetcodeImportPreview")).toContainText("No new submissions in this scan.");
+  await proof(page, "rescan-review");
+  await saveAndReturn(page);
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText(title);
+  await proof(page, "after-rescan");
+  await page.reload();
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText(title);
+  await expect(page.locator("#practiceV2BeginBtn")).toBeVisible();
+  const saved = await readState(page);
+  expect(saved.leetcodeImportHistory).toHaveLength(4);
+  expect(saved.leetcodeImportHistory.flatMap((entry) => entry.submissions)).toHaveLength(4);
+  expect(saved.problems).toEqual(initial.problems);
+  expect(saved.sessions).toEqual(initial.sessions);
+});
+
+test("rescanning 30 same-day grades and two ungraded titles preserves every untimed rep", async ({ page }) => {
+  const { catalog } = loadStudyCatalog();
+  const now = new Date();
+  await page.clock.setFixedTime(now);
+  const timestamp = Math.floor(now.getTime() / 1000);
+  const older = catalog.slice(0, 20).map((problem) => ({ problem, timestamp: timestamp - 60 * 86400 }));
+  await openScanRecords(page, older);
+  await saveAndReturn(page);
+
+  const graded = catalog.slice(20, 50).map((plan, index) => ({ plan, grade: ["green", "yellow", "red"][index % 3] }));
+  await page.evaluate(async (graded) => {
+    for (const { plan, grade } of graded) {
+      const { id } = addProblemFromPlan(plan);
+      const result = await applyGrade(id, grade, {
+        attemptContext: "practice-v2", attemptType: "new", suppressPostGradePrompt: true,
+        attemptMetadata: { timeTracked: false, timingSource: "untracked" },
+      });
+      if (!result.ok) throw new Error(`Could not grade ${plan.slug}`);
+    }
+  }, graded);
+  const before = await readState(page);
+  expect(before.leetcodeImportHistory).toHaveLength(20);
+  expect(before.problems).toHaveLength(30);
+  expect(before.sessions).toHaveLength(30);
+  for (const { plan, grade } of graded) {
+    const problem = before.problems.find((item) => item.titleSlug === plan.slug);
+    expect(problem.reviewHistory).toMatchObject([{ grade, timeTracked: false, timingSource: "untracked" }]);
+  }
+
+  const ungraded = catalog.slice(50, 52);
+  const recent = [...graded.map(({ plan }) => plan), ...ungraded];
+  const records = [...older, ...recent.map((problem) => ({ problem, timestamp }))];
+  const preview = page.locator("#leetcodeImportPreview");
+  await openScanRecords(page, records);
+  await expect(preview).toContainText("32 new submissions. 20 already saved.");
+  await expect(preview).toContainText("30 already graded");
+  await expect(preview).toContainText("2 ungraded");
+  await proof(page, "overlap-review");
+  await saveAndReturn(page);
+  const saved = await readState(page);
+  expect(saved.problems).toEqual(before.problems);
+  expect(saved.sessions).toEqual(before.sessions);
+  expect(saved.leetcodeImportHistory).toHaveLength(52);
+  expect(saved.leetcodeImportHistory.flatMap((entry) => entry.submissions)).toHaveLength(52);
+  const title = await page.locator("#practiceV2ReadyTitle").innerText();
+  await proof(page, "after-overlap");
+
+  await openScanRecords(page, records);
+  await expect(preview).toContainText("No new submissions in this scan. 52 already saved.");
+  await expect(preview).toContainText("No problems with a newer practice date");
+  await proof(page, "overlap-rescan");
+  await saveAndReturn(page);
+  await page.reload();
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText(title);
+  const repeated = await readState(page);
+  expect(repeated.problems).toEqual(before.problems);
+  expect(repeated.sessions).toEqual(before.sessions);
+  expect(repeated.leetcodeImportHistory).toEqual(saved.leetcodeImportHistory);
+});
+
+test("a failed save leaves the ready pick and tracker history unchanged", async ({ page }) => {
+  const initial = await readState(page);
+  await openScan(page);
+  await page.route("**/api/state", (route) => route.request().method() === "POST"
+    ? route.fulfill({ status: 503 }) : route.fallback());
+  await page.getByRole("button", { name: "Save import" }).click();
+  await expect(page.locator("#leetcodeImportError")).toContainText("Could not save the import");
+  await proof(page, "import-save-error");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+  await expect(page.locator("#firstPracticeImportBtn")).toBeVisible();
+  await expect(page.locator("#practiceV2BeginBtn")).toBeVisible();
+  expect(await readState(page)).toEqual(initial);
+});
+
+test("saving a scan in the same tab keeps an active Two Sum rep gradable", async ({ page }) => {
+  await page.locator("#practiceV2BeginBtn").click();
+  await expect(page.locator("#practiceV2AttemptTitle")).toHaveText("Two Sum");
+  const timestamp = yesterday();
+  await openScan(page, timestamp);
+  await saveAndReturn(page);
+  await expect(page.locator("#practiceV2AttemptTitle")).toBeVisible();
+  await expect(page.locator("#practiceV2AttemptTitle")).toHaveText("Two Sum");
+  await expect(page.locator("#practiceV2StaleBanner")).toBeHidden();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator('[data-v2-grade="green"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+  const saved = await readState(page);
+  expect(saved.sessions).toMatchObject([{ title: "Two Sum", grade: "green" }]);
+  expect(saved.leetcodeImportHistory).toHaveLength(4);
+  await proof(page, "graded-after-import");
+
+  await openScan(page, timestamp);
+  await saveAndReturn(page);
+  const rescanned = await readState(page);
+  expect(rescanned.sessions).toEqual(saved.sessions);
+  expect(rescanned.problems).toEqual(saved.problems);
+});
+
+test("a saved problem can be graded once from the optional prompt, with no assumed result", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const timestamp = yesterday();
+  await openScanRecords(page, [{ problem: problems[0], timestamp }]);
+  await page.locator("#applyLeetcodeImportBtn").click();
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+  await page.locator("#leetcodeImportReviewBtn").click();
+  await proof(page, "optional-reflection");
+  await page.locator('[data-import-reflect="two-sum"]').click();
+  const saved = await readState(page);
+  expect(saved.sessions).toHaveLength(0);
+  await expect(page.locator("#backfillDate")).toHaveValue(saved.leetcodeImportHistory[0].lastSubmitted);
+  await expect(page.locator("#backfillGrade")).toHaveValue("");
+  await page.locator("#backfillGrade").selectOption("red");
+  await page.locator("#backfillSaveBtn").click();
+  await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
+  await expect(page.locator("[data-import-reflect]")).toHaveCount(0);
+  await expect(page.locator(".import-impact")).toContainText("1 already graded");
+  const graded = await readState(page);
+  expect(graded.problems[0].reviewHistory).toMatchObject([{ grade: "red" }]);
+  expect(graded.leetcodeImportHistory).toEqual(saved.leetcodeImportHistory);
+});
+
+test("an extension tab waits for an active rep in the original tab", async ({ page, context }) => {
+  await page.locator("#practiceV2BeginBtn").click();
+  await expect(page.locator("#practiceV2AttemptTitle")).toBeVisible();
+  const review = await context.newPage();
+  await review.goto(page.url());
+  await expect(review.locator("#accountLabel")).toHaveText("invited@example.test");
+  await openScan(review);
+  await review.locator("#applyLeetcodeImportBtn").click();
+  await expect(review.locator("#leetcodeImportError")).toContainText("rep open in another tab");
+  await proof(review, "other-tab");
+  expect((await readState(page)).leetcodeImportHistory || []).toEqual([]);
+  await expect(page.locator("#practiceV2StaleBanner")).toBeHidden();
+});
+
+test("a slow import cannot be dismissed mid-write", async ({ page }) => {
+  await openScan(page);
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/state", async (route) => {
+    if (route.request().method() === "POST") await wait;
+    return route.fallback();
+  });
+  const sending = page.waitForRequest((request) => request.url().endsWith("/api/state") && request.method() === "POST");
+  await page.locator("#applyLeetcodeImportBtn").click();
+  await sending;
+  try {
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
+    await expect(page.locator("#closeLeetcodeImportDialogBtn")).toBeDisabled();
+    await expect(page.locator("#cancelLeetcodeImportBtn")).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+  expect((await readState(page)).leetcodeImportHistory).toHaveLength(4);
+});
+
+test("an optional reflection cannot interrupt a rep that started in another tab", async ({ page, context }) => {
+  await openScan(page);
+  await saveAndReturn(page);
+  const review = await context.newPage();
+  await review.goto(new URL("/settings", page.url()).href);
+  await review.getByRole("button", { name: "View saved history" }).click();
+  await review.locator('[data-import-reflect="two-sum"]').click();
+  await review.locator("#backfillGrade").selectOption("red");
+  await page.locator("#practiceV2BeginBtn").click();
+  await expect(page.locator("#practiceV2AttemptTitle")).toBeVisible();
+  const before = await readState(page);
+  await review.locator("#backfillSaveBtn").click();
+  await expect(review.locator("#backfillError")).toContainText("rep in your other tab");
+  expect(await readState(page)).toEqual(before);
+});

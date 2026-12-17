@@ -162,7 +162,11 @@ test("the packaged extension captures multiple pages and safely imports to a hos
       }
       // Intercept the real destination with an isolated hosted server and synthetic session.
       const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
-      const response = await route.fetch({ url: `${hosted.origin}${url.pathname}${url.search}`, headers, maxRedirects: 0 });
+      // A reused local connection can reset between scans. Only retry static GETs.
+      const staticGet = route.request().method() === "GET" && !url.pathname.startsWith("/api/");
+      const response = await route.fetch({
+        url: `${hosted.origin}${url.pathname}${url.search}`, headers, maxRedirects: 0, maxRetries: staticGet ? 1 : 0,
+      });
       if (url.pathname === "/api/env") {
         const env = await response.json();
         return route.fulfill({ response, json: { ...env, features: { ...env.features, leetcodeImport: importEnabled, leetcodeImportWebStore: storePublished } } });
@@ -398,6 +402,7 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await expect(tracker.locator("#leetcodeImportCard")).toBeVisible();
     await tracker.bringToFront();
     await send();
+    await expect(review).toContainText("Exact new counts are unavailable.");
     await review.getByRole("button", { name: "Save import" }).click();
     await expect.poll(storedCapture).toBeUndefined();
     const repeated = await readHostedState(tracker);

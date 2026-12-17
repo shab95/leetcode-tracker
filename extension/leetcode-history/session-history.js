@@ -39,22 +39,36 @@
 
   // LeetCode's submission list gives every submission an ID and exact time, so rescans can match exactly.
   function fromApiSubmissions(problem, rows, { capturedAt = new Date().toISOString() } = {}) {
+    const source = Array.isArray(rows) ? rows : [];
     const submissions = [];
-    for (const row of Array.isArray(rows) ? rows.slice(0, maxActivity) : []) {
+    const reportedIds = new Set();
+    let unidentified = 0;
+    let incomplete = source.length > maxActivity;
+    for (const row of source.slice(0, maxActivity)) {
+      const id = String(row?.id ?? "");
+      if (submissionIdPattern.test(id)) reportedIds.add(id);
+      else {
+        unidentified++;
+        incomplete = true;
+      }
       const seconds = Number(row?.timestamp);
-      if (!Number.isSafeInteger(seconds) || seconds <= 0) continue;
+      if (!Number.isSafeInteger(seconds) || seconds <= 0 || seconds > 253402300799) {
+        incomplete = true;
+        continue;
+      }
       const result = submissionResults.get(text(row.statusDisplay, 80).toLowerCase());
       submissions.push({
-        id: String(row.id ?? ""), at: new Date(seconds * 1000).toISOString(), date: localDay(seconds * 1000),
+        id, at: new Date(seconds * 1000).toISOString(), date: localDay(seconds * 1000),
         ...(result ? { result } : { accepted: null }), lang: text(row.lang, 40),
       });
     }
     const ordered = normalizeSubmissions(submissions);
     const newest = ordered[0];
     return normalizeEntry({
-      ...problem, capturedAt, coverage: "complete", reportedSubmissions: ordered.length,
-      lastSubmitted: newest?.date || "", lastAccepted: newest ? newest.accepted : null,
-      everAccepted: ordered.some((row) => row.accepted === true) ? true : ordered.every((row) => row.accepted === false) ? false : null,
+      ...problem, capturedAt, coverage: incomplete ? "partial" : "complete",
+      reportedSubmissions: source.length > maxActivity ? source.length : reportedIds.size + unidentified,
+      lastSubmitted: newest?.date || "", lastAccepted: incomplete ? null : newest?.accepted ?? null,
+      everAccepted: source.some((row) => text(row?.statusDisplay, 80).toLowerCase() === "accepted") || null,
       submissions: ordered,
     });
   }
@@ -197,12 +211,12 @@
         submissions.push({ date, accepted: null });
       }
     }
-    return attachIds(submissions, [...older, ...newer], { appendUnmatched: true });
+    return attachIds(submissions, [...older, ...newer]);
   }
 
   // Put identified submissions back onto the matching rows, so an ID is never counted twice.
-  function attachIds(rows, candidates, { appendUnmatched }) {
-    const result = rows.map((row) => row.id ? row : { ...row });
+  function attachIds(rows, candidates) {
+    const result = rows.map((row) => ({ ...row }));
     const seen = new Set(result.map((row) => row.id).filter(Boolean));
     for (const candidate of candidates) {
       if (!candidate.id || seen.has(candidate.id)) continue;
@@ -210,10 +224,32 @@
       const open = (row) => !row.id && row.date === candidate.date && row.accepted === candidate.accepted;
       let index = result.findIndex((row) => open(row) && row.result === candidate.result);
       if (index < 0) index = result.findIndex((row) => open(row) && !row.result);
+      if (index < 0) index = result.findIndex((row) => !row.id && row.date === candidate.date && row.accepted === null);
       if (index >= 0) result[index] = { ...candidate };
-      else if (appendUnmatched) result.push({ ...candidate });
+      else result.push({ ...candidate });
     }
-    return result.sort(compareSubmissions).slice(0, maxActivity);
+    return result.sort(compareSubmissions);
+  }
+
+  // Matching IDs are one event, even if two scans use different local dates.
+  // Resolve them before comparing the anonymous Progress counts by day.
+  function reconcileRows(older, newer, complete) {
+    const known = new Map();
+    for (const row of [...older, ...newer]) {
+      if (!row.id) continue;
+      const prior = known.get(row.id);
+      if (!prior) known.set(row.id, row);
+      else {
+        const best = row.accepted === null || (prior.result && !row.result) ? prior : row;
+        known.set(row.id, { ...prior, ...row, ...best, date: prior.date });
+      }
+    }
+    const resolve = (row) => row.id ? known.get(row.id) : row;
+    if (complete) return attachIds(newer.map(resolve), known.values());
+    if (older.every((row) => row.id) && newer.every((row) => row.id)) {
+      return [...known.values()].sort(compareSubmissions);
+    }
+    return mergeSubmissions(older.map(resolve), newer.map(resolve));
   }
 
   function mergeEntries(current, incoming) {
@@ -225,20 +261,30 @@
         if (!entry) continue;
         const old = bySlug.get(entry.slug);
         if (!old) {
-          if (bySlug.size < maxProblems) bySlug.set(entry.slug, entry);
+          if (bySlug.size >= maxProblems) throw new RangeError("Too many imported problems");
+          bySlug.set(entry.slug, entry);
           continue;
         }
         const newer = entry.capturedAt >= old.capturedAt ? entry : old;
         const older = newer === entry ? old : entry;
-        const completeRows = newer.coverage === "complete" && newer.submissions.length > 0;
-        const submissions = completeRows ? attachIds(newer.submissions, older.submissions, { appendUnmatched: false }) :
-          mergeSubmissions(older.submissions, newer.submissions);
+        // Progress can report a complete page for a filtered or shorter range.
+        // Don't let it replace a larger set of anonymous rows from an earlier scan.
+        const completeRows = newer.coverage === "complete" && newer.submissions.length > 0 &&
+          newer.submissions.length >= older.submissions.length;
+        const submissions = reconcileRows(older.submissions, newer.submissions, completeRows);
+        // Do not silently truncate previously saved IDs at the per-title limit.
+        if (submissions.length > maxActivity) throw new RangeError("Too many submissions for one problem");
+        const lastSubmitted = [older.lastSubmitted, newer.lastSubmitted].sort().at(-1);
+        const latestRow = submissions[0];
+        const lastAccepted = latestRow?.at && latestRow.date === lastSubmitted && submissions.every((row) => row.date !== lastSubmitted || row.at)
+          ? latestRow.accepted : lastSubmitted === newer.lastSubmitted ? newer.lastAccepted : older.lastAccepted;
         const activity = completeRows ? [] : mergeDays(older.activity, newer.activity);
         const olderDetailsStillComplete = older.coverage === "complete" && newer.coverage === "summary" &&
           newer.reportedSubmissions === older.reportedSubmissions &&
           newer.lastSubmitted === older.lastSubmitted && newer.lastAccepted === older.lastAccepted;
         bySlug.set(entry.slug, normalizeEntry({
-          ...newer, coverage: newer.coverage === "complete" || olderDetailsStillComplete ? "complete" : "partial",
+          ...newer, lastSubmitted, lastAccepted, difficulty: newer.difficulty || older.difficulty,
+          coverage: newer.coverage === "complete" || olderDetailsStillComplete ? "complete" : "partial",
           everAccepted: old.everAccepted === true || entry.everAccepted === true ? true : newer.everAccepted,
           submissions, activity, sessions: newer.sessions || older.sessions,
         }));

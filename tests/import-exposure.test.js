@@ -1,0 +1,162 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+
+const engine = require("../recommendation-engine.js");
+const history = require("../extension/leetcode-history/session-history.js");
+const { loadStudyCatalog } = require("../study-catalog.js");
+
+const CATALOG = loadStudyCatalog().catalog;
+const TODAY = "2026-12-03";
+const NOW = `${TODAY}T18:00:00.000Z`;
+
+function input(problems = [], leetcodeImportHistory = []) {
+  return {
+    today: TODAY, now: NOW, catalog: CATALOG, useImportExposure: true, studyListScope: "neetcode250", v4LaunchDate: "",
+    state: { version: 5, problems, leetcodeImportHistory },
+  };
+}
+
+function problem(slug, reviewHistory) {
+  const plan = CATALOG.find((item) => item.slug === slug);
+  assert.ok(plan, `catalog has ${slug}`);
+  return { ...plan, id: `tracked-${slug}`, titleSlug: slug, reviewHistory };
+}
+
+function grade(date, value) {
+  return { date, grade: value, occurredAt: `${date}T15:00:00.000Z`, ...(value === "red" ? { blocker: "implementation" } : {}) };
+}
+
+test("import exposure compares the latest days once per canonical slug, counting only tracker grades", () => {
+  const problems = [
+    problem("valid-sudoku", [grade("2026-12-02", "green"), grade("2026-11-30", "yellow")]),
+    problem("group-anagrams", [grade("2026-11-30", "red"), grade(TODAY, "imported")]),
+    problem("two-sum", [{ kind: "familiarity", date: TODAY }]),
+  ];
+  const { profiles, summary } = engine.v4ImportExposure(input(problems, [
+    { slug: "valid-soduku", submissions: [
+      { id: "11", date: "2026-12-02", at: "2026-12-02T14:00:00Z", accepted: false },
+      { id: "12", date: "2026-12-02", at: "2026-12-02T19:00:00Z", accepted: true },
+    ] },
+    { slug: "valid-sudoku", lastSubmitted: "2026-12-01", lastAccepted: false },
+    { slug: "group-anagrams", submissions: [
+      { date: "2026-11-29", accepted: true }, { date: "2026-12-01", accepted: false },
+    ] },
+    { slug: "two-sum", lastSubmitted: "2026-12-02" },
+  ]));
+  assert.deepEqual(summary, { covered: 1, newer: 1, external: 1 });
+  assert.deepEqual(profiles["valid-sudoku"], { status: "covered", lastDate: "2026-12-02", accepted: true });
+  assert.deepEqual(profiles["group-anagrams"], { status: "newer", lastDate: "2026-12-01", accepted: false });
+  assert.deepEqual(profiles["two-sum"], { status: "external", lastDate: "2026-12-02", accepted: null });
+});
+
+test("missing, invalid and future submission days cannot obscure an earlier valid import", () => {
+  const { profiles, summary } = engine.v4ImportExposure(input([], [
+    { slug: "two-sum", submissions: [{ accepted: true }] },
+    { slug: "valid-sudoku", lastSubmitted: "2026-02-30" },
+    { slug: "group-anagrams", lastSubmitted: "2026-12-04" },
+    { slug: "valid-anagram", lastSubmitted: TODAY, lastAccepted: true, submissions: [
+      { id: "13", date: TODAY, at: `${TODAY}T20:00:00Z`, accepted: true },
+    ] },
+    { slug: "reorder-list", submissions: [
+      { date: "2026-12-04", accepted: true }, { date: "invalid", accepted: true },
+      { date: "2026-12-01", accepted: false },
+    ] },
+  ]));
+  assert.deepEqual(summary, { covered: 0, newer: 0, external: 1 });
+  assert.deepEqual(Object.keys(profiles), ["reorder-list"]);
+  assert.deepEqual(profiles["reorder-list"], { status: "external", lastDate: "2026-12-01", accepted: false });
+});
+
+test("overlapping submissions leave the graded schedule and Auto pick unchanged", () => {
+  const problems = [
+    problem("group-anagrams", [grade("2026-11-30", "red")]),
+    problem("reorder-list", [grade("2026-12-01", "green")]),
+  ];
+  const dates = engine.v4DueDates(input(problems));
+  const pick = engine.recommendNextRepV4(input(problems));
+  assert.equal(pick.public.problemId, problems[0].id);
+  const imported = input(problems, [
+    { slug: "group-anagrams", submissions: [
+      { date: "2026-11-30", accepted: false }, { date: "2026-11-30", accepted: true },
+    ] },
+    { slug: "reorder-list", lastSubmitted: "2026-11-28", lastAccepted: false },
+  ]);
+  assert.deepEqual(engine.v4DueDates(imported), dates);
+  assert.deepEqual(engine.recommendNextRepV4(imported).public, pick.public);
+  assert.deepEqual(engine.v4ImportExposure(imported).summary, { covered: 2, newer: 0, external: 0 });
+});
+
+test("a recent acceptance steers a new learner to another fresh title and rescanning is stable", () => {
+  const first = engine.recommendNextRepV4(input()).public;
+  const slug = first.problemId.replace(/^planned-/, "");
+  const scan = history.fromDetails({ slug, title: first.title, reportedSubmissions: 1 }, [
+    { id: "123", date: TODAY, at: `${TODAY}T15:00:00Z`, result: "Accepted" },
+  ], { complete: true, capturedAt: `${TODAY}T16:00:00Z` });
+  const imported = input([], [scan]);
+  assert.deepEqual(engine.recommendNextRepV4({ ...imported, useImportExposure: undefined }).public, first);
+  const next = engine.recommendNextRepV4(imported);
+  assert.equal(next.private.v4Lane, "fresh");
+  assert.notEqual(next.public.problemId, first.problemId);
+  assert.deepEqual(engine.v4DueDates(imported), {});
+  const rescan = input([], history.mergeEntries([scan], [{ ...scan, capturedAt: NOW }]));
+  assert.deepEqual(engine.v4ImportExposure(rescan), engine.v4ImportExposure(imported));
+  assert.deepEqual(engine.recommendNextRepV4(rescan).public, next.public);
+  assert.deepEqual(engine.v4DueDates(rescan), {});
+  const onlyChoice = { ...rescan, catalog: CATALOG.filter((plan) => plan.slug === slug) };
+  assert.equal(engine.recommendNextRepV4(onlyChoice).public.problemId, first.problemId);
+});
+
+test("a later independent acceptance cannot clear a red or delay its due repair", () => {
+  const missed = problem("group-anagrams", [grade("2026-11-30", "red")]);
+  const dates = engine.v4DueDates(input([missed]));
+  assert.equal(dates[missed.id].dueDate, "2026-12-01");
+  const imported = input([missed], [{ slug: missed.titleSlug, submissions: [{ date: TODAY, accepted: true }] }]);
+  const pick = engine.recommendNextRepV4(imported);
+  assert.equal(pick.public.problemId, missed.id);
+  assert.equal(pick.private.v4Lane, "repair");
+  assert.deepEqual(engine.v4DueDates(imported), dates);
+  assert.deepEqual(missed.reviewHistory, [grade("2026-11-30", "red")]);
+  assert.equal(engine.v4ImportExposure(imported).profiles[missed.titleSlug].status, "newer");
+});
+
+test("a future submission cannot leak back through an aggregate on its day", () => {
+  const { profiles } = engine.v4ImportExposure(input([], [{
+    slug: "two-sum", lastSubmitted: TODAY, lastAccepted: true,
+    activity: [{ date: TODAY, accepted: true }],
+    submissions: [
+      { date: TODAY, at: TODAY + "T13:00:00Z", accepted: false },
+      { date: TODAY, at: TODAY + "T20:00:00Z", accepted: true },
+    ],
+  }]));
+  assert.equal(profiles["two-sum"].accepted, false);
+});
+
+test("recent activity alone never pushes the last remaining Easy up to Medium or Medium up to Hard", () => {
+  const recent = (slug) => ({ slug, lastSubmitted: TODAY, lastAccepted: false });
+  const first = engine.recommendNextRepV4({ ...input([], [recent("two-sum")]), studyListScope: "blind75" });
+  assert.equal(first.public.difficulty, "Easy");
+  assert.notEqual(first.public.title, "Two Sum");
+  const problems = ["reorder-list", "remove-nth-node-from-end-of-list", "copy-list-with-random-pointer"]
+    .map((slug, index) => problem(slug, [{
+      ...grade("2026-11-" + (23 + index), "green"), solutionQuality: "expected",
+      assistance: index === 2 ? "hint" : "none",
+    }]));
+  const scans = CATALOG.filter((plan) => plan.topic === "Linked List" && plan.difficulty !== "Hard")
+    .map((plan) => recent(plan.slug));
+  const pick = (rows) => engine.recommendNextRepV4({ ...input(problems, rows), studyListScope: "neetcode150" }).public;
+  assert.ok(scans.length > 3);
+  assert.equal(pick([]).difficulty, "Medium");
+  assert.equal(pick(scans).difficulty, "Medium");
+});
+
+test("only three distinct in-scope recent acceptances with a Medium can suggest a Medium start", () => {
+  const rows = ["two-sum", "contains-duplicate", "group-anagrams"]
+    .map((slug) => ({ slug, lastSubmitted: "2026-11-30", lastAccepted: true }));
+  const pick = (history) => engine.recommendNextRepV4({ ...input([], history), studyListScope: "blind75" }).public;
+  assert.equal(pick(rows).difficulty, "Medium");
+  assert.equal(pick([rows[0], rows[0], rows[2]]).difficulty, "Easy");
+  assert.equal(pick([...rows.slice(0, 2), { ...rows[2], slug: "valid-anagram" }]).difficulty, "Easy");
+  assert.equal(pick(rows.map((row) => ({ ...row, lastSubmitted: "2026-05-01" }))).difficulty, "Easy");
+  assert.equal(pick(["zigzag-conversion", "contiguous-array", "find-all-duplicates-in-an-array"]
+    .map((slug) => ({ ...rows[0], slug }))).difficulty, "Easy");
+});
