@@ -1961,29 +1961,42 @@
     const state = normalizeState(input.state);
     const profiles = Object.create(null);
     const acceptedDates = Object.create(null);
-    const summary = { covered: 0, newer: 0, external: 0 };
+    const summary = { covered: 0, unclear: 0, newer: 0, external: 0 };
     const history = state.leetcodeImportHistory;
     if (!Array.isArray(history) || !history.length) return { profiles, summary, acceptedDates };
 
     const graded = new Map();
+    const gradedAt = new Map();
     for (const problem of state.problems) {
       const slug = candidateSlug(problem);
-      const date = properAttempts(problem, { throughDate: today, throughTimestamp: now }).at(-1)?.date;
-      if (date && date > (graded.get(slug) || "")) graded.set(slug, date);
+      for (const attempt of properAttempts(problem, { throughDate: today, throughTimestamp: now })) {
+        if (attempt.date > (graded.get(slug) || "")) graded.set(slug, attempt.date);
+        const at = attemptOccurrenceTimestamp(attempt);
+        if (at > (gradedAt.get(slug) || 0)) gradedAt.set(slug, at);
+      }
     }
     for (const entry of history) {
       if (!entry?.slug) continue;
       const slug = candidateSlug({ slug: entry.slug });
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
-      function observe(date, accepted) {
+      // A date without a time can be off by up to two days: time zones, plus "days ago" rounding.
+      // Close to a grade, it may be the rep that was already logged, so don't call it new.
+      function statusFor(date, at) {
+        const grade = graded.get(slug);
+        if (!grade) return "external";
+        if (date <= grade || (at && timestampValue(at) <= gradedAt.get(slug))) return "covered";
+        return !at && dateDiffDays(grade, date) <= 2 ? "unclear" : "newer";
+      }
+      function observe(date, accepted, at = "") {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || !normalizeDate(date)) return;
         if (accepted === true && date > (acceptedDates[slug] || "")) acceptedDates[slug] = date;
         const previous = profiles[slug];
-        if (previous && date < previous.lastDate) return;
-        const grade = graded.get(slug);
-        const status = !grade ? "external" : date <= grade ? "covered" : "newer";
+        const status = statusFor(date, at);
         const verdict = typeof accepted === "boolean" ? accepted : null;
-        if (!previous || date > previous.lastDate) {
+        if (previous && date < previous.lastDate && (status !== "newer" || previous.status === "newer")) return;
+        // Keep a date known to follow the grade over a later one that might not.
+        if (previous?.status === "newer" && status !== "newer") return;
+        if (!previous || date > previous.lastDate || (status === "newer" && previous.status !== "newer")) {
           profiles[slug] = { status, lastDate: date, accepted: verdict };
         } else if (verdict === true || previous.accepted === null) {
           previous.accepted = verdict;
@@ -1996,7 +2009,7 @@
           futureDays.add(row.date);
           continue;
         }
-        observe(row?.date, row?.result === "Accepted" || row?.accepted);
+        observe(row?.date, row?.result === "Accepted" || row?.accepted, row?.at);
       }
       for (const day of Array.isArray(entry.activity) ? entry.activity : []) {
         if (!futureDays.has(day?.date)) observe(day?.date, day?.accepted);

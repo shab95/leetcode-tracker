@@ -109,6 +109,7 @@ const PUBLIC_FILES = new Set([
   "/extension/leetcode-history-0.4.5.zip",
   "/extension/leetcode-history-0.4.6.zip",
   "/extension/leetcode-history-0.4.7.zip",
+  "/extension/leetcode-history-0.4.8.zip",
   "/milestone-celebrations.js",
   "/practice-v2-preview.html",
   "/practice-v2-preview.css",

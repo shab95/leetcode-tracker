@@ -430,3 +430,88 @@ test("a shifted Progress day cannot duplicate an exact solve or create an ungrad
     assert.equal(history.mergeEntries([timed], [other])[0].submissions.length, 2);
   }
 });
+
+test("a full scan with IDs removes date-only copies, including ones without a verdict", () => {
+  const plan = { ...problem, reportedSubmissions: 1, lastAccepted: true };
+  const exact = (at) => history.fromDetails(plan, [{ date: "2026-12-15", at: "2026-12-15T16:00:00Z", id: "100", result: "Accepted" }],
+    { complete: true, capturedAt: at });
+  const progress = (row) => history.fromDetails(plan, [row], { complete: true, capturedAt: "2026-12-18T10:00:00Z" });
+  for (const row of [
+    { date: "2026-12-16", accepted: null }, { date: "2026-12-17", accepted: null },
+    { date: "2026-12-16", result: "Accepted" }, { date: "2026-12-17", accepted: true },
+  ]) {
+    const older = exact("2026-12-17T10:00:00Z");
+    const later = exact("2026-12-19T10:00:00Z");
+    // Repairs history an earlier version already saved with the extra row.
+    const saved = { ...older, coverage: "partial", capturedAt: "2026-12-18T10:00:00Z", submissions: [...older.submissions, row] };
+    for (const current of [[saved], history.mergeEntries([older], [progress(row)])]) {
+      const repaired = history.mergeEntries(current, [later]);
+      assert.deepEqual(repaired, [later]);
+      assert.deepEqual(history.mergeEntries(repaired, [later]), repaired);
+    }
+  }
+  const missing = history.fromDetails(plan, [{ date: "2026-12-15", at: "2026-12-15T16:00:00Z", id: "100", accepted: null }],
+    { complete: true, capturedAt: "2026-12-19T10:00:00Z" });
+  const [filled] = history.mergeEntries([progress({ date: "2026-12-16", result: "Accepted" })], [missing]);
+  assert.deepEqual(filled.submissions.map((row) => [row.id, row.result]), [["100", "Accepted"]]);
+});
+
+test("a shorter list with IDs keeps saved rows it cannot explain", () => {
+  const old = history.fromDetails({ ...problem, reportedSubmissions: 3 }, [
+    { date: "2026-01-05", result: "Accepted" }, { date: "2026-01-04", result: "Wrong Answer" }, { date: "2026-12-16", result: "Accepted" },
+  ], { complete: true, capturedAt: "2026-12-17T10:00:00Z" });
+  const listed = history.fromDetails({ ...problem, reportedSubmissions: 1 },
+    [{ date: "2026-12-15", at: "2026-12-15T16:00:00Z", id: "100", result: "Accepted" }],
+    { complete: true, capturedAt: "2026-12-19T10:00:00Z" });
+  const [saved] = history.mergeEntries([old], [listed]);
+  assert.deepEqual(saved.submissions.map((row) => [row.date, row.id]),
+    [["2026-12-15", "100"], ["2026-01-05", undefined], ["2026-01-04", undefined]]);
+});
+
+test("the last result follows exact times across time zones and is never guessed", () => {
+  const plan = (reportedSubmissions) => ({ ...problem, reportedSubmissions });
+  const tokyo = history.fromDetails(plan(1), [{ id: "1", at: "2026-12-16T02:00:00Z", date: "2026-12-16", result: "Wrong Answer" }],
+    { complete: true, capturedAt: "2026-12-16T03:00:00Z" });
+  const la = history.fromDetails(plan(2), [
+    { id: "2", at: "2026-12-16T05:00:00Z", date: "2026-12-15", result: "Accepted" },
+    { id: "1", at: "2026-12-16T02:00:00Z", date: "2026-12-15", result: "Wrong Answer" },
+  ], { complete: true, capturedAt: "2026-12-16T06:00:00Z" });
+  assert.equal(history.mergeEntries([tokyo], [la])[0].lastAccepted, true);
+  const unread = history.fromApiSubmissions(problem, [apiRow("1", 1701000200, "Accepted"), apiRow("2", "bad", "Wrong Answer")], { capturedAt });
+  const once = history.mergeEntries([], [unread]);
+  assert.equal(once[0].lastAccepted, null);
+  assert.deepEqual(history.mergeEntries(once, [unread]), once);
+});
+
+test("mixed scans of the same submissions always settle on exactly those submissions", () => {
+  let seed = 20261221;
+  const random = (n) => { seed = (seed * 1664525 + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * n); };
+  const zones = [-12, -5, 0, 9, 14];
+  const day = (at, zone) => new Date(at + zone * 3600000).toISOString().slice(0, 10);
+  for (let run = 0; run < 400; run++) {
+    const events = Array.from({ length: 1 + random(6) }, () => Date.UTC(2026, 10, 20) + random(360) * 3600000).sort((a, b) => a - b)
+      .map((at, index) => ({ id: String(1000 + index), at: at + index * 1000, result: ["Accepted", "Wrong Answer"][random(2)] }));
+    const exact = (list, at) => {
+      const zone = zones[random(5)];
+      return history.fromDetails({ ...problem, reportedSubmissions: list.length }, list.map((row) =>
+        ({ ...row, at: new Date(row.at).toISOString(), date: day(row.at, zone) })), { complete: true, capturedAt: new Date(at).toISOString() });
+    };
+    const progress = (list, at) => {
+      const zone = zones[random(5)];
+      return history.fromDetails({ ...problem, reportedSubmissions: list.length }, list.map((row) => ({
+        date: day(row.at + random(2) * 86400000, zone), ...(random(4) ? { result: row.result } : { accepted: null }),
+      })), { complete: true, capturedAt: new Date(at).toISOString() });
+    };
+    let saved = [];
+    for (let scan = 1; scan <= 3; scan++) {
+      const list = events.slice(0, Math.ceil(events.length * scan / 3));
+      saved = history.mergeEntries(saved, [(random(2) ? exact : progress)(list, Date.UTC(2026, 11, 8 + scan))]);
+      assert.ok(saved[0].submissions.length >= list.length);
+    }
+    const full = exact(events, Date.UTC(2026, 11, 20));
+    const settled = history.mergeEntries(saved, [full]);
+    assert.deepEqual(settled[0].submissions.map((row) => row.id).sort(), events.map((row) => row.id));
+    assert.equal(settled[0].lastAccepted, events.at(-1).result === "Accepted");
+    assert.deepEqual(history.mergeEntries(settled, [full]), settled);
+  }
+});

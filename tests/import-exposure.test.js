@@ -39,11 +39,12 @@ test("import exposure compares the latest days once per canonical slug, counting
     ] },
     { slug: "valid-sudoku", lastSubmitted: "2026-12-01", lastAccepted: false },
     { slug: "group-anagrams", submissions: [
-      { date: "2026-11-29", accepted: true }, { date: "2026-12-01", accepted: false },
+      { date: "2026-11-29", accepted: true },
+      { id: "14", at: "2026-12-01T15:00:00Z", date: "2026-12-01", accepted: false },
     ] },
     { slug: "two-sum", lastSubmitted: "2026-12-02" },
   ]));
-  assert.deepEqual(summary, { covered: 1, newer: 1, external: 1 });
+  assert.deepEqual(summary, { covered: 1, unclear: 0, newer: 1, external: 1 });
   assert.deepEqual(profiles["valid-sudoku"], { status: "covered", lastDate: "2026-12-02", accepted: true });
   assert.deepEqual(profiles["group-anagrams"], { status: "newer", lastDate: "2026-12-01", accepted: false });
   assert.deepEqual(profiles["two-sum"], { status: "external", lastDate: "2026-12-02", accepted: null });
@@ -62,7 +63,7 @@ test("missing, invalid and future submission days cannot obscure an earlier vali
       { date: "2026-12-01", accepted: false },
     ] },
   ]));
-  assert.deepEqual(summary, { covered: 0, newer: 0, external: 1 });
+  assert.deepEqual(summary, { covered: 0, unclear: 0, newer: 0, external: 1 });
   assert.deepEqual(Object.keys(profiles), ["reorder-list"]);
   assert.deepEqual(profiles["reorder-list"], { status: "external", lastDate: "2026-12-01", accepted: false });
 });
@@ -83,7 +84,7 @@ test("overlapping submissions leave the graded schedule and Auto pick unchanged"
   ]);
   assert.deepEqual(engine.v4DueDates(imported), dates);
   assert.deepEqual(engine.recommendNextRepV4(imported).public, pick.public);
-  assert.deepEqual(engine.v4ImportExposure(imported).summary, { covered: 2, newer: 0, external: 0 });
+  assert.deepEqual(engine.v4ImportExposure(imported).summary, { covered: 2, unclear: 0, newer: 0, external: 0 });
 });
 
 test("a recent acceptance steers a new learner to another fresh title and rescanning is stable", () => {
@@ -243,4 +244,20 @@ test("switching away from familiar Arrays Easies checks the newly selected topic
   assert.ok(next.private.reasonCodes.includes("import-medium-assessment"));
   assert.ok(CATALOG.some((p) => p.topic === "Two Pointers" && "planned-" + p.slug === next.public.problemId));
   assert.ok(!slugs.includes(next.public.problemId.replace(/^planned-/, "")));
+});
+
+test("activity that may be an already graded rep is unclear, never newer", () => {
+  const graded = problem("two-sum", [{ ...grade("2026-11-28", "green"), occurredAt: "2026-11-29T02:00:00Z" }]);
+  const profile = (entry) => engine.v4ImportExposure(input([graded], [{ slug: "two-sum", ...entry }])).profiles["two-sum"];
+  // A date without a time can be a time zone or a rounded "days ago" away from the graded rep.
+  assert.equal(profile({ submissions: [{ date: "2026-11-29", accepted: true }] }).status, "unclear");
+  assert.equal(profile({ lastSubmitted: "2026-11-30", lastAccepted: true }).status, "unclear");
+  assert.equal(profile({ submissions: [{ date: "2026-12-01", accepted: true }] }).status, "newer");
+  // The exact time shows this submission came before the grade, whatever its local date says.
+  assert.equal(profile({ submissions: [{ id: "1", at: "2026-11-29T01:50:00Z", date: "2026-11-29", accepted: true }] }).status, "covered");
+  const next = { id: "2", at: "2026-11-29T18:00:00Z", date: "2026-11-29", accepted: true };
+  assert.equal(profile({ submissions: [next] }).status, "newer");
+  // A vague later date neither hides nor moves activity known to follow the grade.
+  assert.deepEqual(profile({ submissions: [next, { date: "2026-11-30", accepted: null }] }),
+    { status: "newer", lastDate: "2026-11-29", accepted: true });
 });

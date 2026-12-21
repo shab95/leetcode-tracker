@@ -252,41 +252,78 @@
     return mergeSubmissions(older.map(resolve), newer.map(resolve));
   }
 
-  // Progress dates can differ from the date of the same instant in the
-  // browser. Only reconcile excess anonymous rows when a complete scan
-  // corroborates the total. Never coalesce two IDs or two date-only events.
-  function reconcileProgressDates(rows, older, newer) {
-    const total = Math.max(older.reportedSubmissions, newer.reportedSubmissions);
-    let excess = rows.length - total;
-    if (excess <= 0 || ![older, newer].some((entry) =>
-      entry.coverage === "complete" && entry.submissions.length === total)) return rows;
+  const dayMs = 86400000;
 
-    const possible = new Map();
-    const key = (day, row) => day + "/" + (row.result || String(row.accepted));
-    for (const row of rows) {
-      if (!row.id || !row.at || row.accepted === null) continue;
-      // UTC−12 through UTC+14 cover all civil time zones.
+  // Index exact submissions by every date and verdict a date-only copy could show.
+  // Progress can be read in any time zone (UTC-12 through UTC+14), and "2 days ago"
+  // can round to a day late.
+  function indexCopies(identified) {
+    const index = new Map();
+    const add = (key, row) => index.has(key) ? index.get(key).push(row) : index.set(key, [row]);
+    for (const row of identified) {
+      if (!row.at) continue;
       const instant = Date.parse(row.at);
-      const day = Date.parse(row.date);
-      if (instant < day - 14 * 3600000 || instant >= day + 36 * 3600000) continue;
-      for (const offset of [-12, 14]) {
-        const otherDay = new Date(instant + offset * 3600000).toISOString().slice(0, 10);
-        if (Math.abs(Date.parse(otherDay) - day) !== 86400000) continue;
-        const bucket = key(otherDay, row);
-        if (!possible.has(bucket)) possible.set(bucket, []);
-        possible.get(bucket).push(row.id);
+      const last = Math.floor((instant + 14 * 3600000) / dayMs) + 1;
+      for (let day = Math.floor((instant - 12 * 3600000) / dayMs); day <= last; day++) {
+        const gap = Math.min(3, Math.abs(day - Date.parse(row.date) / dayMs));
+        const verdicts = row.accepted === null ? ["unknown"] : [row.accepted, row.result || "no result:" + row.accepted];
+        for (const verdict of [...verdicts, "any"]) add([day, gap, verdict].join("/"), row);
       }
     }
+    return index;
+  }
+
+  function copyKeys(row) {
+    const day = Date.parse(row.date) / dayMs;
+    const verdicts = row.accepted === null ? ["any"]
+      : [...(row.result ? [row.result, "no result:" + row.accepted] : [row.accepted]), "unknown"];
+    return [0, 1, 2, 3].flatMap((gap) => verdicts.map((verdict) => [day, gap, verdict].join("/")));
+  }
+
+  // A complete list in which every submission has an ID and a time is the full record.
+  function isExact(entry) {
+    return entry.coverage === "complete" && entry.submissions.length > 0 &&
+      entry.submissions.every((row) => row.id && row.at);
+  }
+
+  // Remove date-only copies of submissions that are already saved with an ID.
+  // Two IDs always stay two submissions. After an exact scan, every copy it explains
+  // goes. Otherwise a date-only row could be a new submission, so only remove rows
+  // beyond the total that a complete scan reported, one for each ID.
+  function removeCopies(rows, older, newer) {
+    const exact = isExact(newer);
+    const total = Math.max(older.reportedSubmissions, newer.reportedSubmissions);
+    let excess = exact ? Infinity : rows.length - total;
+    if (excess <= 0 || (!exact && ![older, newer].some((entry) =>
+      entry.coverage === "complete" && entry.submissions.length === total))) return rows;
+
+    const index = indexCopies(rows.filter((row) => row.id));
+    const verdicts = new Map();
+    const removed = new Set();
     const used = new Set();
-    return rows.filter((row) => {
-      if (row.id || !excess || row.accepted === null) return true;
-      const ids = possible.get(key(row.date, row));
-      while (ids?.length && used.has(ids.at(-1))) ids.pop();
-      if (!ids?.length) return true;
-      used.add(ids.pop());
-      excess--;
-      return false;
-    });
+    const explained = new Set(index.keys());
+    // Spend each ID on its closest copy first. Rows with a known verdict choose before the rest.
+    const copies = rows.filter((row) => !row.id).sort((a, b) => Number(a.accepted === null) - Number(b.accepted === null));
+    for (const row of copies) {
+      if (!excess) break;
+      const keys = copyKeys(row);
+      if (exact && keys.some((key) => explained.has(key))) removed.add(row);
+      for (const key of keys) {
+        const known = index.get(key) || [];
+        while (known.length && used.has(known.at(-1).id)) known.pop();
+        if (!known.length) continue;
+        const match = known.pop();
+        used.add(match.id);
+        removed.add(row);
+        excess--;
+        if (match.accepted === null && row.accepted !== null) verdicts.set(match.id, row);
+        break;
+      }
+    }
+    return rows.filter((row) => !removed.has(row)).map((row) => {
+      const verdict = row.id && verdicts.get(row.id);
+      return verdict ? { ...row, accepted: verdict.accepted, ...(verdict.result ? { result: verdict.result } : {}) } : row;
+    }).sort(compareSubmissions);
   }
 
   function mergeEntries(current, incoming) {
@@ -309,13 +346,21 @@
         const completeRows = newer.coverage === "complete" && newer.submissions.length > 0 &&
           newer.submissions.length >= older.submissions.length;
         const combined = reconcileRows(older.submissions, newer.submissions, completeRows);
-        const submissions = reconcileProgressDates(combined, older, newer);
+        // An exact scan replaces the date-only rows, but they may hold a verdict it's missing.
+        const replaced = completeRows && isExact(newer) ? new Set(older.submissions.filter((row) => !row.id)) : new Set();
+        const submissions = removeCopies([...combined, ...replaced], older, newer).filter((row) => !replaced.has(row));
         const corrected = submissions.length < combined.length;
         // Do not silently truncate previously saved IDs at the per-title limit.
         if (submissions.length > maxActivity) throw new RangeError("Too many submissions for one problem");
-        const latestRow = submissions[0];
-        const lastSubmitted = corrected ? latestRow.date : [older.lastSubmitted, newer.lastSubmitted].sort().at(-1);
-        const lastAccepted = latestRow?.at && latestRow.date === lastSubmitted && submissions.every((row) => row.date !== lastSubmitted || row.at)
+        const allExact = submissions.length > 0 && submissions.every((row) => row.at);
+        // Saved dates can come from different time zones, so the exact time decides which came last.
+        const latestRow = allExact ? submissions.reduce((last, row) => row.at > last.at ? row : last) : submissions[0];
+        const lastSubmitted = corrected || (allExact && isExact(newer)) ? submissions[0].date
+          : [older.lastSubmitted, newer.lastSubmitted].sort().at(-1);
+        // A submission that couldn't be read may be the latest one. Don't guess its result.
+        const allRead = submissions.length >= Math.max(older.reportedSubmissions, newer.reportedSubmissions);
+        const lastAccepted = allRead && latestRow?.at && (allExact || (latestRow.date === lastSubmitted &&
+          submissions.every((row) => row.date !== lastSubmitted || row.at)))
           ? latestRow.accepted : lastSubmitted === newer.lastSubmitted ? newer.lastAccepted : older.lastAccepted;
         const activity = completeRows ? [] : mergeDays(older.activity, newer.activity);
         const olderDetailsStillComplete = older.coverage === "complete" && newer.coverage === "summary" &&

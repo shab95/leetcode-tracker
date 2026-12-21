@@ -337,6 +337,8 @@ test("a returning pick shows the historical acceptance date even when it is over
 
 test("grading Trees keeps an imported Arrays Medium available in the preview and after reload", async ({ page }) => {
   const tree = loadStudyCatalog().catalog.find((plan) => plan.slug === "invert-binary-tree");
+  // The first load saves the account; a grade is refused until that finishes.
+  await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
   await page.evaluate(async (plan) => {
     const { id } = addProblemFromPlan(plan);
     const result = await applyGrade(id, "green", {
@@ -363,4 +365,31 @@ test("grading Trees keeps an imported Arrays Medium available in the preview and
   if (await releaseNotes.isVisible()) await releaseNotes.getByRole("button", { name: "Got it" }).click();
   await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
   await proof(page, "trees-grade-arrays-practice");
+});
+
+test("a date-only record next to a graded rep is not offered as a missed rep", async ({ page }) => {
+  const plans = loadStudyCatalog().catalog.filter((plan) => ["two-sum", "valid-anagram"].includes(plan.slug));
+  await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
+  const day = await page.evaluate(async (plan) => {
+    const { id } = addProblemFromPlan(plan);
+    const result = await applyGrade(id, "green", {
+      attemptContext: "practice-v2", attemptType: "new", suppressPostGradePrompt: true,
+      attemptMetadata: { timeTracked: false, assistance: "none", solutionQuality: "expected" },
+    });
+    if (!result.ok) throw new Error("Could not save the rep");
+    const problem = problems.find((item) => item.id === id);
+    const yesterday = toIsoDate(addDays(new Date(), -1));
+    problem.reviewHistory.forEach((entry) => { entry.date = yesterday; delete entry.occurredAt; delete entry.createdAt; });
+    return toIsoDate(new Date());
+  }, plans.find((plan) => plan.slug === "two-sum"));
+  await page.evaluate(({ plans, day }) => {
+    trackerStateExtras = { ...trackerStateExtras, leetcodeImportHistory: plans.map((plan) => window.LeetcodeSessionHistory.fromDetails(
+      { slug: plan.slug, title: plan.title, reportedSubmissions: 1 }, [{ date: day, accepted: true }], { complete: true })) };
+    openLeetcodeImportReview();
+  }, { plans, day });
+  const review = page.locator("#leetcodeImportPreview");
+  await expect(review).toContainText("1 probably already graded · 1 ungraded");
+  await expect(review.locator('[data-import-reflect="valid-anagram"]')).toBeVisible();
+  await expect(review.locator('[data-import-reflect="two-sum"]')).toHaveCount(0);
+  await proof(page, "probably-graded");
 });

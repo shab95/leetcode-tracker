@@ -777,7 +777,7 @@ els.leetcodeImportPreview?.addEventListener("click", (event) => {
   const slug = event.target.closest("[data-import-reflect]")?.dataset.importReflect;
   if (!slug || pendingLeetcodeImport || !canReflectOnImport() || blockTrackerMutationWhileSaving()) return;
   const profile = importProfiles(getLeetcodeHistory())[slug];
-  if (!profile || profile.status === "covered") return;
+  if (!profile || !canLogImported(profile)) return;
   els.leetcodeImportDialog.close();
   openBackfillDialog(slug, "import", profile.lastDate);
 });
@@ -10714,6 +10714,11 @@ function importExposure(history) {
   });
 }
 
+// Never suggest logging activity that may be a rep the user already graded.
+function canLogImported(profile) {
+  return profile.status === "external" || profile.status === "newer";
+}
+
 function canReflectOnImport() {
   return useImportExposure() && practiceV2Runtime?.phase === "ready" && !isPracticeV2RuntimeStale();
 }
@@ -10731,7 +10736,7 @@ function recentImportReflections(profiles) {
   if (!canReflectOnImport()) return "";
   const cutoff = toIsoDate(addDays(new Date(), -13));
   const suggestions = Object.entries(profiles)
-    .filter(([, profile]) => profile.status !== "covered" && profile.lastDate >= cutoff)
+    .filter(([, profile]) => canLogImported(profile) && profile.lastDate >= cutoff)
     .sort(([, a], [, b]) => b.lastDate.localeCompare(a.lastDate))
     .map(([slug, profile]) => ({ slug, profile, plan: BUILT_IN_CATALOG.match?.({ titleSlug: slug }) }))
     .filter(({ plan }) => plan && (!plan.premium || hasLeetcodePremium()));
@@ -10757,7 +10762,7 @@ function importImpactPreview(scan, history) {
   }
   const old = importProfiles(previous);
   const profiles = importProfiles(merged);
-  const counts = { covered: 0, external: 0, newer: 0 };
+  const counts = { covered: 0, unclear: 0, external: 0, newer: 0 };
   for (const [slug, profile] of Object.entries(profiles)) {
     if (profile.lastDate > (old[slug]?.lastDate || "")) counts[profile.status]++;
   }
@@ -10768,6 +10773,7 @@ function importImpactPreview(scan, history) {
     : "We’ll check your next pick when you request one";
   const breakdown = [
     counts.covered && counts.covered + " already graded",
+    counts.unclear && counts.unclear + " probably already graded",
     counts.external && counts.external + " ungraded",
     counts.newer && counts.newer + " with activity after a grade",
   ].filter(Boolean).join(" · ");
@@ -10783,6 +10789,7 @@ function importImpactPreview(scan, history) {
     <p>${detail}</p>
     <p>${reason} Only reps you log here count toward grades and reviews.</p>
     ${counts.covered ? "<p>Already graded means you logged a rep that day or later. We don’t match individual submissions.</p>" : ""}
+    ${counts.unclear ? "<p>Probably already graded means LeetCode only gave us a date, and it’s within two days of a rep you logged.</p>" : ""}
   </section>` + (scan ? "" : recentImportReflections(profiles));
 }
 

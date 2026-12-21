@@ -70,7 +70,7 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       copyAppFiles(root, checkout, [".js", ".html", ".css", ".svg", ".webmanifest"]),
       copyAppFiles(path.join(root, "data"), path.join(checkout, "data"), [".js"]),
       copyFile(path.join(root, "extension/leetcode-history/session-history.js"), path.join(checkout, "extension/leetcode-history/session-history.js")),
-      copyFile(path.join(root, "extension/leetcode-history-0.4.7.zip"), path.join(checkout, "extension/leetcode-history-0.4.7.zip")),
+      copyFile(path.join(root, "extension/leetcode-history-0.4.8.zip"), path.join(checkout, "extension/leetcode-history-0.4.8.zip")),
       symlink(path.join(root, "node_modules"), path.join(checkout, "node_modules"), "junction"),
     ]);
     const env = {

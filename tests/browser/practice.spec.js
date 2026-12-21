@@ -163,6 +163,8 @@ test("different-topic skip changes topic and retains multiple reasons when resto
   await expect(titleFor(page)).toHaveText("Valid Palindrome");
   await page.getByRole("button", { name: "Restore previous pick" }).click();
   await expect(titleFor(page)).toHaveText("Contains Duplicate");
+  await expect.poll(async () => (await readState(request, qaOrigin)).practiceTelemetry
+    .find((event) => event.kind === "choose-another")?.restoredAt).toBeTruthy();
   const state = await readState(request, qaOrigin);
   const skip = state.practiceTelemetry.find((event) => event.kind === "choose-another");
   expect(skip).toMatchObject({
