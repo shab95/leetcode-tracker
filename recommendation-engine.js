@@ -1960,9 +1960,10 @@
     const { today, now } = resolveClock(input);
     const state = normalizeState(input.state);
     const profiles = Object.create(null);
+    const acceptedDates = Object.create(null);
     const summary = { covered: 0, newer: 0, external: 0 };
     const history = state.leetcodeImportHistory;
-    if (!Array.isArray(history) || !history.length) return { profiles, summary };
+    if (!Array.isArray(history) || !history.length) return { profiles, summary, acceptedDates };
 
     const graded = new Map();
     for (const problem of state.problems) {
@@ -1976,6 +1977,7 @@
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) continue;
       function observe(date, accepted) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today || !normalizeDate(date)) return;
+        if (accepted === true && date > (acceptedDates[slug] || "")) acceptedDates[slug] = date;
         const previous = profiles[slug];
         if (previous && date < previous.lastDate) return;
         const grade = graded.get(slug);
@@ -2003,14 +2005,15 @@
       if (!rows.some((row) => row?.date === entry.lastSubmitted)) observe(entry.lastSubmitted, entry.lastAccepted);
     }
     for (const profile of Object.values(profiles)) summary[profile.status]++;
-    return { profiles, summary };
+    return { profiles, summary, acceptedDates };
   }
 
   // QA policy. Recent activity competes only with other fresh choices. Three
   // distinct recent acceptances including a Medium can suggest a Medium first
-  // in an ungraded topic. This never unlocks a Hard or advances a topic stage.
+  // for a new account. This never unlocks a Hard or advances a topic stage.
   function v4FreshExposure(input, catalog, hasPremium, today) {
-    const { profiles } = v4ImportExposure(input);
+    const { profiles, acceptedDates } = v4ImportExposure(input);
+    const knownEasy = new Set();
     const recent = new Set();
     const accepted = new Set();
     const bySkill = new Map();
@@ -2019,6 +2022,7 @@
       const slug = candidateSlug(plan);
       const profile = profiles[slug];
       if (profile?.status !== "external") continue;
+      if (plan.difficulty === "Easy" && acceptedDates[slug]) knownEasy.add(slug);
       const age = dateDiffDays(profile.lastDate, today);
       if (age < 7) recent.add(slug);
       if (!profile.accepted || age > 180 || accepted.has(slug)) continue;
@@ -2030,7 +2034,7 @@
       stats.medium ||= plan.difficulty === "Medium" || plan.difficulty === "Hard";
       bySkill.set(skill, stats);
     }
-    return { recent, accepted, bySkill };
+    return { recent, accepted, knownEasy, bySkill };
   }
 
   function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure) {
@@ -2078,7 +2082,21 @@
     }
 
     const prior = exposure?.bySkill.get(topicId);
-    const suggestMedium = !topics.has(topicId) && prior?.medium && prior.count >= 3;
+    const suggestMedium = !evidence.allAttemptsGlobal.length && !topics.has(topicId) && prior?.medium && prior.count >= 3;
+    // Before opening a topic with only familiar Easies, look for an unseen
+    // Easy in another unopened topic. Keep topic follow-ups and skips intact.
+    if (reason === "open-new-topic" && !tooEasy && !suggestMedium && exposure?.knownEasy.size) {
+      const easyOptions = (id) => byTopic.get(id).filter((item) => item.difficulty === "Easy" && !item.v4Recycled);
+      const easy = easyOptions(topicId);
+      if (easy.length && easy.every((item) => exposure.knownEasy.has(item.slug))) {
+        const alternative = unstarted.find((id) => easyOptions(id).some((item) =>
+          !exposure.knownEasy.has(item.slug) && !exposure.recent.has(item.slug)));
+        if (alternative) {
+          topicId = alternative;
+          reason = "unseen-easy";
+        }
+      }
+    }
     const stage = topics.get(topicId)?.stage ?? (suggestMedium ? 1 : 0);
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
     const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
@@ -2100,13 +2118,16 @@
       : [];
     const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");
     const fallback = matches.length ? matches : pool;
-    const seen = (item) => exposure?.recent.has(item.slug) ? 2 : exposure?.accepted.has(item.slug) ? 1 : 0;
+    const seen = (item) => exposure?.recent.has(item.slug) ? 3 : exposure?.accepted.has(item.slug) ? 2
+      : exposure?.knownEasy.has(item.slug) ? 1 : 0;
     // Decide the topic and difficulty before avoiding repeats. Removing recent
     // titles up front can accidentally leave a learner with only Hards.
     const options = nonBasic.length ? nonBasic : fallback;
     const target = preferred.find((level) => options.some((item) => item.difficulty === level));
-    let peers = exposure ? options.filter((item) => item.difficulty === target) : options.slice();
-    if (exposure && peers.length && peers.every((item) => exposure.recent.has(item.slug))) {
+    // An alternate topic with only basic Easy options must still offer an Easy.
+    let peers = reason === "unseen-easy" ? pool.filter((item) => item.difficulty === "Easy" && !item.v4Recycled)
+      : exposure ? options.filter((item) => item.difficulty === target) : options.slice();
+    if (reason !== "unseen-easy" && exposure && peers.length && peers.every((item) => seen(item) > 0)) {
       peers = fallback.filter((item) => item.difficulty === target);
     }
     const choices = peers.sort((a, b) =>

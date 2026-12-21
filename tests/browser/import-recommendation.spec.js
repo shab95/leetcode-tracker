@@ -273,6 +273,7 @@ test("an optional reflection cannot interrupt a rep that started in another tab"
   const review = await context.newPage();
   await review.goto(new URL("/settings", page.url()).href);
   await review.getByRole("button", { name: "View saved history" }).click();
+  await review.locator(".import-reflections summary").click();
   await review.locator('[data-import-reflect="two-sum"]').click();
   await review.locator("#backfillGrade").selectOption("red");
   await page.locator("#practiceV2BeginBtn").click();
@@ -281,4 +282,55 @@ test("an optional reflection cannot interrupt a rep that started in another tab"
   await review.locator("#backfillSaveBtn").click();
   await expect(review.locator("#backfillError")).toContainText("rep in your other tab");
   expect(await readState(page)).toEqual(before);
+});
+
+test("Practice offers every eligible problem from 14 calendar days through a single optional list", async ({ page }) => {
+  const { catalog } = loadStudyCatalog();
+  const records = await page.evaluate((plans) => plans.map((problem, index) => {
+    const day = new Date();
+    day.setDate(day.getDate() - (index < 7 ? index : index + 6));
+    day.setHours(0, 0, 0, 0);
+    return { problem, timestamp: day.getTime() / 1000 };
+  }), catalog.filter((plan) => !plan.premium).slice(0, 9));
+  await openScanRecords(page, records);
+  await saveAndReturn(page);
+  await page.locator("#recentImportHistoryBtn").click();
+  const list = page.locator(".import-reflections");
+  await expect(list.locator("summary")).toContainText("8 problems");
+  await list.locator("summary").click();
+  await expect(list.locator("[data-import-reflect]")).toHaveCount(8);
+  await expect(list.locator('[data-import-reflect="' + records[7].problem.slug + '"]')).toBeVisible();
+  await expect(list.locator('[data-import-reflect="' + records[8].problem.slug + '"]')).toHaveCount(0);
+  await proof(page, "all-recent");
+  await list.locator("[data-import-reflect]").last().click();
+  await page.locator("#backfillGrade").selectOption("red");
+  await page.locator("#backfillSaveBtn").click();
+  await expect(list.locator("[data-import-reflect]")).toHaveCount(7);
+  await expect(list.locator("[data-import-reflect]").last()).toBeVisible();
+});
+
+test("an overnight import makes no promise about yesterday’s cached pick", async ({ page }) => {
+  const tomorrow = new Date(Date.now() + 86400000);
+  await page.clock.setFixedTime(tomorrow);
+  await openScan(page);
+  await expect(page.locator(".import-impact")).toContainText("when you request one");
+  await expect(page.locator(".import-impact")).not.toContainText("stays the same");
+  await proof(page, "deferred");
+});
+
+test("a returning pick shows the historical acceptance date even when it is over a year old", async ({ page }) => {
+  const { catalog } = loadStudyCatalog();
+  const timestamp = Date.parse("2025-11-07T17:00:00Z") / 1000;
+  const records = catalog.filter((plan) => plan.listMemberships?.includes("neetcode250"))
+    .map((problem) => ({ problem, timestamp }));
+  await openScanRecords(page, records);
+  await expect(page.locator(".import-impact")).toContainText("stays the same");
+  await saveAndReturn(page);
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+  await expect(page.locator("#practiceV2Reason")).toBeVisible();
+  await expect(page.locator("#practiceV2Reason")).toContainText("LeetCode accepted your submission on Nov 7, 2025");
+  await proof(page, "old-solve");
+  await page.reload();
+  await expect(page.locator("#practiceV2Reason")).toContainText("Nov 7, 2025");
+  expect((await readState(page)).sessions).toHaveLength(0);
 });

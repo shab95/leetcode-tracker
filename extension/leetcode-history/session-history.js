@@ -252,6 +252,43 @@
     return mergeSubmissions(older.map(resolve), newer.map(resolve));
   }
 
+  // Progress dates can differ from the date of the same instant in the
+  // browser. Only reconcile excess anonymous rows when a complete scan
+  // corroborates the total. Never coalesce two IDs or two date-only events.
+  function reconcileProgressDates(rows, older, newer) {
+    const total = Math.max(older.reportedSubmissions, newer.reportedSubmissions);
+    let excess = rows.length - total;
+    if (excess <= 0 || ![older, newer].some((entry) =>
+      entry.coverage === "complete" && entry.submissions.length === total)) return rows;
+
+    const possible = new Map();
+    const key = (day, row) => day + "/" + (row.result || String(row.accepted));
+    for (const row of rows) {
+      if (!row.id || !row.at || row.accepted === null) continue;
+      // UTC−12 through UTC+14 cover all civil time zones.
+      const instant = Date.parse(row.at);
+      const day = Date.parse(row.date);
+      if (instant < day - 14 * 3600000 || instant >= day + 36 * 3600000) continue;
+      for (const offset of [-12, 14]) {
+        const otherDay = new Date(instant + offset * 3600000).toISOString().slice(0, 10);
+        if (Math.abs(Date.parse(otherDay) - day) !== 86400000) continue;
+        const bucket = key(otherDay, row);
+        if (!possible.has(bucket)) possible.set(bucket, []);
+        possible.get(bucket).push(row.id);
+      }
+    }
+    const used = new Set();
+    return rows.filter((row) => {
+      if (row.id || !excess || row.accepted === null) return true;
+      const ids = possible.get(key(row.date, row));
+      while (ids?.length && used.has(ids.at(-1))) ids.pop();
+      if (!ids?.length) return true;
+      used.add(ids.pop());
+      excess--;
+      return false;
+    });
+  }
+
   function mergeEntries(current, incoming) {
     const bySlug = new Map();
     for (const records of [current, incoming]) {
@@ -271,11 +308,13 @@
         // Don't let it replace a larger set of anonymous rows from an earlier scan.
         const completeRows = newer.coverage === "complete" && newer.submissions.length > 0 &&
           newer.submissions.length >= older.submissions.length;
-        const submissions = reconcileRows(older.submissions, newer.submissions, completeRows);
+        const combined = reconcileRows(older.submissions, newer.submissions, completeRows);
+        const submissions = reconcileProgressDates(combined, older, newer);
+        const corrected = submissions.length < combined.length;
         // Do not silently truncate previously saved IDs at the per-title limit.
         if (submissions.length > maxActivity) throw new RangeError("Too many submissions for one problem");
-        const lastSubmitted = [older.lastSubmitted, newer.lastSubmitted].sort().at(-1);
         const latestRow = submissions[0];
+        const lastSubmitted = corrected ? latestRow.date : [older.lastSubmitted, newer.lastSubmitted].sort().at(-1);
         const lastAccepted = latestRow?.at && latestRow.date === lastSubmitted && submissions.every((row) => row.date !== lastSubmitted || row.at)
           ? latestRow.accepted : lastSubmitted === newer.lastSubmitted ? newer.lastAccepted : older.lastAccepted;
         const activity = completeRows ? [] : mergeDays(older.activity, newer.activity);

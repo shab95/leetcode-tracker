@@ -237,6 +237,7 @@ const els = {
   leetcodeImportPracticeLink: document.querySelector("#leetcodeImportPracticeLink"),
   leetcodeImportPreview: document.querySelector("#leetcodeImportPreview"),
   leetcodeImportResumeHint: document.querySelector("#leetcodeImportResumeHint"),
+  recentImportHistoryBtn: document.querySelector("#recentImportHistoryBtn"),
   leetcodeImportReviewBtn: document.querySelector("#leetcodeImportReviewBtn"),
   leetcodeImportStatus: document.querySelector("#leetcodeImportStatus"),
   leetcodeImportSummary: document.querySelector("#leetcodeImportSummary"),
@@ -780,6 +781,7 @@ els.leetcodeImportPreview?.addEventListener("click", (event) => {
   els.leetcodeImportDialog.close();
   openBackfillDialog(slug, "import", profile.lastDate);
 });
+els.recentImportHistoryBtn?.addEventListener("click", () => openLeetcodeImportReview());
 els.leetcodeImportReviewBtn?.addEventListener("click", () => openLeetcodeImportReview());
 els.leetcodeImportGuideBtn?.addEventListener("click", () => openLeetcodeImportReview(true));
 els.emptyLibraryImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
@@ -4941,7 +4943,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
     const sourceLabel = STUDY_LISTS[publicPick.curriculumList]?.label;
     els.practiceV2Source.hidden = !sourceLabel;
     els.practiceV2Source.textContent = sourceLabel || "";
-    els.practiceV2Reason.textContent = publicPick.publicReason || "";
+    els.practiceV2Reason.textContent = (phase === "ready" && !goalTarget && importedPickContext(publicPick)) || publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
     if (els.practiceV2AttemptGoalBanner) {
       els.practiceV2AttemptGoalBanner.hidden = !goalTarget;
@@ -9594,7 +9596,7 @@ function closeBackfillDialogAndReturn() {
   backfillReturnTarget = "history";
   if (!problem) return;
   if (target === "import") {
-    openLeetcodeImportReview();
+    returnToImportReflections();
   } else if (target === "history") {
     openDialog(problem.id);
     setProblemDialogTab("history");
@@ -9785,7 +9787,7 @@ async function saveBackfillAttempt(event) {
   if (els.gradeResult) els.gradeResult.textContent = statusText;
   setLibraryActionStatus(statusText);
   if (returnTo === "import") {
-    openLeetcodeImportReview();
+    returnToImportReflections();
   } else if (returnTo === "history") {
     openDialog(nextProblem.id);
     setProblemDialogTab("history");
@@ -10617,6 +10619,9 @@ function updateLeetcodeImportStatus() {
   if (!els.leetcodeImportStatus) return;
   const pending = pendingLeetcodeImport?.history.length;
   const saved = getLeetcodeHistory().length;
+  if (els.recentImportHistoryBtn) {
+    els.recentImportHistoryBtn.hidden = !useImportExposure() || !saved || Boolean(pending) || sessionChanged;
+  }
   els.leetcodeImportReviewBtn.disabled = !authoritativeStateLoaded || sessionChanged;
   els.leetcodeImportGuideBtn.disabled = els.leetcodeImportReviewBtn.disabled;
   els.leetcodeImportReviewBtn.textContent = pending ? "Review new scan" : saved ? "View saved history" : "How to import";
@@ -10682,18 +10687,44 @@ function importPickChange(history) {
   const current = runtime.recommendation?.public;
   if (!before || (current && current.problemId !== before.problemId)) return {};
   const next = pick(history);
-  return next?.public && before.problemId !== next.public.problemId ? { before, next } : {};
+  if (!next?.public || !current) return {};
+  return before.problemId !== next.public.problemId ? { before, next } : { unchanged: true };
+}
+
+function importedPickContext(pick) {
+  if (!useImportExposure() || !getLeetcodeHistory().length) return "";
+  const slug = canonicalSlug(slugFromUrl(pick.url) || pick.problemId.replace(/^planned-/, ""));
+  const { profiles, acceptedDates } = importExposure(getLeetcodeHistory());
+  const profile = profiles[slug];
+  if (profile?.status !== "external") return "";
+  const date = formatDate(acceptedDates[slug] || profile.lastDate, { includeYear: true });
+  return acceptedDates[slug]
+    ? `LeetCode accepted your submission on ${date}. Try it again without help to check your recall.`
+    : `Your last LeetCode attempt was ${date}. You haven’t graded it here yet.`;
 }
 
 function importProfiles(history) {
+  return importExposure(history).profiles;
+}
+
+function importExposure(history) {
   return PRACTICE_V2_ENGINE.v4ImportExposure({
     state: { problems, leetcodeImportHistory: history },
     today: toIsoDate(new Date()), now: new Date().toISOString(),
-  }).profiles;
+  });
 }
 
 function canReflectOnImport() {
   return useImportExposure() && practiceV2Runtime?.phase === "ready" && !isPracticeV2RuntimeStale();
+}
+
+function returnToImportReflections() {
+  openLeetcodeImportReview();
+  const list = els.leetcodeImportPreview.querySelector(".import-reflections");
+  if (list) {
+    list.open = true;
+    list.querySelector("summary").focus();
+  }
 }
 
 function recentImportReflections(profiles) {
@@ -10703,17 +10734,16 @@ function recentImportReflections(profiles) {
     .filter(([, profile]) => profile.status !== "covered" && profile.lastDate >= cutoff)
     .sort(([, a], [, b]) => b.lastDate.localeCompare(a.lastDate))
     .map(([slug, profile]) => ({ slug, profile, plan: BUILT_IN_CATALOG.match?.({ titleSlug: slug }) }))
-    .filter(({ plan }) => plan && (!plan.premium || hasLeetcodePremium()))
-    .slice(0, 3);
+    .filter(({ plan }) => plan && (!plan.premium || hasLeetcodePremium()));
   if (!suggestions.length) return "";
-  return `<section class="import-reflections">
-    <strong>Missed a rep?</strong>
-    <p>Only log it if you remember how it went. Leaving it ungraded is fine.</p>
+  return `<details class="import-reflections"${suggestions.length <= 3 ? " open" : ""}>
+    <summary>Log past practice · ${suggestions.length} ${suggestions.length === 1 ? "problem" : "problems"}</summary>
+    <p>Last 14 days. Only log a rep if you remember how it went. Leaving it ungraded is fine.</p>
     ${suggestions.map(({ slug, profile, plan }) => `
       <button type="button" data-import-reflect="${escapeAttr(slug)}">
         <span>${escapeHtml(plan.title)} · ${formatDate(profile.lastDate)}</span><b>Log rep</b>
       </button>`).join("")}
-  </section>`;
+  </details>`;
 }
 
 function importImpactPreview(scan, history) {
@@ -10731,10 +10761,11 @@ function importImpactPreview(scan, history) {
   for (const [slug, profile] of Object.entries(profiles)) {
     if (profile.lastDate > (old[slug]?.lastDate || "")) counts[profile.status]++;
   }
-  const { before, next } = scan ? importPickChange(merged) : {};
+  const { before, next, unchanged } = scan ? importPickChange(merged) : {};
   const heading = !scan ? "How your history fits in" : next
     ? escapeHtml(before.title) + " → " + escapeHtml(next.public.title)
-    : "Your current pick stays the same";
+    : unchanged ? "Your current pick stays the same"
+    : "We’ll check your next pick when you request one";
   const breakdown = [
     counts.covered && counts.covered + " already graded",
     counts.external && counts.external + " ungraded",
@@ -10744,7 +10775,8 @@ function importImpactPreview(scan, history) {
     : "No problems with a newer practice date";
   const reason = next?.private?.reasonCodes?.includes("import-medium-assessment")
     ? "You’ve had several recent acceptances, including a Medium or Hard. Try a new Medium."
-    : next ? "This gives you a different problem at the same level." : "Recent activity can change fresh picks.";
+    : next && next.public.difficulty === before.difficulty ? "This gives you a different problem at the same level."
+    : "Recent activity can change fresh picks.";
   return `<section class="import-impact">
     <small>${scan ? "After you save" : "Practice"}</small>
     <strong>${heading}</strong>

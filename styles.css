@@ -2253,10 +2253,22 @@ h3 {
 }
 
 .import-reflections {
+  display: block;
   background: var(--surface-subtle);
 }
 
+.import-reflections summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.import-reflections[open] summary,
+.import-reflections[open] p {
+  margin-bottom: 8px;
+}
+
 .import-reflections button {
+  width: 100%;
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -8296,6 +8308,11 @@ html[data-theme="dark"] .pick-ready #gradeResult {
   border-top: 1px solid var(--workspace-line);
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+#recentImportHistoryBtn {
+  margin: 12px 22px;
+  color: var(--workspace-accent);
 }
 
 .recent-practice .practice-support-head a {

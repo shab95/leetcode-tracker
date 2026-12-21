@@ -160,3 +160,37 @@ test("only three distinct in-scope recent acceptances with a Medium can suggest 
   assert.equal(pick(["zigzag-conversion", "contiguous-array", "find-all-duplicates-in-an-array"]
     .map((slug) => ({ ...rows[0], slug }))).difficulty, "Easy");
 });
+
+test("Auto uses imported Medium readiness only until the first real tracker grade anywhere", () => {
+  const rows = ["two-sum", "valid-anagram", "group-anagrams"].map((slug) => ({
+    slug, lastSubmitted: TODAY, lastAccepted: true,
+  }));
+  const pick = (problems, history) => engine.recommendNextRepV4({
+    ...input(problems, history), studyListScope: "auto",
+  });
+  const prior = [problem("invert-binary-tree", [{ ...grade("2026-12-02", "green"), assistance: "none", solutionQuality: "expected" }])];
+  assert.equal(pick([], rows).public.title, "Top K Frequent Elements");
+  assert.equal(pick(prior, []).public.title, "Two Sum");
+  const established = pick(prior, rows);
+  assert.equal(established.public.difficulty, "Easy");
+  assert.notEqual(established.public.title, "Two Sum");
+  assert.ok(!established.private.reasonCodes.includes("import-medium-assessment"));
+});
+
+test("old Easy acceptances steer fresh picks without manufacturing mastery or changing locked picks", () => {
+  const rows = CATALOG.filter((plan) => plan.difficulty === "Easy" && plan.topic === "Arrays and Hashing" && !plan.extended)
+    .map(({ slug }) => ({ slug, lastSubmitted: "2025-11-07", lastAccepted: true }));
+  const request = { ...input([], rows), studyListScope: "auto" };
+  const pick = engine.recommendNextRepV4(request);
+  assert.equal(pick.public.difficulty, "Easy");
+  assert.ok(pick.private.reasonCodes.includes("unseen-easy"));
+  assert.ok(rows.every(({ slug }) => "planned-" + slug !== pick.public.problemId));
+  assert.deepEqual(engine.v4DueDates(request), {});
+  assert.equal(engine.recommendNextRepV4({ ...request, pinnedProblemId: "planned-two-sum" }).public.title, "Two Sum");
+  const all = CATALOG.filter((plan) => plan.listMemberships?.includes("neetcode150"))
+    .map(({ slug }) => ({ slug, lastSubmitted: "2025-11-07", lastAccepted: true }));
+  assert.equal(all.length, 150);
+  const next = engine.recommendNextRepV4({ ...input([], all), studyListScope: "auto" }).public;
+  assert.equal(next.difficulty, "Easy");
+  assert.ok(!all.some(({ slug }) => next.problemId === "planned-" + slug));
+});

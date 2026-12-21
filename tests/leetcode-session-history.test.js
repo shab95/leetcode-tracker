@@ -398,3 +398,35 @@ test("the same ID moving across local dates is one event with the improved verdi
   assert.equal(saved.submissions[0].result, "Accepted");
   assert.equal(saved.lastAccepted, true);
 });
+
+test("a shifted Progress day cannot duplicate an exact solve or create an ungraded day", () => {
+  const plan = { ...problem, reportedSubmissions: 1 };
+  const timed = history.fromDetails(plan, [
+    { date: "2026-12-01", at: "2026-12-02T02:00:00Z", id: "11", result: "Accepted" },
+  ], { complete: true, capturedAt });
+  const fallback = history.fromDetails(plan, [{ date: "2026-12-02", result: "Accepted" }],
+    { complete: true, capturedAt: "2026-12-08T10:00:00Z" });
+  const [merged] = history.mergeEntries([timed], [fallback]);
+  assert.deepEqual(merged.submissions, timed.submissions);
+  assert.equal(merged.lastSubmitted, "2026-12-01");
+  assert.equal(merged.lastAccepted, true);
+  const polluted = { ...fallback, coverage: "partial", submissions: [...fallback.submissions, ...timed.submissions] };
+  const full = { ...timed, capturedAt: "2026-12-09T10:00:00Z" };
+  const [repaired] = history.mergeEntries([polluted], [full]);
+  assert.deepEqual(repaired.submissions, timed.submissions);
+  assert.equal(repaired.lastSubmitted, "2026-12-01");
+  assert.deepEqual(history.mergeEntries([repaired], [full]), [repaired]);
+  const state = { problems: [{ titleSlug: plan.slug, reviewHistory: [{ date: "2026-12-01", grade: "red" }] }],
+    leetcodeImportHistory: [repaired] };
+  assert.equal(require("../recommendation-engine").v4ImportExposure({ state, today: "2026-12-10" }).summary.covered, 1);
+
+  // A real second submission, different verdict, or distinct ID must survive.
+  const more = { ...fallback, reportedSubmissions: 2, submissions: [...fallback.submissions, ...fallback.submissions] };
+  const [extra] = history.mergeEntries([timed], [more]);
+  assert.equal(extra.submissions.length, 2);
+  assert.equal(extra.submissions.filter((row) => row.id).length, 1);
+  for (const row of [{ result: "Wrong Answer" }, { id: "12" }]) {
+    const other = { ...fallback, submissions: [{ ...fallback.submissions[0], ...row }] };
+    assert.equal(history.mergeEntries([timed], [other])[0].submissions.length, 2);
+  }
+});
