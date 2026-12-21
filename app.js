@@ -10774,7 +10774,7 @@ function importImpactPreview(scan, history) {
   const detail = breakdown ? (scan ? "Problems with a newer date" : "Latest activity by problem") + " · " + breakdown
     : "No problems with a newer practice date";
   const reason = next?.private?.reasonCodes?.includes("import-medium-assessment")
-    ? "You’ve had several recent acceptances, including a Medium or Hard. Try a new Medium."
+    ? "You have recent LeetCode acceptances in this topic and no tracker grades here yet. Try a Medium to see how it goes."
     : next && next.public.difficulty === before.difficulty ? "This gives you a different problem at the same level."
     : "Recent activity can change fresh picks.";
   return `<section class="import-impact">

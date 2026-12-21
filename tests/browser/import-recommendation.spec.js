@@ -334,3 +334,33 @@ test("a returning pick shows the historical acceptance date even when it is over
   await expect(page.locator("#practiceV2Reason")).toContainText("Nov 7, 2025");
   expect((await readState(page)).sessions).toHaveLength(0);
 });
+
+test("grading Trees keeps an imported Arrays Medium available in the preview and after reload", async ({ page }) => {
+  const tree = loadStudyCatalog().catalog.find((plan) => plan.slug === "invert-binary-tree");
+  await page.evaluate(async (plan) => {
+    const { id } = addProblemFromPlan(plan);
+    const result = await applyGrade(id, "green", {
+      attemptContext: "practice-v2", attemptType: "new", suppressPostGradePrompt: true,
+      attemptMetadata: { timeTracked: false, assistance: "none", solutionQuality: "expected" },
+    });
+    if (!result.ok) throw new Error("Could not save the Trees rep");
+  }, tree);
+  const before = await readState(page);
+  expect(before.sessions).toHaveLength(1);
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+  await openScan(page);
+  await expect(page.locator(".import-impact")).toContainText("Two Sum → Top K Frequent Elements");
+  await expect(page.locator(".import-impact")).toContainText("no tracker grades here yet");
+  await proof(page, "trees-grade-arrays-preview");
+  await saveAndReturn(page);
+  await page.reload();
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Top K Frequent Elements");
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
+  const after = await readState(page);
+  expect(after.sessions).toEqual(before.sessions);
+  expect(after.problems).toEqual(before.problems);
+  const releaseNotes = page.locator("#releaseNotesDialog");
+  if (await releaseNotes.isVisible()) await releaseNotes.getByRole("button", { name: "Got it" }).click();
+  await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+  await proof(page, "trees-grade-arrays-practice");
+});

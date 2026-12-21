@@ -161,7 +161,7 @@ test("only three distinct in-scope recent acceptances with a Medium can suggest 
     .map((slug) => ({ ...rows[0], slug }))).difficulty, "Easy");
 });
 
-test("Auto uses imported Medium readiness only until the first real tracker grade anywhere", () => {
+test("Auto keeps the imported Arrays starting level after a Trees grade", () => {
   const rows = ["two-sum", "valid-anagram", "group-anagrams"].map((slug) => ({
     slug, lastSubmitted: TODAY, lastAccepted: true,
   }));
@@ -172,9 +172,47 @@ test("Auto uses imported Medium readiness only until the first real tracker grad
   assert.equal(pick([], rows).public.title, "Top K Frequent Elements");
   assert.equal(pick(prior, []).public.title, "Two Sum");
   const established = pick(prior, rows);
-  assert.equal(established.public.difficulty, "Easy");
-  assert.notEqual(established.public.title, "Two Sum");
-  assert.ok(!established.private.reasonCodes.includes("import-medium-assessment"));
+  assert.equal(established.public.title, "Top K Frequent Elements");
+  assert.equal(established.public.difficulty, "Medium");
+  assert.ok(established.private.reasonCodes.includes("import-medium-assessment"));
+  assert.deepEqual(engine.v4DueDates(input(prior, rows)), engine.v4DueDates(input(prior)));
+});
+
+test("a first grade in Arrays takes over from imports even with three other accepted titles", () => {
+  const rows = ["two-sum", "valid-anagram", "group-anagrams"]
+    .map((slug) => ({ slug, lastSubmitted: "2026-12-01", lastAccepted: true }));
+  const pick = (entries) => engine.recommendNextRepV4({
+    ...input([problem("contains-duplicate", entries)], rows),
+    catalog: CATALOG.filter((plan) => plan.topic === "Arrays and Hashing" && !plan.extended),
+  });
+  assert.ok(pick([{ kind: "familiarity", date: TODAY }]).private.reasonCodes.includes("import-medium-assessment"));
+  for (const value of ["red", "yellow", "green"]) {
+    const result = pick([{ ...grade(TODAY, value), assistance: "none", solutionQuality: "expected" }]);
+    assert.ok(!result.private.reasonCodes.includes("import-medium-assessment"));
+    assert.equal(result.public.difficulty, value === "green" ? "Medium" : "Easy");
+  }
+});
+
+test("an Arrays green leaves Graphs eligible for an imported starting level until its own first grade", () => {
+  const rows = ["number-of-islands", "clone-graph", "max-area-of-island"]
+    .map((slug) => ({ slug, lastSubmitted: "2026-12-02", lastAccepted: true }));
+  const arrays = problem("two-sum", [{ ...grade("2026-12-02", "green"), assistance: "none", solutionQuality: "expected" }]);
+  // Limit fresh choices to Graphs to isolate the difficulty decision from topic selection.
+  const request = (extra, history) => ({
+    ...input([arrays, ...extra], history), studyListScope: "auto",
+    catalog: CATALOG.filter((plan) => !plan.extended && (plan.topic === "Graphs" || plan.slug === "two-sum")),
+  });
+  const next = engine.recommendNextRepV4(request([], rows));
+  assert.equal(next.public.difficulty, "Medium");
+  assert.ok(next.private.reasonCodes.includes("import-medium-assessment"));
+  const missed = problem("island-perimeter", [grade("2026-11-30", "red")]);
+  const withImports = request([missed], rows);
+  const baseline = request([missed], []);
+  const repair = engine.recommendNextRepV4(withImports);
+  assert.equal(repair.public.problemId, missed.id);
+  assert.equal(repair.private.v4Lane, "repair");
+  assert.deepEqual(repair.public, engine.recommendNextRepV4(baseline).public);
+  assert.deepEqual(engine.v4DueDates(withImports), engine.v4DueDates(baseline));
 });
 
 test("old Easy acceptances steer fresh picks without manufacturing mastery or changing locked picks", () => {
@@ -193,4 +231,16 @@ test("old Easy acceptances steer fresh picks without manufacturing mastery or ch
   const next = engine.recommendNextRepV4({ ...input([], all), studyListScope: "auto" }).public;
   assert.equal(next.difficulty, "Easy");
   assert.ok(!all.some(({ slug }) => next.problemId === "planned-" + slug));
+});
+
+test("switching away from familiar Arrays Easies checks the newly selected topic's own imports", () => {
+  const easies = CATALOG.filter((p) => p.topic === "Arrays and Hashing" && p.difficulty === "Easy" && !p.extended);
+  const slugs = [...easies.map((p) => p.slug), "valid-palindrome", "3sum", "container-with-most-water"];
+  const imports = slugs.map((slug) => ({ slug, lastSubmitted: TODAY, lastAccepted: true }));
+  const trees = problem("invert-binary-tree", [{ ...grade("2026-12-02", "green"), assistance: "none", solutionQuality: "expected" }]);
+  const next = engine.recommendNextRepV4({ ...input([trees], imports), studyListScope: "auto" });
+  assert.equal(next.public.difficulty, "Medium");
+  assert.ok(next.private.reasonCodes.includes("import-medium-assessment"));
+  assert.ok(CATALOG.some((p) => p.topic === "Two Pointers" && "planned-" + p.slug === next.public.problemId));
+  assert.ok(!slugs.includes(next.public.problemId.replace(/^planned-/, "")));
 });

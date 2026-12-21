@@ -2010,7 +2010,7 @@
 
   // QA policy. Recent activity competes only with other fresh choices. Three
   // distinct recent acceptances including a Medium can suggest a Medium first
-  // for a new account. This never unlocks a Hard or advances a topic stage.
+  // in a topic without a tracker grade. This never unlocks a Hard or advances a topic stage.
   function v4FreshExposure(input, catalog, hasPremium, today) {
     const { profiles, acceptedDates } = v4ImportExposure(input);
     const knownEasy = new Set();
@@ -2081,8 +2081,14 @@
       reason = "open-new-topic";
     }
 
-    const prior = exposure?.bySkill.get(topicId);
-    const suggestMedium = !evidence.allAttemptsGlobal.length && !topics.has(topicId) && prior?.medium && prior.count >= 3;
+    // A first grade, including a miss at stage zero, replaces the import
+    // difficulty estimate for this topic only.
+    const canStartAtMedium = (id) => {
+      const prior = exposure?.bySkill.get(id);
+      return !topics.has(id) && prior?.medium && prior.count >= 3 &&
+        byTopic.get(id).some((item) => item.difficulty === "Medium" && !item.v4Recycled);
+    };
+    let suggestMedium = canStartAtMedium(topicId);
     // Before opening a topic with only familiar Easies, look for an unseen
     // Easy in another unopened topic. Keep topic follow-ups and skips intact.
     if (reason === "open-new-topic" && !tooEasy && !suggestMedium && exposure?.knownEasy.size) {
@@ -2093,7 +2099,8 @@
           !exposure.knownEasy.has(item.slug) && !exposure.recent.has(item.slug)));
         if (alternative) {
           topicId = alternative;
-          reason = "unseen-easy";
+          suggestMedium = canStartAtMedium(topicId);
+          if (!suggestMedium) reason = "unseen-easy";
         }
       }
     }
