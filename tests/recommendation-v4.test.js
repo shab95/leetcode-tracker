@@ -581,17 +581,15 @@ test("v4 favors matching techniques and never exposes them on Ready", () => {
   }
 });
 
-test("a free overflow Hard requires two distinct recent independent matching Mediums", () => {
+test("an outside Hard stays out even after matching Mediums", () => {
   const plans = ["accounts-merge", "redundant-connection", "making-a-large-island"].map(planned);
-  const run = (second) => engine.recommendNextRepV4({
+  assert.equal(plans[2].extended, true);
+  const result = engine.recommendNextRepV4({
     today: TODAY, now: NOW, catalog: plans, studyListScope: "auto",
     state: { problems: [
       problem("accounts-merge", [grade(daysBefore(5), "green"), grade(daysBefore(4), "green")]),
-      problem("redundant-connection", [second]),
+      problem("redundant-connection", [grade(daysBefore(3), "green")]),
     ] },
   });
-  assert.equal(run(grade(daysBefore(3), "green")).public.problemId, "planned-making-a-large-island");
-  for (const attempt of [grade(daysBefore(3), "green", { assistance: "hint" }), grade(daysBefore(3), "green", { solutionQuality: "brute-force" }), grade(daysBefore(181), "green")]) {
-    assert.notEqual(run(attempt).public?.problemId, "planned-making-a-large-island");
-  }
+  assert.notEqual(result.public?.problemId, "planned-making-a-large-island");
 });

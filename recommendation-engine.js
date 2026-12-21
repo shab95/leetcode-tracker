@@ -3,9 +3,11 @@
   let catalogMemberships = root?.CatalogMemberships;
   let problemKinds = root?.ProblemKinds;
   let practicePatterns = root?.PracticePatterns;
+  let catalogReview = root?.CatalogReview;
   if (typeof module === "object" && module.exports && typeof require === "function") {
     catalogMemberships = require("./catalog-memberships.js");
     practicePatterns = require("./data/practice-patterns.js");
+    catalogReview = require("./data/catalog-review.js");
     try {
       hardLearningPaths = require("./hard-learning-paths.js");
     } catch (error) {
@@ -17,10 +19,10 @@
       if (error.code !== "MODULE_NOT_FOUND") throw error;
     }
   }
-  const api = factory(hardLearningPaths, catalogMemberships, problemKinds, practicePatterns);
+  const api = factory(hardLearningPaths, catalogMemberships, problemKinds, practicePatterns, catalogReview);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.PracticeV2Engine = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships, problemKinds, practicePatterns) {
+})(typeof globalThis !== "undefined" ? globalThis : this, function createPracticeV2Engine(hardLearningPaths, catalogMemberships, problemKinds, practicePatterns, catalogReview) {
   "use strict";
 
   const ALGORITHM_VERSION = "readiness-v1.9";
@@ -1828,12 +1830,13 @@
   }
 
   // A due topic with no new problems left brings back its longest-untouched solved problem.
-  function v4RecycleForExhaustedTopics(considered, candidates, topics, today) {
+  // With anyTopic, topics that aren't due yet can too, so Practice isn't left empty.
+  function v4RecycleForExhaustedTopics(considered, candidates, topics, today, anyTopic = false) {
     const withFresh = new Set(candidates.filter((item) => item.v4Lane === "fresh").map((item) => item.skillId));
     const scheduled = new Set(candidates.map((item) => String(item.id)));
     const extra = [];
     for (const [skillId, topic] of topics) {
-      if (withFresh.has(skillId) || topic.overdueRatio < 0) continue;
+      if (withFresh.has(skillId) || (topic.overdueRatio < 0 && !anyTopic)) continue;
       const pool = considered
         .filter((item) => item.skillId === skillId && !item.unseen && !scheduled.has(String(item.id)))
         .filter((item) => !item.familiarityBlocked && !item.futureOnly && item.title && item.id)
@@ -1872,6 +1875,13 @@
     if (!overflow.length) return inScope;
     const kept = new Set(inScope);
     return (Array.isArray(problems) ? problems : []).filter((problem) => kept.has(problem) || findCatalogMatch(problem, overflow));
+  }
+
+  // A new problem outside the study lists needs a reviewed record, and only open scopes use them.
+  // A pick that is already on screen stays available, so an update never swaps it.
+  function v4CanOfferOverflow(plan, scope, pinnedSlug = "") {
+    if (pinnedSlug && candidateSlug(plan) === pinnedSlug) return true;
+    return (scope === "auto" || scope === "all") && Boolean(catalogReview?.canRecommend(plan));
   }
 
   // Overflow picks go most liked first, so only the top few unstarted problems per topic and
@@ -2425,7 +2435,9 @@
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
     const hasPremium = v4HasPremium(state);
-    const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(overflow, scopedProblems, excluded, hasPremium)] : catalog;
+    const pinnedSlug = String(input.pinnedProblemId || "").replace(/^planned-/, "");
+    const offered = overflow.filter((plan) => v4CanOfferOverflow(plan, studyListScope, pinnedSlug));
+    const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium)] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
@@ -2454,10 +2466,15 @@
         evidence, today, now, includeFamiliarDeferred, catalog,
       }), topics, today, { launchDate, spreadDays, now }));
     const scheduledCandidates = v4DropUnneededOverflow(v4DropLockedPremium(
-      considered.filter((candidate) => candidate.eligible && candidate.v4Lane), catalog, hasPremium));
+      considered.filter((candidate) => candidate.eligible && candidate.v4Lane &&
+        (candidate.v4Lane !== "fresh" || !candidate.v4Overflow || String(candidate.id) === String(input.pinnedProblemId || "") ||
+          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug))), catalog, hasPremium));
+    const recycle = (anyTopic) => v4DropLockedPremium(
+      v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today, anyTopic), catalog, hasPremium);
+    const recycled = recycle(false);
     const candidates = [
       ...scheduledCandidates,
-      ...v4DropLockedPremium(v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today), catalog, hasPremium),
+      ...(scheduledCandidates.length || recycled.length ? recycled : recycle(true)),
     ].sort(compareV2Candidates);
 
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");

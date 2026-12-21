@@ -103,6 +103,7 @@ const PUBLIC_FILES = new Set([
   "/data/approach-ladders.js",
   "/data/problem-kinds.js",
   "/data/practice-patterns.js",
+  "/data/catalog-review.js",
   "/catalog-memberships.js",
   "/extension/leetcode-history/session-history.js",
   "/extension/leetcode-history-0.4.4.zip",

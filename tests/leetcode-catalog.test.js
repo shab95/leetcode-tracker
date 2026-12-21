@@ -81,19 +81,87 @@ test("v4 keeps the study list as the core path while it has new problems", () =>
   }
 });
 
-test("a topic with no new list problems left gets the most liked new LeetCode problem in that topic", () => {
-  const slugs = ["implement-trie-prefix-tree", "design-add-and-search-words-data-structure", "word-search-ii", "extra-characters-in-a-string"];
-  const finished = slugs.map((slug, index) => problem(slug, [grade(daysBefore(40 - index), "green")]));
-  const shaky = ["valid-palindrome", "best-time-to-buy-and-sell-stock", "search-a-2d-matrix"]
-    .map((slug) => problem(slug, [grade(daysBefore(1), "yellow", { blocker: "implementation" })]));
-  const result = recommend([...finished, ...shaky]);
-  const pick = STUDY.match({ titleSlug: result.public.problemId.replace(/^planned-/, "") });
+const REVIEW = require("../data/catalog-review.js");
+const pickOf = (result) => STUDY.match({ titleSlug: result.public.problemId.replace(/^planned-/, "") });
+// Every study-list title in a topic is graded; three shaky topics keep new topics closed.
+function finishTopic(topic) {
+  const shaky = { "valid-palindrome": "Two Pointers", "best-time-to-buy-and-sell-stock": "Sliding Window",
+    "search-a-2d-matrix": "Binary Search", "min-stack": "Stack" };
+  const finished = CATALOG.filter((item) => !item.extended && item.topic === topic)
+    .map((item, index) => problem(item.slug, [grade(daysBefore(58 - index), "green")]));
+  return [...finished, ...Object.keys(shaky).filter((slug) => shaky[slug] !== topic).slice(0, 3)
+    .map((slug) => problem(slug, [grade(daysBefore(1), "yellow", { blocker: "implementation" })]))];
+}
+
+test("a finished topic gets the most liked reviewed outside problem", () => {
+  const result = recommend(finishTopic("Trees"), "auto");
+  const pick = pickOf(result);
   assert.equal(pick.extended, true);
-  assert.equal(pick.topic, "Tries");
+  assert.equal(pick.topic, "Trees");
   assert.ok(result.private.reasonCodes.includes("v4-overflow"));
   assert.equal(result.public.curriculumList, undefined);
-  const sameTopic = CATALOG.filter((item) => item.extended && item.topic === "Tries" && item.difficulty === pick.difficulty);
-  assert.equal(pick.slug, sameTopic.sort((a, b) => a.popularityRank - b.popularityRank)[0].slug);
+  const reviewed = CATALOG.filter((item) => item.extended && REVIEW.canRecommend(item) && item.topic === "Trees" && item.difficulty === pick.difficulty);
+  assert.equal(pick.slug, reviewed.sort((a, b) => a.popularityRank - b.popularityRank)[0].slug);
+});
+
+test("a finished topic without reviewed outside problems brings back a solved one", () => {
+  assert.ok(!CATALOG.some((item) => item.topic === "Tries" && REVIEW.canRecommend(item)));
+  const result = recommend(finishTopic("Tries"), "auto");
+  assert.ok(!pickOf(result).extended);
+  assert.ok(!result.private.rankedCandidates.some((item) => STUDY.match({ titleSlug: String(item.problemId || item.id || "").replace(/^(planned|tracked)-/, "") })?.extended));
+});
+
+test("a fixed study list never pulls in outside problems", () => {
+  for (const scope of ["blind75", "neetcode150", "neetcode250"]) {
+    assert.ok(!recommend(finishTopic("Trees"), scope).private.reasonCodes.includes("v4-overflow"), scope);
+  }
+});
+
+test("an outside pick already on screen survives, even if it isn't reviewed", () => {
+  const plan = CATALOG.find((item) => item.extended && item.topic === "Tries" && !item.premium && !REVIEW.canRecommend(item));
+  const result = engine.recommendNextRepV4({
+    today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "auto", v4LaunchDate: "", pinnedProblemId: `planned-${plan.slug}`,
+    state: { version: 5, problems: finishTopic("Tries") },
+  });
+  assert.equal(result.public.problemId, `planned-${plan.slug}`);
+});
+
+test("finishing every study-list problem never leaves Practice empty or offers an unreviewed problem", () => {
+  const problems = CATALOG.filter((item) => !item.extended)
+    .map((item, index) => problem(item.slug, [grade(daysBefore(55 - (index % 10)), "green")]));
+  const seen = new Set();
+  for (let index = 0; index < 40; index += 1) {
+    const result = engine.recommendNextRepV4({
+      today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "auto", v4LaunchDate: "",
+      excludedProblemIds: [...seen], state: { version: 5, problems },
+    });
+    if (index < 24) assert.ok(result.public, `pick ${index}`);
+    if (!result.public) break;
+    const plan = STUDY.match({ titleSlug: result.public.problemId.replace(/^(planned|tracked)-/, ""), title: result.public.title });
+    if (plan.extended) assert.ok(REVIEW.canRecommend(plan), plan.slug);
+    seen.add(result.public.problemId);
+  }
+});
+
+test("review records match the catalog and carry the labels a recommendation needs", () => {
+  const patterns = require("../data/practice-patterns");
+  const kinds = require("../data/problem-kinds");
+  const { getApproachLadder } = require("../data/approach-ladders");
+  for (const slug of Object.keys(REVIEW.RECORDS)) {
+    const plan = CATALOG.find((item) => item.slug === slug);
+    const review = REVIEW.reviewFor(slug);
+    assert.equal(plan?.extended, true, slug);
+    assert.equal(review.topic, plan.topic, slug);
+    assert.equal(patterns.describe(plan).source, "curated", slug);
+    assert.ok(kinds.BY_SLUG[slug], slug);
+    assert.ok(getApproachLadder(slug).some((row) => row.isExpected && row.timeComplexity && row.spaceComplexity), slug);
+    assert.ok(review.batch && /^\d{4}-\d{2}-\d{2}$/.test(review.reviewedOn), slug);
+    if (review.relation) {
+      assert.ok(REVIEW.RELATIONS.includes(review.relation.type), slug);
+      assert.equal(CATALOG.find((item) => item.slug === review.relation.to)?.extended, undefined, slug);
+    }
+  }
+  assert.equal(REVIEW.canRecommend({ slug: "toString", difficulty: "Easy", topic: "Trees" }), false);
 });
 
 test("premium problems are only picked as new ones with the LeetCode Premium setting on", () => {
