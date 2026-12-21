@@ -35,6 +35,15 @@
   const V4_MAX_UNSTABLE_TOPICS = 3;
   const V4_TOPIC_TRIAL_PROBLEMS = 4; // a shaky topic stops holding back new topics after this many new problems
   const V4_BREAK_DAYS = 7;
+  // Imported LeetCode history: when a topic with no tracker grade starts on a Medium, and how
+  // recent an acceptance has to be to move a title further back among repeats.
+  const V4_IMPORT_POLICY = Object.freeze({
+    mediumsAnyAge: 2, // distinct accepted Mediums or Hards, however old
+    recentProblems: 3, // distinct accepted problems within recentDays, including a Medium or Hard
+    recentDays: 180,
+    minEasies: 2, // every available Easy accepted, when the topic has at least this many
+    justTriedDays: 7,
+  });
   const V4_STUBBORN_MISSES = 2;
   const V4_STUBBORN_SPACING_DAYS = 7;
   const V4_DEEP_REDO_DAYS = 21; // a missed approach, trick or time: the original returns about 3 weeks later
@@ -2021,33 +2030,67 @@
     return { profiles, summary, acceptedDates };
   }
 
-  // QA policy. Recent activity competes only with other fresh choices. Three
-  // distinct recent acceptances including a Medium can suggest a Medium first
-  // in a topic without a tracker grade. This never unlocks a Hard or advances a topic stage.
-  function v4FreshExposure(input, catalog, hasPremium, today) {
+  // QA policy. Any accepted submission counts once per title, however old it is and whatever came
+  // before or after it. This only suggests where an ungraded topic starts and which titles are
+  // repeats. It never unlocks a Hard, advances a topic stage or schedules a review.
+  function v4FreshExposure(input, scopedCatalog, hasPremium, today) {
     const { profiles, acceptedDates } = v4ImportExposure(input);
-    const knownEasy = new Set();
-    const recent = new Set();
-    const accepted = new Set();
-    const bySkill = new Map();
-    for (const plan of catalog) {
-      if (plan.premium && !hasPremium) continue;
-      const slug = candidateSlug(plan);
-      const profile = profiles[slug];
-      if (profile?.status !== "external") continue;
-      if (plan.difficulty === "Easy" && acceptedDates[slug]) knownEasy.add(slug);
-      const age = dateDiffDays(profile.lastDate, today);
-      if (age < 7) recent.add(slug);
-      if (!profile.accepted || age > 180 || accepted.has(slug)) continue;
-      accepted.add(slug);
-      if (plan.extended) continue; // Only curated titles inform the initial difficulty.
-      const skill = skillIdFor(plan.topic);
-      const stats = bySkill.get(skill) || { count: 0, medium: false };
-      stats.count++;
-      stats.medium ||= plan.difficulty === "Medium" || plan.difficulty === "Hard";
-      bySkill.set(skill, stats);
+    const state = normalizeState(input.state);
+    const { now } = resolveClock(input);
+    const allPlans = Array.isArray(input.catalog) ? input.catalog : [];
+    const repeatRank = new Map();
+    for (const slug of Object.keys(profiles)) {
+      if (profiles[slug].status !== "external") continue;
+      const justTried = dateDiffDays(profiles[slug].lastDate, today) < V4_IMPORT_POLICY.justTriedDays;
+      if (!acceptedDates[slug]) {
+        if (justTried) repeatRank.set(slug, 1);
+      } else {
+        const recent = dateDiffDays(acceptedDates[slug], today) <= V4_IMPORT_POLICY.recentDays;
+        repeatRank.set(slug, justTried ? 4 : recent ? 3 : 2);
+      }
     }
-    return { recent, accepted, knownEasy, bySkill };
+
+    // A grade hands its topic to the tracker, even if the graded title is outside the study list.
+    const gradedSkills = new Set();
+    for (const problem of state.problems) {
+      if (!properAttempts(problem, { throughDate: today, throughTimestamp: now }).length) continue;
+      gradedSkills.add(skillIdFor(findCatalogMatch(problem, allPlans)?.topic || problem.topic));
+    }
+    // Only curated titles inform the starting difficulty. Extended topic and difficulty labels
+    // haven't been audited for this yet.
+    const counts = new Map();
+    const countFor = (topic) => {
+      const skill = skillIdFor(topic);
+      if (!counts.has(skill)) counts.set(skill, { mediums: 0, recent: 0, recentMedium: false, easies: 0, acceptedEasies: 0 });
+      return counts.get(skill);
+    };
+    const counted = new Set();
+    for (const plan of allPlans) {
+      const slug = candidateSlug(plan);
+      if (plan.extended || !acceptedDates[slug] || counted.has(slug)) continue;
+      counted.add(slug);
+      const count = countFor(plan.topic);
+      const mediumOrHarder = plan.difficulty === "Medium" || plan.difficulty === "Hard";
+      if (mediumOrHarder) count.mediums += 1;
+      if (dateDiffDays(acceptedDates[slug], today) > V4_IMPORT_POLICY.recentDays) continue;
+      count.recent += 1;
+      count.recentMedium ||= mediumOrHarder;
+    }
+    for (const plan of scopedCatalog) {
+      if (plan.extended || plan.difficulty !== "Easy" || (plan.premium && !hasPremium)) continue;
+      const count = countFor(plan.topic);
+      count.easies += 1;
+      if (acceptedDates[candidateSlug(plan)]) count.acceptedEasies += 1;
+    }
+    const mediumStart = new Map();
+    for (const [skill, count] of counts) {
+      if (gradedSkills.has(skill)) continue;
+      const rule = count.mediums >= V4_IMPORT_POLICY.mediumsAnyAge ? "accepted-mediums"
+        : count.recentMedium && count.recent >= V4_IMPORT_POLICY.recentProblems ? "recent-acceptances"
+        : count.easies >= V4_IMPORT_POLICY.minEasies && count.acceptedEasies === count.easies ? "easies-accepted" : "";
+      if (rule) mediumStart.set(skill, rule);
+    }
+    return { repeatRank, mediumStart };
   }
 
   function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure) {
@@ -2096,28 +2139,9 @@
 
     // A first grade, including a miss at stage zero, replaces the import
     // difficulty estimate for this topic only.
-    const canStartAtMedium = (id) => {
-      const prior = exposure?.bySkill.get(id);
-      return !topics.has(id) && prior?.medium && prior.count >= 3 &&
-        byTopic.get(id).some((item) => item.difficulty === "Medium" && !item.v4Recycled);
-    };
-    let suggestMedium = canStartAtMedium(topicId);
-    // Before opening a topic with only familiar Easies, look for an unseen
-    // Easy in another unopened topic. Keep topic follow-ups and skips intact.
-    if (reason === "open-new-topic" && !tooEasy && !suggestMedium && exposure?.knownEasy.size) {
-      const easyOptions = (id) => byTopic.get(id).filter((item) => item.difficulty === "Easy" && !item.v4Recycled);
-      const easy = easyOptions(topicId);
-      if (easy.length && easy.every((item) => exposure.knownEasy.has(item.slug))) {
-        const alternative = unstarted.find((id) => easyOptions(id).some((item) =>
-          !exposure.knownEasy.has(item.slug) && !exposure.recent.has(item.slug)));
-        if (alternative) {
-          topicId = alternative;
-          suggestMedium = canStartAtMedium(topicId);
-          if (!suggestMedium) reason = "unseen-easy";
-        }
-      }
-    }
-    const stage = topics.get(topicId)?.stage ?? (suggestMedium ? 1 : 0);
+    const mediumRule = !topics.has(topicId) && byTopic.get(topicId).some((item) => item.difficulty === "Medium" && !item.v4Recycled)
+      ? exposure?.mediumStart.get(topicId) || "" : "";
+    const stage = topics.get(topicId)?.stage ?? (mediumRule ? 1 : 0);
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
     const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
     const preferred = tooEasy && tooEasy.skillId === topicId && harderThan[tooEasy.difficulty]
@@ -2138,27 +2162,32 @@
       : [];
     const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");
     const fallback = matches.length ? matches : pool;
-    const seen = (item) => exposure?.recent.has(item.slug) ? 3 : exposure?.accepted.has(item.slug) ? 2
-      : exposure?.knownEasy.has(item.slug) ? 1 : 0;
+    const repeatRank = (item) => exposure?.repeatRank.get(item.slug) || 0;
     // Decide the topic and difficulty before avoiding repeats. Removing recent
     // titles up front can accidentally leave a learner with only Hards.
     const options = nonBasic.length ? nonBasic : fallback;
     const target = preferred.find((level) => options.some((item) => item.difficulty === level));
-    // An alternate topic with only basic Easy options must still offer an Easy.
-    let peers = reason === "unseen-easy" ? pool.filter((item) => item.difficulty === "Easy" && !item.v4Recycled)
-      : exposure ? options.filter((item) => item.difficulty === target) : options.slice();
-    if (reason !== "unseen-easy" && exposure && peers.length && peers.every((item) => seen(item) > 0)) {
+    let peers = exposure ? options.filter((item) => item.difficulty === target) : options.slice();
+    if (exposure && peers.length && peers.every((item) => repeatRank(item) > 0)) {
       peers = fallback.filter((item) => item.difficulty === target);
     }
-    const choices = peers.sort((a, b) =>
+    const byCurriculum = (a, b) =>
       preferred.indexOf(a.difficulty) - preferred.indexOf(b.difficulty) ||
-      seen(a) - seen(b) ||
       Number(a.kind === "basic") - Number(b.kind === "basic") ||
       curriculumIndex(a) - curriculumIndex(b) ||
       a.catalogOrder - b.catalogOrder ||
-      a.slug.localeCompare(b.slug));
-    return { candidate: choices[0] || null, reason, matchedPattern: matches.length > 0,
-      importMedium: Boolean(suggestMedium && !tooEasy && choices[0]?.difficulty === "Medium") };
+      a.slug.localeCompare(b.slug);
+    const ordered = peers.sort(byCurriculum);
+    const candidate = ordered.slice().sort((a, b) =>
+      preferred.indexOf(a.difficulty) - preferred.indexOf(b.difficulty) ||
+      repeatRank(a) - repeatRank(b) || byCurriculum(a, b))[0] || null;
+    const importReasons = [];
+    if (mediumRule && !tooEasy && candidate?.difficulty === "Medium") {
+      importReasons.push("import-medium-assessment", `import-start-${mediumRule}`);
+    }
+    if (candidate && repeatRank(candidate) >= 2) importReasons.push("import-accepted-repeat");
+    else if (candidate && candidate !== ordered[0] && repeatRank(ordered[0]) >= 2) importReasons.push("import-accepted-avoided");
+    return { candidate, reason, matchedPattern: matches.length > 0, importReasons };
   }
 
   // A quick redo after a code bug (due 1-3 days after the miss) goes first; it only comes from a
@@ -2508,7 +2537,7 @@
         goalContext: winner.goalContext || null,
         reasonCodes: [
           ...winner.reasonCodes, `v4-${winner.v4Lane}`,
-          ...(selection.importMedium ? ["import-medium-assessment"] : []),
+          ...(selection.importReasons || []),
           ...(selection.matchedPattern ? ["matched-technique"] : []),
           ...(skippedSkill && !pinnedWinner ? [winner.skillId === skippedSkill ? "only-topic-available" : "topic-rotated"] : []),
           ...(winner.v4Overflow ? ["v4-overflow"] : []),

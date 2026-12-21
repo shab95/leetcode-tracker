@@ -318,20 +318,20 @@ test("an overnight import makes no promise about yesterday’s cached pick", asy
   await proof(page, "deferred");
 });
 
-test("a returning pick shows the historical acceptance date even when it is over a year old", async ({ page }) => {
+test("a returning pick shows the month it was solved even when it is over a year old", async ({ page }) => {
   const { catalog } = loadStudyCatalog();
   const timestamp = Date.parse("2025-11-07T17:00:00Z") / 1000;
   const records = catalog.filter((plan) => plan.listMemberships?.includes("neetcode250"))
     .map((problem) => ({ problem, timestamp }));
   await openScanRecords(page, records);
-  await expect(page.locator(".import-impact")).toContainText("stays the same");
+  await expect(page.locator(".import-impact")).toContainText("haven’t graded any here yet");
   await saveAndReturn(page);
-  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Group Anagrams");
   await expect(page.locator("#practiceV2Reason")).toBeVisible();
-  await expect(page.locator("#practiceV2Reason")).toContainText("LeetCode accepted your submission on Nov 7, 2025");
+  await expect(page.locator("#practiceV2Reason")).toContainText("Previously solved on LeetCode in November 2025.");
   await proof(page, "old-solve");
   await page.reload();
-  await expect(page.locator("#practiceV2Reason")).toContainText("Nov 7, 2025");
+  await expect(page.locator("#practiceV2Reason")).toContainText("November 2025");
   expect((await readState(page)).sessions).toHaveLength(0);
 });
 
@@ -352,7 +352,7 @@ test("grading Trees keeps an imported Arrays Medium available in the preview and
   await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
   await openScan(page);
   await expect(page.locator(".import-impact")).toContainText("Two Sum → Top K Frequent Elements");
-  await expect(page.locator(".import-impact")).toContainText("no tracker grades here yet");
+  await expect(page.locator(".import-impact")).toContainText("haven’t graded any here yet");
   await proof(page, "trees-grade-arrays-preview");
   await saveAndReturn(page);
   await page.reload();

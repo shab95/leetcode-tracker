@@ -150,16 +150,118 @@ test("recent activity alone never pushes the last remaining Easy up to Medium or
   assert.equal(pick(scans).difficulty, "Medium");
 });
 
-test("only three distinct in-scope recent acceptances with a Medium can suggest a Medium start", () => {
-  const rows = ["two-sum", "contains-duplicate", "group-anagrams"]
-    .map((slug) => ({ slug, lastSubmitted: "2026-11-30", lastAccepted: true }));
-  const pick = (history) => engine.recommendNextRepV4({ ...input([], history), studyListScope: "blind75" }).public;
-  assert.equal(pick(rows).difficulty, "Medium");
-  assert.equal(pick([rows[0], rows[0], rows[2]]).difficulty, "Easy");
-  assert.equal(pick([...rows.slice(0, 2), { ...rows[2], slug: "valid-anagram" }]).difficulty, "Easy");
-  assert.equal(pick(rows.map((row) => ({ ...row, lastSubmitted: "2026-05-01" }))).difficulty, "Easy");
-  assert.equal(pick(["zigzag-conversion", "contiguous-array", "find-all-duplicates-in-an-array"]
-    .map((slug) => ({ ...rows[0], slug }))).difficulty, "Easy");
+// The first pick's difficulty and reasons when only one topic is in the catalog.
+function topicStart(topic, imports, { problems = [], scope = "auto", edit = (plans) => plans, extra = {} } = {}) {
+  const catalog = edit(CATALOG.filter((plan) => plan.topic === topic));
+  const result = engine.recommendNextRepV4({ ...input(problems, imports), catalog, studyListScope: scope, ...extra });
+  return { difficulty: result.public.difficulty, slug: result.public.problemId.replace(/^planned-/, ""), reasons: result.private.reasonCodes };
+}
+const titles = (topic, difficulty) => CATALOG.filter((plan) =>
+  plan.topic === topic && plan.difficulty === difficulty && !plan.extended && !plan.premium).map((plan) => plan.slug);
+const accepted = (slug, date = "2026-11-20", more = {}) => ({ slug, lastSubmitted: date, lastAccepted: true, ...more });
+
+test("two distinct accepted Mediums start an ungraded topic on a Medium at any age", () => {
+  const [first, second] = titles("Trees", "Medium");
+  const start = (rows) => topicStart("Trees", rows);
+  const old = start([accepted(first, "2019-03-02"), accepted(second, "2021-08-14")]);
+  assert.equal(old.difficulty, "Medium");
+  assert.ok(old.reasons.includes("import-medium-assessment"));
+  assert.ok(old.reasons.includes("import-start-accepted-mediums"));
+  assert.ok(![first, second].includes(old.slug));
+  assert.equal(start([accepted(first)]).difficulty, "Easy");
+  // Twenty submissions on one problem are still one problem.
+  const many = Array.from({ length: 20 }, (_, index) => ({ id: String(index + 1), date: "2026-11-20", accepted: true }));
+  assert.equal(start([accepted(first, "2026-11-20", { submissions: many })]).difficulty, "Easy");
+  // Hards count as Medium or harder but never unlock a Hard.
+  const hards = [accepted(titles("Trees", "Hard")[0]), accepted(first)];
+  assert.equal(start(hards).difficulty, "Medium");
+  // Two Mediums that were never accepted are not evidence.
+  assert.equal(start([first, second].map((slug) => accepted(slug, "2026-11-20", { lastAccepted: false }))).difficulty, "Easy");
+});
+
+test("wrong submissions before or after an acceptance do not cancel it", () => {
+  const rows = titles("Trees", "Medium").slice(0, 2).map((slug) => ({ slug, submissions: [
+    { date: "2026-11-25", accepted: false }, { date: "2025-02-10", accepted: true },
+    { date: "2025-02-09", accepted: false }, { date: "2025-02-08", accepted: false },
+  ] }));
+  assert.ok(topicStart("Trees", rows).reasons.includes("import-start-accepted-mediums"));
+});
+
+test("three distinct acceptances within 180 days need a Medium, and one day later they do not count", () => {
+  const easies = titles("Arrays and Hashing", "Easy");
+  const medium = titles("Arrays and Hashing", "Medium")[0];
+  const start = (slugs, date) => topicStart("Arrays and Hashing", slugs.map((slug) => accepted(slug, date)));
+  const recent = start([easies[0], easies[1], medium], "2026-06-06"); // 180 days before TODAY
+  assert.equal(recent.difficulty, "Medium");
+  assert.ok(recent.reasons.includes("import-start-recent-acceptances"));
+  assert.equal(start([easies[0], easies[1], medium], "2026-06-05").difficulty, "Easy");
+  assert.equal(start(easies.slice(0, 3), "2026-11-20").difficulty, "Easy");
+  assert.equal(start([easies[0], medium], "2026-11-20").difficulty, "Easy");
+});
+
+test("accepting every available Easy starts on a Medium only when the topic has at least two", () => {
+  const easies = titles("Arrays and Hashing", "Easy");
+  const start = (topic, slugs, options) => topicStart(topic, slugs.map((slug) => accepted(slug, "2024-01-05")), options);
+  const all = start("Arrays and Hashing", easies);
+  assert.equal(all.difficulty, "Medium");
+  assert.ok(all.reasons.includes("import-start-easies-accepted"));
+  const missingOne = start("Arrays and Hashing", easies.slice(1));
+  assert.equal(missingOne.slug, easies[0]);
+  // Backtracking has one Easy, so it follows normal progression.
+  assert.equal(titles("Backtracking", "Easy").length, 1);
+  assert.equal(start("Backtracking", titles("Backtracking", "Easy")).difficulty, "Easy");
+  // An Easy behind Premium isn't available unless the learner has Premium.
+  const lock = (plans) => plans.map((plan) => plan.slug === easies[0] ? { ...plan, premium: true } : plan);
+  assert.equal(start("Arrays and Hashing", easies.slice(1), { edit: lock }).difficulty, "Medium");
+  // Blind 75 has fewer Arrays Easies than NeetCode 250.
+  const blind = CATALOG.filter((plan) => easies.includes(plan.slug) && plan.listMemberships.includes("blind75")).map((plan) => plan.slug);
+  assert.ok(blind.length >= 2 && blind.length < easies.length);
+  assert.equal(start("Arrays and Hashing", blind, { scope: "blind75" }).difficulty, "Medium");
+  assert.equal(start("Arrays and Hashing", blind).difficulty, "Easy");
+});
+
+test("extended titles do not set the starting difficulty", () => {
+  const rows = CATALOG.filter((plan) => plan.topic === "Arrays and Hashing" && plan.extended && plan.difficulty === "Medium" && !plan.premium)
+    .slice(0, 5).map((plan) => accepted(plan.slug));
+  assert.equal(rows.length, 5);
+  assert.equal(topicStart("Arrays and Hashing", rows).difficulty, "Easy");
+});
+
+test("a tracker grade outside the study list still hands its topic to the tracker", () => {
+  const outside = CATALOG.find((plan) => plan.topic === "Arrays and Hashing" && plan.difficulty === "Easy" &&
+    !plan.extended && !plan.listMemberships.includes("blind75"));
+  const rows = titles("Arrays and Hashing", "Medium").slice(0, 3).map((slug) => accepted(slug));
+  const missed = problem(outside.slug, [{ ...grade("2026-11-01", "red"), blocker: "wrong-approach" }]);
+  assert.equal(topicStart("Arrays and Hashing", rows, { scope: "blind75" }).difficulty, "Medium");
+  assert.equal(topicStart("Arrays and Hashing", rows, { scope: "blind75", problems: [missed] }).difficulty, "Easy");
+});
+
+test("unseen titles come before accepted ones at any age, and a repeat is labelled internally", () => {
+  const easies = titles("Arrays and Hashing", "Easy");
+  const seen = easies.slice(0, -1).map((slug) => accepted(slug, "2016-05-01"));
+  const fresh = topicStart("Arrays and Hashing", seen);
+  assert.equal(fresh.slug, easies.at(-1));
+  assert.ok(fresh.reasons.includes("import-accepted-avoided"));
+  // With every Medium accepted, the oldest group returns before a title solved this week.
+  const mediums = titles("Arrays and Hashing", "Medium");
+  const rows = mediums.map((slug, index) => accepted(slug, index === mediums.length - 1 ? "2022-05-01" : TODAY));
+  const core = (plans) => plans.filter((plan) => !plan.extended);
+  const repeat = topicStart("Arrays and Hashing", rows, { edit: core });
+  assert.equal(repeat.slug, mediums.at(-1));
+  assert.ok(repeat.reasons.includes("import-accepted-repeat"));
+});
+
+test("a fully accepted history never creates a review, a Hard pick or a grade", () => {
+  const rows = CATALOG.filter((plan) => !plan.extended).map((plan) => accepted(plan.slug, "2025-11-07"));
+  const request = { ...input([], rows), studyListScope: "auto" };
+  assert.deepEqual(engine.v4DueDates(request), {});
+  const skipped = [];
+  for (let index = 0; index < 60; index += 1) {
+    const pick = engine.recommendNextRepV4({ ...request, excludedProblemIds: skipped });
+    assert.equal(pick.private.v4Lane, "fresh");
+    assert.notEqual(pick.public.difficulty, "Hard");
+    skipped.push(pick.public.problemId);
+  }
 });
 
 test("Auto keeps the imported Arrays starting level after a Trees grade", () => {
@@ -216,34 +318,13 @@ test("an Arrays green leaves Graphs eligible for an imported starting level unti
   assert.deepEqual(engine.v4DueDates(withImports), engine.v4DueDates(baseline));
 });
 
-test("old Easy acceptances steer fresh picks without manufacturing mastery or changing locked picks", () => {
-  const rows = CATALOG.filter((plan) => plan.difficulty === "Easy" && plan.topic === "Arrays and Hashing" && !plan.extended)
-    .map(({ slug }) => ({ slug, lastSubmitted: "2025-11-07", lastAccepted: true }));
+test("old Easy acceptances move to a Medium in the same topic without changing locked picks", () => {
+  const rows = titles("Arrays and Hashing", "Easy").map((slug) => accepted(slug, "2025-11-07"));
   const request = { ...input([], rows), studyListScope: "auto" };
   const pick = engine.recommendNextRepV4(request);
-  assert.equal(pick.public.difficulty, "Easy");
-  assert.ok(pick.private.reasonCodes.includes("unseen-easy"));
-  assert.ok(rows.every(({ slug }) => "planned-" + slug !== pick.public.problemId));
+  assert.equal(pick.public.title, "Group Anagrams");
   assert.deepEqual(engine.v4DueDates(request), {});
   assert.equal(engine.recommendNextRepV4({ ...request, pinnedProblemId: "planned-two-sum" }).public.title, "Two Sum");
-  const all = CATALOG.filter((plan) => plan.listMemberships?.includes("neetcode150"))
-    .map(({ slug }) => ({ slug, lastSubmitted: "2025-11-07", lastAccepted: true }));
-  assert.equal(all.length, 150);
-  const next = engine.recommendNextRepV4({ ...input([], all), studyListScope: "auto" }).public;
-  assert.equal(next.difficulty, "Easy");
-  assert.ok(!all.some(({ slug }) => next.problemId === "planned-" + slug));
-});
-
-test("switching away from familiar Arrays Easies checks the newly selected topic's own imports", () => {
-  const easies = CATALOG.filter((p) => p.topic === "Arrays and Hashing" && p.difficulty === "Easy" && !p.extended);
-  const slugs = [...easies.map((p) => p.slug), "valid-palindrome", "3sum", "container-with-most-water"];
-  const imports = slugs.map((slug) => ({ slug, lastSubmitted: TODAY, lastAccepted: true }));
-  const trees = problem("invert-binary-tree", [{ ...grade("2026-12-02", "green"), assistance: "none", solutionQuality: "expected" }]);
-  const next = engine.recommendNextRepV4({ ...input([trees], imports), studyListScope: "auto" });
-  assert.equal(next.public.difficulty, "Medium");
-  assert.ok(next.private.reasonCodes.includes("import-medium-assessment"));
-  assert.ok(CATALOG.some((p) => p.topic === "Two Pointers" && "planned-" + p.slug === next.public.problemId));
-  assert.ok(!slugs.includes(next.public.problemId.replace(/^planned-/, "")));
 });
 
 test("activity that may be an already graded rep is unclear, never newer", () => {

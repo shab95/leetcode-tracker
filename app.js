@@ -10697,10 +10697,9 @@ function importedPickContext(pick) {
   const { profiles, acceptedDates } = importExposure(getLeetcodeHistory());
   const profile = profiles[slug];
   if (profile?.status !== "external") return "";
-  const date = formatDate(acceptedDates[slug] || profile.lastDate, { includeYear: true });
   return acceptedDates[slug]
-    ? `LeetCode accepted your submission on ${date}. Try it again without help to check your recall.`
-    : `Your last LeetCode attempt was ${date}. You haven’t graded it here yet.`;
+    ? `Previously solved on LeetCode in ${formatMonth(acceptedDates[slug])}. Try it again without help to check your recall.`
+    : `Your last LeetCode attempt was ${formatDate(profile.lastDate, { includeYear: true })}. You haven’t graded it here yet.`;
 }
 
 function importProfiles(history) {
@@ -10780,7 +10779,7 @@ function importImpactPreview(scan, history) {
   const detail = breakdown ? (scan ? "Problems with a newer date" : "Latest activity by problem") + " · " + breakdown
     : "No problems with a newer practice date";
   const reason = next?.private?.reasonCodes?.includes("import-medium-assessment")
-    ? "You have recent LeetCode acceptances in this topic and no tracker grades here yet. Try a Medium to see how it goes."
+    ? "You’ve solved problems in this topic on LeetCode but haven’t graded any here yet. Try a Medium to see how it goes."
     : next && next.public.difficulty === before.difficulty ? "This gives you a different problem at the same level."
     : "Recent activity can change fresh picks.";
   return `<section class="import-impact">
@@ -11383,6 +11382,11 @@ function formatDate(value, { includeYear = false } = {}) {
   const date = parseIsoDate(normalized);
   if (Number.isNaN(date.getTime())) return "Not set";
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}) }).format(date);
+}
+
+function formatMonth(value) {
+  const date = parseIsoDate(normalizeDate(value));
+  return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(date);
 }
 
 function formatDateTime(value) {
