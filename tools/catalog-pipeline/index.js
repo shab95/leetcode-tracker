@@ -251,7 +251,8 @@ const normO = (value) => String(value || "").toLowerCase().replace(/\s+/g, "").r
 // Rough growth class of a big-O expression, for checks and for comparing writers who name variables
 // differently: 0 constant, 1 logarithmic, 2 linear, 3 linearithmic, 4 quadratic or a product of two
 // sizes, 5 cubic, 6 exponential or factorial. Words such as "expected" or "per query" are ignored.
-const VARIABLE_WORDS = new Set(["sum", "target", "amount", "total", "height", "width", "len", "length", "words"]);
+// Inside O(...), longer words are size names (amount, edges, rowIndex) unless they qualify the bound.
+const QUALIFIER_WORDS = new Set(["expected", "amortized", "worst", "average", "per", "each", "bits", "digits", "aux", "auxiliary", "for", "and", "the"]);
 function timeRank(value) {
   const text = String(value || "").toLowerCase();
   const start = text.indexOf("o(");
@@ -262,8 +263,8 @@ function timeRank(value) {
     if (text[end] === "(") depth += 1;
     if (text[end] === ")" && --depth === 0) break;
   }
-  const inner = text.slice(start + 2, end).replace(/α\([^)]*\)|alpha\([^)]*\)|alpha|α/g, "").replace(/\b(min|max)\s*\([^)]*\)/g, " v ");
-  if (/!|\^\s*[a-z(]|2\^|\bk\^/.test(inner)) return 6;
+  const inner = text.slice(start + 2, end).replace(/α\([^)]*\)|alpha\([^)]*\)|alpha|α/g, "").replace(/\b(min|max)\s*\([^)]*\)/g, " v ").replace(/\ba\([^)]*\)|inverseackermann/g, "").replace(/_/g, "");
+  if (/!|\^\s*[a-z(]|\b[2-9]\^/.test(inner)) return 6;
   if (/\^\s*3|³/.test(inner)) return 5;
   if (/\^\s*2|²/.test(inner)) return 4;
   const terms = inner.replace(/log\s*\([^)]*\)|log\s*[a-z0-9]*/g, " logterm ").replace(/sqrt\s*\([^)]*\)|sqrt\s*[a-z]*/g, " ").split("+");
@@ -276,7 +277,7 @@ function timeRank(value) {
       if (token === "logterm") continue;
       if (token.length === 1) variables += 1;
       else if (token.length === 2 && token[0] !== token[1] && !["of", "to", "in", "or", "by"].includes(token)) variables += 2;
-      else if (VARIABLE_WORDS.has(token)) variables += 1;
+      else if (token.length >= 3 && !QUALIFIER_WORDS.has(token)) variables += 1;
     }
     const rank = variables >= 2 ? 4 : variables === 1 ? (hasLog ? 3 : 2) : hasLog ? 1 : 0;
     best = Math.max(best, rank);
