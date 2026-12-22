@@ -56,6 +56,9 @@
 
   // Complexity and technique presets for the NeetCode 250 and reviewed extensions.
   // Format per tier: [tierCode, tierKey, label, time, space, techniqueHint]
+  // Conventions (tools/catalog-pipeline/guide.md): space is auxiliary, excluding input and returned output,
+  // and counts recursion depth. The standard interview solution is "o" (or "a" beside a space-optimized
+  // "o"), so it earns expected credit; space-optimized versions stay as their own options.
   const RAW_LADDERS = {
     "contains-duplicate": [
       ["b", "nested", "Nested pairwise comparison", "O(n^2)", "O(1)", "Pairwise loops"],
@@ -82,7 +85,7 @@
     ],
     "product-of-array-except-self": [
       ["b", "pairs", "Multiply others per index", "O(n^2)", "O(1)", "Nested product scan"],
-      ["w", "prefix-suffix-arrays", "Separate prefix and suffix arrays", "O(n)", "O(n)", "Precompute left and right product arrays"],
+      ["a", "prefix-suffix-arrays", "Separate prefix and suffix arrays", "O(n)", "O(n)", "Precompute left and right product arrays"],
       ["o", "output-in-place", "Prefix pass + running suffix scalar in output", "O(n)", "O(1) aux", "Write prefix into output then sweep right with scalar suffix"],
     ],
     "encode-and-decode-strings": [
@@ -174,7 +177,7 @@
       ["o", "dfs", "Recursive simultaneous node + value check", "O(n)", "O(h)", "Check p, q nulls, values, and both subtrees"],
     ],
     "subtree-of-another-tree": [
-      ["w", "dfs-sametree", "Match sameTree at each subtree node", "O(n * m)", "O(h)", "Recursive isSameTree per node"],
+      ["o", "dfs-sametree", "Match sameTree at each subtree node", "O(n * m)", "O(h)", "Recursive isSameTree per node"],
       ["s", "serialize-kmp", "Merkle tree hashing or Preorder serialization + KMP/Z", "O(n + m)", "O(n + m)", "Serialize with null markers + KMP substring search"],
     ],
     "lowest-common-ancestor-of-a-binary-search-tree": [
@@ -259,13 +262,13 @@
     ],
     "climbing-stairs": [
       ["b", "fib-rec", "Unmemoized recursion", "O(2^n)", "O(n)", "Exponential fib branching"],
-      ["w", "dp-array", "Bottom-up DP table", "O(n)", "O(n)", "dp[i] = dp[i-1] + dp[i-2]"],
+      ["a", "dp-array", "Bottom-up DP table", "O(n)", "O(n)", "dp[i] = dp[i-1] + dp[i-2]"],
       ["o", "two-vars", "Rolling two-variable Fibonacci", "O(n)", "O(1)", "Keep prev1, prev2 scalars"],
       ["s", "matrix-exp", "2x2 Fibonacci matrix exponentiation", "O(log n)", "O(1)", "Fast doubling / Q-matrix power"],
     ],
     "house-robber": [
       ["b", "rec", "Recursion without memo", "O(2^n)", "O(n)", "Take/skip branch"],
-      ["w", "dp-array", "Bottom-up DP array", "O(n)", "O(n)", "dp[i] = max(dp[i-1], dp[i-2] + nums[i])"],
+      ["a", "dp-array", "Bottom-up DP array", "O(n)", "O(n)", "dp[i] = max(dp[i-1], dp[i-2] + nums[i])"],
       ["o", "rolling-two", "O(1)-space rolling rob1/rob2 variables", "O(n)", "O(1)", "Rolling max over previous two states"],
     ],
     "house-robber-ii": [
@@ -278,13 +281,13 @@
       ["s", "manacher", "Manacher's linear palindrome radius algorithm", "O(n)", "O(n)", "Mirror radius reuse via center + right boundary on '#' padded string"],
     ],
     "palindromic-substrings": [
-      ["w", "dp-table", "2D DP boolean table", "O(n^2)", "O(n^2)", "Count true dp[i][j] cells"],
+      ["a", "dp-table", "2D DP boolean table", "O(n^2)", "O(n^2)", "Count true dp[i][j] cells"],
       ["o", "expand-centers", "Count palindromes while expanding 2n-1 centers", "O(n^2)", "O(1)", "Expand odd and even centers in O(1) space"],
       ["s", "manacher", "Manacher's linear radius sum ceil(p[i]/2)", "O(n)", "O(n)", "Sum half-radii across Manacher array"],
     ],
     "decode-ways": [
       ["b", "rec", "Brute recursion without memo", "O(2^n)", "O(n)", "1-digit or 2-digit split"],
-      ["w", "dp-array", "1D DP count table", "O(n)", "O(n)", "Transition valid 1-char and 2-char encodings"],
+      ["a", "dp-array", "1D DP count table", "O(n)", "O(n)", "Transition valid 1-char and 2-char encodings"],
       ["o", "rolling", "Rolling two-variable DP count", "O(n)", "O(1)", "Track dp1 and dp2 scalars"],
     ],
     "coin-change": [
@@ -301,15 +304,15 @@
     ],
     "longest-increasing-subsequence": [
       ["b", "dfs-no-memo", "Take/skip recursion without memo", "O(2^n)", "O(n)", "Exponential subsequence search"],
-      ["w", "dp-quadratic", "Bottom-up quadratic DP (max 1 + dp[j] for j < i)", "O(n^2)", "O(n)", "Check all prior smaller elements j < i"],
+      ["o", "dp-quadratic", "Bottom-up quadratic DP (max 1 + dp[j] for j < i)", "O(n^2)", "O(n)", "Check all prior smaller elements j < i"],
       ["s", "patience-bs", "Patience sorting tails array + binary search", "O(n log n)", "O(n)", "Maintain smallest possible tail per length via bisect_left"],
     ],
     "longest-common-subsequence": [
-      ["w", "dp-2d", "2D DP table over prefixes (m x n)", "O(m * n)", "O(m * n)", "Match diagonal + 1 or max(up, left)"],
+      ["a", "dp-2d", "2D DP table over prefixes (m x n)", "O(m * n)", "O(m * n)", "Match diagonal + 1 or max(up, left)"],
       ["o", "rolling-1d", "Space-optimized 1D rolling row DP", "O(m * n)", "O(min(m, n))", "Use smaller dimension for two 1D rows"],
     ],
     "unique-paths": [
-      ["w", "dp-2d", "2D DP grid sum", "O(m * n)", "O(m * n)", "dp[r][c] = dp[r-1][c] + dp[r][c-1]"],
+      ["a", "dp-2d", "2D DP grid sum", "O(m * n)", "O(m * n)", "dp[r][c] = dp[r-1][c] + dp[r][c-1]"],
       ["o", "dp-1d", "Single-row 1D DP sweep", "O(m * n)", "O(min(m, n))", "In-place row accumulation"],
       ["s", "combinatorics", "Direct binomial formula C(m+n-2, min(m,n)-1)", "O(min(m, n))", "O(1)", "Combinatorial step selection"],
     ],
@@ -371,7 +374,7 @@
       ["o", "bitwise-adder", "XOR sum without carry + ((a & b) << 1) loop (32-bit masked)", "O(1)", "O(1)", "Half-adder loop until carry == 0"],
     ],
     "valid-sudoku": [
-      ["w", "hashsets", "Three 9-set collections for rows, cols, 3x3 boxes", "O(1)", "O(1)", "Row/col/box set uniqueness"],
+      ["o", "hashsets", "Three 9-set collections for rows, cols, 3x3 boxes", "O(1)", "O(1)", "Row/col/box set uniqueness"],
       ["s", "bitmasks", "9-bit integer bitmasks for rows, cols, and boxes", "O(1)", "O(1)", "Use 3 uint16 bitmask arrays of length 9"],
     ],
     "two-sum-ii-input-array-is-sorted": [
@@ -380,7 +383,7 @@
     ],
     "trapping-rain-water": [
       ["b", "per-index-scan", "Scan left & right max for every index", "O(n^2)", "O(1)", "Brute boundary heights"],
-      ["w", "prefix-suffix-max", "Precompute leftMax[] and rightMax[] arrays", "O(n)", "O(n)", "Two passes for boundary arrays"],
+      ["a", "prefix-suffix-max", "Precompute leftMax[] and rightMax[] arrays", "O(n)", "O(n)", "Two passes for boundary arrays"],
       ["o", "two-pointers", "Two-pointer running lMax/rMax trap accumulation", "O(n)", "O(1)", "Always advance side with smaller boundary height"],
     ],
     "permutation-in-string": [
@@ -435,7 +438,7 @@
       ["o", "interleave-o1", "Interleave A -> A' -> B -> B', wire randoms, then split", "O(n)", "O(1) aux", "Three-pass interleaved copy without hash map"],
     ],
     "add-two-numbers": [
-      ["o", "carry-digit-loop", "Single-pass digit sum with carry + dummy head", "O(max(m, n))", "O(max(m, n)) output", "Loop while l1 || l2 || carry"],
+      ["o", "carry-digit-loop", "Single-pass digit sum with carry + dummy head", "O(max(m, n))", "O(1) aux", "Loop while l1 || l2 || carry"],
     ],
     "find-the-duplicate-number": [
       ["w", "sort-or-set", "Sort or HashSet scan", "O(n) time / O(n) space", "O(n) or O(log n)", "HashSet seen check"],
@@ -491,7 +494,7 @@
       ["o", "k-way-heap-merge", "Per-user tweet list + max-heap k-way merge of latest followees", "O(F log F + 10 log F)", "O(T + F)", "Push newest tail from each followed user into max-heap"],
     ],
     "subsets": [
-      ["a", "cascading-iterative", "Iterative cascading append or bitmask loop", "O(n * 2^n)", "O(2^n)", "Bitmask 0..(1<<n)-1"],
+      ["a", "cascading-iterative", "Iterative cascading append or bitmask loop", "O(n * 2^n)", "O(n) aux", "Bitmask 0..(1<<n)-1"],
       ["o", "backtracking", "Pick/skip DFS backtracking over index i", "O(n * 2^n)", "O(n) aux", "Push path copy at leaf / every node"],
     ],
     "combination-sum-ii": [
@@ -563,19 +566,19 @@
       ["o", "bellman-ford-k1", "K+1 Bellman-Ford iterations reading snapshot prevPrices[]", "O(k * E)", "O(V)", "Read from previous round array so stops strictly increment by 1"],
     ],
     "min-cost-climbing-stairs": [
-      ["w", "dp-array", "DP array dp[0..n]", "O(n)", "O(n)", "dp[i] = min(dp[i-1]+cost[i-1], dp[i-2]+cost[i-2])"],
+      ["a", "dp-array", "DP array dp[0..n]", "O(n)", "O(n)", "dp[i] = min(dp[i-1]+cost[i-1], dp[i-2]+cost[i-2])"],
       ["o", "rolling-two", "Two-variable rolling minimum cost", "O(n)", "O(1)", "Reuse cost array or keep two scalars"],
     ],
     "partition-equal-subset-sum": [
-      ["w", "dp-set-or-1d", "1D boolean/set DP up to totalSum / 2", "O(n * sum)", "O(sum)", "Reverse sweep i from target down to num"],
+      ["o", "dp-set-or-1d", "1D boolean/set DP up to totalSum / 2", "O(n * sum)", "O(sum)", "Reverse sweep i from target down to num"],
       ["s", "bigint-bitset", "Bitset shift optimization (bits |= bits << num)", "O(n * sum / 64)", "O(sum / 64)", "Track reachable sums via BigInt bit-shifts"],
     ],
     "best-time-to-buy-and-sell-stock-with-cooldown": [
-      ["w", "memo-state", "Top-down DP (i, buying) with O(n) table", "O(n)", "O(n)", "Cooldown jumps i+2 after sell"],
+      ["a", "memo-state", "Top-down DP (i, buying) with O(n) table", "O(n)", "O(n)", "Cooldown jumps i+2 after sell"],
       ["o", "finite-state-o1", "O(1)-space state machine (hold, sold/cooldown, rest)", "O(n)", "O(1)", "Track 3 constant state scalars per day"],
     ],
     "coin-change-ii": [
-      ["w", "dp-2d", "2D DP table (coins x amount)", "O(m * amount)", "O(m * amount)", "Outer coin loop avoids permutation double-counting"],
+      ["a", "dp-2d", "2D DP table (coins x amount)", "O(m * amount)", "O(m * amount)", "Outer coin loop avoids permutation double-counting"],
       ["o", "dp-1d-order", "1D forward DP iterating coins outer, amount inner", "O(m * amount)", "O(amount)", "Forward dp[a] += dp[a - coin] per coin"],
     ],
     "target-sum": [
@@ -583,7 +586,7 @@
       ["o", "subset-sum-reduce", "Reduce to positive subset count (total + target) / 2 in 1D DP", "O(n * totalSum)", "O(totalSum)", "Subset sum P = (total + target) / 2"],
     ],
     "interleaving-string": [
-      ["w", "dp-2d", "2D DP table dp[i][j]", "O(m * n)", "O(m * n)", "Match s1[i] or s2[j] with s3[i+j]"],
+      ["a", "dp-2d", "2D DP table dp[i][j]", "O(m * n)", "O(m * n)", "Match s1[i] or s2[j] with s3[i+j]"],
       ["o", "dp-1d", "Rolling 1D boolean DP over shorter string", "O(m * n)", "O(min(m, n))", "In-place 1D update"],
     ],
     "longest-increasing-path-in-a-matrix": [
@@ -592,11 +595,11 @@
       ["o", "dfs-memo", "DFS + 2D memo table (increasing edges guarantee DAG)", "O(m * n)", "O(m * n)", "Cache longest path starting at (r,c) without visited set"],
     ],
     "distinct-subsequences": [
-      ["w", "dp-2d", "2D DP table dp[i][j]", "O(m * n)", "O(m * n)", "Add diagonal dp[i+1][j+1] when s[i]==t[j]"],
+      ["a", "dp-2d", "2D DP table dp[i][j]", "O(m * n)", "O(m * n)", "Add diagonal dp[i+1][j+1] when s[i]==t[j]"],
       ["o", "dp-1d-reverse", "Space-optimized 1D reverse sweep over t", "O(m * n)", "O(n)", "Traverse t backwards so dp[j+1] holds previous row"],
     ],
     "edit-distance": [
-      ["w", "dp-2d", "2D Levenshtein DP table", "O(m * n)", "O(m * n)", "1 + min(insert, delete, replace) when chars differ"],
+      ["a", "dp-2d", "2D Levenshtein DP table", "O(m * n)", "O(m * n)", "1 + min(insert, delete, replace) when chars differ"],
       ["o", "dp-1d", "1D rolling row with prevDiagonal scalar", "O(m * n)", "O(min(m, n))", "Keep prev diag cell in scalar during inner pass"],
     ],
     "burst-balloons": [
@@ -616,7 +619,7 @@
       ["o", "greedy-reset", "Single pass resetting start when running tank drops < 0", "O(n)", "O(1)", "Verify sum(gas) >= sum(cost); reset start to i + 1 on deficit"],
     ],
     "hand-of-straights": [
-      ["w", "treemap-or-heap", "Min-heap + count map consuming smallest starts", "O(n log n)", "O(n)", "Pop stale zeros, decrement consecutive W values"],
+      ["o", "treemap-or-heap", "Min-heap + count map consuming smallest starts", "O(n log n)", "O(n)", "Pop stale zeros, decrement consecutive W values"],
       ["s", "count-roots-on", "O(n) linear pass finding sequence roots first", "O(n)", "O(n)", "Rewind to hand-start x where count[x-1] == 0 and batch subtract"],
     ],
     "merge-triplets-to-form-target-triplet": [
@@ -714,7 +717,7 @@
       ["o", "two-deletion-candidates", "Check both one-character deletions at the first mismatch", "O(n)", "O(1)", "At the first unequal pair, test the remaining range after skipping either endpoint"],
     ],
     "merge-strings-alternately": [
-      ["o", "alternate-indices", "Alternate two read indices", "O(m + n)", "O(m + n) incl. output", "Append into a result buffer and include the remainder once one string ends"],
+      ["o", "alternate-indices", "Alternate two read indices", "O(m + n)", "O(1) aux", "Append into a result buffer and include the remainder once one string ends"],
     ],
     "merge-sorted-array": [
       ["o", "merge-from-end", "Write the merge from the end", "O(m + n)", "O(1)", "Use the unused tail of the first array to avoid overwriting its unread values"],
@@ -970,7 +973,7 @@
     ],
 
     "excel-sheet-column-title": [
-      ["o", "bijective-base-26", "Bijective base-26 conversion", "O(log(n + 1))", "O(log(n + 1)) incl. output", "Subtract one before extracting each digit so the alphabet has no zero digit"],
+      ["o", "bijective-base-26", "Bijective base-26 conversion", "O(log(n + 1))", "O(1) aux", "Subtract one before extracting each digit so the alphabet has no zero digit"],
     ],
     "greatest-common-divisor-of-strings": [
       ["o", "virtual-commutation-and-gcd", "Compare virtual concatenations and take the GCD-length prefix", "O(m + n)", "O(1) aux", "Compare both concatenation orders by index without building them; a mismatch rules out a common repeating block"],
@@ -985,7 +988,7 @@
       ["o", "next-symbol-comparison", "Linear scan with subtractive-pair handling", "O(n)", "O(1)", "Subtract a symbol when the next one is larger; otherwise add it"],
     ],
     "add-binary": [
-      ["o", "right-to-left-carry", "Right-to-left digit addition with carry", "O(max(m, n))", "O(max(m, n)) incl. output", "Accumulate bits in reverse order and include a final carry before reversing"],
+      ["o", "right-to-left-carry", "Right-to-left digit addition with carry", "O(max(m, n))", "O(1) aux", "Accumulate bits in reverse order and include a final carry before reversing"],
     ],
     "bitwise-and-of-numbers-range": [
       ["o", "common-high-bit-prefix", "Shift away bits below the common prefix", "O(w)", "O(1)", "Shift both endpoints until equal, then restore the removed low positions as zeros"],
@@ -1022,7 +1025,7 @@
       ["o", "fast-slow", "Floyd cycle entry", "O(n)", "O(1)", "After meeting, restart one pointer at the head and advance both one step"],
     ],
     "pascals-triangle": [
-      ["o", "row-dp", "Build from the previous row", "O(n^2)", "O(n^2) incl. output", "Fill interior entries from the two parents above"],
+      ["o", "row-dp", "Build from the previous row", "O(n^2)", "O(1) aux", "Fill interior entries from the two parents above"],
     ],
     "find-peak-element": [
       ["o", "binary-search", "Binary search by slope", "O(log n)", "O(1)", "Keep the uphill side by comparing the midpoint with its right neighbor"],

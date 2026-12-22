@@ -36,13 +36,28 @@ test("all NC250 titles and curated extensions have named approaches, practice ki
 
 test("Longest Increasing Subsequence quadratic DP suggests O(n log n) Patience Sorting follow-up goal", () => {
   const ladder = ApproachLadders.getApproachLadder("longest-increasing-subsequence");
-  const quad = ladder.find((e) => e.tier === "better-than-brute");
+  const quad = ladder.find((e) => e.tier === "interview-optimal");
   assert.equal(quad.timeComplexity, "O(n^2)");
   const target = ApproachLadders.getSuggestedGoalTarget("longest-increasing-subsequence", quad.tier, quad.tierKey);
   assert.equal(target.targetTier, "stretch");
   assert.match(target.targetComplexity, /O\(n log n\)/);
   assert.match(target.label, /Patience/i);
   assert.match(target.techniqueHint, /tail|bisect/i);
+});
+
+test("standard solutions earn expected credit and space-optimized versions stay as follow-up goals", () => {
+  for (const slug of ["longest-common-subsequence", "edit-distance", "unique-paths", "climbing-stairs", "house-robber"]) {
+    const ladder = ApproachLadders.getApproachLadder(slug);
+    const table = ladder.find((e) => e.tier === "interview-alternative");
+    assert.ok(table && table.isExpected, `${slug} standard table should earn expected credit`);
+    const goal = ApproachLadders.getSuggestedGoalTarget(slug, table.tier, table.tierKey);
+    assert.equal(goal.targetTier, "interview-optimal", `${slug} should still offer the space-optimized version`);
+  }
+  for (const item of ApproachLadders.listCuratedProblems?.() || Object.keys(ApproachLadders.LADDERS).map((slug) => ({ slug }))) {
+    const ladder = ApproachLadders.getApproachLadder(item.slug) || [];
+    assert.ok(ladder.some((e) => e.tier === "interview-optimal"), `${item.slug} needs a standard interview solution`);
+    for (const entry of ladder) assert.doesNotMatch(entry.spaceComplexity, /output/i, `${item.slug}/${entry.tierKey} counts output space`);
+  }
 });
 
 test("unlisted custom problems fall back cleanly without fabricated complexity claims", () => {
