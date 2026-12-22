@@ -13,6 +13,10 @@
 //   resolve-pack <a.jsonl> <b.jsonl> <out-dir> [--statements file]
 //                                 the problems two labelers disagree on, for a stronger third model: part 1
 //                                 has only the problems, part 2 the two answers to compare afterwards
+//   select <labels.jsonl> [--sample 60]
+//                                 problems a second model should label independently, with reasons
+//   verify-combine <primary.jsonl> <verifier.jsonl> <selected.json>
+//                                 primary labels checked by the verifier where selected (see combineVerified)
 //   combine <a.jsonl> <b.jsonl> [<resolver.jsonl>]
 //                                 one record per problem with every field's value, status, confidence and
 //                                 sources, plus whether it may interpret imports and whether it still needs
@@ -135,6 +139,13 @@ const problemLine = (slug, statements) => {
   return [slug, plan.title, plan.difficulty, plan.tags.join(", "), statements.has(slug) ? shortStatement(statements.get(slug).content) : ""].join(" | ");
 };
 
+// Problems outside the study lists are never drills automatically: the study lists hold the canonical
+// building blocks. A person can still make an exception (KIND_EXCEPTIONS).
+const OUTSIDE_NOTE = "## This batch\n\nEvery problem below is outside the study lists. For kind, choose basic, trick or pattern only; " +
+  "never drill. If a problem truly is a standard building block, choose pattern and add \"drillCandidate\": true to the line.\n\n";
+// Existing drill labels in data/problem-kinds.js are kept until reviewed separately.
+const KIND_EXCEPTIONS = Object.freeze({});
+
 function pack(slugs, outDir, statements, chunks = 2, labeler = "labeler") {
   fs.mkdirSync(outDir, { recursive: true });
   const size = Math.ceil(slugs.length / chunks);
@@ -143,7 +154,8 @@ function pack(slugs, outDir, statements, chunks = 2, labeler = "labeler") {
     const part = slugs.slice(index * size, (index + 1) * size);
     if (!part.length) continue;
     const file = path.join(outDir, `${labeler}-${index + 1}.md`);
-    fs.writeFileSync(file, `${GUIDE()}\n${LISTS()}## NeetCode 250 slugs (relation targets)\n\n${STUDY_SLUGS()}\n\n` +
+    const outside = part.every((slug) => BY_SLUG.get(slug)?.extended);
+    fs.writeFileSync(file, `${GUIDE()}\n${LISTS()}${outside ? OUTSIDE_NOTE : ""}## NeetCode 250 slugs (relation targets)\n\n${STUDY_SLUGS()}\n\n` +
       `## Problems (${part.length}): slug | title | difficulty | LeetCode tags | statement excerpt\n\n${part.map((slug) => problemLine(slug, statements)).join("\n")}\n`);
     files.push({ file, problems: part.length });
   }
@@ -250,7 +262,7 @@ function timeRank(value) {
     if (text[end] === "(") depth += 1;
     if (text[end] === ")" && --depth === 0) break;
   }
-  const inner = text.slice(start + 2, end).replace(/α\([^)]*\)|alpha\([^)]*\)|alpha|α/g, "");
+  const inner = text.slice(start + 2, end).replace(/α\([^)]*\)|alpha\([^)]*\)|alpha|α/g, "").replace(/\b(min|max)\s*\([^)]*\)/g, " v ");
   if (/!|\^\s*[a-z(]|2\^|\bk\^/.test(inner)) return 6;
   if (/\^\s*3|³/.test(inner)) return 5;
   if (/\^\s*2|²/.test(inner)) return 4;
@@ -314,6 +326,7 @@ function check(labels, statements = new Map()) {
     if (row.technique && !TECHNIQUES.includes(row.technique.value)) err(`technique ${row.technique.value} isn't on the list`);
     if (row.kind && !KINDS.includes(row.kind.value)) err(`kind ${row.kind.value} isn't on the list`);
     if (row.kind?.value === "basic" && plan.difficulty !== "Easy") warn("basic kind on a non-Easy");
+    if (row.kind?.value === "drill" && plan.extended && !KIND_EXCEPTIONS[row.slug] && KINDS_BY_SLUG[row.slug] !== "drill") err("drill outside the study lists needs a manual exception");
     if (row.technique && row.topic && !PAIRS.has(`${row.technique.value}|${row.topic.value}`)) warn(`new pair ${row.technique.value} in ${row.topic.value}`);
     if (row.topic && row.topic.value !== plan.topic) warn(`topic differs from the catalog's ${plan.topic}`);
     if (row.approach) {
@@ -379,6 +392,77 @@ function score(labels) {
   return { fields, techniqueByConfidence: byConfidence, misses, spaceNotScored: skipped };
 }
 
+// Which problems a second, independent model should label: uncertain or risky fields, possible
+// duplicates, and a seeded random sample of the rest. Returns [{ slug, reasons }].
+// Techniques that often hide a more specific one, or that labelers mix up.
+const AMBIGUOUS_TECHNIQUES = new Set(["greedy", "simulation", "sorting", "string-scan"]);
+function selectForVerification(labels, sample = 60, seed = 20261222) {
+  const picked = [];
+  const rest = [];
+  for (const row of labels) {
+    const plan = BY_SLUG.get(row.slug);
+    const reasons = [];
+    if (row.recognized === false) reasons.push("not recognized");
+    for (const field of ["topic", "technique", "kind", "approach"]) {
+      // A low-confidence kind goes straight to a person: a second model doesn't settle kinds reliably.
+      if (row[field]?.confidence === "low" && field !== "kind") reasons.push(`${field} low confidence`);
+    }
+    const tech = row.technique?.value;
+    if (row.technique?.confidence === "medium") reasons.push("technique medium confidence");
+    if (tech && AMBIGUOUS_TECHNIQUES.has(tech)) reasons.push(`ambiguous technique ${tech}`);
+    if (tech && row.topic && !PAIRS.has(`${tech}|${row.topic.value}`)) reasons.push("new technique and topic pair");
+    const time = row.approach?.time || "";
+    if (row.approach?.confidence === "medium") reasons.push("complexity medium confidence");
+    if (timeRank(time) >= 5 || /,|amortized|α|alpha|log.*log/i.test(time)) reasons.push("complex time");
+    if (row.relation && row.relation.type !== "advanced") reasons.push(`possible ${row.relation.type} of ${row.relation.to}`);
+    if (row.drillCandidate) reasons.push("drill candidate");
+    if (KNOWN_RELATED.has(row.slug)) reasons.push("known near-duplicate");
+    if (row.topic && plan && row.topic.value !== plan.topic) reasons.push(`topic differs from the catalog's ${plan.topic}`);
+    (reasons.length ? picked : rest).push({ slug: row.slug, reasons });
+  }
+  let state = seed;
+  const random = () => (state = (state * 16807) % 2147483647) / 2147483647;
+  const shuffled = rest.map((item) => [random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item);
+  return [...picked, ...shuffled.slice(0, sample).map((item) => ({ ...item, reasons: ["random sample"] }))];
+}
+
+// Primary labels plus an independent verifier on the selected problems. A field is "single" when only
+// the primary labeled it (accepted only at high confidence), "verified" when both agree, else "unresolved".
+function combineVerified(primary, verifier, selected) {
+  const check = new Map(verifier.map((row) => [row.slug, row]));
+  const why = new Map(selected.map((item) => [item.slug, item.reasons]));
+  return primary.map((row) => {
+    const other = check.get(row.slug);
+    const fields = {};
+    for (const field of FIELDS) {
+      const a = fieldValue(row, field);
+      const ca = fieldConfidence(row, field);
+      const sources = { [row.labeler || "primary"]: { value: a, confidence: ca } };
+      let status;
+      let value;
+      if (other) {
+        const b = fieldValue(other, field);
+        sources[other.labeler || "verifier"] = { value: b, confidence: fieldConfidence(other, field) };
+        status = sameValue(field, a, b) && ca !== "low" && fieldConfidence(other, field) !== "low" ? "verified" : "unresolved";
+      } else {
+        status = ca === "high" && a !== undefined ? "single" : "unresolved";
+      }
+      if (status !== "unresolved") value = a;
+      fields[field] = { status, ...(value !== undefined ? { value } : {}), confidence: status === "verified" ? "high" : status === "single" ? "medium" : "low", sources };
+    }
+    const settled = (field) => fields[field].status !== "unresolved";
+    const plan = BY_SLUG.get(row.slug);
+    return {
+      slug: row.slug, title: plan?.title, difficulty: plan?.difficulty, catalogTopic: plan?.topic,
+      fields, approachName: row.approach?.label || "", why: row.why || "", whyVerifier: other?.why || "",
+      checkedBecause: why.get(row.slug) || [],
+      interpret: settled("topic") && settled("technique"),
+      needsPerson: FIELDS.filter((field) => !settled(field)),
+      recommendCandidate: FIELDS.every(settled) && (plan?.difficulty === "Easy" || plan?.difficulty === "Medium"),
+    };
+  });
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
   const option = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined; };
@@ -399,6 +483,10 @@ function main() {
     return;
   }
   if (command === "score") return print(score(readLabels(args[0])));
+  if (command === "select") return print(selectForVerification(readLabels(args[0]), Number(option("--sample") || 60)));
+  if (command === "verify-combine") {
+    return print(combineVerified(readLabels(args[0]), readLabels(args[1]), JSON.parse(fs.readFileSync(args[2], "utf8"))));
+  }
   if (command === "resolve-pack") return print(resolvePack(readLabels(args[0]), readLabels(args[1]), args[2], readStatements(option("--statements"))));
   if (command === "combine") return print(combine(readLabels(args[0]), readLabels(args[1]), args[2] ? readLabels(args[2]) : []));
   console.error(fs.readFileSync(__filename, "utf8").split("\n").slice(1, 25).join("\n"));
@@ -406,4 +494,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { firstBatch, holdout, check, score, pack, resolvePack, combine, disagreements, FIELDS, timeRank, constraintBound, TECHNIQUES, TOPICS, HAND_PICKED };
+module.exports = { selectForVerification, combineVerified, KIND_EXCEPTIONS, firstBatch, holdout, check, score, pack, resolvePack, combine, disagreements, FIELDS, timeRank, constraintBound, TECHNIQUES, TOPICS, HAND_PICKED };
