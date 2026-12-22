@@ -58,11 +58,12 @@
   // Format per tier: [tierCode, tierKey, label, time, space, techniqueHint]
   // Conventions (tools/catalog-pipeline/guide.md): space is auxiliary, excluding input and returned output,
   // and counts recursion depth. The standard interview solution is "o" (or "a" beside a space-optimized
-  // "o"), so it earns expected credit; space-optimized versions stay as their own options.
+  // "o"), so it earns expected credit; space-optimized versions stay as their own options. Two "o" entries
+  // are allowed only when they trade time against space (one faster, the other smaller).
   const RAW_LADDERS = {
     "contains-duplicate": [
       ["b", "nested", "Nested pairwise comparison", "O(n^2)", "O(1)", "Pairwise loops"],
-      ["w", "sort", "Sort and scan adjacent", "O(n log n)", "O(1)", "Sort adjacent equality"],
+      ["o", "sort", "Sort and scan adjacent", "O(n log n)", "O(1)", "Sort adjacent equality"],
       ["o", "hashset", "Hash set seen check", "O(n)", "O(n)", "Track visited values in hash set"],
     ],
     "valid-anagram": [
@@ -93,7 +94,7 @@
     ],
     "longest-consecutive-sequence": [
       ["b", "scan", "Repeated next-number lookup", "O(n^2)", "O(1)", "Linear search per element"],
-      ["w", "sort", "Sort and track consecutive run", "O(n log n)", "O(1)", "Sort and skip duplicates"],
+      ["o", "sort", "Sort and track consecutive run", "O(n log n)", "O(1)", "Sort and skip duplicates"],
       ["o", "hashset-starts", "HashSet starting only at x when x-1 absent", "O(n)", "O(n)", "Begin streak expansion only at sequence roots (!set.has(x-1))"],
     ],
     "valid-palindrome": [
@@ -1175,7 +1176,16 @@
   }
 
   function getSuggestedGoalTarget(slugOrProblem, currentTier, currentTierKey = "") {
-    const ladder = getApproachLadder(slugOrProblem);
+    return suggestGoalFromLadder(getApproachLadder(slugOrProblem), currentTier, currentTierKey);
+  }
+
+  // A ladder may hold more than one "o" entry when they trade time against space: neither is faster and
+  // smaller at once, so both are optimal and both earn expected credit.
+  function getOptimalSolutions(slugOrProblem) {
+    return (getApproachLadder(slugOrProblem) || []).filter((item) => item.tier === "interview-optimal");
+  }
+
+  function suggestGoalFromLadder(ladder, currentTier, currentTierKey = "") {
     if (!ladder || ladder.length === 0) {
       if (currentTier === "brute-force" || currentTier === "better-than-brute") {
         return {
@@ -1216,6 +1226,16 @@
 
     if (currentTier === "interview-optimal") {
       const stretch = ladder.find((item) => item.tier === "stretch");
+      const otherOptimal = currentTierKey && ladder.find((item) => item.tier === "interview-optimal" && item.tierKey !== currentTierKey);
+      if (!stretch && otherOptimal) {
+        return {
+          goalType: "alternative",
+          targetTier: "interview-optimal",
+          targetComplexity: [otherOptimal.timeComplexity && `${otherOptimal.timeComplexity} time`, otherOptimal.spaceComplexity && `${otherOptimal.spaceComplexity} space`].filter(Boolean).join(", "),
+          techniqueHint: otherOptimal.techniqueHint || otherOptimal.label,
+          label: otherOptimal.label,
+        };
+      }
       if (stretch) {
         return {
           goalType: "stretch",
@@ -1258,5 +1278,7 @@
     getApproachLadder,
     getFallbackLadder,
     getSuggestedGoalTarget,
+    getOptimalSolutions,
+    suggestGoalFromLadder,
   });
 });

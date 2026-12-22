@@ -60,6 +60,32 @@ test("standard solutions earn expected credit and space-optimized versions stay 
   }
 });
 
+test("two optimal solutions are allowed only when they trade time against space", () => {
+  const { timeRank } = require("../tools/catalog-pipeline");
+  for (const slug of Object.keys(ApproachLadders.LADDERS)) {
+    const optimal = ApproachLadders.getOptimalSolutions(slug);
+    for (const a of optimal) for (const b of optimal) {
+      if (a === b) continue;
+      const dt = Math.sign(timeRank(a.timeComplexity) - timeRank(b.timeComplexity));
+      const ds = Math.sign(timeRank(a.spaceComplexity) - timeRank(b.spaceComplexity));
+      assert.ok(dt * ds < 0 || (!dt && !ds), `${slug}: ${a.tierKey} and ${b.tierKey} are both optimal but one is better`);
+    }
+  }
+  const ladder = [
+    { tierKey: "brute", tier: "brute-force", label: "Pairs", timeComplexity: "O(n^2)", spaceComplexity: "O(1)" },
+    { tierKey: "hash", tier: "interview-optimal", label: "Hash set", timeComplexity: "O(n)", spaceComplexity: "O(n)", isExpected: true },
+    { tierKey: "sort", tier: "interview-optimal", label: "Sort in place", timeComplexity: "O(n log n)", spaceComplexity: "O(1)", isExpected: true },
+  ];
+  for (const slug of ["contains-duplicate", "longest-consecutive-sequence"]) {
+    assert.deepEqual(ApproachLadders.getOptimalSolutions(slug).map((e) => e.tierKey).sort(), slug === "contains-duplicate" ? ["hashset", "sort"] : ["hashset-starts", "sort"]);
+  }
+  const fromHash = ApproachLadders.suggestGoalFromLadder(ladder, "interview-optimal", "hash");
+  assert.equal(fromHash.goalType, "alternative");
+  assert.equal(fromHash.label, "Sort in place");
+  assert.equal(ApproachLadders.suggestGoalFromLadder(ladder, "interview-optimal", "sort").label, "Hash set");
+  assert.equal(ApproachLadders.suggestGoalFromLadder(ladder, "brute-force", "brute").targetTier, "interview-optimal");
+});
+
 test("unlisted custom problems fall back cleanly without fabricated complexity claims", () => {
   assert.equal(ApproachLadders.getApproachLadder("my-custom-unlisted-problem"), null);
   const fallback = ApproachLadders.getFallbackLadder();

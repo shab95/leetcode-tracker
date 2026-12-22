@@ -163,6 +163,7 @@ function pack(slugs, outDir, statements, chunks = 2, labeler = "labeler") {
 }
 
 const FIELDS = ["topic", "technique", "kind", "time", "space", "relation"];
+const SOLUTION_FIELDS = ["technique", "time", "space"];
 function fieldValue(row, field) {
   if (!row || row.recognized === false) return undefined;
   if (field === "time") return row.approach?.time;
@@ -429,6 +430,48 @@ function selectForVerification(labels, sample = 60, seed = 20261222) {
 
 // Primary labels plus an independent verifier on the selected problems. A field is "single" when only
 // the primary labeled it (accepted only at high confidence), "verified" when both agree, else "unresolved".
+// Two labelers can describe two different correct solutions. When they disagree on technique, time or
+// space, compare their solutions instead of asking a person to pick one:
+//   equivalent   different technique, same time and space: both accepted, both optimal
+//   tradeoff     one is at most one step faster, the other uses less space: both accepted, both optimal
+//   dominates    different technique, one at least as good on both and better on one: the better one is
+//                optimal; the other earns expected credit if it is at most one step slower (O(n) vs
+//                O(n log n), or only more space), and better-than-brute credit otherwise
+//   dp-variant   the same DP technique with a space-saving version: the table earns expected credit and
+//                the space-saving version is optimal, as in the reference ladders
+//   analysis     the same technique with different complexities: one analysis is wrong, so a person decides
+// Fields settled this way get status "multiple" and are listed for a person to confirm as a group.
+const approachOf = (row) => row && row.recognized !== false && row.approach && {
+  labeler: row.labeler, technique: row.technique?.value, label: row.approach.label,
+  time: row.approach.time, space: row.approach.space, timeRank: timeRank(row.approach.time), spaceRank: timeRank(row.approach.space),
+};
+function relateSolutions(a, b) {
+  const dt = Math.sign(a.timeRank - b.timeRank);
+  const ds = Math.sign(a.spaceRank - b.spaceRank);
+  const sameTechnique = a.technique === b.technique;
+  if (!dt && !ds) return sameTechnique ? "same" : "equivalent";
+  // A trade-off counts only when the faster one is at most one step faster (O(n) vs O(n log n)); an
+  // O(n^2) solution that saves space is not optimal beside an O(n) one.
+  if (dt * ds < 0) return Math.abs(a.timeRank - b.timeRank) <= 1 ? "tradeoff" : "dominates";
+  if (!sameTechnique) return "dominates";
+  return !dt && /-dp$/.test(a.technique || "") ? "dp-variant" : "analysis";
+}
+function acceptedSolutions(a, b) {
+  const relation = relateSolutions(a, b);
+  if (relation === "same" || relation === "analysis") return { relation, solutions: null };
+  const strip = ({ timeRank: _t, spaceRank: _s, ...rest }) => rest;
+  if (relation === "equivalent" || relation === "tradeoff") {
+    return { relation, solutions: [a, b].map((s) => ({ ...strip(s), tier: "interview-optimal" })) };
+  }
+  const better = a.timeRank !== b.timeRank ? (a.timeRank < b.timeRank ? a : b) : (a.spaceRank <= b.spaceRank ? a : b);
+  const worse = better === a ? b : a;
+  const gap = worse.timeRank - better.timeRank;
+  return { relation, solutions: [
+    { ...strip(better), tier: "interview-optimal" },
+    { ...strip(worse), tier: gap >= 2 ? "better-than-brute" : "interview-alternative" },
+  ] };
+}
+
 function combineVerified(primary, verifier, selected) {
   const check = new Map(verifier.map((row) => [row.slug, row]));
   const why = new Map(selected.map((item) => [item.slug, item.reasons]));
@@ -451,12 +494,33 @@ function combineVerified(primary, verifier, selected) {
       if (status !== "unresolved") value = a;
       fields[field] = { status, ...(value !== undefined ? { value } : {}), confidence: status === "verified" ? "high" : status === "single" ? "medium" : "low", sources };
     }
+    // A real disagreement on technique, time or space may be two correct solutions.
+    let solutions = null;
+    let solutionRelation = "";
+    const differ = SOLUTION_FIELDS.filter((field) => fields[field].status === "unresolved" &&
+      Object.keys(fields[field].sources).length === 2 && !sameValue(field, ...Object.values(fields[field].sources).map((s) => s.value)));
+    const a = approachOf(row);
+    const b = approachOf(other);
+    if (differ.length && a && b) {
+      const result = acceptedSolutions(a, b);
+      solutionRelation = result.relation;
+      if (result.solutions) {
+        solutions = result.solutions;
+        for (const field of differ) {
+          fields[field].status = "multiple";
+          fields[field].values = Object.values(fields[field].sources).map((s) => s.value);
+          fields[field].value = fields[field].sources[row.labeler || "primary"].value;
+        }
+      }
+    }
     const settled = (field) => fields[field].status !== "unresolved";
     const plan = BY_SLUG.get(row.slug);
     return {
       slug: row.slug, title: plan?.title, difficulty: plan?.difficulty, catalogTopic: plan?.topic,
       fields, approachName: row.approach?.label || "", why: row.why || "", whyVerifier: other?.why || "",
       checkedBecause: why.get(row.slug) || [],
+      ...(solutions ? { solutions, solutionRelation } : solutionRelation ? { solutionRelation } : {}),
+      confirmSolutions: Boolean(solutions),
       interpret: settled("topic") && settled("technique"),
       needsPerson: FIELDS.filter((field) => !settled(field)),
       recommendCandidate: FIELDS.every(settled) && (plan?.difficulty === "Easy" || plan?.difficulty === "Medium"),
@@ -495,4 +559,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { selectForVerification, combineVerified, KIND_EXCEPTIONS, firstBatch, holdout, check, score, pack, resolvePack, combine, disagreements, FIELDS, timeRank, constraintBound, TECHNIQUES, TOPICS, HAND_PICKED };
+module.exports = { selectForVerification, combineVerified, relateSolutions, acceptedSolutions, KIND_EXCEPTIONS, firstBatch, holdout, check, score, pack, resolvePack, combine, disagreements, FIELDS, timeRank, constraintBound, TECHNIQUES, TOPICS, HAND_PICKED };

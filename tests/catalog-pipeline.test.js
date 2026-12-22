@@ -92,3 +92,41 @@ test("scoring against the curated holdout is perfect for the curated answers the
   for (const [name, [right, total]] of Object.entries(fields)) assert.equal(right, total, name);
   assert.equal(P.check(labels).errors.length, 0);
 });
+
+test("disagreements that describe two correct solutions are accepted together, not put to a person", () => {
+  const sonnet = (slug, technique, time, space) => label(slug, { labeler: "sonnet", technique: { value: technique, confidence: "high" },
+    approach: { label: technique, time, space, confidence: "high" } });
+  const opus = (slug, technique, time, space) => ({ ...sonnet(slug, technique, time, space), labeler: "opus" });
+  const primary = [
+    sonnet("set-mismatch", "index-placement", "O(n)", "O(1)"),
+    sonnet("max-sum-of-a-pair-with-equal-sum-of-digits", "complement-map", "O(n log M)", "O(1)"),
+    sonnet("delete-operation-for-two-strings", "sequence-dp", "O(m * n)", "O(n)"),
+    sonnet("find-the-winner-of-the-circular-game", "simulation", "O(n)", "O(1)"),
+    sonnet("isomorphic-strings", "frequency-map", "O(n)", "O(1)"),
+    sonnet("find-duplicate-subtrees", "tree-dp", "O(n)", "O(n)"),
+  ];
+  const verifier = [
+    opus("set-mismatch", "frequency-map", "O(n)", "O(n)"),
+    opus("max-sum-of-a-pair-with-equal-sum-of-digits", "frequency-map", "O(n)", "O(n)"),
+    opus("delete-operation-for-two-strings", "sequence-dp", "O(m * n)", "O(m * n)"),
+    opus("find-the-winner-of-the-circular-game", "simulation", "O(n * k)", "O(n)"),
+    opus("isomorphic-strings", "string-scan", "O(n)", "O(1)"),
+    opus("find-duplicate-subtrees", "tree-dfs", "O(n^2)", "O(n^2)"),
+  ];
+  const out = new Map(P.combineVerified(primary, verifier, []).map((row) => [row.slug, row]));
+  const mismatch = out.get("set-mismatch");
+  assert.equal(mismatch.solutionRelation, "dominates");
+  assert.deepEqual(mismatch.solutions.map((s) => [s.technique, s.tier]), [["index-placement", "interview-optimal"], ["frequency-map", "interview-alternative"]]);
+  assert.equal(mismatch.fields.technique.status, "multiple");
+  assert.deepEqual(mismatch.needsPerson, []);
+  assert.equal(mismatch.confirmSolutions, true);
+  assert.deepEqual(out.get("max-sum-of-a-pair-with-equal-sum-of-digits").solutions.map((s) => s.tier), ["interview-optimal", "interview-optimal"]);
+  assert.equal(out.get("delete-operation-for-two-strings").solutionRelation, "dp-variant");
+  assert.equal(out.get("delete-operation-for-two-strings").solutions[1].space, "O(m * n)");
+  assert.equal(out.get("isomorphic-strings").solutionRelation, "equivalent");
+  assert.equal(out.get("find-duplicate-subtrees").solutions[1].tier, "better-than-brute");
+  const winner = out.get("find-the-winner-of-the-circular-game");
+  assert.equal(winner.solutionRelation, "analysis");
+  assert.deepEqual(winner.needsPerson, ["time", "space"]);
+  assert.equal(winner.confirmSolutions, false);
+});
