@@ -79,10 +79,13 @@ test("two optimal solutions are allowed only when they trade time against space"
   for (const slug of ["contains-duplicate", "longest-consecutive-sequence"]) {
     assert.deepEqual(ApproachLadders.getOptimalSolutions(slug).map((e) => e.tierKey).sort(), slug === "contains-duplicate" ? ["hashset", "sort"] : ["hashset-starts", "sort"]);
   }
-  const fromHash = ApproachLadders.suggestGoalFromLadder(ladder, "interview-optimal", "hash");
-  assert.equal(fromHash.goalType, "alternative");
-  assert.equal(fromHash.label, "Sort in place");
-  assert.equal(ApproachLadders.suggestGoalFromLadder(ladder, "interview-optimal", "sort").label, "Hash set");
+  // Reaching one optimal solution counts as done: the other stays in the ladder but is not offered as a goal.
+  assert.equal(ApproachLadders.suggestGoalFromLadder(ladder, "interview-optimal", "hash"), null);
+  assert.equal(ApproachLadders.suggestGoalFromLadder(ladder, "interview-optimal", "sort"), null);
+  assert.equal(ApproachLadders.suggestGoalFromLadder([...ladder, { tierKey: "alt", tier: "interview-alternative", label: "Bitset", timeComplexity: "O(n)", spaceComplexity: "O(n)" }], "interview-optimal", "hash"), null);
+  const withStretch = [...ladder, { tierKey: "s", tier: "stretch", label: "Stretch", timeComplexity: "O(n)", spaceComplexity: "O(1)" }];
+  assert.equal(ApproachLadders.suggestGoalFromLadder(withStretch, "interview-optimal", "hash").goalType, "stretch");
+  assert.equal(ApproachLadders.getSuggestedGoalTarget("contains-duplicate", "interview-optimal", "hashset"), null);
   assert.equal(ApproachLadders.suggestGoalFromLadder(ladder, "brute-force", "brute").targetTier, "interview-optimal");
 });
 

@@ -1180,7 +1180,7 @@
   }
 
   // A ladder may hold more than one "o" entry when they trade time against space: neither is faster and
-  // smaller at once, so both are optimal and both earn expected credit.
+  // smaller at once, so both are optimal and both earn expected credit. Reaching one never suggests the other.
   function getOptimalSolutions(slugOrProblem) {
     return (getApproachLadder(slugOrProblem) || []).filter((item) => item.tier === "interview-optimal");
   }
@@ -1226,16 +1226,9 @@
 
     if (currentTier === "interview-optimal") {
       const stretch = ladder.find((item) => item.tier === "stretch");
-      const otherOptimal = currentTierKey && ladder.find((item) => item.tier === "interview-optimal" && item.tierKey !== currentTierKey);
-      if (!stretch && otherOptimal) {
-        return {
-          goalType: "alternative",
-          targetTier: "interview-optimal",
-          targetComplexity: [otherOptimal.timeComplexity && `${otherOptimal.timeComplexity} time`, otherOptimal.spaceComplexity && `${otherOptimal.spaceComplexity} space`].filter(Boolean).join(", "),
-          techniqueHint: otherOptimal.techniqueHint || otherOptimal.label,
-          label: otherOptimal.label,
-        };
-      }
+      // Another optimal solution is shown in the ladder but never offered as a goal: an efficient solution
+      // already counts, so a second one is not more work to schedule.
+      const otherOptimal = ladder.filter((item) => item.tier === "interview-optimal").length > 1;
       if (stretch) {
         return {
           goalType: "stretch",
@@ -1245,7 +1238,7 @@
           label: stretch.label,
         };
       }
-      const alt = ladder.find((item) => item.tier === "interview-alternative");
+      const alt = !otherOptimal && ladder.find((item) => item.tier === "interview-alternative");
       if (alt) {
         return {
           goalType: "alternative",

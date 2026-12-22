@@ -163,6 +163,8 @@ function pack(slugs, outDir, statements, chunks = 2, labeler = "labeler") {
 }
 
 const FIELDS = ["topic", "technique", "kind", "time", "space", "relation"];
+// Fields a problem needs settled before it can be recommended; the relation only gates transfer credit.
+const RECOMMEND_FIELDS = FIELDS.filter((field) => field !== "relation");
 const SOLUTION_FIELDS = ["technique", "time", "space"];
 function fieldValue(row, field) {
   if (!row || row.recognized === false) return undefined;
@@ -240,9 +242,11 @@ function combine(a, b, resolver = []) {
       approachName: left.approach?.label || "",
       // Imported history can use a problem's topic and difficulty once its topic and technique are settled.
       interpret: settled("topic") && settled("technique"),
-      // Recommending needs every field settled and a person's check, which this pipeline never supplies.
       needsPerson: FIELDS.filter((field) => !settled(field)),
-      recommendCandidate: FIELDS.every(settled) && (plan?.difficulty === "Easy" || plan?.difficulty === "Medium"),
+      // Recommending needs every field but the relation settled, plus a person's check, which this pipeline
+      // never supplies. A missing relation only withholds transfer credit.
+      recommendCandidate: RECOMMEND_FIELDS.every(settled) && (plan?.difficulty === "Easy" || plan?.difficulty === "Medium"),
+      transferEligible: settled("relation"),
     };
   });
 }
@@ -523,7 +527,8 @@ function combineVerified(primary, verifier, selected) {
       confirmSolutions: Boolean(solutions),
       interpret: settled("topic") && settled("technique"),
       needsPerson: FIELDS.filter((field) => !settled(field)),
-      recommendCandidate: FIELDS.every(settled) && (plan?.difficulty === "Easy" || plan?.difficulty === "Medium"),
+      recommendCandidate: RECOMMEND_FIELDS.every(settled) && (plan?.difficulty === "Easy" || plan?.difficulty === "Medium"),
+      transferEligible: settled("relation"),
     };
   });
 }

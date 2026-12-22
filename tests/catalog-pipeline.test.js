@@ -60,6 +60,17 @@ test("fields both labelers agree on are settled; a resolver settles disputes onl
   assert.ok(list.interpret && !list.recommendCandidate);
 });
 
+test("a disputed relation withholds transfer credit but not recommendation", () => {
+  const a = [label("symmetric-tree", { labeler: "a", relation: null })];
+  const b = [label("symmetric-tree", { labeler: "b", relation: { type: "variant", to: "same-tree", confidence: "medium" } })];
+  const [tree] = P.combine(a, b, []);
+  assert.equal(tree.fields.relation.status, "unresolved");
+  assert.deepEqual(tree.needsPerson, ["relation"]);
+  assert.ok(tree.recommendCandidate && !tree.transferEligible);
+  const [verified] = P.combineVerified(a, b, []);
+  assert.ok(verified.recommendCandidate && !verified.transferEligible);
+});
+
 test("packed files hold the guide, the study-list slugs and one line per problem, without curated answers", () => {
   const fs = require("node:fs");
   const os = require("node:os");

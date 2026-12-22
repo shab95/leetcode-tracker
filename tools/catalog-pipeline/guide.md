@@ -18,6 +18,9 @@ Label each problem from its title, LeetCode tags, difficulty and the statement e
 
 - **Time**: worst case of the expected solution (average case only where that is the standard statement, such as hashing). For design problems give each operation, e.g. "get O(1), put O(1)".
 - **Space**: auxiliary space only. Do **not** count the returned output or the input. Do count recursion depth, hash maps, queues, heaps, DP tables and copies. Modifying the input in place is O(1).
+  - A sort's own memory is not counted: sort-then-scan is O(1) space.
+  - A stack that becomes the returned string is counted: building the answer on a stack is O(n) space.
+  - A fixed alphabet or value range (26 letters, values up to 100) counts as O(1).
 - **Recursion**: count the stack. On trees write O(h) for height h. On graphs and grids write the worst-case depth, e.g. O(m * n).
 - **Design problems**: space is the total storage the structure holds.
 - **Variables**: use the names the statement defines (n, m, k, target, words...). Write multiplication with *, powers with ^, logs as log n.
