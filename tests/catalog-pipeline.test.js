@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const P = require("../tools/catalog-pipeline.js");
+const P = require("../tools/catalog-pipeline");
 
 const label = (slug, extra = {}) => ({
   slug, labeler: "a", recognized: true,
@@ -41,13 +41,38 @@ test("a quadratic answer fails when the constraints allow 10^5 inputs", () => {
   assert.equal(P.timeRank("O(n)"), 2);
 });
 
-test("only fields both labelers agree on, with no low confidence, are accepted", () => {
+test("fields both labelers agree on are settled; a resolver settles disputes only by siding with one", () => {
   const a = [label("symmetric-tree"), label("path-sum-iii"), label("sort-list", { kind: { value: "pattern", confidence: "low" } })];
-  const b = [label("symmetric-tree", { labeler: "b" }), label("path-sum-iii", { labeler: "b", technique: { value: "prefix-sum", confidence: "high" } }),
-    label("sort-list", { labeler: "b" })];
-  const { accepted, queue } = P.merge(a, b);
-  assert.deepEqual(accepted.map((row) => row.slug), ["symmetric-tree"]);
-  assert.deepEqual(queue.map((row) => row.slug).sort(), ["path-sum-iii", "sort-list"]);
+  const b = [label("symmetric-tree", { labeler: "b", approach: { label: "DFS", time: "O(n)", space: "O(height)", confidence: "high" } }),
+    label("path-sum-iii", { labeler: "b", technique: { value: "prefix-sum", confidence: "high" } }), label("sort-list", { labeler: "b" })];
+  for (const row of a) row.labeler = "a";
+  assert.deepEqual(P.disagreements(a, b).map((item) => [item.slug, item.fields]), [["path-sum-iii", ["technique"]], ["sort-list", ["kind"]]]);
+  const resolver = [label("path-sum-iii", { labeler: "c", technique: { value: "prefix-sum", confidence: "high" } }),
+    label("sort-list", { labeler: "c", kind: { value: "drill", confidence: "high" } })];
+  const [tree, path, list] = P.combine(a, b, resolver);
+  assert.equal(tree.fields.space.status, "agreed");
+  assert.ok(tree.interpret && tree.recommendCandidate && !tree.needsPerson.length);
+  assert.equal(path.fields.technique.status, "resolved");
+  assert.equal(path.fields.technique.value, "prefix-sum");
+  assert.deepEqual(Object.keys(path.fields.technique.sources), ["a", "b", "c"]);
+  assert.equal(list.fields.kind.status, "unresolved");
+  assert.deepEqual(list.needsPerson, ["kind"]);
+  assert.ok(list.interpret && !list.recommendCandidate);
+});
+
+test("packed files hold the guide, the study-list slugs and one line per problem, without curated answers", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pack-"));
+  const files = P.pack(["symmetric-tree", "path-sum-iii", "sort-list"], dir, new Map(), 2, "haiku");
+  assert.deepEqual(files.map((item) => item.problems), [2, 1]);
+  const text = fs.readFileSync(files[0].file, "utf8");
+  assert.match(text, /Complexity conventions/);
+  assert.match(text, /two-sum/);
+  assert.match(text, /symmetric-tree \| Symmetric Tree \| Easy/);
+  assert.doesNotMatch(text, /tree-dfs.*symmetric|Bottom-up merge sort/);
+  fs.rmSync(dir, { recursive: true });
 });
 
 test("scoring against the curated holdout is perfect for the curated answers themselves", () => {

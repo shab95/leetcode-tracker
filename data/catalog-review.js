@@ -41,6 +41,11 @@
     "fizz-buzz": ["Math & Geometry", null, first, day],
   });
 
+  // Problems whose topic and technique two labelers settled (tools/catalog-pipeline combine, "interpret").
+  // Enough to read an imported solve, for example as evidence of a topic's starting level; never enough
+  // to recommend the problem. slug: [topic, technique, labeling run]. Filled from reviewed pipeline runs.
+  const INTERPRET = Object.freeze({});
+
   function reviewFor(slug) {
     const row = Object.hasOwn(RECORDS, slug) ? RECORDS[slug] : null;
     if (!row) return null;
@@ -54,5 +59,14 @@
       (plan.difficulty === "Easy" || plan.difficulty === "Medium"));
   }
 
-  return Object.freeze({ RELATIONS, RECORDS, reviewFor, canRecommend });
+  // Whether imported history may use this problem's topic and difficulty. Recommendable problems qualify too.
+  function canInterpret(plan) {
+    const slug = plan?.slug || plan?.titleSlug;
+    if (!slug) return false;
+    if (Object.hasOwn(INTERPRET, slug)) return INTERPRET[slug][0] === plan.topic;
+    const review = reviewFor(slug);
+    return Boolean(review && review.topic === plan.topic);
+  }
+
+  return Object.freeze({ RELATIONS, RECORDS, INTERPRET, reviewFor, canRecommend, canInterpret });
 });
