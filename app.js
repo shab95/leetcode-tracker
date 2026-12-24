@@ -10912,7 +10912,8 @@ function findBuiltInPlan(slug, title) {
     );
     if (planProblem) return planProblem;
   }
-  return null;
+  // Practice also picks from the wider catalog, and those picks have to save like any other.
+  return (canonical && BUILT_IN_CATALOG.match?.({ titleSlug: canonical })) || null;
 }
 
 function getBuiltInMemberships(slug, title) {
