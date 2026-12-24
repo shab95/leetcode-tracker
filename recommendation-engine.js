@@ -1889,8 +1889,8 @@
   // difficulty need scoring; started ones always stay (they come in through your own problems).
   const V4_OVERFLOW_POOL_PER_BUCKET = 12;
   // Titles an import shows as accepted are capped separately, so they can't crowd out unseen ones.
-  // A pinned title always stays, so a started rep survives whatever changed the ranking since.
-  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false, accepted = new Set(), pinnedSlug = "") {
+  // The title of a started rep always stays, whatever changed the ranking since.
+  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false, accepted = new Set(), keepSlug = "") {
     if (!overflow.length) return overflow;
     const started = new Set((problems || []).map((problem) => candidateSlug(problem)));
     const counts = new Map();
@@ -1903,7 +1903,7 @@
         const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}|${accepted.has(slug)}`;
         const count = counts.get(key) || 0;
         counts.set(key, count + 1);
-        return count < V4_OVERFLOW_POOL_PER_BUCKET || slug === pinnedSlug;
+        return count < V4_OVERFLOW_POOL_PER_BUCKET || slug === keepSlug;
       });
   }
 
@@ -2457,7 +2457,8 @@
     // Ranks of 2 and up are ungraded titles with an accepted submission.
     const accepted = new Set([...(imported?.repeatRank || [])].filter(([, rank]) => rank >= 2).map(([slug]) => slug));
     const pickCatalog = overflow.length
-      ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium, accepted, pinnedSlug)] : catalog;
+      ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium, accepted,
+          input.resumingAttempt || accepted.size ? pinnedSlug : "")] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
