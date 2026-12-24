@@ -51,7 +51,8 @@ async function openPractice(page, hosted, email) {
   // Returning accounts see What's new first.
   const notes = page.locator("#releaseNotesDialog");
   if (await notes.isVisible()) await notes.getByRole("button", { name: "Got it" }).click();
-  await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+  // A device already on the next date asks for a refresh instead.
+  await expect(page.locator("#practiceV2BeginBtn:enabled").or(page.getByRole("button", { name: "Refresh recommendation" }))).toBeVisible();
   await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
 }
 

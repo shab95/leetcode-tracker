@@ -1977,7 +1977,9 @@
   }
 
   function v4LastRepKinds(evidence, count) {
-    return evidence.recentAttempts.slice(0, count).map((attempt) => {
+    // Count every rep. recentAttempts leaves out problems outside the study list, which would
+    // freeze the balance between reviews and new problems for anyone practicing them.
+    return evidence.allAttemptsGlobal.slice(0, count).map((attempt) => {
       if (attempt.practiceKind === "first") return "fresh";
       return attempt.practiceKind === "recall"
         ? "drill"
@@ -2122,7 +2124,7 @@
       if (!byTopic.has(item.skillId)) byTopic.set(item.skillId, []);
       byTopic.get(item.skillId).push(item);
     }
-    const lastSkill = evidence.recentAttempts[0]?.skillId || "";
+    const lastSkill = evidence.allAttemptsGlobal[0]?.skillId || "";
     const started = [...byTopic.keys()].filter((id) => topics.has(id));
     const unstarted = [...byTopic.keys()].filter((id) => !topics.has(id));
     // Only shaky topics that still have new problems hold back a new topic; a shaky topic with
@@ -2181,8 +2183,10 @@
     // difficulty change wins; don't jump to Hard just to force a match.
     const wanted = pendingMiss?.route === "sibling" && !tooEasy
       ? evidence.transferBySlug.get(pendingMiss.titleKey) : null;
+    // Skip a match tried on LeetCode in the last week. It would only test short-term memory.
+    const justTried = (item) => [1, 4].includes(exposure?.repeatRank.get(item.slug));
     const matches = wanted && wanted.source !== "topic"
-      ? pool.filter((item) => item.transferPattern?.id === wanted.id &&
+      ? pool.filter((item) => item.transferPattern?.id === wanted.id && !justTried(item) &&
           (item.difficulty === pendingMiss.difficulty || item.difficulty === "Medium" && pendingMiss.difficulty === "Hard"))
       : [];
     const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");

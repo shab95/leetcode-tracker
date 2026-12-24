@@ -418,3 +418,29 @@ test("an empty import history changes nothing", () => {
   const request = { ...input([problem("two-sum", [grade("2026-11-20", "green")])]), studyListScope: "auto", openOutsidePicks: true };
   assert.deepEqual(engine.recommendNextRepV4(request), engine.recommendNextRepV4({ ...request, useImportExposure: false }));
 });
+
+test("reps outside the study lists count toward the balance of reviews and new problems", () => {
+  const outside = CATALOG.filter((plan) => plan.extended && !plan.premium && plan.difficulty === "Medium" && plan.topic === "Trees").slice(0, 2);
+  // Two reviews are due. The last rep decides whether a new problem comes next.
+  const due = NC250.slice(0, 2).map((plan) => problem(plan.slug, [grade("2026-11-20", "red")]));
+  const lane = (lastRep) => engine.recommendNextRepV4(finished([], {
+    state: { version: 5, problems: [...due, lastRep], leetcodeImportHistory: finished().state.leetcodeImportHistory },
+  })).private.v4Lane;
+  const fresh = problem(outside[0].slug, [grade("2026-12-02", "green")]);
+  const review = problem(outside[1].slug, [grade("2026-11-25", "red"), grade("2026-12-02", "green")]);
+  assert.notEqual(lane(fresh), "fresh");
+  assert.equal(lane(review), "fresh");
+});
+
+test("a follow-up after a miss skips a match solved on LeetCode in the last week", () => {
+  const missed = problem("4sum", [{ ...grade("2026-12-01", "yellow"), blocker: "wrong-approach" }]);
+  const matches = ["3sum", "two-sum-ii-input-array-is-sorted"];
+  const pick = (date) => picked(engine.recommendNextRepV4(finished([], {
+    state: { version: 5, problems: [missed], leetcodeImportHistory: matches.map((slug) => accepted(slug, date)) },
+  })));
+  assert.ok(matches.includes(pick("2026-10-01").slug));
+  const next = pick("2026-12-02");
+  assert.ok(!matches.includes(next.slug));
+  assert.equal(next.topic, "Two Pointers");
+  assert.notEqual(next.difficulty, "Hard");
+});

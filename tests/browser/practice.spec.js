@@ -430,6 +430,9 @@ test("stale recovery keeps the latest shared pick and its restore history after 
     await dialog.getByRole("checkbox", { name: "Wanted a different topic", exact: true }).check();
     await dialog.getByRole("button", { name: "Skip problem" }).click();
     await expect(titleFor(second)).toHaveText("Valid Palindrome");
+    // The new pick shows before its save reaches the server.
+    await expect.poll(async () => (await readState(request, qaOrigin)).practiceV2Queue.skippedProblemIds)
+      .toEqual(["planned-contains-duplicate"]);
     const before = (await readState(request, qaOrigin)).practiceV2Queue;
 
     await page.reload();
