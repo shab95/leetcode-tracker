@@ -41,7 +41,7 @@
     "fizz-buzz": ["Math & Geometry", null, first, day],
   });
 
-  // Problems whose topic and technique two labelers settled (tools/catalog-pipeline combine, "interpret").
+  // Problems whose topic and technique two labelers settled.
   // Enough to read an imported solve, for example as evidence of a topic's starting level; never enough
   // to recommend the problem. slug: [topic, technique, labeling run]. Filled from reviewed pipeline runs.
   const INTERPRET = Object.freeze({});

@@ -505,7 +505,7 @@ test.describe("a due review", () => {
   test("History shows the repeat, approach, feedback, follow-up and older imported context", async ({ page, request, qaOrigin }) => {
     await expect(titleFor(page)).toHaveText(previousLis.title);
     await reflect(page);
-    await page.getByRole("button", { name: /Take\/skip recursion without memo/ }).click();
+    await page.getByRole("button", { name: /Bottom-up quadratic DP/ }).click();
     await page.getByRole("checkbox", { name: /Review the faster approach/ }).check();
     await page.getByRole("radio", { name: "Good pick", exact: true }).check();
     await page.getByRole("checkbox", { name: "Right challenge" }).check();
@@ -522,7 +522,7 @@ test.describe("a due review", () => {
     await page.getByRole("button", { name: `Open details for ${previousLis.title}` }).click();
     await page.getByRole("tab", { name: "History", exact: true }).click();
     const history = page.locator("#historyList");
-    for (const text of [/Repeat attempt/, /Take\/skip recursion without memo/, /Time O\(2\^n\)/, /Space O\(n\)/, /Right challenge/, /Follow-up goal/, /Imported/]) {
+    for (const text of [/Repeat attempt/, /Bottom-up quadratic DP/, /Time O\(n\^2\)/, /Space O\(n\)/, /Right challenge/, /Follow-up goal/, /Imported/]) {
       await expect(history).toContainText(text);
     }
     page.once("dialog", (dialog) => dialog.accept());

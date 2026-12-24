@@ -224,8 +224,7 @@ test("Library shows 250 problems and attaches Practice and backfill history with
   await expect(backfill).toBeVisible();
   await page.locator("#backfillDate").fill("2026-12-02");
   await page.locator("#backfillGrade").selectOption("green");
-  // Contains Duplicate has two optimal solutions (hash set, sort in place); pick the hash set.
-  await page.locator("#backfillLadderPicker").getByRole("button", { name: /Interview optimal.*Hash set/i }).click();
+  await page.locator("#backfillLadderPicker").getByRole("button", { name: /Interview optimal/i }).click();
   await page.getByRole("button", { name: "Add past attempt" }).click();
 
   await expect(page.locator("#problemDialogStatus")).toContainText("Backfilled solved cleanly for Contains Duplicate");
