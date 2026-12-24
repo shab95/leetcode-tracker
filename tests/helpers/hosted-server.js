@@ -48,7 +48,7 @@ function startServer(checkout, env) {
 }
 
 async function startIsolatedHosted({ allowedEmails = "invited@example.test", phoneReminders = false, appOrigin = defaultAppOrigin,
-  leetcodeImport = true, importQA = false } = {}) {
+  leetcodeImport = true, importQA = false, recommendationV4 = importQA } = {}) {
   const checkout = await mkdtemp(path.join(os.tmpdir(), "tracker-hosted-test-"));
   const sqlitePath = path.join(checkout, "hosted-test.sqlite");
   let server;
@@ -70,7 +70,7 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       copyAppFiles(root, checkout, [".js", ".html", ".css", ".svg", ".webmanifest"]),
       copyAppFiles(path.join(root, "data"), path.join(checkout, "data"), [".js"]),
       copyFile(path.join(root, "extension/leetcode-history/session-history.js"), path.join(checkout, "extension/leetcode-history/session-history.js")),
-      copyFile(path.join(root, "extension/leetcode-history-0.4.8.zip"), path.join(checkout, "extension/leetcode-history-0.4.8.zip")),
+      copyFile(path.join(root, "extension/leetcode-history-0.4.9.zip"), path.join(checkout, "extension/leetcode-history-0.4.9.zip")),
       symlink(path.join(root, "node_modules"), path.join(checkout, "node_modules"), "junction"),
     ]);
     const env = {
@@ -88,7 +88,7 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       ALLOWED_EMAILS: allowedEmails,
       SQLITE_PATH: sqlitePath,
       FEATURE_LEETCODE_IMPORT: String(leetcodeImport),
-      FEATURE_RECOMMENDATION_V4: String(importQA),
+      FEATURE_RECOMMENDATION_V4: String(recommendationV4),
       FEATURE_PHONE_REMINDERS: String(phoneReminders),
     };
     const started = startServer(checkout, env);

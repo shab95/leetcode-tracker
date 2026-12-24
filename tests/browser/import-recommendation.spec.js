@@ -3,9 +3,10 @@ const path = require("node:path");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { loadStudyCatalog } = require("../../study-catalog");
 
+// Runs with production settings (QA mode off, imports and v4 on). Set IMPORT_TEST_QA=1 for QA mode.
 const test = base.extend({
   page: async ({ page, context }, use) => {
-    const hosted = await startIsolatedHosted({ importQA: true });
+    const hosted = await startIsolatedHosted({ importQA: process.env.IMPORT_TEST_QA === "1", recommendationV4: true });
     try {
       const { cookie } = await hosted.createSession({ id: 1 });
       const [name, value] = cookie.split("=");

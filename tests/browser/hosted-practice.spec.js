@@ -1,7 +1,7 @@
 const { expect, test } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 // Releases tied to a feature flag only show where the flag is on; the default test server has them off.
-const releaseNotes = require("../../release-notes").filter((release) => !release.feature);
+const releaseNotes = require("../../release-notes").filter((release) => !release.feature || release.feature === "leetcodeImport");
 
 test("a fresh hosted account can finish its first rep and read it back in the Library", async ({ page, context }) => {
   const hosted = await startIsolatedHosted();

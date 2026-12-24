@@ -515,3 +515,21 @@ test("mixed scans of the same submissions always settle on exactly those submiss
     assert.deepEqual(history.mergeEntries(settled, [full]), settled);
   }
 });
+
+test("repeating a partial Progress scan from another time zone never adds a copy", () => {
+  const list = [["1000", "2026-12-15T05:00:00Z", "Accepted"], ["1001", "2026-12-17T05:00:00Z", "Runtime Error"], ["1002", "2026-12-19T05:00:00Z", "Wrong Answer"]];
+  const exact = history.fromApiSubmissions(problem, list.map(([id, at, statusDisplay]) => ({ id, timestamp: Date.parse(at) / 1000, statusDisplay })),
+    { capturedAt: "2026-12-20T00:00:00Z" });
+  // The same three submissions read in Hawaii, where each date is a day earlier, with rows missing.
+  const progress = (rows) => history.fromDetails({ ...problem, reportedSubmissions: 3 },
+    rows.map(([date, result]) => ({ date, result })), { capturedAt: "2026-12-20T01:00:00Z" });
+  for (const rows of [[["2026-12-16", "Runtime Error"]], [["2026-12-16", "Runtime Error"], ["2026-12-18", "Wrong Answer"]]]) {
+    let saved = history.mergeEntries([exact], [progress(rows)]);
+    for (let scan = 0; scan < 3; scan += 1) saved = history.mergeEntries(saved, [progress(rows)]);
+    assert.deepEqual(saved[0].submissions, exact.submissions);
+    assert.equal(saved[0].coverage, "complete");
+  }
+  // A fourth submission is still added.
+  const more = history.fromDetails({ ...problem, reportedSubmissions: 4 }, [{ date: "2026-12-19", result: "Accepted" }], { capturedAt: "2026-12-20T02:00:00Z" });
+  assert.equal(history.mergeEntries([exact], [more])[0].submissions.length, 4);
+});

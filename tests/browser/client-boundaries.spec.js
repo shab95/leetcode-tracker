@@ -300,6 +300,8 @@ test("a new extension capture stays available while the previous capture is save
   const state = await (await request.get(`${qa.origin}/api/state`)).json();
   expect(state.leetcodeImportHistory.map((problem) => problem.title)).toEqual(["First imported problem"]);
   expect(state.problems).toEqual([]);
+  // The second capture shares nothing with the first, so it asks before saving.
+  await dialog.locator("#leetcodeImportMismatchConfirm").check();
   await dialog.getByRole("button", { name: "Save import" }).click();
   await expect.poll(() => page.evaluate(() => window.importAcknowledgments)).toEqual(["capture-a", "capture-b"]);
 });

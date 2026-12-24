@@ -1,0 +1,342 @@
+const { test: base, expect } = require("@playwright/test");
+const path = require("node:path");
+const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { loadStudyCatalog } = require("../../study-catalog");
+
+// Production settings: QA mode off, LeetCode import and recommendation v4 on. Synthetic accounts only.
+const emails = ["first@example.test", "second@example.test"];
+const { catalog } = loadStudyCatalog();
+const nc250 = catalog.filter((plan) => plan.listMemberships?.includes("neetcode250"));
+const DAY = 86400;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+const test = base.extend({
+  hosted: async ({}, use) => {
+    const hosted = await startIsolatedHosted({ allowedEmails: emails.join(","), recommendationV4: true });
+    await use(hosted);
+    await hosted.close();
+  },
+  accounts: async ({ hosted }, use) => {
+    const accounts = [];
+    for (const [index, email] of emails.entries()) accounts.push(await hosted.createSession({ id: index + 1, email }));
+    await use(accounts);
+  },
+  page: async ({ page, context, hosted, accounts }, use) => {
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== hosted.appOrigin) return route.abort();
+      const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
+      const response = await route.fetch({ url: hosted.origin + url.pathname + url.search, headers, maxRedirects: 0 });
+      return route.fulfill({ response });
+    });
+    await signIn(context, hosted, accounts[0]);
+    await openPractice(page, hosted, emails[0]);
+    const env = await page.evaluate(async () => (await fetch("/api/env")).json());
+    expect(env).toMatchObject({ isQa: false, features: { leetcodeImport: true, recommendationV4: true } });
+    await use(page);
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+  },
+});
+
+async function signIn(context, hosted, account) {
+  const [name, value] = account.cookie.split("=");
+  await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+}
+
+async function openPractice(page, hosted, email) {
+  await page.goto(hosted.appOrigin);
+  await expect(page.locator("#accountLabel")).toHaveText(email);
+  // Returning accounts see What's new first.
+  const notes = page.locator("#releaseNotesDialog");
+  if (await notes.isVisible()) await notes.getByRole("button", { name: "Got it" }).click();
+  await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+  await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
+}
+
+function readState(page) {
+  return page.evaluate(async () => {
+    const { sessionBinding } = await (await fetch("/api/me")).json();
+    return (await fetch("/api/state", { headers: { "X-Tracker-Session": sessionBinding } })).json();
+  });
+}
+
+const solved = (plan, id, timestamp, status = "Accepted") => ({ plan, rows: [{ id: String(id), timestamp, statusDisplay: status }] });
+
+// Hands the page the same message the extension sends after a scan of LeetCode's list.
+async function sendScan(page, records, { stoppedBecause = "" } = {}) {
+  if (!new URL(page.url()).pathname.startsWith("/settings")) {
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+  }
+  await expect(page.locator("#leetcodeImportReviewBtn")).toBeEnabled();
+  await page.evaluate(({ records, stoppedBecause }) => {
+    const history = records.map(({ plan, rows }) => window.LeetcodeSessionHistory.fromApiSubmissions(
+      { slug: plan.slug, title: plan.title, difficulty: plan.difficulty }, rows));
+    window.postMessage({ source: "leetcode-progress-extension", type: "LEETCODE_PROGRESS_CAPTURED", history, stoppedBecause }, location.origin);
+  }, { records: records.map(({ plan, rows }) => ({ plan: { slug: plan.slug, title: plan.title, difficulty: plan.difficulty }, rows })), stoppedBecause });
+  await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
+}
+
+async function save(page) {
+  await page.getByRole("button", { name: "Save import" }).click();
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+}
+
+const pickTitle = (page) => page.locator("#practiceV2ReadyTitle").innerText();
+const allRows = (state) => (state.leetcodeImportHistory || []).flatMap((entry) => entry.submissions);
+
+async function gradeAll(page, items) {
+  await page.evaluate(async (items) => {
+    for (const { plan, grade } of items) {
+      const { id } = findProblemByPlan(plan) || addProblemFromPlan(plan);
+      const result = await applyGrade(id, grade, {
+        attemptContext: "practice-v2", attemptType: "new", suppressPostGradePrompt: true,
+        attemptMetadata: { timeTracked: false, timingSource: "untracked" },
+      });
+      if (!result.ok) throw new Error(`Could not grade ${plan.slug}`);
+    }
+  }, items);
+}
+
+async function proof(page, name) {
+  if (process.env.QA_PROOF_DIR) await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, `mvp-${name}.png`), animations: "disabled" });
+}
+
+test("a fresh account gets a pick at once, and can import before any rep", async ({ page }) => {
+  await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+  await expect(page.locator("#firstPracticeTitle")).toHaveText("Already practicing on LeetCode?");
+  await proof(page, "fresh");
+  await page.locator("#firstPracticeImportBtn").click();
+  await expect(page.locator("#leetcodeImportGuide")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Open Chrome Web Store/ })).toBeVisible();
+  await proof(page, "guide");
+});
+
+test("an experienced user importing 160 problems goes straight to a personalized pick", async ({ page }) => {
+  const plans = nc250.filter((plan) => !plan.premium).slice(0, 160);
+  const records = plans.map((plan, index) => ({ plan, rows: Array.from({ length: 6 }, (_, n) => (
+    { id: String(10_000 + index * 10 + n), timestamp: nowSeconds() - (20 + index) * DAY - n * 600, statusDisplay: n ? "Wrong Answer" : "Accepted" })) }));
+  await sendScan(page, records);
+  await proof(page, "experienced-preview");
+  await save(page);
+  const card = page.locator("#leetcodeImportStatus");
+  await expect(card).toContainText("Import saved. 160 problems added.");
+  await expect(card).toContainText("Next up:");
+  await proof(page, "experienced-saved");
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  const title = await pickTitle(page);
+  await expect(card).toContainText(`Next up: ${title}.`);
+  // All of Arrays is solved, so its first check-in repeats a Medium and says so. The engine picks
+  // the topic before it avoids repeats; tests/import-exposure.test.js covers that policy.
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
+  await expect(page.locator("#practiceV2Reason")).toContainText("Previously solved on LeetCode in");
+  await proof(page, "experienced-practice");
+  const state = await readState(page);
+  expect(allRows(state)).toHaveLength(960);
+  expect(state.problems).toHaveLength(0);
+  expect(state.sessions).toHaveLength(0);
+
+  // Two identical rescans change nothing.
+  for (let round = 0; round < 2; round += 1) {
+    await sendScan(page, records);
+    await expect(page.locator("#leetcodeImportPreview")).toContainText("No new submissions in this scan. 960 already saved.");
+    await save(page);
+    await expect(card).toContainText("Nothing new since your last scan.");
+    const saved = (await readState(page)).leetcodeImportHistory;
+    const withoutScanTime = (entries) => entries.map(({ capturedAt, ...entry }) => entry);
+    expect(withoutScanTime(saved)).toEqual(withoutScanTime(state.leetcodeImportHistory));
+    await page.getByRole("link", { name: "Go to Practice" }).click();
+    expect(await pickTitle(page)).toBe(title);
+  }
+});
+
+test("a user with 60 solved problems starts on an unsolved Medium", async ({ page }) => {
+  const plans = nc250.filter((plan, index) => !plan.premium && index % 4 === 1);
+  await sendScan(page, plans.map((plan, index) => solved(plan, 15_000 + index, nowSeconds() - (10 + index) * DAY)));
+  await save(page);
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  expect(plans.map((plan) => plan.title)).not.toContain(await pickTitle(page));
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
+  await proof(page, "sixty-solved");
+});
+
+test("a user who solved all of NC250 still gets a rep, never a Hard, a grade or a review", async ({ page }) => {
+  await sendScan(page, nc250.map((plan, index) => solved(plan, 20_000 + index, nowSeconds() - 60 * DAY - index * 60)));
+  await save(page);
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+  await expect(page.locator("#practiceV2Difficulty")).not.toHaveText("Hard");
+  await proof(page, "nc250");
+  const state = await readState(page);
+  expect(state.leetcodeImportHistory).toHaveLength(nc250.length);
+  expect(state.sessions).toHaveLength(0);
+  expect(state.problems.flatMap((problem) => problem.reviewHistory || [])).toHaveLength(0);
+});
+
+test("20 imports, 30 tracker grades and two missed problems: only the two are offered, and logging one is optional", async ({ page }) => {
+  const plans = nc250.filter((plan) => !plan.premium);
+  const older = plans.slice(0, 20).map((plan, index) => solved(plan, 30_000 + index, nowSeconds() - 60 * DAY));
+  await sendScan(page, older);
+  await save(page);
+  await gradeAll(page, plans.slice(20, 50).map((plan, index) => ({ plan, grade: ["green", "yellow", "red"][index % 3] })));
+  const before = await readState(page);
+  expect(before.sessions).toHaveLength(30);
+  const recent = plans.slice(20, 52).map((plan, index) => solved(plan, 31_000 + index, nowSeconds() - 60));
+  await sendScan(page, [...older, ...recent]);
+  await expect(page.locator("#leetcodeImportPreview")).toContainText("32 new submissions. 20 already saved. 32 problems are new to your history.");
+  await save(page);
+  await expect(page.locator("#leetcodeImportStatus")).toContainText("Import saved. 32 new submissions, 32 new problems.");
+  await expect(page.locator("#leetcodeImportStatus")).toContainText("Optional: log how 2 recent problems went");
+  const after = await readState(page);
+  expect(after.sessions).toEqual(before.sessions);
+  expect(after.problems).toEqual(before.problems);
+  await page.getByRole("button", { name: "View saved history" }).click();
+  await expect(page.locator("[data-import-reflect]")).toHaveCount(2);
+  await proof(page, "two-missed");
+  await page.locator("[data-import-reflect]").first().click();
+  await page.locator("#backfillGrade").selectOption("red");
+  await page.locator("#backfillSaveBtn").click();
+  await expect(page.locator("[data-import-reflect]")).toHaveCount(1);
+  expect((await readState(page)).sessions).toHaveLength(31);
+});
+
+test("several submissions and two tracker grades on one day all survive a rescan", async ({ page }) => {
+  const plan = nc250.find((item) => item.slug === "two-sum");
+  await gradeAll(page, [{ plan, grade: "red" }, { plan, grade: "green" }]);
+  const before = await readState(page);
+  expect(before.problems[0].reviewHistory.map((entry) => entry.grade)).toEqual(["red", "green"]);
+  const base = nowSeconds() - 300;
+  const rows = ["Wrong Answer", "Wrong Answer", "Runtime Error", "Accepted", "Accepted"]
+    .map((statusDisplay, index) => ({ id: String(40_000 + index), timestamp: base + index * 30, statusDisplay }));
+  for (let round = 0; round < 2; round += 1) {
+    await sendScan(page, [{ plan, rows }]);
+    await save(page);
+    const after = await readState(page);
+    expect(allRows(after)).toHaveLength(5);
+    expect(after.problems).toEqual(before.problems);
+    expect(after.sessions).toEqual(before.sessions);
+    await page.getByRole("button", { name: "View saved history" }).click();
+    await expect(page.locator("[data-import-reflect]")).toHaveCount(0);
+    await page.locator("#cancelLeetcodeImportBtn").click();
+  }
+});
+
+test("a partial scan with missing IDs and times keeps everything already saved", async ({ page }) => {
+  const plans = nc250.slice(0, 5);
+  const full = plans.map((plan, index) => solved(plan, 50_000 + index, nowSeconds() - 5 * DAY));
+  await sendScan(page, full);
+  await save(page);
+  const before = await readState(page);
+  await sendScan(page, [
+    full[0],
+    { plan: plans[1], rows: [{ id: "", timestamp: nowSeconds() - 5 * DAY, statusDisplay: "Accepted" }] },
+    { plan: plans[2], rows: [{ id: "50002", statusDisplay: "Accepted" }] },
+  ], { stoppedBecause: "Some problems couldn’t be read. Check your history before saving." });
+  await expect(page.locator("#leetcodeImportPreview")).toContainText("Some problems couldn’t be read.");
+  await expect(page.locator("#leetcodeImportPreview")).toContainText("Exact new counts are unavailable.");
+  await save(page);
+  const after = await readState(page);
+  expect(after.leetcodeImportHistory).toHaveLength(5);
+  expect(allRows(after).map((row) => row.id).sort()).toEqual(allRows(before).map((row) => row.id).sort());
+});
+
+test("rescanning from another time zone adds nothing", async ({ page, context, hosted, browser }) => {
+  // 03:30 UTC is the previous evening in New York and the next afternoon in Tokyo.
+  const late = Math.floor(Date.now() / 1000 / DAY) * DAY - 5 * DAY + 3.5 * 3600;
+  const records = nc250.slice(0, 6).map((plan, index) => solved(plan, 60_000 + index, late + index * 60));
+  await sendScan(page, records);
+  await save(page);
+  const before = await readState(page);
+  const tokyo = await browser.newContext({ timezoneId: "Asia/Tokyo", serviceWorkers: "block" });
+  try {
+    await tokyo.addCookies(await context.cookies());
+    await tokyo.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== hosted.appOrigin) return route.abort();
+      const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
+      return route.fulfill({ response: await route.fetch({ url: hosted.origin + url.pathname + url.search, headers, maxRedirects: 0 }) });
+    });
+    const other = await tokyo.newPage();
+    await openPractice(other, hosted, emails[0]);
+    await sendScan(other, records);
+    await expect(other.locator("#leetcodeImportPreview")).toContainText("No new submissions in this scan. 6 already saved.");
+    await save(other);
+    const rows = (state) => allRows(state).map(({ id, at, date }) => ({ id, at, date }));
+    expect(rows(await readState(other))).toEqual(rows(before));
+  } finally {
+    await tokyo.close();
+  }
+});
+
+test("a scan from a different LeetCode account needs an explicit confirmation", async ({ page }) => {
+  await sendScan(page, nc250.slice(0, 5).map((plan, index) => solved(plan, 70_000 + index, nowSeconds() - 9 * DAY)));
+  await expect(page.locator("#leetcodeImportMismatch")).toBeHidden();
+  await save(page);
+  const before = await readState(page);
+  // The same problems solved by someone else: titles match, submission IDs don't.
+  const someoneElse = nc250.slice(0, 8).map((plan, index) => solved(plan, 90_000 + index, nowSeconds() - 3 * DAY));
+  await sendScan(page, someoneElse);
+  await expect(page.locator("#leetcodeImportMismatch")).toBeVisible();
+  await expect(page.locator("#applyLeetcodeImportBtn")).toBeDisabled();
+  await proof(page, "other-leetcode-account");
+  await page.locator("#cancelLeetcodeImportBtn").click();
+  expect(await readState(page)).toEqual(before);
+  await sendScan(page, someoneElse);
+  await page.locator("#leetcodeImportMismatchConfirm").check();
+  await save(page);
+  expect(allRows(await readState(page))).toHaveLength(13);
+});
+
+test("switching tracker accounts with a preview open saves to neither account", async ({ page, context, hosted, accounts }) => {
+  await gradeAll(page, [{ plan: nc250[0], grade: "green" }]);
+  const first = await readState(page);
+  await sendScan(page, nc250.slice(0, 5).map((plan, index) => solved(plan, 80_000 + index, nowSeconds() - 2 * DAY)));
+  await expect(page.locator("#leetcodeImportDestination")).toContainText(emails[0]);
+  await signIn(context, hosted, accounts[1]);
+  await page.locator("#applyLeetcodeImportBtn").click();
+  await expect(page.locator("#sessionChangedView")).toBeVisible();
+  await proof(page, "account-switched");
+  const other = await context.newPage();
+  await openPractice(other, hosted, emails[1]);
+  const second = await readState(other);
+  expect(second.leetcodeImportHistory || []).toEqual([]);
+  expect(second.sessions).toEqual([]);
+  await signIn(context, hosted, accounts[0]);
+  const back = await context.newPage();
+  await openPractice(back, hosted, emails[0]);
+  expect(await readState(back)).toEqual(first);
+});
+
+test("a save that fails, then succeeds, imports exactly once", async ({ page }) => {
+  const records = nc250.slice(0, 5).map((plan, index) => solved(plan, 85_000 + index, nowSeconds() - 2 * DAY));
+  const before = await readState(page);
+  await sendScan(page, records);
+  let fail = true;
+  await page.route("**/api/state", (route) => fail && route.request().method() === "POST" ? route.abort() : route.fallback());
+  await page.getByRole("button", { name: "Save import" }).click();
+  await expect(page.locator("#leetcodeImportError")).toContainText("The scan is still available.");
+  expect(await readState(page)).toEqual(before);
+  fail = false;
+  await save(page);
+  expect(allRows(await readState(page))).toHaveLength(5);
+});
+
+test("turning the import flag off returns to grades only and keeps the saved history", async ({ page, context, hosted, accounts }) => {
+  await sendScan(page, nc250.slice(0, 40).map((plan, index) => solved(plan, 95_000 + index, nowSeconds() - 20 * DAY)));
+  await save(page);
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  await expect(page.locator("#practiceV2ReadyTitle")).not.toHaveText("Two Sum");
+  await context.route("**/api/env", async (route) => {
+    const env = await (await fetch(`${hosted.origin}/api/env`, { headers: { "x-forwarded-proto": "https" } })).json();
+    return route.fulfill({ json: { ...env, features: { ...env.features, leetcodeImport: false } } });
+  });
+  const off = await context.newPage();
+  await openPractice(off, hosted, emails[0]);
+  await gradeAll(off, [{ plan: nc250[60], grade: "green" }]);
+  // Grades alone decide the pick again: a new account's first topic opens on its first Easy.
+  await expect(off.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
+  const state = await readState(off);
+  expect(state.sessions).toHaveLength(1);
+  expect(state.leetcodeImportHistory).toHaveLength(40);
+  await off.goto(`${hosted.appOrigin}/settings`);
+  await expect(off.locator("#leetcodeImportCard")).toBeHidden();
+});

@@ -1879,8 +1879,9 @@
 
   // A new problem outside the study lists needs a reviewed record, and only open scopes use them.
   // A pick that is already on screen stays available, so an update never swaps it.
-  function v4CanOfferOverflow(plan, scope, pinnedSlug = "") {
-    if (pinnedSlug && candidateSlug(plan) === pinnedSlug) return true;
+  // openOutsidePicks keeps the earlier rule, where any outside problem can follow a finished topic.
+  function v4CanOfferOverflow(plan, scope, pinnedSlug, openOutsidePicks) {
+    if (openOutsidePicks || (pinnedSlug && candidateSlug(plan) === pinnedSlug)) return true;
     return (scope === "auto" || scope === "all") && Boolean(catalogReview?.canRecommend(plan));
   }
 
@@ -2436,7 +2437,7 @@
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
     const hasPremium = v4HasPremium(state);
     const pinnedSlug = String(input.pinnedProblemId || "").replace(/^planned-/, "");
-    const offered = overflow.filter((plan) => v4CanOfferOverflow(plan, studyListScope, pinnedSlug));
+    const offered = overflow.filter((plan) => v4CanOfferOverflow(plan, studyListScope, pinnedSlug, input.openOutsidePicks === true));
     const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium)] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);
@@ -2468,7 +2469,7 @@
     const scheduledCandidates = v4DropUnneededOverflow(v4DropLockedPremium(
       considered.filter((candidate) => candidate.eligible && candidate.v4Lane &&
         (candidate.v4Lane !== "fresh" || !candidate.v4Overflow || String(candidate.id) === String(input.pinnedProblemId || "") ||
-          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug))), catalog, hasPremium));
+          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug, input.openOutsidePicks === true))), catalog, hasPremium));
     const recycle = (anyTopic) => v4DropLockedPremium(
       v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today, anyTopic), catalog, hasPremium);
     const recycled = recycle(false);

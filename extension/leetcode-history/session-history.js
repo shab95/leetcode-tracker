@@ -289,9 +289,12 @@
   // Remove date-only copies of submissions that are already saved with an ID.
   // Two IDs always stay two submissions. After an exact scan, every copy it explains
   // goes. Otherwise a date-only row could be a new submission, so only remove rows
-  // beyond the total that a complete scan reported, one for each ID.
+  // beyond the total that a complete scan reported, one for each ID. If the scan reports
+  // exactly as many submissions as there are saved IDs, it found nothing new either.
   function removeCopies(rows, older, newer) {
-    const exact = isExact(newer);
+    const identified = rows.filter((row) => row.id).length;
+    const exact = isExact(newer) || (isExact(older) && identified === older.submissions.length &&
+      identified === newer.reportedSubmissions);
     const total = Math.max(older.reportedSubmissions, newer.reportedSubmissions);
     let excess = exact ? Infinity : rows.length - total;
     if (excess <= 0 || (!exact && ![older, newer].some((entry) =>
@@ -366,9 +369,13 @@
         const olderDetailsStillComplete = older.coverage === "complete" && newer.coverage === "summary" &&
           newer.reportedSubmissions === older.reportedSubmissions &&
           newer.lastSubmitted === older.lastSubmitted && newer.lastAccepted === older.lastAccepted;
+        // A partial rescan can't undo a full record that still accounts for every reported submission.
+        // Otherwise the next identical rescan would treat its shifted dates as new submissions.
+        const recordStillComplete = older.coverage === "complete" && submissions.length > 0 &&
+          newer.reportedSubmissions === older.reportedSubmissions && submissions.length === older.reportedSubmissions;
         bySlug.set(entry.slug, normalizeEntry({
           ...newer, lastSubmitted, lastAccepted, difficulty: newer.difficulty || older.difficulty,
-          coverage: newer.coverage === "complete" || olderDetailsStillComplete ? "complete" : "partial",
+          coverage: newer.coverage === "complete" || olderDetailsStillComplete || recordStillComplete ? "complete" : "partial",
           everAccepted: old.everAccepted === true || entry.everAccepted === true ? true : newer.everAccepted,
           submissions, activity, sessions: newer.sessions || older.sessions,
         }));

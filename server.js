@@ -77,6 +77,8 @@ const FEATURES = Object.freeze({
   recommendationV22Shadow: readFeatureFlag("FEATURE_RECOMMENDATION_V22_SHADOW"),
   recommendationV3: readFeatureFlag("FEATURE_RECOMMENDATION_V3", true),
   recommendationV4: readFeatureFlag("FEATURE_RECOMMENDATION_V4"),
+  // New problems outside the study lists need a review record. Production keeps offering any of them.
+  reviewedOutsidePicks: IS_QA || readFeatureFlag("FEATURE_REVIEWED_OUTSIDE_PICKS"),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
@@ -111,6 +113,7 @@ const PUBLIC_FILES = new Set([
   "/extension/leetcode-history-0.4.6.zip",
   "/extension/leetcode-history-0.4.7.zip",
   "/extension/leetcode-history-0.4.8.zip",
+  "/extension/leetcode-history-0.4.9.zip",
   "/milestone-celebrations.js",
   "/practice-v2-preview.html",
   "/practice-v2-preview.css",

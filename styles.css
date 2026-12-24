@@ -2178,6 +2178,36 @@ h3 {
   font-size: 0.9rem;
 }
 
+.leetcode-import-mismatch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  border: 1px solid var(--danger);
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+#applyLeetcodeImportBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.leetcode-import-mismatch[hidden] {
+  display: none;
+}
+
+.leetcode-import-mismatch input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+}
+
 .leetcode-import-status {
   color: var(--muted);
   font-size: 0.84rem;

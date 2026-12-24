@@ -1118,7 +1118,7 @@
             <div class="leetcode-import-card-copy">
               <p class="leetcode-import-kicker">LeetCode import</p>
               <h3 id="leetcodeImportCardTitle">Pick up where you left off</h3>
-              <p class="data-card-copy">Bring your LeetCode practice history into the Library.</p>
+              <p class="data-card-copy">Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.</p>
               <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Reopen the extension and choose <strong>Review in DSA Tracker</strong> to see your preview.</p>
               <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
               <div class="leetcode-import-actions">
@@ -1615,7 +1615,7 @@
                   <h3><span aria-hidden="true">1</span> Add the Chrome extension</h3>
                   <p data-install="qa" hidden>Use <strong>DSA Tracker LeetCode Import (QA)</strong> in Chrome. The Web Store version connects to production. For a local checkout, run <code>npm run package:extension:qa</code>, then load the unpacked folder from <code>extension/qa-build</code> in <code>chrome://extensions</code>.</p>
                   <p data-install="beta">Download and unzip the beta extension. In desktop Chrome, open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</p>
-                  <a href="/extension/leetcode-history-0.4.8.zip" data-install="beta" download>Get the Chrome extension <span aria-hidden="true">↓</span></a>
+                  <a href="/extension/leetcode-history-0.4.9.zip" data-install="beta" download>Get the Chrome extension <span aria-hidden="true">↓</span></a>
                   <p data-install="store" hidden>Open the listing in desktop Chrome, choose <strong>Add to Chrome</strong>, then confirm with <strong>Add extension</strong>.</p>
                   <a href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" data-install="store" target="_blank" rel="noreferrer" hidden>Open Chrome Web Store <span aria-hidden="true">↗</span></a>
                 </div>
@@ -1645,7 +1645,8 @@
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">3</span> Review and save</h3>
                   <p>Choose <strong>Review in DSA Tracker</strong>. If asked, sign in with Google, then choose <strong>Review in DSA Tracker</strong> again from Settings.</p>
-                  <p>Check the preview and choose <strong>Save import</strong>. In the Library, open <strong>Study list → Other</strong> for problems outside the study lists. On smaller screens, open <strong>More filters</strong> first. Reps you log here guide your recommendations.</p>
+                  <p>Check the preview and choose <strong>Save import</strong>. In the Library, open <strong>Study list → Other</strong> for problems outside the study lists. On smaller screens, open <strong>More filters</strong> first.</p>
+                  <p>Then choose <strong>Go to Practice</strong> for your next pick. Your history sets a starting level. Only reps you log here count toward grades and reviews.</p>
                 </div>
               </li>
             </ol>
@@ -1657,6 +1658,10 @@
 
           <p class="modal-copy" id="leetcodeImportDestination"></p>
           <p class="leetcode-import-error" id="leetcodeImportError" role="alert" hidden></p>
+          <label class="leetcode-import-mismatch" id="leetcodeImportMismatch" hidden>
+            <input id="leetcodeImportMismatchConfirm" type="checkbox">
+            <span><strong>This looks like a different LeetCode account.</strong> None of your saved history appears in this scan, and an import can’t be split apart later. Check who is signed in on LeetCode. If this is your history, tick the box to add it.</span>
+          </label>
           <div class="leetcode-import-summary" id="leetcodeImportSummary"></div>
           <div class="leetcode-import-preview" id="leetcodeImportPreview"></div>
         </div>

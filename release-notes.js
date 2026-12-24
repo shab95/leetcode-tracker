@@ -1,6 +1,29 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-leetcode-import",
+    label: "Bring your LeetCode history",
+    feature: "leetcodeImport",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Settings",
+        title: "Import your LeetCode history",
+        description: "Scan your submissions with our Chrome extension, check the preview and save. Scan again anytime and we’ll add only what’s new.",
+      },
+      {
+        area: "Practice",
+        title: "Start at the right level",
+        description: "Topics you haven’t graded here can start on a Medium if you’ve solved enough of them on LeetCode, and problems you haven’t solved come first. Grades and reviews still come only from reps you log.",
+      },
+      {
+        area: "Practice",
+        title: "Log recent practice if you want to",
+        description: "Open View LeetCode history to grade a problem from the last 14 days. It’s optional, and you can ignore the rest.",
+      },
+    ],
+  },
+  {
     id: "2026-12-drill-recovery",
     label: "Clearer review dates",
     feature: "recommendationV4",

@@ -264,6 +264,9 @@ test("the packaged extension reads LeetCode's submission list and rescans by sub
     await send();
     await expect(review).toContainText("Some submission details were missing");
     await expect(review).toContainText("1 new submission. 0 already saved.");
+    // The only submission this scan shares with the saved history lost its time, so it asks first.
+    await expect(review.locator("#applyLeetcodeImportBtn")).toBeDisabled();
+    await review.locator("#leetcodeImportMismatchConfirm").check();
     await review.getByRole("button", { name: "Save import" }).click();
     await expect.poll(storedCapture).toBeUndefined();
     const rescanned = (await readHostedState(tracker)).leetcodeImportHistory;

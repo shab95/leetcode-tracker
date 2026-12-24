@@ -111,6 +111,13 @@ test("a finished topic without reviewed outside problems brings back a solved on
   assert.ok(!result.private.rankedCandidates.some((item) => STUDY.match({ titleSlug: String(item.problemId || item.id || "").replace(/^(planned|tracked)-/, "") })?.extended));
 });
 
+test("with open outside picks, a finished topic still gets any popular outside problem", () => {
+  const input = { today: TODAY, now: NOW, catalog: CATALOG, v4LaunchDate: "", state: { version: 5, problems: finishTopic("Tries") } };
+  const open = engine.recommendNextRepV4({ ...input, studyListScope: "auto", openOutsidePicks: true });
+  assert.ok(open.private.reasonCodes.includes("v4-overflow"));
+  assert.ok(!engine.recommendNextRepV4({ ...input, studyListScope: "auto" }).private.reasonCodes.includes("v4-overflow"));
+});
+
 test("a fixed study list never pulls in outside problems", () => {
   for (const scope of ["blind75", "neetcode150", "neetcode250"]) {
     assert.ok(!recommend(finishTopic("Trees"), scope).private.reasonCodes.includes("v4-overflow"), scope);
