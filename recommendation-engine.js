@@ -1888,7 +1888,8 @@
   // Overflow picks go most liked first, so only the top few unstarted problems per topic and
   // difficulty need scoring; started ones always stay (they come in through your own problems).
   const V4_OVERFLOW_POOL_PER_BUCKET = 12;
-  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false) {
+  // Titles an import shows as accepted are capped separately, so they can't crowd out unseen ones.
+  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false, accepted = new Set(), pinnedSlug = "") {
     if (!overflow.length) return overflow;
     const started = new Set((problems || []).map((problem) => candidateSlug(problem)));
     const counts = new Map();
@@ -1897,10 +1898,11 @@
       .filter((plan) => !started.has(candidateSlug(plan)) && !excluded.has(candidateSlug(plan)) && !excluded.has(`planned-${candidateSlug(plan)}`))
       .sort((a, b) => (Number(a.popularityRank) || 1e9) - (Number(b.popularityRank) || 1e9))
       .filter((plan) => {
-        const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}`;
+        const slug = candidateSlug(plan);
+        const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}|${accepted.has(slug)}`;
         const count = counts.get(key) || 0;
         counts.set(key, count + 1);
-        return count < V4_OVERFLOW_POOL_PER_BUCKET;
+        return count < V4_OVERFLOW_POOL_PER_BUCKET || (accepted.size > 0 && slug === pinnedSlug);
       });
   }
 
@@ -1931,10 +1933,14 @@
     return candidates.filter((item) => !premiumSlugs.has(item.slug));
   }
 
-  // New overflow problems only for topics with no new core problems left.
-  function v4DropUnneededOverflow(candidates) {
-    const coreFreshTopics = new Set(candidates.filter((item) => item.v4Lane === "fresh" && !item.v4Overflow).map((item) => item.skillId));
-    return candidates.filter((item) => !(item.v4Lane === "fresh" && item.v4Overflow && coreFreshTopics.has(item.skillId)));
+  // New overflow problems only for topics with no unseen core problems left.
+  function v4DropUnneededOverflow(candidates, accepted = new Set()) {
+    const core = candidates.filter((item) => item.v4Lane === "fresh" && !item.v4Overflow);
+    const coreTopics = new Set(core.map((item) => item.skillId));
+    const unseenTopics = new Set(core.filter((item) => !accepted.has(item.slug)).map((item) => item.skillId));
+    // Where only an import has used up the core problems, overflow stops short of Hard.
+    return candidates.filter((item) => !(item.v4Lane === "fresh" && item.v4Overflow &&
+      (unseenTopics.has(item.skillId) || (item.difficulty === "Hard" && coreTopics.has(item.skillId)))));
   }
 
   // Eligibility and long-check replay must agree on the same recovery attempt.
@@ -2125,7 +2131,10 @@
     // Interleave once a topic is stable: avoid the same topic twice in a row when another is due.
     if (due.length > 1 && due[0] === lastSkill && topics.get(lastSkill).stable) due.push(due.shift());
     const firstCatalogOrder = (id) => Math.min(...byTopic.get(id).map((item) => curriculumIndex(item) * 10000 + item.catalogOrder));
-    unstarted.sort((a, b) => firstCatalogOrder(a) - firstCatalogOrder(b));
+    // A topic the import has used up opens after topics that still have an unseen Easy or Medium.
+    const usedUp = (id) => Number(Boolean(exposure) && !byTopic.get(id).some((item) =>
+      item.difficulty !== "Hard" && !item.v4Recycled && (exposure.repeatRank.get(item.slug) || 0) < 2));
+    unstarted.sort((a, b) => usedUp(a) - usedUp(b) || firstCatalogOrder(a) - firstCatalogOrder(b));
 
     let topicId = "";
     let reason = "";
@@ -2438,7 +2447,12 @@
     const hasPremium = v4HasPremium(state);
     const pinnedSlug = String(input.pinnedProblemId || "").replace(/^planned-/, "");
     const offered = overflow.filter((plan) => v4CanOfferOverflow(plan, studyListScope, pinnedSlug, input.openOutsidePicks === true));
-    const pickCatalog = overflow.length ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium)] : catalog;
+    const imported = input.useImportExposure === true && state.leetcodeImportHistory?.length
+      ? v4FreshExposure(input, catalog, hasPremium, today) : null;
+    // Ranks of 2 and up are ungraded titles with an accepted submission.
+    const accepted = new Set([...(imported?.repeatRank || [])].filter(([, rank]) => rank >= 2).map(([slug]) => slug));
+    const pickCatalog = overflow.length
+      ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium, accepted, pinnedSlug)] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
@@ -2469,7 +2483,7 @@
     const scheduledCandidates = v4DropUnneededOverflow(v4DropLockedPremium(
       considered.filter((candidate) => candidate.eligible && candidate.v4Lane &&
         (candidate.v4Lane !== "fresh" || !candidate.v4Overflow || String(candidate.id) === String(input.pinnedProblemId || "") ||
-          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug, input.openOutsidePicks === true))), catalog, hasPremium));
+          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug, input.openOutsidePicks === true))), catalog, hasPremium), accepted);
     const recycle = (anyTopic) => v4DropLockedPremium(
       v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today, anyTopic), catalog, hasPremium);
     const recycled = recycle(false);
@@ -2492,8 +2506,7 @@
         (item.v4Lane !== "fresh" || item.difficulty !== "Hard"));
       if (alternatives.length) pool = alternatives;
     }
-    const exposure = input.useImportExposure === true && !pinnedWinner && state.leetcodeImportHistory?.length
-      ? v4FreshExposure(input, catalog, hasPremium, today) : null;
+    const exposure = pinnedWinner ? null : imported;
     const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure);
     const winner = selection.candidate;
 

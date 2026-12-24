@@ -257,7 +257,7 @@ test("a fully accepted history never creates a review, a Hard pick or a grade", 
   assert.deepEqual(engine.v4DueDates(request), {});
   const skipped = [];
   for (let index = 0; index < 60; index += 1) {
-    const pick = engine.recommendNextRepV4({ ...request, excludedProblemIds: skipped });
+    const pick = engine.recommendNextRepV4({ ...request, skippedProblemIds: skipped });
     assert.equal(pick.private.v4Lane, "fresh");
     assert.notEqual(pick.public.difficulty, "Hard");
     skipped.push(pick.public.problemId);
@@ -341,4 +341,80 @@ test("activity that may be an already graded rep is unclear, never newer", () =>
   // A vague later date neither hides nor moves activity known to follow the grade.
   assert.deepEqual(profile({ submissions: [next, { date: "2026-11-30", accepted: null }] }),
     { status: "newer", lastDate: "2026-11-29", accepted: true });
+});
+
+const NC250 = CATALOG.filter((plan) => plan.listMemberships.includes("neetcode250") && !plan.premium);
+const plansBySlug = new Map(CATALOG.map((plan) => [plan.slug, plan]));
+const picked = (result) => plansBySlug.get(result.public.problemId.replace(/^planned-/, ""));
+const finished = (more = [], extra = {}) => ({
+  ...input([], [...NC250, ...more].map((plan) => accepted(plan.slug, "2025-11-07"))),
+  studyListScope: "auto", openOutsidePicks: true, ...extra,
+});
+// The first picks as the learner skips through them.
+function picks(request, count) {
+  const skipped = [];
+  const out = [];
+  for (let index = 0; index < count; index += 1) {
+    const result = engine.recommendNextRepV4({ ...request, skippedProblemIds: skipped });
+    out.push(picked(result));
+    skipped.push(result.public.problemId);
+  }
+  assert.equal(new Set(out).size, count);
+  return out;
+}
+
+test("a finished NeetCode 250 history gets unseen problems, never a Hard", () => {
+  const solved = new Set(NC250.map((plan) => plan.slug));
+  for (const scope of ["auto", "neetcode250"]) {
+    const out = picks(finished([], { studyListScope: scope }), 60);
+    assert.ok(out.every((plan) => !solved.has(plan.slug) && plan.difficulty !== "Hard" && !plan.premium));
+  }
+});
+
+test("an unseen study-list problem comes before outside problems in its topic", () => {
+  const core = CATALOG.filter((plan) => plan.topic === "Trees" && !plan.extended && !plan.premium);
+  const left = core.find((plan) => plan.difficulty === "Medium");
+  const request = finished([], {
+    catalog: CATALOG.filter((plan) => plan.topic === "Trees"),
+    state: { version: 5, problems: [], leetcodeImportHistory: core.filter((plan) => plan !== left).map((plan) => accepted(plan.slug)) },
+  });
+  assert.equal(picked(engine.recommendNextRepV4(request)).slug, left.slug);
+  assert.ok(!picks(request, 5).slice(1).some((plan) => plan.slug === left.slug));
+});
+
+test("accepted outside problems do not use up the outside pool", () => {
+  const trees = CATALOG.filter((plan) => plan.topic === "Trees" && !plan.premium);
+  const popular = ["Easy", "Medium"].flatMap((level) => trees.filter((plan) => plan.extended && plan.difficulty === level)
+    .sort((a, b) => a.popularityRank - b.popularityRank).slice(0, 12));
+  const solved = [...trees.filter((plan) => !plan.extended), ...popular];
+  const pick = picked(engine.recommendNextRepV4(finished([], {
+    catalog: trees, state: { version: 5, problems: [], leetcodeImportHistory: solved.map((plan) => accepted(plan.slug)) },
+  })));
+  assert.ok(pick.extended && !solved.includes(pick));
+  assert.notEqual(pick.difficulty, "Hard");
+});
+
+test("with every problem accepted a repeat is still returned, and a pinned pick stays", () => {
+  const all = finished(CATALOG.filter((plan) => !plan.listMemberships.includes("neetcode250")));
+  const result = engine.recommendNextRepV4(all);
+  assert.ok(result.public);
+  assert.notEqual(result.public.difficulty, "Hard");
+  const request = finished();
+  const first = engine.recommendNextRepV4(request).public;
+  assert.deepEqual(engine.recommendNextRepV4({ ...request, pinnedProblemId: first.problemId }).public, first);
+  assert.equal(engine.recommendNextRepV4({ ...request, pinnedProblemId: "planned-two-sum" }).public.title, "Two Sum");
+});
+
+test("a topic the import has used up opens after topics with unseen problems", () => {
+  const request = finished([], {
+    studyListScope: "neetcode250", openOutsidePicks: false,
+    state: { version: 5, problems: [], leetcodeImportHistory: titles("Arrays and Hashing", "Easy")
+      .concat(titles("Arrays and Hashing", "Medium"), titles("Arrays and Hashing", "Hard")).map((slug) => accepted(slug)) },
+  });
+  assert.notEqual(picked(engine.recommendNextRepV4(request)).topic, "Arrays and Hashing");
+});
+
+test("an empty import history changes nothing", () => {
+  const request = { ...input([problem("two-sum", [grade("2026-11-20", "green")])]), studyListScope: "auto", openOutsidePicks: true };
+  assert.deepEqual(engine.recommendNextRepV4(request), engine.recommendNextRepV4({ ...request, useImportExposure: false }));
 });
