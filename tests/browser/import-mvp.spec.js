@@ -125,10 +125,9 @@ test("an experienced user importing 160 problems goes straight to a personalized
   await page.getByRole("link", { name: "Go to Practice" }).click();
   const title = await pickTitle(page);
   await expect(card).toContainText(`Next up: ${title}.`);
-  // All of Arrays is solved, so its first check-in repeats a Medium and says so. The engine picks
-  // the topic before it avoids repeats; tests/import-exposure.test.js covers that policy.
-  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
-  await expect(page.locator("#practiceV2Reason")).toContainText("Previously solved on LeetCode in");
+  // Every Arrays problem on the study lists is solved, so the first pick is an unsolved one.
+  expect(plans.map((plan) => plan.title)).not.toContain(title);
+  await expect(page.locator("#practiceV2Reason")).not.toContainText("Previously solved");
   await proof(page, "experienced-practice");
   const state = await readState(page);
   expect(allRows(state)).toHaveLength(960);
@@ -165,6 +164,8 @@ test("a user who solved all of NC250 still gets a rep, never a Hard, a grade or 
   await page.getByRole("link", { name: "Go to Practice" }).click();
   await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
   await expect(page.locator("#practiceV2Difficulty")).not.toHaveText("Hard");
+  expect(nc250.map((plan) => plan.title)).not.toContain(await pickTitle(page));
+  await expect(page.locator("#practiceV2Reason")).not.toContainText("Previously solved");
   await proof(page, "nc250");
   const state = await readState(page);
   expect(state.leetcodeImportHistory).toHaveLength(nc250.length);

@@ -30,6 +30,8 @@ const test = base.extend({
       const response = await route.fetch({ url: hosted.origin + url.pathname + url.search, headers, maxRedirects: 0 });
       return route.fulfill({ response });
     });
+    // What's new opens a moment after Practice loads, so close it whenever it gets in the way.
+    await page.addLocatorHandler(page.locator("#releaseNotesDialog"), (dialog) => dialog.getByRole("button", { name: "Got it" }).click());
     await signIn(context, hosted, accounts[0]);
     await openPractice(page, hosted, emails[0]);
     const env = await page.evaluate(async () => (await fetch("/api/env")).json());
@@ -82,7 +84,12 @@ async function save(page) {
   await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
 }
 
-const pickTitle = (page) => page.locator("#practiceV2ReadyTitle").innerText();
+async function pickTitle(page) {
+  // The page starts with placeholder text until the state loads.
+  await expect(page.locator("#practiceV2ReadyTitle")).not.toContainText("Finding the strongest");
+  await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+  return page.locator("#practiceV2ReadyTitle").innerText();
+}
 const allRows = (state) => (state.leetcodeImportHistory || []).flatMap((entry) => entry.submissions);
 
 async function gradeAll(page, items) {
@@ -158,7 +165,8 @@ test("removing history keeps reps, grades and goals, resets the pick and survive
   });
   await reload(page);
   // The first save after a reload adds `backfilled: false` to graded reps. Settle that first.
-  await page.evaluate(async () => { if (!(await persist()).ok) throw new Error("not saved"); });
+  await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
+  expect((await page.evaluate(() => persist())).ok).toBe(true);
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.locator("#libraryView").getByText("Imported from LeetCode").first()).toBeVisible();
   const before = await readState(page);

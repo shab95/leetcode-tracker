@@ -322,8 +322,8 @@ test("an overnight import makes no promise about yesterday’s cached pick", asy
 test("a returning pick shows the month it was solved even when it is over a year old", async ({ page }) => {
   const { catalog } = loadStudyCatalog();
   const timestamp = Date.parse("2025-11-07T17:00:00Z") / 1000;
-  const records = catalog.filter((plan) => plan.listMemberships?.includes("neetcode250"))
-    .map((problem) => ({ problem, timestamp }));
+  // Only someone who has solved everything on offer gets a solved problem first.
+  const records = catalog.filter((plan) => !plan.premium).map((problem) => ({ problem, timestamp }));
   await openScanRecords(page, records);
   await expect(page.locator(".import-impact")).toContainText("haven’t graded any here yet");
   await saveAndReturn(page);
