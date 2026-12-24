@@ -228,6 +228,106 @@ test("several submissions and two tracker grades on one day all survive a rescan
   }
 });
 
+test("logging recent attempts shows how each one went, confirms the save and keeps the count right", async ({ page }) => {
+  const bySlug = (slug) => nc250.find((item) => item.slug === slug);
+  const at = (days, minutes = 0) => nowSeconds() - days * DAY - 3600 + minutes * 60;
+  let id = 50_000;
+  const record = (slug, tries) => ({ plan: bySlug(slug), rows: tries.map(([days, minutes, accepted]) => (
+    { id: String(id++), timestamp: at(days, minutes), statusDisplay: accepted ? "Accepted" : "Wrong Answer" })) });
+  await sendScan(page, [
+    record("majority-element", [[1, 0, false], [1, 5, false], [1, 9, false], [1, 20, true], [1, 25, false]]),
+    record("group-anagrams", [[5, 0, false], [2, 0, true]]), // failed on an earlier day
+    record("design-hashset", [[3, 0, false], [3, 5, false]]),
+    record("valid-anagram", [[4, 0, true]]),
+    record("two-sum", [[8, 0, false], [8, 5, true], [5, 0, false], [5, 5, true]]), // only tries since the last solve count
+  ]);
+  await save(page);
+  await page.getByRole("button", { name: "Log 5 recent problems" }).click();
+  const row = (slug) => page.locator(`[data-import-reflect="${slug}"]`);
+  await expect(row("majority-element").locator("small")).toHaveText("Solved after 3 failed tries");
+  await expect(row("group-anagrams").locator("small")).toHaveText("Solved after 1 failed try");
+  await expect(row("design-hashset").locator("small")).toHaveText("Not solved · 2 failed tries");
+  await expect(row("valid-anagram").locator("small")).toHaveText("Solved");
+  await expect(row("two-sum").locator("small")).toHaveText("Solved after 1 failed try");
+  await proof(page, "log-list");
+
+  const notice = page.locator(".import-logged");
+  const log = async (slug, grade, blocker = "") => {
+    await row(slug).click();
+    await expect(page.locator("#backfillGrade")).toHaveValue("");
+    await expect(page.locator("#backfillGrade")).toBeFocused();
+    await page.locator("#backfillGrade").selectOption(grade);
+    if (blocker) await page.locator("#backfillBlocker").selectOption(blocker);
+    await expect(page.locator("#backfillSaveBtn")).toBeInViewport({ ratio: 1 });
+    await page.locator("#backfillSaveBtn").click();
+    await expect(page.locator("#backfillDialog")).toBeHidden();
+  };
+  await row("majority-element").click();
+  await expect(page.locator("#backfillProblemContext")).toContainText("Solved after 3 failed tries on LeetCode");
+  await page.locator("#backfillCancelBtn").click();
+  await expect(notice).toHaveCount(0);
+  await log("majority-element", "yellow", "implementation");
+  await expect(notice).toContainText(/Logged Majority Element on .*: Solved with help or heavy friction\. Next review: /);
+  await expect(row("majority-element")).toHaveCount(0);
+  await log("valid-anagram", "green");
+  await expect(notice).toContainText("Solved independently. No review needed.");
+  await page.locator("#cancelLeetcodeImportBtn").click();
+  await expect(page.getByRole("button", { name: "Log 3 recent problems" })).toBeVisible();
+  await expect(page.locator("#leetcodeImportStatus")).toContainText("log how 3 recent problems went");
+  await page.getByRole("button", { name: "Log 3 recent problems" }).click();
+  await log("two-sum", "green");
+  await log("group-anagrams", "green");
+  await log("design-hashset", "red", "implementation");
+  await expect(notice).toContainText("No more recent problems to log.");
+  await page.locator("#cancelLeetcodeImportBtn").click();
+  await expect(page.locator("#leetcodeImportLogBtn")).toBeHidden();
+  await expect(page.locator("#leetcodeImportStatus")).not.toContainText("Optional");
+  const state = await readState(page);
+  expect(state.sessions).toHaveLength(5);
+  // The status names the pick Practice actually shows.
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  await expect(page.locator("#leetcodeImportStatus")).toContainText(`Next up: ${await pickTitle(page)}.`);
+});
+
+test("a phone says to import from a computer, and can still log what was imported", async ({ page }) => {
+  await sendScan(page, [solved(nc250.find((item) => item.slug === "valid-anagram"), 51_000, nowSeconds() - DAY)]);
+  await page.locator("#cancelLeetcodeImportBtn").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1" });
+    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
+  });
+  await page.goto(new URL("/", page.url()).href);
+  await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
+  await expect(page.locator("#firstPracticeCopy")).toContainText("open DSA Tracker in Chrome on a computer");
+  await expect(page.locator("#firstPracticeImportBtn")).toBeHidden();
+  await proof(page, "phone-practice");
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#leetcodeImportCard")).toContainText("open DSA Tracker in Chrome on a computer");
+  await expect(page.locator("#leetcodeImportReviewBtn")).toBeHidden();
+  await expect(page.locator("#leetcodeImportGuideBtn")).toBeHidden();
+  await proof(page, "phone-settings");
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await expect(page.locator("#emptyLibraryImportBtn")).toBeHidden();
+  // Stands in for a history saved from a computer.
+  await page.evaluate(async () => {
+    const [row] = [{ id: "51000", at: new Date(Date.now() - 86400000).toISOString() }];
+    const entry = window.LeetcodeSessionHistory.fromApiSubmissions({ slug: "valid-anagram", title: "Valid Anagram", difficulty: "Easy" },
+      [{ id: row.id, timestamp: Math.floor(Date.parse(row.at) / 1000), statusDisplay: "Accepted" }]);
+    await commitLeetcodeHistory([entry]);
+    render();
+  });
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#leetcodeImportGuideBtn")).toBeHidden();
+  await page.getByRole("button", { name: "Log 1 recent problem" }).click();
+  await page.locator('[data-import-reflect="valid-anagram"]').click();
+  await page.locator("#backfillGrade").selectOption("green");
+  await expect(page.locator("#backfillSaveBtn")).toBeInViewport({ ratio: 1 });
+  await page.locator("#backfillSaveBtn").click();
+  await expect(page.locator(".import-logged")).toContainText("Logged Valid Anagram");
+  expect((await readState(page)).sessions).toHaveLength(1);
+});
+
 test("a partial scan with missing IDs and times keeps everything already saved", async ({ page }) => {
   const plans = nc250.slice(0, 5);
   const full = plans.map((plan, index) => solved(plan, 50_000 + index, nowSeconds() - 5 * DAY));

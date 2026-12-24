@@ -241,6 +241,8 @@ const els = {
   recentImportHistoryBtn: document.querySelector("#recentImportHistoryBtn"),
   leetcodeImportReviewBtn: document.querySelector("#leetcodeImportReviewBtn"),
   leetcodeImportStatus: document.querySelector("#leetcodeImportStatus"),
+  leetcodeImportCardCopy: document.querySelector("#leetcodeImportCardCopy"),
+  leetcodeImportLogBtn: document.querySelector("#leetcodeImportLogBtn"),
   leetcodeImportMismatch: document.querySelector("#leetcodeImportMismatch"),
   leetcodeImportMismatchConfirm: document.querySelector("#leetcodeImportMismatchConfirm"),
   leetcodeImportSummary: document.querySelector("#leetcodeImportSummary"),
@@ -803,11 +805,12 @@ els.leetcodeImportPreview?.addEventListener("click", (event) => {
   const profile = importProfiles(getLeetcodeHistory())[slug];
   if (!profile || !canLogImported(profile)) return;
   els.leetcodeImportDialog.close();
-  openBackfillDialog(slug, "import", profile.lastDate);
+  openBackfillDialog(slug, "import", profile.lastDate, importTriesLabel(slug, profile));
 });
 els.recentImportHistoryBtn?.addEventListener("click", () => openLeetcodeImportReview());
 els.leetcodeImportReviewBtn?.addEventListener("click", () => openLeetcodeImportReview());
 els.leetcodeImportGuideBtn?.addEventListener("click", () => openLeetcodeImportReview(true));
+els.leetcodeImportLogBtn?.addEventListener("click", () => returnToImportReflections());
 els.emptyLibraryImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
 els.firstPracticeImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
 document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
@@ -1768,6 +1771,13 @@ function canUseFriendPulse() {
 
 function canUseLeetcodeImport() {
   return appEnv.authRequired && isFeatureEnabled("leetcodeImport");
+}
+
+// The scan needs a Chrome extension, which phones and tablets can't run.
+function isPhoneOrTablet() {
+  return Boolean(navigator.userAgentData?.mobile)
+    || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
 function isLeetcodeImportEntry(url = new URL(window.location.href)) {
@@ -3691,9 +3701,12 @@ function renderFirstPracticeSetup() {
   if (els.firstPracticeSetup.hidden) return;
 
   const hasLeetcodeHistory = getLeetcodeHistory().length > 0;
+  const importNeedsComputer = isPhoneOrTablet();
   const canImport = canUseLeetcodeImport() && !hasLeetcodeHistory;
   els.firstPracticeTitle.textContent = canImport ? "Already practicing on LeetCode?" : "Start with one rep";
-  if (canImport) {
+  if (canImport && importNeedsComputer) {
+    els.firstPracticeCopy.textContent = "To bring in your history, open DSA Tracker in Chrome on a computer. You can start a rep here now.";
+  } else if (canImport) {
     els.firstPracticeCopy.textContent = useImportExposure()
       ? "Bring in your submissions so we can suggest something you haven’t just worked on."
       : "Bring your past submissions into your Library. You can start a rep anytime.";
@@ -3704,7 +3717,7 @@ function renderFirstPracticeSetup() {
   } else {
     els.firstPracticeCopy.textContent = "Try the suggested problem, then log how it went. That gives your next pick a starting point.";
   }
-  els.firstPracticeImportBtn.hidden = !canImport;
+  els.firstPracticeImportBtn.hidden = !canImport || importNeedsComputer;
   els.firstPracticeTip.hidden = !adaptivePractice;
   els.setupImportJsonBtn.hidden = !appEnv.authRequired;
 }
@@ -6815,7 +6828,7 @@ function renderRows(rows, dates) {
   renderFilterBanner();
   renderSortHeaders();
   els.resultCount.textContent = `${rows.length} ${rows.length === 1 ? "problem" : "problems"}`;
-  els.emptyLibraryImportBtn.hidden = problems.length > 0 || getLeetcodeHistory().length > 0 || !canUseLeetcodeImport();
+  els.emptyLibraryImportBtn.hidden = problems.length > 0 || getLeetcodeHistory().length > 0 || !canUseLeetcodeImport() || isPhoneOrTablet();
   els.emptyState.style.display = rows.length ? "none" : "block";
   if (els.resetLibraryFiltersBtn) els.resetLibraryFiltersBtn.hidden = rows.length > 0;
 
@@ -9570,7 +9583,7 @@ function practiceTaskTypeLabel(value) {
   })[value] || "";
 }
 
-async function openBackfillDialog(targetProblemId = "", returnTarget = "history", suggestedDate = "") {
+async function openBackfillDialog(targetProblemId = "", returnTarget = "history", suggestedDate = "", importedResult = "") {
   if (problemMutationInFlight || blockTrackerMutationWhileSaving()) return;
   const fromCatalog = returnTarget === "catalog" || returnTarget === "import";
   const plan = fromCatalog ? BUILT_IN_CATALOG.match?.({ titleSlug: targetProblemId }) : null;
@@ -9612,7 +9625,11 @@ async function openBackfillDialog(targetProblemId = "", returnTarget = "history"
   if (suggestedDate) backfillDraft.date = suggestedDate;
   renderBackfillDialog(currentProblem);
   if (els.problemDialog?.open) els.problemDialog.close();
+  if (importedResult) {
+    els.backfillProblemContext.textContent = `${currentProblem.title} · ${importedResult} on LeetCode. How did it go for you? Details are optional.`;
+  }
   els.backfillDialog.showModal();
+  if (returnTarget === "import") els.backfillGrade.focus();
 }
 
 function currentBackfillProblem() {
@@ -9815,13 +9832,15 @@ async function saveBackfillAttempt(event) {
   backfillReturnTarget = "history";
   render();
   const statusText = [
-    `Backfilled ${historyGradeLabel(grade).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
+    returnTo === "import"
+      ? `Logged ${nextProblem.title} on ${formatDate(date)}: ${els.backfillGrade.selectedOptions[0].text}.`
+      : `Backfilled ${historyGradeLabel(grade).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
     graduationMessage,
   ].filter(Boolean).join(" ");
   if (els.gradeResult) els.gradeResult.textContent = statusText;
   setLibraryActionStatus(statusText);
   if (returnTo === "import") {
-    returnToImportReflections();
+    returnToImportReflections(`${statusText} ${importedReviewText(nextProblem)}`);
   } else if (returnTo === "history") {
     openDialog(nextProblem.id);
     setProblemDialogTab("history");
@@ -9830,6 +9849,14 @@ async function saveBackfillAttempt(event) {
     els.problemRows?.querySelector(`[data-backfill="${CSS.escape(nextProblem.id)}"]`)?.focus();
   }
   return true;
+}
+
+function importedReviewText(problem) {
+  const dates = currentV4DueDates();
+  const entry = dates === V4_SCHEDULE_UNAVAILABLE ? null : dates?.[problem.id];
+  if (entry?.retired) return "No review needed.";
+  if (!entry?.dueDate || entry.deferredUntil) return "";
+  return isReviewDue(entry.dueDate) ? "Review is due now." : `Next review: ${formatDate(entry.dueDate)}.`;
 }
 
 async function deleteHistoryEntry(entryKey) {
@@ -10665,14 +10692,23 @@ function updateLeetcodeImportStatus() {
   els.leetcodeImportCardLibraryLink.hidden = !saved;
   els.leetcodeImportPracticeLink.hidden = !saved;
   els.leetcodeImportResumeHint.hidden = !isLeetcodeImportEntry() || Boolean(pending);
-  els.leetcodeImportGuideBtn.hidden = !pending && !saved;
+  const needsComputer = isPhoneOrTablet();
+  els.leetcodeImportGuideBtn.hidden = needsComputer || (!pending && !saved);
+  els.leetcodeImportReviewBtn.hidden = needsComputer && !pending && !saved;
+  els.leetcodeImportCardCopy.textContent = needsComputer
+    ? "To import or rescan, open DSA Tracker in Chrome on a computer. Saved history shows up here too."
+    : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.";
+  // Counted each time, so it stays right as reps are logged.
+  const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
+  els.leetcodeImportLogBtn.hidden = !loggable;
+  els.leetcodeImportLogBtn.textContent = `Log ${loggable} recent ${loggable === 1 ? "problem" : "problems"}`;
   // Right after a save the next step is the pick, not the history.
   const justSaved = Boolean(lastImportSummary) && !pending;
   els.leetcodeImportReviewBtn.className = justSaved ? "ghost-btn" : "primary-btn";
   els.leetcodeImportPracticeLink.className = justSaved ? "primary-btn" : "text-btn";
   els.leetcodeImportStatus.textContent = pending
     ? `${pending} ${pending === 1 ? "problem" : "problems"} ready to review.`
-    : saved ? lastImportSummary || `LeetCode history saved for ${saved} ${saved === 1 ? "problem" : "problems"}.`
+    : saved ? (lastImportSummary && lastImportSummary + importNextSteps(getLeetcodeHistory())) || `LeetCode history saved for ${saved} ${saved === 1 ? "problem" : "problems"}.`
       : removed ? "Imported history removed." : "";
 }
 
@@ -10780,13 +10816,40 @@ function canReflectOnImport() {
   return useImportExposure() && practiceV2Runtime?.phase === "ready" && !isPracticeV2RuntimeStale();
 }
 
-function returnToImportReflections() {
+function returnToImportReflections(logged = "") {
   openLeetcodeImportReview();
   const list = els.leetcodeImportPreview.querySelector(".import-reflections");
   if (list) {
     list.open = true;
-    list.querySelector("summary").focus();
+    list.querySelector("summary").focus({ preventScroll: true });
   }
+  if (logged) {
+    const notice = document.createElement("p");
+    notice.className = "import-logged";
+    notice.setAttribute("role", "status");
+    els.leetcodeImportPreview.querySelector(".import-impact").after(notice);
+    notice.textContent = list ? logged : `${logged} No more recent problems to log.`;
+  }
+  (els.leetcodeImportPreview.querySelector(".import-logged") || list)?.scrollIntoView({ block: "start" });
+}
+
+// How the latest imported attempt went, to help the user pick an honest grade. It never picks one.
+// Counts wrong tries since the last accepted one or the last graded day.
+function importTriesLabel(slug, profile) {
+  if (typeof profile.accepted !== "boolean") return "";
+  const outcome = profile.accepted ? "Solved" : "Not solved";
+  const entry = getLeetcodeHistory().find((item) => canonicalSlug(item.slug) === slug);
+  const graded = (findProblemBySlug(slug)?.reviewHistory || []).filter((item) => isProperGrade(item.grade))
+    .map((item) => normalizeDate(item.date || item.occurredAt)).sort().at(-1) || "";
+  const rows = (entry?.submissions || []).filter((row) => row.date > graded && row.date <= profile.lastDate);
+  if (entry?.coverage !== "complete" || !rows.length || rows.some((row) => !row.at || typeof row.accepted !== "boolean")) return outcome;
+  rows.sort((a, b) => a.at.localeCompare(b.at));
+  const end = profile.accepted ? rows.findIndex((row) => row.accepted && row.date === profile.lastDate) : rows.length;
+  const start = rows.slice(0, end).findLastIndex((row) => row.accepted) + 1;
+  const failed = end - start;
+  if (!failed) return outcome;
+  const tries = `${failed} failed ${failed === 1 ? "try" : "tries"}`;
+  return profile.accepted ? `Solved after ${tries}` : `Not solved · ${tries}`;
 }
 
 // Every eligible title with ungraded activity in the last 14 days, today included.
@@ -10806,10 +10869,13 @@ function recentImportReflections(profiles) {
   return `<details class="import-reflections"${suggestions.length <= 3 ? " open" : ""}>
     <summary>Log past practice · ${suggestions.length} ${suggestions.length === 1 ? "problem" : "problems"}</summary>
     <p>Last 14 days. Only log a rep if you remember how it went. Leaving it ungraded is fine.</p>
-    ${suggestions.map(({ slug, profile, plan }) => `
+    ${suggestions.map(({ slug, profile, plan }) => {
+      const tries = importTriesLabel(slug, profile);
+      return `
       <button type="button" data-import-reflect="${escapeAttr(slug)}">
-        <span>${escapeHtml(plan.title)} · ${formatDate(profile.lastDate)}</span><b>Log rep</b>
-      </button>`).join("")}
+        <span>${escapeHtml(plan.title)} · ${formatDate(profile.lastDate)}${tries ? `<small>${escapeHtml(tries)}</small>` : ""}</span><b>Log rep</b>
+      </button>`;
+    }).join("")}
   </details>`;
 }
 
@@ -10877,7 +10943,7 @@ function importNextSteps(history) {
   const recent = useImportExposure() ? recentImportSuggestions(importProfiles(history)).length : 0;
   return [
     pick && ` Next up: ${pick}.`,
-    recent && ` Optional: log how ${recent === 1 ? "1 recent problem" : `${recent} recent problems`} went from View saved history.`,
+    recent && ` Optional: log how ${recent === 1 ? "1 recent problem" : `${recent} recent problems`} went.`,
   ].filter(Boolean).join("");
 }
 
@@ -11097,7 +11163,7 @@ async function applyLeetcodeProgressImport() {
   }
   render();
   leetcodeHistoryRemoved = false;
-  lastImportSummary = summary + importNextSteps(history);
+  lastImportSummary = summary;
   updateLeetcodeImportStatus();
   if (pendingLeetcodeImport && els.leetcodeImportDialog.open) openLeetcodeImportReview();
   if (scan.id) window.postMessage({ source: "dsa-tracker", type: "LEETCODE_PROGRESS_APPLIED", captureId: scan.id }, window.location.origin);

@@ -1118,11 +1118,12 @@
             <div class="leetcode-import-card-copy">
               <p class="leetcode-import-kicker">LeetCode import</p>
               <h3 id="leetcodeImportCardTitle">Pick up where you left off</h3>
-              <p class="data-card-copy">Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.</p>
+              <p class="data-card-copy" id="leetcodeImportCardCopy">Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.</p>
               <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Reopen the extension and choose <strong>Review in DSA Tracker</strong> to see your preview.</p>
               <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
               <div class="leetcode-import-actions">
                 <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
+                <button class="ghost-btn" id="leetcodeImportLogBtn" type="button" hidden>Log recent problems</button>
                 <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
                 <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
                 <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
@@ -1455,7 +1456,7 @@
             <p class="eyebrow">Past attempt</p>
             <h2 id="backfillDialogTitle">Log past attempt</h2>
           </div>
-          <button class="icon-btn" id="closeBackfillDialogBtn" type="button" aria-label="Close">x</button>
+          <button class="icon-btn" id="closeBackfillDialogBtn" type="button" aria-label="Close">×</button>
         </div>
 
         <p class="modal-copy" id="backfillProblemContext"></p>
@@ -1471,8 +1472,8 @@
             <select id="backfillGrade" class="grade-select" required>
               <option value="">Choose a grade</option>
               <option value="red">Could not solve</option>
-              <option value="yellow">Solved with hints / slow</option>
-              <option value="green">Solved cleanly</option>
+              <option value="yellow">Solved with help or heavy friction</option>
+              <option value="green">Solved independently</option>
             </select>
           </label>
         </div>

@@ -2343,6 +2343,28 @@ h3 {
   font-size: 0.85rem;
 }
 
+.import-reflections button small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.import-logged {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--tint-accent);
+  color: var(--accent-dark);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.import-logged,
+.import-reflections {
+  scroll-margin-top: 14px;
+}
+
 .import-reflections b {
   white-space: nowrap;
   color: var(--accent);
@@ -4458,11 +4480,26 @@ form {
 .backfill-dialog {
   width: min(760px, calc(100vw - 28px));
   max-height: calc(100dvh - 28px);
+  padding: 16px 16px 0;
   overflow: auto;
 }
 
 .backfill-dialog form {
   gap: 18px;
+}
+
+.backfill-dialog .form-error:empty {
+  position: absolute;
+}
+
+/* Keep Save in view while the optional details scroll. */
+.backfill-dialog .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 
 .backfill-grade-field select.grade-select {
