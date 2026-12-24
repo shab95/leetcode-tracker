@@ -4554,7 +4554,8 @@ function restorePrivatePracticeV2Recommendation(publicRecommendation, runtime = 
   const at = Number.isFinite(startTime) ? new Date(startTime) : new Date();
   const startScope = resumingAttempt ? startedPracticeV2Scope(runtime) : null;
   const input = {
-    state: buildTrackerStatePayload({}, { includeImportHistory: false }),
+    state: practiceRecommendationState(),
+    useImportExposure: useImportExposure(),
     catalog: practiceV2Catalog(),
     openOutsidePicks: !isFeatureEnabled("reviewedOutsidePicks"),
     studyListScope: startScope || practiceScopeValue(),
@@ -11335,7 +11336,8 @@ function findBuiltInPlan(slug, title) {
     );
     if (planProblem) return planProblem;
   }
-  return null;
+  // Practice also picks from the wider catalog, and those picks have to save like any other.
+  return (canonical && BUILT_IN_CATALOG.match?.({ titleSlug: canonical })) || null;
 }
 
 function getBuiltInMemberships(slug, title) {

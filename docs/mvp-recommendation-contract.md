@@ -7,7 +7,7 @@ What imported LeetCode history may and may not do. It applies wherever `FEATURE_
 1. **v4 scheduling is unchanged.** Repairs, drills and due reviews come only from reps graded in the tracker. An import changes topic order in one way: an unopened topic with no unsolved Easy or Medium left waits until the unopened topics that have one.
 2. **Starting level.** A topic with no tracker grade can start on a Medium when LeetCode shows two accepted Mediums or harder at any age, three problems accepted within 180 days including a Medium or harder, or every available Easy accepted. The first tracker grade in a topic ends this for that topic.
 3. **Repeat avoidance.** The engine chooses the topic and difficulty first. Within those, unsolved titles come before accepted ones. If everything at that level is accepted, the pick is a repeat and the card says when LeetCode accepted it.
-4. **Outside the study list.** When every new study-list problem in a topic is accepted, problems outside the lists join that topic, so unsolved ones can be picked. A topic with an unsolved study-list problem left gets none. Accepted outside problems do not use up the pool of 12 per topic and difficulty. Fixed study-list scopes and the reviewed-only switch below still apply.
+4. **Outside the study list.** When every new study-list problem at one level of a topic is accepted, Easy and Medium problems outside the lists join that level, so unsolved ones can be picked. A level with an unsolved study-list problem left gets none. Accepted outside problems do not use up the pool of 12 per topic and difficulty. Fixed study-list scopes and the reviewed-only switch below still apply.
 
 ## What an import never does
 

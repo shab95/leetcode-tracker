@@ -1889,6 +1889,7 @@
   // difficulty need scoring; started ones always stay (they come in through your own problems).
   const V4_OVERFLOW_POOL_PER_BUCKET = 12;
   // Titles an import shows as accepted are capped separately, so they can't crowd out unseen ones.
+  // A pinned title always stays, so a started rep survives whatever changed the ranking since.
   function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false, accepted = new Set(), pinnedSlug = "") {
     if (!overflow.length) return overflow;
     const started = new Set((problems || []).map((problem) => candidateSlug(problem)));
@@ -1902,7 +1903,7 @@
         const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}|${accepted.has(slug)}`;
         const count = counts.get(key) || 0;
         counts.set(key, count + 1);
-        return count < V4_OVERFLOW_POOL_PER_BUCKET || (accepted.size > 0 && slug === pinnedSlug);
+        return count < V4_OVERFLOW_POOL_PER_BUCKET || slug === pinnedSlug;
       });
   }
 
@@ -1933,14 +1934,18 @@
     return candidates.filter((item) => !premiumSlugs.has(item.slug));
   }
 
-  // New overflow problems only for topics with no unseen core problems left.
+  // New overflow problems only for topics with no core problems left. An import can also use up one
+  // level of a topic: someone who solved every Medium there gets other Mediums, never extra Hards.
   function v4DropUnneededOverflow(candidates, accepted = new Set()) {
     const core = candidates.filter((item) => item.v4Lane === "fresh" && !item.v4Overflow);
     const coreTopics = new Set(core.map((item) => item.skillId));
+    const level = (item) => `${item.skillId}|${item.difficulty}`;
+    const unseenLevels = new Set(core.filter((item) => !accepted.has(item.slug)).map(level));
     const unseenTopics = new Set(core.filter((item) => !accepted.has(item.slug)).map((item) => item.skillId));
-    // Where only an import has used up the core problems, overflow stops short of Hard.
-    return candidates.filter((item) => !(item.v4Lane === "fresh" && item.v4Overflow &&
-      (unseenTopics.has(item.skillId) || (item.difficulty === "Hard" && coreTopics.has(item.skillId)))));
+    const solvedLevels = new Set(core.filter((item) => accepted.has(item.slug)).map(level));
+    const needed = (item) => !coreTopics.has(item.skillId) || (item.difficulty !== "Hard" &&
+      (!unseenTopics.has(item.skillId) || (solvedLevels.has(level(item)) && !unseenLevels.has(level(item)))));
+    return candidates.filter((item) => item.v4Lane !== "fresh" || !item.v4Overflow || needed(item));
   }
 
   // Eligibility and long-check replay must agree on the same recovery attempt.

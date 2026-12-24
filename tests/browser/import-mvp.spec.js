@@ -29,6 +29,8 @@ const test = base.extend({
       const response = await route.fetch({ url: hosted.origin + url.pathname + url.search, headers, maxRedirects: 0 });
       return route.fulfill({ response });
     });
+    // What's new opens a moment after Practice loads, so close it whenever it gets in the way.
+    await page.addLocatorHandler(page.locator("#releaseNotesDialog"), (dialog) => dialog.getByRole("button", { name: "Got it" }).click());
     await signIn(context, hosted, accounts[0]);
     await openPractice(page, hosted, emails[0]);
     const env = await page.evaluate(async () => (await fetch("/api/env")).json());
@@ -81,7 +83,11 @@ async function save(page) {
   await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
 }
 
-const pickTitle = (page) => page.locator("#practiceV2ReadyTitle").innerText();
+async function pickTitle(page) {
+  // The page starts with placeholder text until the state loads.
+  await expect(page.locator("#practiceV2ReadyTitle")).not.toContainText("Finding the strongest");
+  return page.locator("#practiceV2ReadyTitle").innerText();
+}
 const allRows = (state) => (state.leetcodeImportHistory || []).flatMap((entry) => entry.submissions);
 
 async function gradeAll(page, items) {
@@ -340,4 +346,55 @@ test("turning the import flag off returns to grades only and keeps the saved his
   expect(state.leetcodeImportHistory).toHaveLength(40);
   await off.goto(`${hosted.appOrigin}/settings`);
   await expect(off.locator("#leetcodeImportCard")).toBeHidden();
+});
+
+test("a rep on a problem outside the study lists survives a reload, saves, and can be undone", async ({ page }) => {
+  // Accepted outside problems that rank above the pick must not push it out while the rep is open.
+  const popular = catalog.filter((plan) => plan.extended && !plan.premium && plan.topic === "Arrays and Hashing" && plan.difficulty === "Medium")
+    .sort((a, b) => a.popularityRank - b.popularityRank).slice(0, 12);
+  const imported = [...nc250, ...popular];
+  await sendScan(page, imported.map((plan, index) => solved(plan, 30_000 + index, nowSeconds() - 60 * DAY - index * 60)));
+  await save(page);
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  const title = await pickTitle(page);
+  const plan = catalog.find((item) => item.title === title);
+  expect(plan).toMatchObject({ extended: true, topic: "Arrays and Hashing" });
+  expect(imported).not.toContain(plan);
+
+  await page.locator("#practiceV2BeginBtn").click();
+  await expect(page.locator("#practiceV2AttemptTitle")).toHaveText(title);
+  await page.reload();
+  await expect(page.locator("#practiceV2AttemptTitle")).toHaveText(title);
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator('[data-v2-grade="green"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.reload();
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+  await proof(page, "outside-saved");
+  const state = await readState(page);
+  expect(state.sessions).toMatchObject([{ title, grade: "green" }]);
+  expect(state.problems).toHaveLength(1);
+  expect(state.problems[0]).toMatchObject({ titleSlug: plan.slug, topic: plan.topic, difficulty: plan.difficulty });
+  expect(state.leetcodeImportHistory).toHaveLength(imported.length);
+
+  await page.locator("#practiceV2UndoBtn").click();
+  await expect.poll(async () => (await readState(page)).sessions).toHaveLength(0);
+  expect((await readState(page)).leetcodeImportHistory).toHaveLength(imported.length);
+});
+
+test("a problem outside the study lists can be marked familiar", async ({ page }) => {
+  await sendScan(page, nc250.map((plan, index) => solved(plan, 40_000 + index, nowSeconds() - 60 * DAY - index * 60)));
+  await save(page);
+  await page.getByRole("link", { name: "Go to Practice" }).click();
+  const title = await pickTitle(page);
+  await page.getByRole("button", { name: "Choose another" }).click();
+  await page.getByRole("checkbox", { name: /Mark familiar for later review/ }).check();
+  await page.getByRole("button", { name: "Skip and review later" }).click();
+  await expect(page.getByText(`Marked familiar. We’ll revisit ${title}`)).toBeVisible();
+  await expect(page.locator("#practiceV2ReadyTitle")).not.toHaveText(title);
+  const state = await readState(page);
+  expect(state.problems.map((problem) => problem.title)).toEqual([title]);
+  expect(state.sessions).toHaveLength(0);
 });
