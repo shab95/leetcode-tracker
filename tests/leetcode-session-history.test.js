@@ -553,3 +553,64 @@ test("removing imported history persists an empty list and a stale tab cannot re
   const backups = db.prepare("SELECT state_json FROM state_backups").all();
   assert.ok(backups.some((row) => JSON.parse(row.state_json).leetcodeImportHistory?.length === 1));
 });
+
+// Date-only Progress rows, read in whichever time zone the browser was in.
+const scanOf = (total, rows, hour, complete = rows.length === total) => history.fromDetails(
+  { ...problem, reportedSubmissions: total, lastSubmitted: `2026-12-${rows.map(([day]) => day).sort().at(-1)}` },
+  rows.map(([day, result, id]) => ({ date: `2026-12-${day}`, ...(result ? { result } : { accepted: null }),
+    ...(id ? { id, at: `2026-12-${day}T12:00:00Z` } : {}) })),
+  { complete, capturedAt: `2026-12-20T${String(hour).padStart(2, "0")}:00:00Z` });
+const rowsOf = (entries) => entries[0].submissions.map((row) => [row.date.slice(8), row.result || row.accepted, row.id].filter((v) => v !== undefined).join(" ")).sort();
+
+test("alternating time zones never adds copies of date-only rows", () => {
+  for (const total of [3, 5]) {
+    const here = [["09", "Wrong Answer"], ["10", "Wrong Answer"], ["11", "Accepted"]];
+    const there = [["10", "Wrong Answer"], ["11", "Wrong Answer"], ["12", "Accepted"]];
+    let saved = history.mergeEntries([], [scanOf(total, here, 1)]);
+    for (let hour = 2; hour < 8; hour++) {
+      saved = history.mergeEntries(saved, [scanOf(total, hour % 2 ? here : there, hour)]);
+      assert.equal(saved[0].submissions.length, 3);
+      assert.deepEqual(history.mergeEntries(saved, [scanOf(total, hour % 2 ? here : there, hour)]), saved);
+    }
+    // A partial read keeps the saved dates, including the last-submitted date.
+    if (total === 5) {
+      assert.deepEqual(rowsOf(saved), rowsOf(history.mergeEntries([], [scanOf(total, here, 1)])));
+      assert.equal(saved[0].lastSubmitted, "2026-12-11");
+    }
+  }
+});
+
+test("genuine same-day and adjacent-day submissions are not collapsed", () => {
+  const rows = [["09", "Wrong Answer"], ["09", "Wrong Answer"], ["10", "Wrong Answer"], ["11", "Wrong Answer"]];
+  const once = history.mergeEntries([], [scanOf(4, rows, 1)]);
+  assert.equal(once[0].submissions.length, 4);
+  assert.equal(history.mergeEntries(once, [scanOf(4, rows, 2)])[0].submissions.length, 4);
+  // A grown total leaves room for both rows, two days apart or on the same verdict.
+  const [merged] = history.mergeEntries([scanOf(2, [["09", "Wrong Answer"]], 1)], [scanOf(3, [["10", "Wrong Answer"]], 2)]);
+  assert.equal(merged.submissions.length, 2);
+  assert.equal(history.mergeEntries([scanOf(3, [["09", "Wrong Answer"]], 1)],
+    [scanOf(3, [["11", "Wrong Answer"]], 2)])[0].submissions.length, 2);
+  // Without a reported total nothing shows the rows are copies, so both stay.
+  assert.equal(history.mergeEntries([scanOf(0, [["09", "Wrong Answer"]], 1)],
+    [scanOf(0, [["10", "Wrong Answer"]], 2)])[0].submissions.length, 2);
+});
+
+test("a new submission after shifted dates is kept", () => {
+  const old = scanOf(2, [["09", "Wrong Answer"], ["10", "Wrong Answer"]], 1);
+  const next = scanOf(3, [["10", "Wrong Answer"], ["11", "Wrong Answer"], ["15", "Accepted"]], 2);
+  const [saved] = history.mergeEntries([old], [next]);
+  assert.equal(saved.submissions.length, 3);
+  assert.equal(saved.lastSubmitted, "2026-12-15");
+  assert.equal(saved.everAccepted, true);
+});
+
+test("rows with missing IDs or verdicts fold into their copies without losing IDs or acceptances", () => {
+  const known = scanOf(3, [["09", "Wrong Answer", "1"], ["10", null, "2"], ["10", "Accepted"]], 1);
+  const next = scanOf(3, [["10", "Wrong Answer"], ["11", "Accepted"], ["11", null]], 2);
+  const [saved] = history.mergeEntries([known], [next]);
+  assert.equal(saved.submissions.length, 3);
+  assert.deepEqual(saved.submissions.map((row) => row.id).filter(Boolean).sort(), ["1", "2"]);
+  assert.equal(saved.submissions.filter((row) => row.accepted).length, 1);
+  const [verdict] = history.mergeEntries([scanOf(2, [["09", null]], 1)], [scanOf(2, [["10", "Accepted"]], 2)]);
+  assert.deepEqual(rowsOf([verdict]), ["09 Accepted"]);
+});

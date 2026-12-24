@@ -233,7 +233,7 @@
 
   // Matching IDs are one event, even if two scans use different local dates.
   // Resolve them before comparing the anonymous Progress counts by day.
-  function reconcileRows(older, newer, complete) {
+  function reconcileRows(older, newer, complete, totals) {
     const known = new Map();
     for (const row of [...older, ...newer]) {
       if (!row.id) continue;
@@ -245,14 +245,91 @@
       }
     }
     const resolve = (row) => row.id ? known.get(row.id) : row;
-    if (complete) return attachIds(newer.map(resolve), known.values());
+    // A complete list replaces the older date-only rows; only saved IDs are carried into it.
+    if (complete) return mergeShifted(older.filter((row) => row.id).map(resolve), newer.map(resolve), totals);
     if (older.every((row) => row.id) && newer.every((row) => row.id)) {
       return [...known.values()].sort(compareSubmissions);
     }
-    return mergeSubmissions(older.map(resolve), newer.map(resolve));
+    const [first, second] = [older.map(resolve), newer.map(resolve)];
+    // Without a reported total there's no telling a shifted copy from another submission.
+    return totals.some(Boolean) ? mergeShifted(first, second, totals) : mergeSubmissions(first, second);
   }
 
   const dayMs = 86400000;
+  const sameVerdict = (a, b) => a.accepted === null || b.accepted === null ||
+    (a.accepted === b.accepted && (!a.result || !b.result || a.result === b.result));
+
+  // One-to-one pairs of rows from two scans that can be the same submission, closest dates first.
+  // Rows of one scan never pair with each other, and two different IDs never pair.
+  // Nearer days are preferred, unless shifting a whole run of days finds more pairs.
+  function pairRows(older, newer, gap) {
+    const closest = matchRows(older, newer, [0, 1, 2].slice(0, gap + 1));
+    const shifted = matchRows(older, newer, [gap]);
+    return (shifted.length > closest.length ? shifted : closest).sort((a, b) => a.gap - b.gap);
+  }
+
+  function matchRows(older, newer, passes) {
+    const byId = new Map(older.filter((row) => row.id).map((row) => [row.id, row]));
+    const open = new Map();
+    for (const row of [...older].reverse()) {
+      const day = Date.parse(row.date) / dayMs;
+      open.has(day) ? open.get(day).push(row) : open.set(day, [row]);
+    }
+    const pairs = [];
+    let rest = [];
+    for (const row of newer) {
+      const match = row.id && byId.get(row.id);
+      if (!match) { rest.push(row); continue; }
+      const list = open.get(Date.parse(match.date) / dayMs);
+      list.splice(list.indexOf(match), 1);
+      pairs.push({ old: match, row, gap: 0 });
+    }
+    // Oldest first finds the most pairs, so a run of consecutive days can all shift together.
+    // Rows without a verdict match anything, so they choose last.
+    rest.sort((a, b) => Number(a.accepted === null) - Number(b.accepted === null) || a.date.localeCompare(b.date));
+    for (const gap of passes) {
+      rest = rest.filter((row) => {
+        const day = Date.parse(row.date) / dayMs;
+        for (let other = day - gap; other <= day + gap; other++) {
+          const list = open.get(other) || [];
+          const fits = (old) => !(old.id && row.id) && sameVerdict(old, row);
+          let index = list.findLastIndex((old) => fits(old) && old.result === row.result);
+          if (index < 0) index = list.findLastIndex(fits);
+          if (index < 0) continue;
+          pairs.push({ old: list.splice(index, 1)[0], row, gap: Math.abs(other - day) });
+          return false;
+        }
+        return true;
+      });
+    }
+    return pairs;
+  }
+
+  // Merge two partial lists when a date-only row can show a different day in each
+  // (another time zone, or "2 days ago" rounding: up to 2 days apart).
+  // Rows beyond the largest reported total must be copies. With an unchanged total nothing
+  // new was submitted, so a match one day apart is a copy too.
+  function mergeShifted(older, newer, totals) {
+    const excess = older.length + newer.length - Math.max(...totals);
+    const likely = pairRows(older, newer, totals[0] === totals[1] ? 1 : 0);
+    const proven = pairRows(older, newer, 2).slice(0, Math.max(0, excess));
+    const pairs = proven.length > likely.length ? proven : likely;
+    const dropped = new Set();
+    const kept = new Map();
+    for (const { old, row } of pairs) {
+      // Keep the identified row, otherwise the older one so its date stays put.
+      const [keep, copy] = row.id && !old.id ? [row, old] : [old, row];
+      const verdict = keep.accepted === null || (!keep.result && copy.result) ? copy : keep;
+      kept.set(keep, { ...keep, accepted: verdict.accepted, ...(verdict.result ? { result: verdict.result } : {}) });
+      dropped.add(copy);
+    }
+    // The same object can sit in both lists, so go by position: each pair removes one of the two.
+    return [...older, ...newer].filter((row) => !dropped.delete(row)).map((row) => {
+      const merged = kept.get(row);
+      kept.delete(row);
+      return merged || row;
+    }).sort(compareSubmissions);
+  }
 
   // Index exact submissions by every date and verdict a date-only copy could show.
   // Progress can be read in any time zone (UTC-12 through UTC+14), and "2 days ago"
@@ -348,7 +425,8 @@
         // Don't let it replace a larger set of anonymous rows from an earlier scan.
         const completeRows = newer.coverage === "complete" && newer.submissions.length > 0 &&
           newer.submissions.length >= older.submissions.length;
-        const combined = reconcileRows(older.submissions, newer.submissions, completeRows);
+        const combined = reconcileRows(older.submissions, newer.submissions, completeRows,
+          [older.reportedSubmissions, newer.reportedSubmissions]);
         // An exact scan replaces the date-only rows, but they may hold a verdict it's missing.
         const replaced = completeRows && isExact(newer) ? new Set(older.submissions.filter((row) => !row.id)) : new Set();
         const submissions = removeCopies([...combined, ...replaced], older, newer).filter((row) => !replaced.has(row));
@@ -358,13 +436,17 @@
         const allExact = submissions.length > 0 && submissions.every((row) => row.at);
         // Saved dates can come from different time zones, so the exact time decides which came last.
         const latestRow = allExact ? submissions.reduce((last, row) => row.at > last.at ? row : last) : submissions[0];
+        // The rescan's latest date may belong to a copy that was folded into a row on another day.
+        const shifted = !completeRows && newer.submissions.some((row) => row.date === newer.lastSubmitted) &&
+          !submissions.some((row) => row.date === newer.lastSubmitted);
         const lastSubmitted = corrected || (allExact && isExact(newer)) ? submissions[0].date
-          : [older.lastSubmitted, newer.lastSubmitted].sort().at(-1);
+          : [older.lastSubmitted, shifted ? submissions[0].date : newer.lastSubmitted].sort().at(-1);
         // A submission that couldn't be read may be the latest one. Don't guess its result.
         const allRead = submissions.length >= Math.max(older.reportedSubmissions, newer.reportedSubmissions);
         const lastAccepted = allRead && latestRow?.at && (allExact || (latestRow.date === lastSubmitted &&
           submissions.every((row) => row.date !== lastSubmitted || row.at)))
-          ? latestRow.accepted : lastSubmitted === newer.lastSubmitted ? newer.lastAccepted : older.lastAccepted;
+          ? latestRow.accepted : lastSubmitted === newer.lastSubmitted ? newer.lastAccepted
+            : shifted ? newer.lastAccepted ?? older.lastAccepted : older.lastAccepted;
         const activity = completeRows ? [] : mergeDays(older.activity, newer.activity);
         const olderDetailsStillComplete = older.coverage === "complete" && newer.coverage === "summary" &&
           newer.reportedSubmissions === older.reportedSubmissions &&
