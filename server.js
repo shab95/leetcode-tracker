@@ -77,8 +77,8 @@ const FEATURES = Object.freeze({
   recommendationV22Shadow: readFeatureFlag("FEATURE_RECOMMENDATION_V22_SHADOW"),
   recommendationV3: readFeatureFlag("FEATURE_RECOMMENDATION_V3", true),
   recommendationV4: readFeatureFlag("FEATURE_RECOMMENDATION_V4"),
-  // New problems outside the study lists need a review record. Production keeps offering any of them.
-  reviewedOutsidePicks: IS_QA || readFeatureFlag("FEATURE_REVIEWED_OUTSIDE_PICKS"),
+  // When on, new problems outside the study lists need a review record. Off by default, in QA too, so QA picks match production.
+  reviewedOutsidePicks: readFeatureFlag("FEATURE_REVIEWED_OUTSIDE_PICKS"),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),

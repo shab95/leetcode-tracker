@@ -32,7 +32,7 @@ Set `FEATURE_LEETCODE_IMPORT` to false. Picks go back to grades only, the import
 
 ## QA and production differences
 
-`reviewedOutsidePicks` is on in QA and off in production. With it on, new problems outside the study lists need a record in `data/catalog-review.js`. With it off, production offers the same outside problems it does today. It is visible in `/api/env`.
+`reviewedOutsidePicks` is off by default, in QA as in production. With it on, new problems outside the study lists need a record in `data/catalog-review.js`. With it off, production offers the same outside problems it does today. It is visible in `/api/env`.
 
 ## Known limits
 
