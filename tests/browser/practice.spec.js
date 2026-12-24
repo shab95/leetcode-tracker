@@ -329,7 +329,7 @@ test("passive time and the same rep survive grading reload, completion reload an
   await page.getByRole("button", { name: "Undo this rep" }).click();
   await expect(page.locator("#practiceV2AttemptTitle")).toHaveText("Contains Duplicate");
   await expect(page.locator(efficiency)).toHaveValue("expected");
-  expect(recordedAttempts(await readState(request, qaOrigin))).toHaveLength(0);
+  await expect.poll(async () => recordedAttempts(await readState(request, qaOrigin))).toHaveLength(0);
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
     attemptId: first.attemptId, attemptDurationSeconds: 360,
