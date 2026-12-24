@@ -533,3 +533,23 @@ test("repeating a partial Progress scan from another time zone never adds a copy
   const more = history.fromDetails({ ...problem, reportedSubmissions: 4 }, [{ date: "2026-12-19", result: "Accepted" }], { capturedAt: "2026-12-20T02:00:00Z" });
   assert.equal(history.mergeEntries([exact], [more])[0].submissions.length, 4);
 });
+
+test("removing imported history persists an empty list and a stale tab cannot restore it", (t) => {
+  const db = createImportTestDatabase();
+  t.after(() => db.close());
+  const catalog = loadStudyCatalog();
+  const hydrate = () => DbStore.hydrateUserState(db, 1, { catalog });
+  const entry = history.fromDetails(problem, [{ date: "2026-12-01", accepted: true }], { capturedAt });
+  assert.equal(DbStore.saveUserState(db, 1, { ...createEmptyState(), leetcodeImportHistory: [entry] }, { catalog }).status, 200);
+  const stale = hydrate();
+  assert.equal(DbStore.saveUserState(db, 1, { ...stale, leetcodeImportHistory: [] }, { catalog }).status, 200);
+  assert.deepEqual(hydrate().leetcodeImportHistory, []);
+  assert.equal(DbStore.saveUserState(db, 1, stale, { catalog }).status, 409);
+  assert.deepEqual(hydrate().leetcodeImportHistory, []);
+  // A later unrelated save round-trips the empty list.
+  assert.equal(DbStore.saveUserState(db, 1, hydrate(), { catalog }).status, 200);
+  assert.deepEqual(hydrate().leetcodeImportHistory, []);
+  // The rolling backup still holds what was removed.
+  const backups = db.prepare("SELECT state_json FROM state_backups").all();
+  assert.ok(backups.some((row) => JSON.parse(row.state_json).leetcodeImportHistory?.length === 1));
+});

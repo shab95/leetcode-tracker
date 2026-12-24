@@ -1666,7 +1666,17 @@
           <div class="leetcode-import-preview" id="leetcodeImportPreview"></div>
         </div>
 
-        <div class="modal-actions">
+        <div class="leetcode-import-remove-confirm" id="leetcodeImportRemoveConfirm" role="group" aria-labelledby="leetcodeImportRemoveTitle" aria-describedby="leetcodeImportRemoveText" hidden>
+          <strong id="leetcodeImportRemoveTitle">Remove imported history?</strong>
+          <p id="leetcodeImportRemoveText"></p>
+          <div>
+            <button class="ghost-btn" id="keepLeetcodeHistoryBtn" type="button">Keep it</button>
+            <button class="ghost-btn leetcode-import-remove" id="confirmRemoveLeetcodeHistoryBtn" type="button">Remove history</button>
+          </div>
+        </div>
+
+        <div class="modal-actions" id="leetcodeImportActions">
+          <button class="text-btn leetcode-import-remove" id="removeLeetcodeHistoryBtn" type="button" hidden>Remove imported history</button>
           <button class="ghost-btn" id="cancelLeetcodeImportBtn" type="button">Cancel</button>
           <button class="primary-btn" id="applyLeetcodeImportBtn" type="button">Save import</button>
           <a class="ghost-btn" id="leetcodeImportLibraryLink" href="/library" hidden>Open Library</a>

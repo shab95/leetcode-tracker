@@ -9,7 +9,7 @@ module.exports = [
       {
         area: "Settings",
         title: "Import your LeetCode history",
-        description: "Scan your submissions with our Chrome extension, check the preview and save. Scan again anytime and we’ll add only what’s new.",
+        description: "Scan your submissions with our Chrome extension, check the preview and save. Scan again anytime and we’ll add only what’s new. You can remove it from View saved history, and your grades stay.",
       },
       {
         area: "Practice",

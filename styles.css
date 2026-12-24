@@ -2192,6 +2192,37 @@ h3 {
   line-height: 1.4;
 }
 
+#leetcodeImportDialog .leetcode-import-remove {
+  color: var(--danger);
+}
+
+#removeLeetcodeHistoryBtn {
+  margin-right: auto;
+}
+
+#confirmRemoveLeetcodeHistoryBtn {
+  border-color: var(--danger);
+}
+
+.leetcode-import-remove-confirm {
+  flex: none;
+  padding: 14px clamp(14px, 3vw, 26px);
+  border-top: 1px solid var(--workspace-line);
+}
+
+.leetcode-import-remove-confirm p {
+  margin: 4px 0 12px;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.leetcode-import-remove-confirm div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 #applyLeetcodeImportBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
