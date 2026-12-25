@@ -1,6 +1,19 @@
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-memory-checks",
+    label: "See if old solves stuck",
+    feature: "memoryChecks",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Practice",
+        title: "Old LeetCode solves can come back",
+        description: "At most 1 in 10 reps, Practice brings back a problem you solved on LeetCode at least 60 days ago and never graded here. Solve it cleanly and it returns in four months. Miss it and you’ll get a redo.",
+      },
+    ],
+  },
+  {
     id: "2026-12-leetcode-import",
     label: "Bring your LeetCode history",
     feature: "leetcodeImport",

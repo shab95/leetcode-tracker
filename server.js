@@ -79,6 +79,9 @@ const FEATURES = Object.freeze({
   recommendationV4: readFeatureFlag("FEATURE_RECOMMENDATION_V4"),
   // When on, new problems outside the study lists need a review record. Off by default, in QA too, so QA picks match production.
   reviewedOutsidePicks: readFeatureFlag("FEATURE_REVIEWED_OUTSIDE_PICKS"),
+  // Brings back old imported solves that were never graded, at most 1 in 10 reps. Needs the import and v4.
+  memoryChecks: IS_HOSTED && readFeatureFlag("FEATURE_LEETCODE_IMPORT") && readFeatureFlag("FEATURE_RECOMMENDATION_V4") &&
+    readFeatureFlag("FEATURE_MEMORY_CHECKS"),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),

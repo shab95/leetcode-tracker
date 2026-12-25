@@ -45,6 +45,7 @@ const DEFAULT_FEATURES = {
   recommendationV3: true,
   recommendationV4: false,
   reviewedOutsidePicks: false,
+  memoryChecks: false,
   practiceFocus: true,
   listProgress: true,
   recoveryLane: false,
@@ -4567,6 +4568,7 @@ function restorePrivatePracticeV2Recommendation(publicRecommendation, runtime = 
   const input = {
     state: practiceRecommendationState(),
     useImportExposure: useImportExposure(),
+    memoryChecks: isFeatureEnabled("memoryChecks"),
     catalog: practiceV2Catalog(),
     openOutsidePicks: !isFeatureEnabled("reviewedOutsidePicks"),
     studyListScope: startScope || practiceScopeValue(),
@@ -4799,6 +4801,7 @@ function getPracticeV2Recommendation({
   const input = {
     state: practiceRecommendationState(importHistory),
     useImportExposure: useImportExposure(),
+    memoryChecks: isFeatureEnabled("memoryChecks"),
     openOutsidePicks: !isFeatureEnabled("reviewedOutsidePicks"),
     catalog: practiceV2Catalog(),
     studyListScope: practiceScopeValue(),
@@ -9667,6 +9670,7 @@ function practiceTaskTypeLabel(value) {
     learn: "Coverage rep",
     repair: "Repair rep",
     retention: "Exact-title recall",
+    "memory-check": "Memory check",
     transfer: "Transfer rep",
     mixed: "Mixed rep",
     mock: "Mock rep",

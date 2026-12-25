@@ -9,9 +9,14 @@ What imported LeetCode history may and may not do. It applies wherever `FEATURE_
 3. **Repeat avoidance.** The engine chooses the topic and difficulty first. Within those, unsolved titles come before accepted ones. If everything at that level is accepted, the pick is a repeat and the card says when LeetCode accepted it. One exception: after a miss that calls for a related problem, one using the same technique comes first even if it is accepted, unless it was tried on LeetCode in the last week.
 4. **Outside the study list.** When every new study-list problem at one level of a topic is accepted, Easy and Medium problems outside the lists join that level, so unsolved ones can be picked. A level with an unsolved study-list problem left gets none. Accepted outside problems do not use up the pool of 12 per topic and difficulty. Fixed study-list scopes and the reviewed-only switch below still apply.
 
+5. **Memory checks**, with `FEATURE_MEMORY_CHECKS` on (off by default). At most 1 in 10 reps goes to a problem accepted on LeetCode, never graded here and untouched for 60 days. Only Mediums and Easy drills qualify.
+   - A check takes a review's turn: it always follows a new problem. A due miss goes first unless the check has waited 20 reps. Checks pause while 10 misses are due or 10 check-ins are two weeks late.
+   - The oldest solve comes first, one topic at a time. Two clean checks in a row rest the topic.
+   - The redo is graded like any rep. A clean one returns in 4 months; a miss follows the normal redo rules. While a skipped check stays skipped, no other check appears.
+
 ## What an import never does
 
-- Create, change or remove a graded attempt, session, goal or review date.
+- Create, change or remove a graded attempt, session, goal or review date. A memory check does so only once the user grades the redo.
 - Count toward mastery, topic stability or progress.
 - Unlock a Hard or make one the pick.
 - Replace a started rep, a pinned pick or a queue the user has already worked through.

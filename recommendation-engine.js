@@ -46,6 +46,11 @@
     minEasies: 2, // every available Easy accepted, when the topic has at least this many
     justTriedDays: 7,
   });
+  // Memory checks: an old LeetCode solve that was never graded here comes back to see if it stuck.
+  const V4_MEMORY_CHECK = "memory-check"; // saved as the attempt's taskType
+  const V4_MEMORY_CHECK_EVERY = 10; // at most one in this many reps
+  const V4_MEMORY_CHECK_MIN_AGE_DAYS = 60; // the same gap as the first check-in after a clean solve
+  const V4_MEMORY_CHECK_TOPIC_REST = 2; // this many clean checks in a row and the topic's other solves rest
   const V4_STUBBORN_MISSES = 2;
   const V4_STUBBORN_SPACING_DAYS = 7;
   const V4_DEEP_REDO_DAYS = 21; // a missed approach, trick or time: the original returns about 3 weeks later
@@ -469,6 +474,7 @@
   function publicV22Reason(taskType) {
     if (taskType === "repair") return "Your last attempt left this one open. Try it again from scratch.";
     if (taskType === "retention") return "Time for a fresh check. See what you can reconstruct today.";
+    if (taskType === V4_MEMORY_CHECK) return "You solved this on LeetCode a while ago. Try it again without help to see if it stuck.";
     return "You haven’t logged a graded attempt on this problem yet.";
   }
 
@@ -1589,6 +1595,10 @@
     return attempt?.grade === "green" && attempt.solutionQuality === "brute-force";
   }
 
+  function v4IsMemoryCheck(attempt) {
+    return attempt?.taskType === V4_MEMORY_CHECK;
+  }
+
   function v4IsCleanSolve(attempt) {
     return qualifiesAsIndependent(attempt) && !v4IsBruteForce(attempt);
   }
@@ -1612,8 +1622,9 @@
     for (const attempt of chronological) {
       if (!attempt.skillId || dateDiffDays(attempt.date, today) < 0) continue;
       const topic = topics.get(attempt.skillId) || { stage: 0, freshCount: 0, lastActivity: "" };
+      const memoryCheck = v4IsMemoryCheck(attempt);
       if (attempt.practiceKind === "first") {
-        topic.freshCount += 1;
+        if (!memoryCheck) topic.freshCount += 1;
         topic.stage = v4IsCleanSolve(attempt)
           ? Math.min(V4_TOPIC_INTERVALS.length - 1, topic.stage + 1)
           : Math.max(0, topic.stage - 1);
@@ -1626,7 +1637,7 @@
       const route = v4MissRoute(attempt);
       if (route === "sibling" || route === "time") {
         topic.pendingMiss = { route, date: attempt.date, difficulty: attempt.difficulty, titleKey: attempt.titleKey };
-      } else if (attempt.practiceKind === "first" ||
+      } else if ((attempt.practiceKind === "first" && !memoryCheck) ||
         (topic.pendingMiss && attempt.titleKey === topic.pendingMiss.titleKey && v4IsCleanSolve(attempt))) {
         // Cleared by a new problem in the topic, or by solving the missed problem itself cleanly.
         topic.pendingMiss = null;
@@ -1709,7 +1720,8 @@
       }
       if (phase === "none") {
         phase = "ladder";
-        rung = 0;
+        // An old solve that still holds up has already lasted longer than the first gap.
+        rung = v4IsMemoryCheck(attempt) ? 1 : 0;
         lastClean = attempt.date;
       } else if (phase === "ladder") {
         // A check done well before it was due keeps the current gap instead of moving up.
@@ -1980,6 +1992,7 @@
     // Count every rep. recentAttempts leaves out problems outside the study list, which would
     // freeze the balance between reviews and new problems for anyone practicing them.
     return evidence.allAttemptsGlobal.slice(0, count).map((attempt) => {
+      if (v4IsMemoryCheck(attempt)) return "memory";
       if (attempt.practiceKind === "first") return "fresh";
       return attempt.practiceKind === "recall"
         ? "drill"
@@ -2114,7 +2127,7 @@
         : count.easies >= V4_IMPORT_POLICY.minEasies && count.acceptedEasies === count.easies ? "easies-accepted" : "";
       if (rule) mediumStart.set(skill, rule);
     }
-    return { repeatRank, mediumStart };
+    return { repeatRank, mediumStart, profiles, acceptedDates };
   }
 
   function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure) {
@@ -2217,6 +2230,72 @@
     if (candidate && repeatRank(candidate) >= 2) importReasons.push("import-accepted-repeat");
     else if (candidate && candidate !== ordered[0] && repeatRank(ordered[0]) >= 2) importReasons.push("import-accepted-avoided");
     return { candidate, reason, matchedPattern: matches.length > 0, importReasons };
+  }
+
+  // The next old LeetCode solve to check, or null. Oldest first, one topic at a time. Only the redo
+  // creates a grade; the import itself still never does. A check takes a review's turn, so new
+  // problems keep their share.
+  function pickV4MemoryCheck({ input, exposure, evidence, catalog, candidates, selection, excluded, pinnedSlug, toCandidate, today }) {
+    const reps = evidence.allAttemptsGlobal; // newest first
+    const lastCheck = reps.findIndex(v4IsMemoryCheck);
+    const sinceCheck = lastCheck < 0 ? reps.length : lastCheck;
+    if (sinceCheck < V4_MEMORY_CHECK_EVERY - 1 || v4LastRepKinds(evidence, 1)[0] !== "fresh") return null;
+
+    const { profiles, acceptedDates } = exposure;
+    const waiting = catalog.filter((plan) => {
+      const slug = candidateSlug(plan);
+      const profile = profiles[slug];
+      if (profile?.status !== "external" || !acceptedDates[slug]) return false;
+      if (dateDiffDays(profile.lastDate, today) < V4_MEMORY_CHECK_MIN_AGE_DAYS) return false;
+      const difficulty = normalizeDifficulty(plan.difficulty);
+      const kind = problemKindFor({ slug });
+      return (difficulty === "Medium" && kind !== "basic") || (difficulty === "Easy" && kind === "drill");
+    });
+    if (!waiting.length) return null;
+    if (pinnedSlug) {
+      // Keep a check that is already on screen or started, so its grade is still saved as one.
+      const plan = waiting.find((item) => candidateSlug(item) === pinnedSlug);
+      return plan ? toCandidate(plan) : null;
+    }
+    // Asking for something else, or skipping a check, shouldn't bring up another old problem.
+    if (input.tooEasyProblemId || input.rotateAwayFromProblemId || input.afterConsecutiveRepairSkips) return null;
+    if (waiting.some((plan) => excluded.has(candidateSlug(plan)))) return null;
+    if (selection.reason === "return-after-break-drill") return null;
+
+    const isMiss = (item) => ["repair", "stubborn", "drill"].includes(item?.v4Lane);
+    if (isMiss(selection.candidate) && sinceCheck < 2 * V4_MEMORY_CHECK_EVERY - 1) return null;
+    // Behind on reviews: the same limits that allow two reviews in a row.
+    if (candidates.filter(isMiss).length >= V4_CHECK_BACKLOG_LIMIT) return null;
+    if (candidates.filter((item) => item.v4Lane === "long" &&
+      Number(item.daysOverdue) >= V4_LATE_CHECK_IN_DAYS).length >= V4_CHECK_BACKLOG_LIMIT) return null;
+
+    const topicChecks = new Map(); // skill id -> { last, results }, newest first
+    reps.forEach((attempt, index) => {
+      if (!v4IsMemoryCheck(attempt)) return;
+      const topic = topicChecks.get(attempt.skillId) || { last: index, results: [] };
+      topic.results.push(v4IsCleanSolve(attempt));
+      topicChecks.set(attempt.skillId, topic);
+    });
+    const rests = (skillId) => {
+      const latest = (topicChecks.get(skillId)?.results || []).slice(0, V4_MEMORY_CHECK_TOPIC_REST);
+      return latest.length === V4_MEMORY_CHECK_TOPIC_REST && latest.every(Boolean);
+    };
+    const lastChecked = (skillId) => topicChecks.get(skillId)?.last ?? Infinity;
+    const lastDate = (plan) => profiles[candidateSlug(plan)].lastDate;
+    const queue = waiting
+      .map((plan) => ({ plan, skillId: skillIdFor(plan.topic) }))
+      .filter((item) => !rests(item.skillId))
+      .sort((a, b) => {
+        const gapA = lastChecked(a.skillId);
+        const gapB = lastChecked(b.skillId);
+        if (gapA !== gapB) return gapA > gapB ? -1 : 1;
+        return lastDate(a.plan).localeCompare(lastDate(b.plan)) || candidateSlug(a.plan).localeCompare(candidateSlug(b.plan));
+      });
+    for (const { plan } of queue) {
+      const candidate = toCandidate(plan);
+      if (candidate) return candidate;
+    }
+    return null;
   }
 
   // A quick redo after a code bug (due 1-3 days after the miss) goes first; it only comes from a
@@ -2517,7 +2596,26 @@
       if (alternatives.length) pool = alternatives;
     }
     const exposure = pinnedWinner ? null : imported;
-    const selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure);
+    let selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure);
+    if (input.memoryChecks === true && imported) {
+      // Outside problems follow the same permission and Premium rules as any new pick.
+      const allowed = [...core, ...offered].filter((plan) => hasPremium || !plan.premium);
+      const toCandidate = (plan) => {
+        const slug = candidateSlug(plan);
+        const base = allCandidates.find((item) => item.slug === slug) || buildCandidates([], [plan], studyListScope)[0];
+        if (!base) return null;
+        const checked = considered.find((item) => item.slug === slug) || classifyV4Candidate(classifyV3Candidate(base, {
+          evidence, today, now, includeFamiliarDeferred, catalog,
+        }), topics, today, { launchDate, spreadDays, now });
+        if (!checked.eligible || checked.v4Lane !== "fresh") return null;
+        return { ...checked, taskType: V4_MEMORY_CHECK, lane: "retention", v4Lane: "memory" };
+      };
+      const check = pickV4MemoryCheck({
+        input, exposure: imported, evidence, catalog: allowed, candidates, selection, excluded, toCandidate, today,
+        pinnedSlug: pinnedProblemId ? pinnedWinner?.slug || pinnedSlug || pinnedProblemId : "",
+      });
+      if (check) selection = { candidate: check, reason: "memory-check-oldest" };
+    }
     const winner = selection.candidate;
 
     if (!winner) {
@@ -3120,6 +3218,7 @@
     if (taskType === "retention") return "Exact-title recall is ready to check.";
     if (taskType === "repair") return "A fresh result will update the plan.";
     if (taskType === "learn") return "This area needs a first current attempt.";
+    if (taskType === V4_MEMORY_CHECK) return "An old LeetCode solve is ready to check.";
     return "Independent evidence is missing or stale.";
   }
 
@@ -3131,6 +3230,7 @@
     if (candidate.taskType === "repair") return `Recent ${candidate.lastAttempt?.grade || "non-clean"} evidence makes a focused ${skill} follow-up valuable.`;
     if (candidate.taskType === "retention") return `${candidate.title} is ${candidate.daysOverdue} days overdue for exact-title retention.`;
     if (candidate.taskType === "transfer") return `${skill} has independent evidence but still needs a distinct-title transfer result.`;
+    if (candidate.taskType === V4_MEMORY_CHECK) return `${candidate.title} was accepted on LeetCode a while ago and has never been graded here.`;
     if (candidate.taskType === "learn") return `${skill} needs current coverage and this target-list problem is ready next.`;
     return `${skill} needs fresh independent evidence for the current plan.`;
   }
