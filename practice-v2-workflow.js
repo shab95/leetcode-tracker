@@ -30,8 +30,6 @@
   ]);
   const SKIP_REASONS = Object.freeze([...BAD_PICK_REASONS, "mark-familiar"]);
   const ASSISTANCE = Object.freeze(["none", "hint", "solution", "editorial", "ai", "person"]);
-  // Which kind of help stands in for the whole rep in the single `assistance` field, most revealing first.
-  const HELP_BY_STRENGTH = Object.freeze(["solution", "editorial", "ai", "person", "hint"]);
   // Why a red or yellow attempt went wrong. The answer decides what v4 serves next.
   const BLOCKERS = Object.freeze([
     "no-start",
@@ -41,6 +39,20 @@
     "time",
     "other",
   ]);
+  // `mainFirst` decides which of several answers fills the single field. Help: the most revealing kind.
+  // What went wrong: the answer that recommendation-engine.js v4MissRoute() follows up on soonest.
+  const MULTI_CHOICE = Object.freeze({
+    assistance: {
+      options: ASSISTANCE,
+      mainFirst: ["solution", "editorial", "ai", "person", "hint"],
+      listField: "assistanceTypes",
+    },
+    blocker: {
+      options: BLOCKERS,
+      mainFirst: ["implementation", "time", "wrong-approach", "missing-trick", "no-start", "other"],
+      listField: "blockerTypes",
+    },
+  });
   // Answers recorded before December 2026. Still accepted; recommendation-engine.js v4MissRoute() maps them.
   const LEGACY_BLOCKERS = Object.freeze([
     "getting-started",
@@ -468,7 +480,7 @@
       }
       if (!BLOCKERS.includes(blocker) && !LEGACY_BLOCKERS.includes(blocker) && !(historical && blocker === HISTORICAL_UNKNOWN)) {
         errors.blocker = "Choose what went wrong.";
-      } else if (blocker === "other" && !String(drafts.shared.note || "").trim()) {
+      } else if (recordedChoices("blocker", drafts.nonIndependent).includes("other") && !String(drafts.shared.note || "").trim()) {
         errors.note = "Add a few words about what went wrong.";
       }
     }
@@ -507,8 +519,7 @@
         timingStatus: timing.status,
         minutesOverTarget: timing.minutesOverTarget,
         timeBoxRatio: timing.ratio,
-        ...assistanceFields(normalizedGrade === "green" ? ["none"] : recordedAssistance(drafts.nonIndependent)),
-        blocker: normalizedGrade === "green" ? null : drafts.nonIndependent.blocker,
+        ...(normalizedGrade === "green" ? { assistance: "none", blocker: null } : drafts.nonIndependent),
         friction: normalizedGrade === "green" ? drafts.independent.friction || "none" : null,
         note: String(drafts.shared.note || "").trim(),
         complexityStatus: drafts.shared.complexityStatus,
@@ -561,35 +572,38 @@
       },
       independent: { friction: String(value.independent?.friction || "none") },
       nonIndependent: {
-        ...assistanceFields(recordedAssistance(value.nonIndependent)),
-        blocker: String(value.nonIndependent?.blocker || ""),
+        ...multiChoiceFields("assistance", recordedChoices("assistance", value.nonIndependent)),
+        ...multiChoiceFields("blocker", recordedChoices("blocker", value.nonIndependent)),
       },
     };
   }
 
-  // `assistance` always holds one value, so grading rules and older versions keep reading it as before.
-  // `assistanceTypes` is added only when a rep used more than one kind of help.
-  function assistanceFields(values = []) {
+  // A rep can have several kinds of help and several things that went wrong. `assistance` and `blocker` each
+  // hold one value, so scheduling and older versions keep reading them as before. `assistanceTypes` and
+  // `blockerTypes` are added only when more than one was chosen, and list them all.
+  function multiChoiceFields(field, values = []) {
+    const { options, mainFirst, listField } = MULTI_CHOICE[field];
     const chosen = uniqueStrings(values);
-    const help = ASSISTANCE.filter((value) => value !== "none" && chosen.includes(value));
-    if (help.length < 2) return { assistance: help[0] || chosen[0] || "" };
-    return { assistance: HELP_BY_STRENGTH.find((value) => help.includes(value)), assistanceTypes: help };
+    const known = options.filter((value) => mainFirst.includes(value) && chosen.includes(value));
+    if (known.length < 2) return { [field]: known[0] || chosen[0] || "" };
+    return { [field]: mainFirst.find((value) => known.includes(value)), [listField]: known };
   }
 
-  function recordedAssistance(entry) {
-    const assistance = String(entry?.assistance || "");
-    const types = Array.isArray(entry?.assistanceTypes) ? entry.assistanceTypes : [];
-    const fields = assistanceFields(types);
-    if (fields.assistanceTypes && fields.assistance === assistance) return fields.assistanceTypes;
-    return assistance ? [assistance] : [];
+  function recordedChoices(field, entry) {
+    const { listField } = MULTI_CHOICE[field];
+    const main = String(entry?.[field] || "");
+    const fields = multiChoiceFields(field, Array.isArray(entry?.[listField]) ? entry[listField] : []);
+    if (fields[listField] && fields[field] === main) return fields[listField];
+    return main ? [main] : [];
   }
 
-  // "None" and "I don't remember" can't be combined with a kind of help: the latest choice wins.
-  function resolveAssistanceChoice(values = [], changed = "") {
+  // "None" and "I don't remember" can't be combined with other answers: the latest choice wins.
+  function resolveExclusiveChoice(values = [], changed = "") {
     const chosen = uniqueStrings(values);
-    const isHelp = (value) => HELP_BY_STRENGTH.includes(value);
-    if (chosen.includes(changed) && !isHelp(changed)) return [changed];
-    return chosen.some(isHelp) ? chosen.filter(isHelp) : chosen.slice(0, 1);
+    const standsAlone = (value) => value === "none" || value === HISTORICAL_UNKNOWN;
+    if (chosen.includes(changed) && standsAlone(changed)) return [changed];
+    const others = chosen.filter((value) => !standsAlone(value));
+    return others.length ? others : chosen.slice(0, 1);
   }
 
   function normalizeComplexityStatus(shared = {}) {
@@ -665,9 +679,9 @@
   return Object.freeze({
     APPROACH_TIERS,
     ASSISTANCE,
-    assistanceFields,
-    recordedAssistance,
-    resolveAssistanceChoice,
+    multiChoiceFields,
+    recordedChoices,
+    resolveExclusiveChoice,
     BLOCKERS,
     LEGACY_BLOCKERS,
     COMPLEXITY_STATUSES,

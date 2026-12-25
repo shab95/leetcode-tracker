@@ -1,5 +1,5 @@
 // End-to-end v4 flows: drive the real app, move the clock forward, and check what Auto serves.
-const { test, expect, chooseAssistance, emptyState } = require("./qa-fixture");
+const { test, expect, chooseFrom, emptyState } = require("./qa-fixture");
 const { loadStudyCatalog } = require("../../study-catalog.js");
 
 const CATALOG = loadStudyCatalog().catalog;
@@ -35,8 +35,8 @@ async function logRep(page, grade, { blocker = "", assistance = "solution", qual
   await page.locator(`[data-v2-grade="${grade}"]`).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   if (grade !== "green") {
-    await chooseAssistance(page, assistance);
-    await page.locator("#practiceV2Blocker").selectOption(blocker);
+    await chooseFrom(page, "#practiceV2Assistance", assistance);
+    await chooseFrom(page, "#practiceV2Blocker", blocker);
   }
   if (grade !== "red") await page.locator("#practiceV2SolutionQuality").selectOption(quality);
   if (note) await page.locator("#practiceV2Note").fill(note);
@@ -116,9 +116,9 @@ test("Other needs a note, and the note says Required", async ({ page }) => {
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="red"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseAssistance(page, "solution");
+  await chooseFrom(page, "#practiceV2Assistance", "solution");
   await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Optional");
-  await page.locator("#practiceV2Blocker").selectOption("other");
+  await chooseFrom(page, "#practiceV2Blocker", "other");
   await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Required");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2Error")).toContainText("what went wrong");

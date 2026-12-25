@@ -766,7 +766,8 @@ New optional fields on future real review-history entries:
   withinTimeBox: true, // null when time was not tracked
   assistance: "none", // normalized to none for green; with several kinds of help, the most revealing one
   assistanceTypes: ["hint", "ai"], // only when more than one kind of help was used; display only
-  blocker: null, // red/yellow blocker; null for green
+  blocker: null, // red/yellow blocker; null for green; with several, the one reviewed soonest, which sets the date
+  blockerTypes: ["wrong-approach", "implementation"], // only when more than one thing went wrong; display only
   friction: "syntax", // optional green-only observation
   solutionQuality: "suboptimal", // expected, suboptimal, unknown, or not-applicable
   primarySkillIds: ["arrays-hashing"]

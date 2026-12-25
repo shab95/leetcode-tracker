@@ -33,18 +33,13 @@ async function readState(request, qaOrigin) {
   return response.json();
 }
 
-const assistanceNames = {
-  none: "None",
-  hint: "Hint or small nudge",
-  solution: "Viewed a solution",
-  editorial: "Read the editorial",
-  ai: "Asked AI",
-  person: "Asked another person",
-};
-
-async function chooseAssistance(page, ...values) {
-  const group = page.getByRole("group", { name: "Assistance used" });
-  for (const value of values) await group.getByRole("checkbox", { name: assistanceNames[value], exact: true }).check();
+// Ticks answers in a multi-select dropdown, such as #practiceV2Blocker, by their saved values.
+async function chooseFrom(page, id, ...values) {
+  const group = page.locator(id);
+  await group.getByRole("button").click();
+  for (const value of values) await group.locator(`input[value="${value}"]`).check();
+  await page.keyboard.press("Escape");
+  await expect(group.locator(".multi-select-options")).toBeHidden();
 }
 
-module.exports = { expect, test, chooseAssistance, emptyState, readState, fixedTime };
+module.exports = { expect, test, chooseFrom, emptyState, readState, fixedTime };

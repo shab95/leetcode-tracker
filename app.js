@@ -129,7 +129,6 @@ const els = {
   backfillReflection: document.querySelector("#backfillReflection"),
   backfillElapsed: document.querySelector("#backfillElapsed"),
   backfillAssistance: document.querySelector("#backfillAssistance"),
-  backfillBlockerField: document.querySelector("#backfillBlockerField"),
   backfillBlocker: document.querySelector("#backfillBlocker"),
   backfillFrictionField: document.querySelector("#backfillFrictionField"),
   backfillFriction: document.querySelector("#backfillFriction"),
@@ -361,7 +360,6 @@ const els = {
   practiceV2GoalOutcome: document.querySelector("#practiceV2GoalOutcome"),
   practiceV2GoalRevealHint: document.querySelector("#practiceV2GoalRevealHint"),
   practiceV2Assistance: document.querySelector("#practiceV2Assistance"),
-  practiceV2BlockerField: document.querySelector("#practiceV2BlockerField"),
   practiceV2Blocker: document.querySelector("#practiceV2Blocker"),
   practiceV2FrictionField: document.querySelector("#practiceV2FrictionField"),
   practiceV2Friction: document.querySelector("#practiceV2Friction"),
@@ -648,6 +646,8 @@ els.backfillSolutionQuality?.addEventListener("change", () => {
   syncBackfillDraft();
   updateBackfillReflectionFields();
 });
+// Set up first, so later input listeners read the settled choices.
+document.querySelectorAll(".multi-select").forEach(setUpMultiSelect);
 [
   els.backfillDate,
   els.backfillElapsed,
@@ -660,9 +660,8 @@ els.backfillSolutionQuality?.addEventListener("change", () => {
   els.backfillApproachSpace,
   els.backfillNote,
 ].filter(Boolean).forEach((element) => {
-  element.addEventListener("input", (event) => {
+  element.addEventListener("input", () => {
     setBackfillError("");
-    if (element === els.backfillAssistance) resolveAssistanceInputs(element, event.target);
     syncBackfillDraft();
     if (element === els.backfillDate) updateBackfillDateHint();
     if (element === els.backfillBlocker) updateBackfillNoteLabel();
@@ -6082,10 +6081,9 @@ function capturePracticeV2Reflection(event) {
     drafts.shared.elapsedMinutes = rawElapsed;
     drafts.shared.timeTracked = rawElapsed !== "";
   }
-  if (els.practiceV2Assistance?.contains(event?.target)) resolveAssistanceInputs(els.practiceV2Assistance, event.target);
   drafts.nonIndependent = {
-    ...PRACTICE_V2_WORKFLOW.assistanceFields(selectedAssistance(els.practiceV2Assistance)),
-    blocker: els.practiceV2Blocker?.value || "",
+    ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", selectedChoices(els.practiceV2Assistance)),
+    ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", selectedChoices(els.practiceV2Blocker)),
   };
   drafts.independent.friction = els.practiceV2Friction?.value || "none";
   if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
@@ -6120,8 +6118,8 @@ function renderPracticeV2Reflection() {
     els.practiceV2SelectedGrade.textContent = labels[grade] || "";
     els.practiceV2SelectedGrade.dataset.grade = grade;
   }
-  setSelectedAssistance(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedAssistance(drafts.nonIndependent));
-  if (els.practiceV2Blocker) els.practiceV2Blocker.value = drafts.nonIndependent.blocker;
+  setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
+  setSelectedChoices(els.practiceV2Blocker, PRACTICE_V2_WORKFLOW.recordedChoices("blocker", drafts.nonIndependent));
   if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
   if (els.practiceV2SolutionQuality) {
     els.practiceV2SolutionQuality.value = drafts.shared.solutionQuality || "";
@@ -6193,7 +6191,7 @@ function renderPracticeV2Reflection() {
 
   const independent = grade === "green";
   if (els.practiceV2Assistance) els.practiceV2Assistance.hidden = independent;
-  if (els.practiceV2BlockerField) els.practiceV2BlockerField.hidden = independent;
+  if (els.practiceV2Blocker) els.practiceV2Blocker.hidden = independent;
   updatePracticeV2NoteRequirement();
   if (els.practiceV2FrictionField) els.practiceV2FrictionField.hidden = !independent;
   const outcomeGroup = document.getElementById("practiceV2OutcomeGroup");
@@ -6276,8 +6274,8 @@ async function savePracticeV2Rep(event) {
   });
   if (!validation.ok) {
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
-    if (validation.errors.assistance) els.practiceV2Assistance?.querySelector("input")?.focus();
-    else if (validation.errors.blocker) els.practiceV2Blocker?.focus();
+    if (validation.errors.assistance) els.practiceV2Assistance?.querySelector("button")?.focus();
+    else if (validation.errors.blocker) els.practiceV2Blocker?.querySelector("button")?.focus();
     else if (validation.errors.note) els.practiceV2Note?.focus();
     else if (validation.errors.solutionQuality) els.practiceV2SolutionQuality?.focus();
     else if (validation.errors.elapsedMinutes) els.practiceV2Elapsed?.focus();
@@ -7637,6 +7635,7 @@ function getBackfillSessionsForProblem(problem) {
       assistance: entry.assistance || (entry.grade === "green" ? "none" : "unknown"),
       ...(entry.assistanceTypes ? { assistanceTypes: entry.assistanceTypes } : {}),
       blocker: entry.grade === "green" ? null : entry.blocker || "unknown",
+      ...(entry.blockerTypes ? { blockerTypes: entry.blockerTypes } : {}),
       friction: entry.grade === "green" ? entry.friction || "none" : null,
       solutionQuality: entry.solutionQuality || "unknown",
       approachTier: entry.approachTier || "",
@@ -8628,7 +8627,7 @@ function showColdCheckCompletion(problemId) {
 function updatePracticeV2NoteRequirement() {
   const label = document.getElementById("practiceV2NoteRequirement");
   if (!label) return;
-  const needsNote = !els.practiceV2BlockerField?.hidden && els.practiceV2Blocker?.value === "other";
+  const needsNote = !els.practiceV2Blocker?.hidden && selectedChoices(els.practiceV2Blocker).includes("other");
   label.textContent = needsNote ? "Required" : "Optional";
 }
 
@@ -9247,7 +9246,7 @@ function defaultBackfillDraft(problem = null) {
     elapsedMinutes: "",
     timeTracked: false,
     assistance: ["unknown"],
-    blocker: "unknown",
+    blocker: ["unknown"],
     friction: "none",
     solutionQuality: "unknown",
     approachTier: "",
@@ -9267,8 +9266,8 @@ function captureBackfillDraft() {
     grade: els.backfillGrade?.value || "",
     elapsedMinutes: elapsed,
     timeTracked: elapsed !== "",
-    assistance: selectedAssistance(els.backfillAssistance),
-    blocker: els.backfillBlocker?.value || "unknown",
+    assistance: selectedChoices(els.backfillAssistance),
+    blocker: selectedChoices(els.backfillBlocker),
     friction: els.backfillFriction?.value || "none",
     solutionQuality: els.backfillSolutionQuality?.value || "unknown",
     approachTier: backfillDraft?.approachTier || "",
@@ -9371,8 +9370,8 @@ function renderBackfillDialog(problem) {
   }
   els.backfillGrade.value = backfillDraft.grade;
   els.backfillElapsed.value = backfillDraft.elapsedMinutes;
-  setSelectedAssistance(els.backfillAssistance, backfillDraft.assistance);
-  els.backfillBlocker.value = backfillDraft.blocker;
+  setSelectedChoices(els.backfillAssistance, backfillDraft.assistance);
+  setSelectedChoices(els.backfillBlocker, backfillDraft.blocker);
   els.backfillFriction.value = backfillDraft.friction;
   els.backfillSolutionQuality.value = backfillDraft.solutionQuality;
   if (els.backfillApproachTitle) els.backfillApproachTitle.value = backfillDraft.approachTitle || "";
@@ -9387,7 +9386,7 @@ function renderBackfillDialog(problem) {
 
 function updateBackfillNoteLabel() {
   if (!els.backfillNoteLabel) return;
-  const needsNote = ["red", "yellow"].includes(els.backfillGrade?.value) && els.backfillBlocker?.value === "other";
+  const needsNote = ["red", "yellow"].includes(els.backfillGrade?.value) && selectedChoices(els.backfillBlocker).includes("other");
   els.backfillNoteLabel.textContent = needsNote ? "Note (required for Other)" : "Optional note";
 }
 
@@ -9398,7 +9397,7 @@ function updateBackfillReflectionFields() {
   if (els.backfillReflection) els.backfillReflection.hidden = !hasGrade;
   if (els.backfillElapsed) els.backfillElapsed.disabled = false;
   if (els.backfillAssistance) els.backfillAssistance.hidden = !["red", "yellow"].includes(grade);
-  if (els.backfillBlockerField) els.backfillBlockerField.hidden = !["red", "yellow"].includes(grade);
+  if (els.backfillBlocker) els.backfillBlocker.hidden = !["red", "yellow"].includes(grade);
   updateBackfillNoteLabel();
   if (els.backfillFrictionField) els.backfillFrictionField.hidden = grade !== "green";
   if (els.backfillApproachGroup) els.backfillApproachGroup.hidden = !hasWorkingSolution;
@@ -9418,7 +9417,7 @@ function renderAttemptMetadata(entry, problem = null) {
     const context = entry.backfilled
       ? "Manual backfill"
       : practiceTaskTypeLabel(entry.taskType) || (entry.attemptContext === "cold" ? "Assessment" : "Honest rep");
-    const support = entry.grade === "green" ? [frictionLabel(entry.friction)] : assistanceLabels(entry);
+    const support = entry.grade === "green" ? [frictionLabel(entry.friction)] : choiceLabels("assistance", entry);
     const tierLabel = entry.approachTier ? approachTierLabel(entry.approachTier) : "";
     const approachLabel = entry.approachTitle && entry.approachTitle !== tierLabel ? entry.approachTitle : "";
     const goalChip = entry.goalOutcome === "achieved"
@@ -9441,7 +9440,7 @@ function renderAttemptMetadata(entry, problem = null) {
       ...historyFollowUpDetails(entry, problem),
       ...historyPickFeedbackDetails(entry.pickFeedback),
       ...support,
-      entry.grade === "green" ? "" : blockerLabel(entry.blocker),
+      ...(entry.grade === "green" ? [] : choiceLabels("blocker", entry)),
       entry.grade === "red" || tierLabel ? "" : solutionQualityLabel(entry.solutionQuality),
     ].filter(Boolean);
     return details.length
@@ -9452,8 +9451,8 @@ function renderAttemptMetadata(entry, problem = null) {
   const details = [
     entry.durationMinutes ? `${entry.durationMinutes} min` : "",
     attemptResultLabel(entry.result),
-    ...assistanceLabels(entry),
-    blockerLabel(entry.blocker),
+    ...choiceLabels("assistance", entry),
+    ...choiceLabels("blocker", entry),
     Number.isFinite(Number(entry.coldScore)) ? `Cold score ${entry.coldScore}/4` : "",
   ].filter(Boolean);
   if (details.length === 0) return `<div class="history-attempt-meta"><span>Cold check</span></div>`;
@@ -9531,26 +9530,92 @@ function assistanceLabel(value) {
   })[value] || "";
 }
 
-function assistanceLabels(entry) {
-  const recorded = PRACTICE_V2_WORKFLOW?.recordedAssistance(entry) || [entry?.assistance];
-  return recorded.map(assistanceLabel).filter(Boolean);
+function choiceLabels(field, entry) {
+  const recorded = PRACTICE_V2_WORKFLOW?.recordedChoices(field, entry) || [entry?.[field]];
+  return recorded.map(field === "assistance" ? assistanceLabel : blockerLabel).filter(Boolean);
 }
 
-function selectedAssistance(group) {
+function selectedChoices(group) {
   return [...(group?.querySelectorAll("input:checked") || [])].map((input) => input.value);
 }
 
-function setSelectedAssistance(group, values) {
-  group?.querySelectorAll("input").forEach((input) => {
+function setSelectedChoices(group, values) {
+  if (!group) return;
+  const labels = [];
+  for (const input of group.querySelectorAll("input")) {
     input.checked = values.includes(input.value);
-  });
+    if (input.checked) labels.push(input.parentElement.textContent.trim());
+  }
+  group.querySelector(".multi-select-button span").textContent = labels.join(", ") || group.dataset.placeholder;
 }
 
-function resolveAssistanceInputs(group, changedInput) {
-  let chosen = PRACTICE_V2_WORKFLOW.resolveAssistanceChoice(selectedAssistance(group), changedInput?.value);
-  // Clearing every box in a past attempt goes back to "I don't remember".
-  if (!chosen.length && group === els.backfillAssistance) chosen = ["unknown"];
-  setSelectedAssistance(group, chosen);
+function handleMultiSelectInput(event) {
+  const group = event.currentTarget;
+  let chosen = PRACTICE_V2_WORKFLOW.resolveExclusiveChoice(selectedChoices(group), event.target.value);
+  // Clearing every answer goes back to "I don't remember" in forms that offer it.
+  if (!chosen.length && group.querySelector('input[value="unknown"]')) chosen = ["unknown"];
+  setSelectedChoices(group, chosen);
+}
+
+function placeMultiSelectOptions(group) {
+  const button = group.querySelector(".multi-select-button").getBoundingClientRect();
+  const options = group.querySelector(".multi-select-options");
+  const gap = 5;
+  const edge = 8;
+  const below = window.innerHeight - button.bottom - gap - edge;
+  const above = button.top - gap - edge;
+  options.style.width = `${button.width}px`;
+  options.style.left = `${button.left}px`;
+  options.style.maxHeight = "";
+  const openAbove = options.offsetHeight > below && above > below;
+  options.style.maxHeight = `${Math.max(120, Math.min(352, openAbove ? above : below))}px`;
+  options.style.top = `${openAbove ? button.top - gap - options.offsetHeight : button.bottom + gap}px`;
+}
+
+function setUpMultiSelect(group) {
+  const button = group.querySelector(".multi-select-button");
+  const options = group.querySelector(".multi-select-options");
+  const inputs = [...options.querySelectorAll("input")];
+  const close = () => options.hidePopover();
+  const place = () => placeMultiSelectOptions(group);
+  const closeOnOutsideScroll = (event) => {
+    if (!options.contains(event.target)) close();
+  };
+  group.addEventListener("input", (event) => {
+    handleMultiSelectInput(event);
+    // Longer answers can wrap and make the button taller.
+    place();
+  });
+  options.addEventListener("toggle", (event) => {
+    const open = event.newState === "open";
+    if (open) {
+      place();
+      (inputs.find((input) => input.checked) || inputs[0]).focus({ preventScroll: true });
+    }
+    const change = open ? "addEventListener" : "removeEventListener";
+    window[change]("scroll", closeOnOutsideScroll, true);
+    window[change]("resize", close);
+  });
+  button.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    options.showPopover();
+  });
+  options.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      event.preventDefault();
+      inputs[(inputs.indexOf(event.target) + step + inputs.length) % inputs.length].focus();
+    } else if (event.key === "Enter") {
+      // Enter in a checkbox would submit the form.
+      event.preventDefault();
+      close();
+      button.focus();
+    } else if (event.key === "Tab") {
+      close();
+      button.focus();
+    }
+  });
 }
 
 function blockerLabel(value) {
@@ -9758,7 +9823,10 @@ async function saveBackfillAttempt(event) {
       spaceComplexity: draft.spaceComplexity,
     },
     independent: { friction: draft.friction },
-    nonIndependent: { ...PRACTICE_V2_WORKFLOW.assistanceFields(draft.assistance), blocker: draft.blocker },
+    nonIndependent: {
+      ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", draft.assistance),
+      ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", draft.blocker),
+    },
   };
   const validation = PRACTICE_V2_WORKFLOW.validateReflection({
     grade,
@@ -10250,7 +10318,7 @@ function renderPracticeV2ProblemEvidence(problem) {
   const support = latest
     ? latest.grade === "green"
       ? frictionLabel(latest.friction) || assistanceLabel(latest.assistance) || "No meaningful friction"
-      : [...assistanceLabels(latest), blockerLabel(latest.blocker)].filter(Boolean).join(" · ") || "Not recorded"
+      : [...choiceLabels("assistance", latest), ...choiceLabels("blocker", latest)].join(" · ") || "Not recorded"
     : "Not recorded";
   const latestOutcome = latest
     ? latest.grade === "red"

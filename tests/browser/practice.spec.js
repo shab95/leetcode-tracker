@@ -1,4 +1,4 @@
-const { test, expect, chooseAssistance, emptyState, fixedTime, readState } = require("./qa-fixture");
+const { test, expect, chooseFrom, emptyState, fixedTime, readState } = require("./qa-fixture");
 
 const readyTitle = "#practiceV2ReadyTitle";
 const nextRep = "#practiceV2NextBtn";
@@ -287,8 +287,8 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   await page.locator(efficiency).selectOption("suboptimal");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2Error")).toContainText("Choose whether you used help");
-  await chooseAssistance(page, "hint");
-  await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
+  await chooseFrom(page, "#practiceV2Assistance", "hint");
+  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
   await page.getByRole("radio", { name: "Bad pick", exact: true }).check();
   await page.getByRole("checkbox", { name: "Too time-consuming" }).check();
   await page.route("**/api/state", async (route) => {
@@ -307,27 +307,62 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   }]);
 });
 
-test("a rep can record several kinds of help, and None clears them", async ({ page, request, qaOrigin }) => {
+test("a rep can record several kinds of help and things that went wrong", async ({ page, request, qaOrigin }) => {
   await reflect(page, "red");
-  const help = page.getByRole("group", { name: "Assistance used" });
-  const none = help.getByRole("checkbox", { name: "None" });
-  await chooseAssistance(page, "hint", "none");
-  await expect(help.getByRole("checkbox", { checked: true })).toHaveCount(1);
-  await expect(none).toBeChecked();
-  await chooseAssistance(page, "hint", "ai");
-  await expect(none).not.toBeChecked();
-  await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
+  const help = page.locator("#practiceV2Assistance");
+  const helpButton = page.getByRole("button", { name: /^Assistance used/ });
+  const wrongButton = page.getByRole("button", { name: /^What went wrong\?/ });
+  await expect(helpButton).toHaveText("Select all that apply");
+  await chooseFrom(page, "#practiceV2Assistance", "hint", "none");
+  await expect(helpButton).toHaveText("None");
+  await chooseFrom(page, "#practiceV2Assistance", "hint", "ai");
+  await expect(helpButton).toHaveText("Hint or small nudge, Asked AI");
+  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach", "implementation");
   await page.reload();
-  await expect(help.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  await expect(helpButton).toHaveText("Hint or small nudge, Asked AI");
+  await expect(wrongButton).toContainText("couldn’t get the code working");
+  await expect(help.locator(".multi-select-options")).toBeHidden();
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
     grade: "red", assistance: "ai", assistanceTypes: ["hint", "ai"],
+    blocker: "implementation", blockerTypes: ["wrong-approach", "implementation"],
   }]);
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Open details for Contains Duplicate", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(page.locator("#historyList")).toContainText("Used a hint");
-  await expect(page.locator("#historyList")).toContainText("Asked AI");
+  for (const label of ["Used a hint", "Asked AI", "Approach was wrong or too slow"]) {
+    await expect(page.locator("#historyList")).toContainText(label);
+  }
+});
+
+test("the multi-select dropdown works by keyboard, stays on screen and never submits the rep", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await reflect(page, "red");
+  const button = page.getByRole("button", { name: /^Assistance used/ });
+  const options = page.locator("#practiceV2AssistanceOptions");
+  await button.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(options.getByRole("checkbox", { name: "None" })).toBeFocused();
+  const box = await options.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(740);
+  for (const _ of [1, 2, 3, 4]) {
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+  }
+  // The list moves down as the chosen answers wrap onto more lines.
+  const tallButton = await button.boundingBox();
+  expect((await options.boundingBox()).y).toBeGreaterThanOrEqual(tallButton.y + tallButton.height);
+  await page.keyboard.press("Enter");
+  await expect(options).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveText("Hint or small nudge, Viewed a solution, Read the editorial, Asked AI");
+  await expect(page.locator("#practiceV2Error")).toBeEmpty();
+  await button.click();
+  await page.getByRole("heading", { name: "What happened?" }).click();
+  await expect(options).toBeHidden();
 });
 
 test("passive time and the same rep survive grading reload, completion reload and undo", async ({ page, request, qaOrigin }) => {
@@ -379,8 +414,8 @@ test("grading lets the user enter elapsed time against yellow and green target m
   await page.getByRole("button", { name: "Change grade", exact: true }).click();
   await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue("25.25");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseAssistance(page, "hint");
-  await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
+  await chooseFrom(page, "#practiceV2Assistance", "hint");
+  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
   await page.locator(efficiency).selectOption("suboptimal");
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{

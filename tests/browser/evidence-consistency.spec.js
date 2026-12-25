@@ -1,4 +1,4 @@
-const { test, expect, emptyState, readState } = require("./qa-fixture");
+const { test, expect, chooseFrom, emptyState, readState } = require("./qa-fixture");
 const { deriveV3Evidence } = require("../../recommendation-engine");
 
 async function openLibraryProblem(page, title) {
@@ -54,8 +54,8 @@ test.describe("Manual backfill evidence", () => {
     await page.getByRole("tab", { name: "History", exact: true }).click();
     await page.getByRole("button", { name: "Log past attempt" }).click();
     await page.locator("#backfillGrade").selectOption("yellow");
-    await page.locator("#backfillAssistance").getByRole("checkbox", { name: "Hint" }).check();
-    await page.locator("#backfillBlocker").selectOption("wrong-approach");
+    await chooseFrom(page, "#backfillAssistance", "hint");
+    await chooseFrom(page, "#backfillBlocker", "wrong-approach");
     await page.locator("#backfillGrade").selectOption("green");
     await page.locator("#backfillFriction").selectOption("implementation");
     await page.locator("#backfillSolutionQuality").selectOption("expected");
@@ -89,26 +89,29 @@ test.describe("Manual backfill evidence", () => {
     expect(queue.recommendation.title).not.toBe(problem.title);
   });
 
-  test("a past attempt records several kinds of help, and I don't remember can't be combined", async ({ page, request, qaOrigin }) => {
+  test("a past attempt records several answers, and I don't remember can't be combined", async ({ page, request, qaOrigin }) => {
     await page.getByRole("link", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: `Log attempt for ${problem.title}` }).click();
     await page.locator("#backfillDate").fill("2026-12-01");
     await page.locator("#backfillGrade").selectOption("yellow");
-    const help = page.getByRole("group", { name: "Did you use help?" });
-    const forgotten = help.getByRole("checkbox", { name: "I don't remember" });
-    await expect(forgotten).toBeChecked();
-    await help.getByRole("checkbox", { name: "Editorial" }).check();
-    await expect(forgotten).not.toBeChecked();
-    // Clearing the last kind of help goes back to I don't remember.
-    await help.getByRole("checkbox", { name: "Editorial" }).click();
-    await expect(forgotten).toBeChecked();
-    await help.getByRole("checkbox", { name: "Hint" }).check();
-    await help.getByRole("checkbox", { name: "Editorial" }).check();
+    const help = page.getByRole("button", { name: /^Did you use help\?/ });
+    await expect(help).toHaveText("I don't remember");
+    await chooseFrom(page, "#backfillAssistance", "editorial");
+    await expect(help).toHaveText("Editorial");
+    // Clearing the last answer goes back to I don't remember.
+    await help.click();
+    await page.locator("#backfillAssistance").getByRole("checkbox", { name: "Editorial" }).click();
+    await expect(help).toHaveText("I don't remember");
+    // Escape closes only the dropdown, not the form.
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#backfillDialog")).toBeVisible();
+    await chooseFrom(page, "#backfillAssistance", "hint", "editorial");
+    await chooseFrom(page, "#backfillBlocker", "missing-trick", "time");
     await page.locator("#backfillSolutionQuality").selectOption("expected");
     await page.getByRole("button", { name: "Add past attempt" }).click();
     await expect(page.locator("#backfillDialog")).toBeHidden();
     const state = await readState(request, qaOrigin);
-    const saved = { assistance: "editorial", assistanceTypes: ["hint", "editorial"] };
+    const saved = { assistance: "editorial", assistanceTypes: ["hint", "editorial"], blocker: "time", blockerTypes: ["missing-trick", "time"] };
     expect(state.problems[0].reviewHistory).toMatchObject([saved]);
     expect(state.sessions).toMatchObject([saved]);
   });

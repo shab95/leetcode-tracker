@@ -248,30 +248,34 @@
                       <option value="skipped">Keep baseline only — dismiss this goal</option>
                     </select>
                   </label>
-                  <fieldset class="assistance-choices" id="practiceV2Assistance" aria-describedby="practiceV2AssistanceHint">
-                    <legend>Assistance used</legend>
-                    <small id="practiceV2AssistanceHint">Select all that apply.</small>
-                    <div class="practice-feedback-options">
-                      <label><input type="checkbox" name="practiceV2Assistance" value="none" /> None</label>
-                      <label><input type="checkbox" name="practiceV2Assistance" value="hint" /> Hint or small nudge</label>
-                      <label><input type="checkbox" name="practiceV2Assistance" value="solution" /> Viewed a solution</label>
-                      <label><input type="checkbox" name="practiceV2Assistance" value="editorial" /> Read the editorial</label>
-                      <label><input type="checkbox" name="practiceV2Assistance" value="ai" /> Asked AI</label>
-                      <label><input type="checkbox" name="practiceV2Assistance" value="person" /> Asked another person</label>
+                  <fieldset class="multi-select" id="practiceV2Assistance" data-placeholder="Select all that apply">
+                    <legend id="practiceV2AssistanceLabel">Assistance used</legend>
+                    <button class="multi-select-button" type="button" popovertarget="practiceV2AssistanceOptions" aria-labelledby="practiceV2AssistanceLabel practiceV2AssistanceValue">
+                      <span id="practiceV2AssistanceValue">Select all that apply</span>
+                    </button>
+                    <div class="multi-select-options" id="practiceV2AssistanceOptions" popover>
+                      <label><input type="checkbox" value="none" /> <span>None</span></label>
+                      <label><input type="checkbox" value="hint" /> <span>Hint or small nudge</span></label>
+                      <label><input type="checkbox" value="solution" /> <span>Viewed a solution</span></label>
+                      <label><input type="checkbox" value="editorial" /> <span>Read the editorial</span></label>
+                      <label><input type="checkbox" value="ai" /> <span>Asked AI</span></label>
+                      <label><input type="checkbox" value="person" /> <span>Asked another person</span></label>
                     </div>
                   </fieldset>
-                  <label id="practiceV2BlockerField">
-                    <span>What went wrong?</span>
-                    <select id="practiceV2Blocker">
-                      <option value="">Choose one</option>
-                      <option value="no-start">Didn’t know where to start</option>
-                      <option value="wrong-approach">Had an approach, but it was wrong or too slow</option>
-                      <option value="missing-trick">Needed a trick I didn’t know</option>
-                      <option value="implementation">Knew the approach, couldn’t get the code working</option>
-                      <option value="time">Ran out of time</option>
-                      <option value="other">Other (describe it in the note)</option>
-                    </select>
-                  </label>
+                  <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Select all that apply">
+                    <legend id="practiceV2BlockerLabel">What went wrong?</legend>
+                    <button class="multi-select-button" type="button" popovertarget="practiceV2BlockerOptions" aria-labelledby="practiceV2BlockerLabel practiceV2BlockerValue">
+                      <span id="practiceV2BlockerValue">Select all that apply</span>
+                    </button>
+                    <div class="multi-select-options" id="practiceV2BlockerOptions" popover>
+                      <label><input type="checkbox" value="no-start" /> <span>Didn’t know where to start</span></label>
+                      <label><input type="checkbox" value="wrong-approach" /> <span>Had an approach, but it was wrong or too slow</span></label>
+                      <label><input type="checkbox" value="missing-trick" /> <span>Needed a trick I didn’t know</span></label>
+                      <label><input type="checkbox" value="implementation" /> <span>Knew the approach, couldn’t get the code working</span></label>
+                      <label><input type="checkbox" value="time" /> <span>Ran out of time</span></label>
+                      <label><input type="checkbox" value="other" /> <span>Other (describe it in the note)</span></label>
+                    </div>
+                  </fieldset>
                 </div>
               </div>
 
@@ -1492,32 +1496,37 @@
             </label>
           </div>
 
-          <fieldset class="assistance-choices" id="backfillAssistance" aria-describedby="backfillAssistanceHint">
-            <legend>Did you use help?</legend>
-            <small id="backfillAssistanceHint">Select all that apply.</small>
-            <div class="practice-feedback-options">
-              <label><input type="checkbox" name="backfillAssistance" value="unknown" /> I don't remember</label>
-              <label><input type="checkbox" name="backfillAssistance" value="none" /> No help</label>
-              <label><input type="checkbox" name="backfillAssistance" value="hint" /> Hint</label>
-              <label><input type="checkbox" name="backfillAssistance" value="solution" /> Solution</label>
-              <label><input type="checkbox" name="backfillAssistance" value="editorial" /> Editorial</label>
-              <label><input type="checkbox" name="backfillAssistance" value="ai" /> AI</label>
-              <label><input type="checkbox" name="backfillAssistance" value="person" /> Another person</label>
+          <fieldset class="multi-select" id="backfillAssistance" data-placeholder="I don't remember">
+            <legend id="backfillAssistanceLabel">Did you use help?</legend>
+            <button class="multi-select-button" type="button" popovertarget="backfillAssistanceOptions" aria-labelledby="backfillAssistanceLabel backfillAssistanceValue">
+              <span id="backfillAssistanceValue">I don't remember</span>
+            </button>
+            <div class="multi-select-options" id="backfillAssistanceOptions" popover>
+              <label><input type="checkbox" value="unknown" /> <span>I don't remember</span></label>
+              <label><input type="checkbox" value="none" /> <span>No help</span></label>
+              <label><input type="checkbox" value="hint" /> <span>Hint</span></label>
+              <label><input type="checkbox" value="solution" /> <span>Solution</span></label>
+              <label><input type="checkbox" value="editorial" /> <span>Editorial</span></label>
+              <label><input type="checkbox" value="ai" /> <span>AI</span></label>
+              <label><input type="checkbox" value="person" /> <span>Another person</span></label>
             </div>
           </fieldset>
 
-          <label class="field" id="backfillBlockerField">
-            <span>What went wrong?</span>
-            <select id="backfillBlocker">
-              <option value="unknown">I don't remember</option>
-              <option value="no-start">Didn’t know where to start</option>
-              <option value="wrong-approach">Approach was wrong or too slow</option>
-              <option value="missing-trick">Needed a trick I didn’t know</option>
-              <option value="implementation">Couldn’t get the code working</option>
-              <option value="time">Ran out of time</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
+          <fieldset class="multi-select" id="backfillBlocker" data-placeholder="I don't remember">
+            <legend id="backfillBlockerLabel">What went wrong?</legend>
+            <button class="multi-select-button" type="button" popovertarget="backfillBlockerOptions" aria-labelledby="backfillBlockerLabel backfillBlockerValue">
+              <span id="backfillBlockerValue">I don't remember</span>
+            </button>
+            <div class="multi-select-options" id="backfillBlockerOptions" popover>
+              <label><input type="checkbox" value="unknown" /> <span>I don't remember</span></label>
+              <label><input type="checkbox" value="no-start" /> <span>Didn’t know where to start</span></label>
+              <label><input type="checkbox" value="wrong-approach" /> <span>Approach was wrong or too slow</span></label>
+              <label><input type="checkbox" value="missing-trick" /> <span>Needed a trick I didn’t know</span></label>
+              <label><input type="checkbox" value="implementation" /> <span>Couldn’t get the code working</span></label>
+              <label><input type="checkbox" value="time" /> <span>Ran out of time</span></label>
+              <label><input type="checkbox" value="other" /> <span>Other</span></label>
+            </div>
+          </fieldset>
 
           <label class="field" id="backfillFrictionField" hidden>
             <span>What took extra effort?</span>

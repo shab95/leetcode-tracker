@@ -1,5 +1,6 @@
 const { test: base, expect } = require("@playwright/test");
 const path = require("node:path");
+const { chooseFrom } = require("./qa-fixture");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { loadStudyCatalog } = require("../../study-catalog");
 
@@ -257,7 +258,7 @@ test("logging recent attempts shows how each one went, confirms the save and kee
     await expect(page.locator("#backfillGrade")).toHaveValue("");
     await expect(page.locator("#backfillGrade")).toBeFocused();
     await page.locator("#backfillGrade").selectOption(grade);
-    if (blocker) await page.locator("#backfillBlocker").selectOption(blocker);
+    if (blocker) await chooseFrom(page, "#backfillBlocker", blocker);
     await expect(page.locator("#backfillSaveBtn")).toBeInViewport({ ratio: 1 });
     await page.locator("#backfillSaveBtn").click();
     await expect(page.locator("#backfillDialog")).toBeHidden();

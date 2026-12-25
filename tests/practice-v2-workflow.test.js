@@ -463,35 +463,66 @@ test("a missed optimal solution is preserved as the main blocker", () => {
   assert.equal(result.metadata.solutionQuality, "suboptimal");
 });
 
-test("several kinds of help keep one main value plus the full list", () => {
-  const validate = (nonIndependent, grade = "yellow") => workflow.validateReflection({
-    grade, draft: draft({ nonIndependent: { blocker: "strategy", ...nonIndependent } }),
-  }).metadata;
-  const both = workflow.assistanceFields(["ai", "hint"]);
-  assert.deepEqual(both, { assistance: "ai", assistanceTypes: ["hint", "ai"] });
-  assert.deepEqual(workflow.createRuntime({ reflectionDrafts: { nonIndependent: both } }).reflectionDrafts.nonIndependent, { ...both, blocker: "" });
-  const saved = validate(both);
-  assert.equal(saved.assistance, "ai");
-  assert.deepEqual(saved.assistanceTypes, ["hint", "ai"]);
+test("several answers keep one main value plus the full list", () => {
+  const validate = (nonIndependent, grade = "yellow", note = "") => workflow.validateReflection({
+    grade, draft: draft({ shared: { note }, nonIndependent: { assistance: "hint", blocker: "no-start", ...nonIndependent } }),
+  });
+  const several = {
+    ...workflow.multiChoiceFields("assistance", ["ai", "hint"]),
+    ...workflow.multiChoiceFields("blocker", ["implementation", "wrong-approach"]),
+  };
+  assert.deepEqual(several, {
+    assistance: "ai", assistanceTypes: ["hint", "ai"], blocker: "implementation", blockerTypes: ["wrong-approach", "implementation"],
+  });
+  assert.deepEqual(workflow.createRuntime({ reflectionDrafts: { nonIndependent: several } }).reflectionDrafts.nonIndependent, several);
+  const saved = validate(several).metadata;
+  for (const [key, value] of Object.entries(several)) assert.deepEqual(saved[key], value);
 
-  for (const metadata of [validate({ assistance: "hint" }), validate(both, "green")]) assert.equal("assistanceTypes" in metadata, false);
-  assert.equal(validate(both, "green").assistance, "none");
+  for (const metadata of [validate({}).metadata, validate(several, "green").metadata]) {
+    assert.equal("assistanceTypes" in metadata || "blockerTypes" in metadata, false);
+  }
+  assert.equal(validate(several, "green").metadata.blocker, null);
+  const withOther = workflow.multiChoiceFields("blocker", ["other", "time"]);
+  assert.ok(validate(withOther).errors.note);
+  assert.equal(validate(withOther, "yellow", "Lost focus").ok, true);
 });
 
-test("saved help reads back from old single values and ignores a list that disagrees", () => {
-  assert.deepEqual(workflow.recordedAssistance({ assistance: "hint" }), ["hint"]);
-  assert.deepEqual(workflow.recordedAssistance({ assistance: "ai", assistanceTypes: ["hint", "ai"] }), ["hint", "ai"]);
-  assert.deepEqual(workflow.recordedAssistance({ assistance: "none", assistanceTypes: ["hint", "ai"] }), ["none"]);
-  assert.deepEqual(workflow.recordedAssistance({ assistance: "hint", assistanceTypes: "ai" }), ["hint"]);
-  assert.deepEqual(workflow.recordedAssistance({}), []);
+test("with several things that went wrong, the soonest review decides the date", () => {
+  const { v4ProblemSchedule } = require("../recommendation-engine");
+  for (const grade of ["red", "yellow"]) {
+    const dueDate = (blocker) => v4ProblemSchedule({
+      title: "3Sum", titleSlug: "3sum", difficulty: "Medium",
+      reviewHistory: [{ id: "miss", grade, date: "2026-12-20", occurredAt: "2026-12-20T16:00:00Z", assistance: "hint", ...blocker }],
+    }, "2026-12-20").dueDate;
+    for (const first of workflow.BLOCKERS) {
+      for (const second of workflow.BLOCKERS) {
+        const soonest = [dueDate({ blocker: first }), dueDate({ blocker: second })].sort()[0];
+        assert.equal(dueDate(workflow.multiChoiceFields("blocker", [first, second])), soonest, `${first} + ${second}`);
+      }
+    }
+  }
+  assert.equal(workflow.multiChoiceFields("blocker", ["wrong-approach", "time"]).blocker, "time");
 });
 
-test("None and I don't remember can't be combined with help", () => {
-  assert.deepEqual(workflow.resolveAssistanceChoice(["none", "hint", "ai"], "none"), ["none"]);
-  assert.deepEqual(workflow.resolveAssistanceChoice(["none", "hint"], "hint"), ["hint"]);
-  assert.deepEqual(workflow.resolveAssistanceChoice(["unknown", "none"], "none"), ["none"]);
-  assert.deepEqual(workflow.resolveAssistanceChoice(["unknown", "none"], "unknown"), ["unknown"]);
-  assert.deepEqual(workflow.resolveAssistanceChoice([], "hint"), []);
+test("saved answers read back from old single values and ignore a list that disagrees", () => {
+  const help = (entry) => workflow.recordedChoices("assistance", entry);
+  assert.deepEqual(help({ assistance: "hint" }), ["hint"]);
+  assert.deepEqual(help({ assistance: "ai", assistanceTypes: ["hint", "ai"] }), ["hint", "ai"]);
+  assert.deepEqual(help({ assistance: "none", assistanceTypes: ["hint", "ai"] }), ["none"]);
+  assert.deepEqual(help({ assistance: "hint", assistanceTypes: "ai" }), ["hint"]);
+  assert.deepEqual(help({}), []);
+  assert.deepEqual(workflow.recordedChoices("blocker", { blocker: "strategy" }), ["strategy"]);
+  assert.deepEqual(workflow.recordedChoices("blocker", { blocker: null }), []);
+});
+
+test("None and I don't remember can't be combined with other answers", () => {
+  const resolve = workflow.resolveExclusiveChoice;
+  assert.deepEqual(resolve(["none", "hint", "ai"], "none"), ["none"]);
+  assert.deepEqual(resolve(["none", "hint"], "hint"), ["hint"]);
+  assert.deepEqual(resolve(["unknown", "none"], "none"), ["none"]);
+  assert.deepEqual(resolve(["unknown", "time"], "time"), ["time"]);
+  assert.deepEqual(resolve(["unknown", "time"], "unknown"), ["unknown"]);
+  assert.deepEqual(resolve([], "hint"), []);
 });
 
 test("independent evidence normalizes assistance and blockers away", () => {
