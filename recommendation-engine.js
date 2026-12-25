@@ -2235,7 +2235,7 @@
   // The next old LeetCode solve to check, or null. Oldest first, one topic at a time. Only the redo
   // creates a grade; the import itself still never does. A check takes a review's turn, so new
   // problems keep their share.
-  function pickV4MemoryCheck({ input, exposure, evidence, catalog, candidates, selection, excluded, pinnedSlug, toCandidate, today }) {
+  function pickV4MemoryCheck({ input, exposure, evidence, catalog, selection, excluded, pinnedSlug, toCandidate, today }) {
     const reps = evidence.allAttemptsGlobal; // newest first
     const lastCheck = reps.findIndex(v4IsMemoryCheck);
     const sinceCheck = lastCheck < 0 ? reps.length : lastCheck;
@@ -2262,12 +2262,8 @@
     if (waiting.some((plan) => excluded.has(candidateSlug(plan)))) return null;
     if (selection.reason === "return-after-break-drill") return null;
 
-    const isMiss = (item) => ["repair", "stubborn", "drill"].includes(item?.v4Lane);
-    if (isMiss(selection.candidate) && sinceCheck < 2 * V4_MEMORY_CHECK_EVERY - 1) return null;
-    // Behind on reviews: the same limits that allow two reviews in a row.
-    if (candidates.filter(isMiss).length >= V4_CHECK_BACKLOG_LIMIT) return null;
-    if (candidates.filter((item) => item.v4Lane === "long" &&
-      Number(item.daysOverdue) >= V4_LATE_CHECK_IN_DAYS).length >= V4_CHECK_BACKLOG_LIMIT) return null;
+    // Due misses go first, but only up to twice the gap: a long list of them must not shut checks out.
+    if (["repair", "stubborn", "drill"].includes(selection.candidate?.v4Lane) && sinceCheck < 2 * V4_MEMORY_CHECK_EVERY - 1) return null;
 
     const topicChecks = new Map(); // skill id -> { last, results }, newest first
     reps.forEach((attempt, index) => {
@@ -2611,7 +2607,7 @@
         return { ...checked, taskType: V4_MEMORY_CHECK, lane: "retention", v4Lane: "memory" };
       };
       const check = pickV4MemoryCheck({
-        input, exposure: imported, evidence, catalog: allowed, candidates, selection, excluded, toCandidate, today,
+        input, exposure: imported, evidence, catalog: allowed, selection, excluded, toCandidate, today,
         pinnedSlug: pinnedProblemId ? pinnedWinner?.slug || pinnedSlug || pinnedProblemId : "",
       });
       if (check) selection = { candidate: check, reason: "memory-check-oldest" };

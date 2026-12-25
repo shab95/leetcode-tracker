@@ -107,12 +107,13 @@ test("a check never follows another review, and a due miss goes first until twen
   assert.equal(isCheck(pick([miss, ...reps(18)], rows)), true);
 });
 
-test("checks pause while ten misses are due", () => {
+test("a long list of due misses slows checks down but does not shut them out", () => {
   const rows = [accepted(tree, "2024-05-01")];
   const others = core.filter((plan) => plan.difficulty === "Medium" && plan.slug !== tree);
-  const misses = (count) => others.slice(0, count).map((plan) => graded(plan, day(-90), "red"));
-  assert.equal(isCheck(pick([...misses(9), ...reps(18)], rows)), true);
-  assert.equal(isCheck(pick([...misses(10), ...reps(18)], rows)), false);
+  const misses = others.slice(0, 30).map((plan) => graded(plan, day(-90), "red"));
+  const last = (index) => index === 0 ? { taskType: "memory-check" } : {};
+  assert.equal(isCheck(pick([...misses, ...reps(19, last)], rows)), false);
+  assert.equal(isCheck(pick([...misses, ...reps(20, last)], rows)), true);
 });
 
 test("skipping a check or asking for something else does not bring another old problem", () => {
