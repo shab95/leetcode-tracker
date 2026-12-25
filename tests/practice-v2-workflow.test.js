@@ -463,6 +463,37 @@ test("a missed optimal solution is preserved as the main blocker", () => {
   assert.equal(result.metadata.solutionQuality, "suboptimal");
 });
 
+test("several kinds of help keep one main value plus the full list", () => {
+  const validate = (nonIndependent, grade = "yellow") => workflow.validateReflection({
+    grade, draft: draft({ nonIndependent: { blocker: "strategy", ...nonIndependent } }),
+  }).metadata;
+  const both = workflow.assistanceFields(["ai", "hint"]);
+  assert.deepEqual(both, { assistance: "ai", assistanceTypes: ["hint", "ai"] });
+  assert.deepEqual(workflow.createRuntime({ reflectionDrafts: { nonIndependent: both } }).reflectionDrafts.nonIndependent, { ...both, blocker: "" });
+  const saved = validate(both);
+  assert.equal(saved.assistance, "ai");
+  assert.deepEqual(saved.assistanceTypes, ["hint", "ai"]);
+
+  for (const metadata of [validate({ assistance: "hint" }), validate(both, "green")]) assert.equal("assistanceTypes" in metadata, false);
+  assert.equal(validate(both, "green").assistance, "none");
+});
+
+test("saved help reads back from old single values and ignores a list that disagrees", () => {
+  assert.deepEqual(workflow.recordedAssistance({ assistance: "hint" }), ["hint"]);
+  assert.deepEqual(workflow.recordedAssistance({ assistance: "ai", assistanceTypes: ["hint", "ai"] }), ["hint", "ai"]);
+  assert.deepEqual(workflow.recordedAssistance({ assistance: "none", assistanceTypes: ["hint", "ai"] }), ["none"]);
+  assert.deepEqual(workflow.recordedAssistance({ assistance: "hint", assistanceTypes: "ai" }), ["hint"]);
+  assert.deepEqual(workflow.recordedAssistance({}), []);
+});
+
+test("None and I don't remember can't be combined with help", () => {
+  assert.deepEqual(workflow.resolveAssistanceChoice(["none", "hint", "ai"], "none"), ["none"]);
+  assert.deepEqual(workflow.resolveAssistanceChoice(["none", "hint"], "hint"), ["hint"]);
+  assert.deepEqual(workflow.resolveAssistanceChoice(["unknown", "none"], "none"), ["none"]);
+  assert.deepEqual(workflow.resolveAssistanceChoice(["unknown", "none"], "unknown"), ["unknown"]);
+  assert.deepEqual(workflow.resolveAssistanceChoice([], "hint"), []);
+});
+
 test("independent evidence normalizes assistance and blockers away", () => {
   const result = workflow.validateReflection({
     grade: "green",

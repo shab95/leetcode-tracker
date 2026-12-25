@@ -248,18 +248,18 @@
                       <option value="skipped">Keep baseline only — dismiss this goal</option>
                     </select>
                   </label>
-                  <label id="practiceV2AssistanceField">
-                    <span>Assistance used</span>
-                    <select id="practiceV2Assistance">
-                      <option value="">Choose one</option>
-                      <option value="none">None</option>
-                      <option value="hint">Hint or small nudge</option>
-                      <option value="solution">Viewed a solution</option>
-                      <option value="editorial">Read the editorial</option>
-                      <option value="ai">Asked AI</option>
-                      <option value="person">Asked another person</option>
-                    </select>
-                  </label>
+                  <fieldset class="assistance-choices" id="practiceV2Assistance" aria-describedby="practiceV2AssistanceHint">
+                    <legend>Assistance used</legend>
+                    <small id="practiceV2AssistanceHint">Select all that apply.</small>
+                    <div class="practice-feedback-options">
+                      <label><input type="checkbox" name="practiceV2Assistance" value="none" /> None</label>
+                      <label><input type="checkbox" name="practiceV2Assistance" value="hint" /> Hint or small nudge</label>
+                      <label><input type="checkbox" name="practiceV2Assistance" value="solution" /> Viewed a solution</label>
+                      <label><input type="checkbox" name="practiceV2Assistance" value="editorial" /> Read the editorial</label>
+                      <label><input type="checkbox" name="practiceV2Assistance" value="ai" /> Asked AI</label>
+                      <label><input type="checkbox" name="practiceV2Assistance" value="person" /> Asked another person</label>
+                    </div>
+                  </fieldset>
                   <label id="practiceV2BlockerField">
                     <span>What went wrong?</span>
                     <select id="practiceV2Blocker">
@@ -1492,18 +1492,19 @@
             </label>
           </div>
 
-          <label class="field" id="backfillAssistanceField">
-            <span>Did you use help?</span>
-            <select id="backfillAssistance">
-              <option value="unknown">I don't remember</option>
-              <option value="none">No help</option>
-              <option value="hint">Hint</option>
-              <option value="solution">Solution</option>
-              <option value="editorial">Editorial</option>
-              <option value="ai">AI</option>
-              <option value="person">Another person</option>
-            </select>
-          </label>
+          <fieldset class="assistance-choices" id="backfillAssistance" aria-describedby="backfillAssistanceHint">
+            <legend>Did you use help?</legend>
+            <small id="backfillAssistanceHint">Select all that apply.</small>
+            <div class="practice-feedback-options">
+              <label><input type="checkbox" name="backfillAssistance" value="unknown" /> I don't remember</label>
+              <label><input type="checkbox" name="backfillAssistance" value="none" /> No help</label>
+              <label><input type="checkbox" name="backfillAssistance" value="hint" /> Hint</label>
+              <label><input type="checkbox" name="backfillAssistance" value="solution" /> Solution</label>
+              <label><input type="checkbox" name="backfillAssistance" value="editorial" /> Editorial</label>
+              <label><input type="checkbox" name="backfillAssistance" value="ai" /> AI</label>
+              <label><input type="checkbox" name="backfillAssistance" value="person" /> Another person</label>
+            </div>
+          </fieldset>
 
           <label class="field" id="backfillBlockerField">
             <span>What went wrong?</span>

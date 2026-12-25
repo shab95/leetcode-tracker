@@ -30,6 +30,8 @@
   ]);
   const SKIP_REASONS = Object.freeze([...BAD_PICK_REASONS, "mark-familiar"]);
   const ASSISTANCE = Object.freeze(["none", "hint", "solution", "editorial", "ai", "person"]);
+  // Which kind of help stands in for the whole rep in the single `assistance` field, most revealing first.
+  const HELP_BY_STRENGTH = Object.freeze(["solution", "editorial", "ai", "person", "hint"]);
   // Why a red or yellow attempt went wrong. The answer decides what v4 serves next.
   const BLOCKERS = Object.freeze([
     "no-start",
@@ -505,7 +507,7 @@
         timingStatus: timing.status,
         minutesOverTarget: timing.minutesOverTarget,
         timeBoxRatio: timing.ratio,
-        assistance: normalizedGrade === "green" ? "none" : drafts.nonIndependent.assistance,
+        ...assistanceFields(normalizedGrade === "green" ? ["none"] : recordedAssistance(drafts.nonIndependent)),
         blocker: normalizedGrade === "green" ? null : drafts.nonIndependent.blocker,
         friction: normalizedGrade === "green" ? drafts.independent.friction || "none" : null,
         note: String(drafts.shared.note || "").trim(),
@@ -559,10 +561,35 @@
       },
       independent: { friction: String(value.independent?.friction || "none") },
       nonIndependent: {
-        assistance: String(value.nonIndependent?.assistance || ""),
+        ...assistanceFields(recordedAssistance(value.nonIndependent)),
         blocker: String(value.nonIndependent?.blocker || ""),
       },
     };
+  }
+
+  // `assistance` always holds one value, so grading rules and older versions keep reading it as before.
+  // `assistanceTypes` is added only when a rep used more than one kind of help.
+  function assistanceFields(values = []) {
+    const chosen = uniqueStrings(values);
+    const help = ASSISTANCE.filter((value) => value !== "none" && chosen.includes(value));
+    if (help.length < 2) return { assistance: help[0] || chosen[0] || "" };
+    return { assistance: HELP_BY_STRENGTH.find((value) => help.includes(value)), assistanceTypes: help };
+  }
+
+  function recordedAssistance(entry) {
+    const assistance = String(entry?.assistance || "");
+    const types = Array.isArray(entry?.assistanceTypes) ? entry.assistanceTypes : [];
+    const fields = assistanceFields(types);
+    if (fields.assistanceTypes && fields.assistance === assistance) return fields.assistanceTypes;
+    return assistance ? [assistance] : [];
+  }
+
+  // "None" and "I don't remember" can't be combined with a kind of help: the latest choice wins.
+  function resolveAssistanceChoice(values = [], changed = "") {
+    const chosen = uniqueStrings(values);
+    const isHelp = (value) => HELP_BY_STRENGTH.includes(value);
+    if (chosen.includes(changed) && !isHelp(changed)) return [changed];
+    return chosen.some(isHelp) ? chosen.filter(isHelp) : chosen.slice(0, 1);
   }
 
   function normalizeComplexityStatus(shared = {}) {
@@ -638,6 +665,9 @@
   return Object.freeze({
     APPROACH_TIERS,
     ASSISTANCE,
+    assistanceFields,
+    recordedAssistance,
+    resolveAssistanceChoice,
     BLOCKERS,
     LEGACY_BLOCKERS,
     COMPLEXITY_STATUSES,

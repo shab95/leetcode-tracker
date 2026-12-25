@@ -1,4 +1,4 @@
-const { test, expect, emptyState, fixedTime, readState } = require("./qa-fixture");
+const { test, expect, chooseAssistance, emptyState, fixedTime, readState } = require("./qa-fixture");
 
 const readyTitle = "#practiceV2ReadyTitle";
 const nextRep = "#practiceV2NextBtn";
@@ -287,7 +287,7 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   await page.locator(efficiency).selectOption("suboptimal");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2Error")).toContainText("Choose whether you used help");
-  await page.getByLabel("Assistance used").selectOption("hint");
+  await chooseAssistance(page, "hint");
   await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
   await page.getByRole("radio", { name: "Bad pick", exact: true }).check();
   await page.getByRole("checkbox", { name: "Too time-consuming" }).check();
@@ -305,6 +305,29 @@ test("a failed save keeps the reflection and a retry records one attempt", async
     grade: "yellow", assistance: "hint", blocker: "wrong-approach",
     pickFeedback: { rating: "bad", reasons: ["too-time-consuming"] },
   }]);
+});
+
+test("a rep can record several kinds of help, and None clears them", async ({ page, request, qaOrigin }) => {
+  await reflect(page, "red");
+  const help = page.getByRole("group", { name: "Assistance used" });
+  const none = help.getByRole("checkbox", { name: "None" });
+  await chooseAssistance(page, "hint", "none");
+  await expect(help.getByRole("checkbox", { checked: true })).toHaveCount(1);
+  await expect(none).toBeChecked();
+  await chooseAssistance(page, "hint", "ai");
+  await expect(none).not.toBeChecked();
+  await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
+  await page.reload();
+  await expect(help.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  await saveRep(page);
+  expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
+    grade: "red", assistance: "ai", assistanceTypes: ["hint", "ai"],
+  }]);
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.getByRole("button", { name: "Open details for Contains Duplicate", exact: true }).click();
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  await expect(page.locator("#historyList")).toContainText("Used a hint");
+  await expect(page.locator("#historyList")).toContainText("Asked AI");
 });
 
 test("passive time and the same rep survive grading reload, completion reload and undo", async ({ page, request, qaOrigin }) => {
@@ -356,7 +379,7 @@ test("grading lets the user enter elapsed time against yellow and green target m
   await page.getByRole("button", { name: "Change grade", exact: true }).click();
   await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue("25.25");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("Assistance used").selectOption("hint");
+  await chooseAssistance(page, "hint");
   await page.locator("#practiceV2Blocker").selectOption("wrong-approach");
   await page.locator(efficiency).selectOption("suboptimal");
   await saveRep(page);

@@ -5335,6 +5335,31 @@ form {
   accent-color: var(--accent);
 }
 
+.assistance-choices {
+  min-inline-size: 0;
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.assistance-choices legend {
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.backfill-reflection .assistance-choices legend {
+  font-size: 0.84rem;
+  font-weight: 850;
+}
+
+.assistance-choices > small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
 .practice-feedback-familiar {
   flex-basis: 100%;
 }

@@ -764,7 +764,8 @@ New optional fields on future real review-history entries:
   elapsedMinutes: 24, // null when the user did not track time
   timeTracked: true,
   withinTimeBox: true, // null when time was not tracked
-  assistance: "none", // normalized to none for green
+  assistance: "none", // normalized to none for green; with several kinds of help, the most revealing one
+  assistanceTypes: ["hint", "ai"], // only when more than one kind of help was used; display only
   blocker: null, // red/yellow blocker; null for green
   friction: "syntax", // optional green-only observation
   solutionQuality: "suboptimal", // expected, suboptimal, unknown, or not-applicable

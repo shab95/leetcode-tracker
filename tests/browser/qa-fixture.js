@@ -33,4 +33,18 @@ async function readState(request, qaOrigin) {
   return response.json();
 }
 
-module.exports = { expect, test, emptyState, readState, fixedTime };
+const assistanceNames = {
+  none: "None",
+  hint: "Hint or small nudge",
+  solution: "Viewed a solution",
+  editorial: "Read the editorial",
+  ai: "Asked AI",
+  person: "Asked another person",
+};
+
+async function chooseAssistance(page, ...values) {
+  const group = page.getByRole("group", { name: "Assistance used" });
+  for (const value of values) await group.getByRole("checkbox", { name: assistanceNames[value], exact: true }).check();
+}
+
+module.exports = { expect, test, chooseAssistance, emptyState, readState, fixedTime };

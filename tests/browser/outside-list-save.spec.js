@@ -1,4 +1,4 @@
-const { test, expect, emptyState, readState } = require("./qa-fixture");
+const { test, expect, chooseAssistance, emptyState, readState } = require("./qa-fixture");
 const { loadStudyCatalog } = require("../../study-catalog.js");
 
 // Every Tries problem on the study lists is done, so Practice reaches past them into the full catalog.
@@ -22,7 +22,7 @@ test("a rep on a problem outside the study lists saves after a reload", async ({
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="red"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("Assistance used").selectOption("ai");
+  await chooseAssistance(page, "ai");
   await page.locator("#practiceV2Blocker").selectOption("missing-trick");
   await page.reload();
   await page.getByRole("button", { name: "Save rep" }).click();

@@ -1,4 +1,4 @@
-const { test, expect, emptyState, fixedTime, readState } = require("./qa-fixture");
+const { test, expect, chooseAssistance, emptyState, fixedTime, readState } = require("./qa-fixture");
 
 function createRng(seed) {
   let a = seed >>> 0;
@@ -249,7 +249,7 @@ async function exercisePractice({ page, request, qaOrigin }) {
       await assertUiInvariants(page, `${stepLabel}-reflect-${grade}`, serverErrors);
 
       if (grade !== "green") {
-        await page.locator("#practiceV2Assistance").selectOption(pickOne(rng, assistances));
+        await chooseAssistance(page, pickOne(rng, assistances));
         await page.locator("#practiceV2Blocker").selectOption(pickOne(rng, blockers));
       } else {
         await page.locator("#practiceV2Friction").selectOption(pickOne(rng, frictions));

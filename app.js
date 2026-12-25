@@ -128,7 +128,6 @@ const els = {
   backfillGrade: document.querySelector("#backfillGrade"),
   backfillReflection: document.querySelector("#backfillReflection"),
   backfillElapsed: document.querySelector("#backfillElapsed"),
-  backfillAssistanceField: document.querySelector("#backfillAssistanceField"),
   backfillAssistance: document.querySelector("#backfillAssistance"),
   backfillBlockerField: document.querySelector("#backfillBlockerField"),
   backfillBlocker: document.querySelector("#backfillBlocker"),
@@ -361,7 +360,6 @@ const els = {
   practiceV2GoalOutcomeField: document.querySelector("#practiceV2GoalOutcomeField"),
   practiceV2GoalOutcome: document.querySelector("#practiceV2GoalOutcome"),
   practiceV2GoalRevealHint: document.querySelector("#practiceV2GoalRevealHint"),
-  practiceV2AssistanceField: document.querySelector("#practiceV2AssistanceField"),
   practiceV2Assistance: document.querySelector("#practiceV2Assistance"),
   practiceV2BlockerField: document.querySelector("#practiceV2BlockerField"),
   practiceV2Blocker: document.querySelector("#practiceV2Blocker"),
@@ -662,8 +660,9 @@ els.backfillSolutionQuality?.addEventListener("change", () => {
   els.backfillApproachSpace,
   els.backfillNote,
 ].filter(Boolean).forEach((element) => {
-  element.addEventListener("input", () => {
+  element.addEventListener("input", (event) => {
     setBackfillError("");
+    if (element === els.backfillAssistance) resolveAssistanceInputs(element, event.target);
     syncBackfillDraft();
     if (element === els.backfillDate) updateBackfillDateHint();
     if (element === els.backfillBlocker) updateBackfillNoteLabel();
@@ -6083,8 +6082,11 @@ function capturePracticeV2Reflection(event) {
     drafts.shared.elapsedMinutes = rawElapsed;
     drafts.shared.timeTracked = rawElapsed !== "";
   }
-  drafts.nonIndependent.assistance = els.practiceV2Assistance?.value || "";
-  drafts.nonIndependent.blocker = els.practiceV2Blocker?.value || "";
+  if (els.practiceV2Assistance?.contains(event?.target)) resolveAssistanceInputs(els.practiceV2Assistance, event.target);
+  drafts.nonIndependent = {
+    ...PRACTICE_V2_WORKFLOW.assistanceFields(selectedAssistance(els.practiceV2Assistance)),
+    blocker: els.practiceV2Blocker?.value || "",
+  };
   drafts.independent.friction = els.practiceV2Friction?.value || "none";
   if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
   if (els.practiceV2ApproachTime) ad.timeComplexity = els.practiceV2ApproachTime.value;
@@ -6118,7 +6120,7 @@ function renderPracticeV2Reflection() {
     els.practiceV2SelectedGrade.textContent = labels[grade] || "";
     els.practiceV2SelectedGrade.dataset.grade = grade;
   }
-  if (els.practiceV2Assistance) els.practiceV2Assistance.value = drafts.nonIndependent.assistance;
+  setSelectedAssistance(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedAssistance(drafts.nonIndependent));
   if (els.practiceV2Blocker) els.practiceV2Blocker.value = drafts.nonIndependent.blocker;
   if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
   if (els.practiceV2SolutionQuality) {
@@ -6190,7 +6192,7 @@ function renderPracticeV2Reflection() {
   }
 
   const independent = grade === "green";
-  if (els.practiceV2AssistanceField) els.practiceV2AssistanceField.hidden = independent;
+  if (els.practiceV2Assistance) els.practiceV2Assistance.hidden = independent;
   if (els.practiceV2BlockerField) els.practiceV2BlockerField.hidden = independent;
   updatePracticeV2NoteRequirement();
   if (els.practiceV2FrictionField) els.practiceV2FrictionField.hidden = !independent;
@@ -6274,7 +6276,7 @@ async function savePracticeV2Rep(event) {
   });
   if (!validation.ok) {
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
-    if (validation.errors.assistance) els.practiceV2Assistance?.focus();
+    if (validation.errors.assistance) els.practiceV2Assistance?.querySelector("input")?.focus();
     else if (validation.errors.blocker) els.practiceV2Blocker?.focus();
     else if (validation.errors.note) els.practiceV2Note?.focus();
     else if (validation.errors.solutionQuality) els.practiceV2SolutionQuality?.focus();
@@ -7633,6 +7635,7 @@ function getBackfillSessionsForProblem(problem) {
       timingStatus: entry.timingStatus || "untracked",
       minutesOverTarget: entry.minutesOverTarget ?? null,
       assistance: entry.assistance || (entry.grade === "green" ? "none" : "unknown"),
+      ...(entry.assistanceTypes ? { assistanceTypes: entry.assistanceTypes } : {}),
       blocker: entry.grade === "green" ? null : entry.blocker || "unknown",
       friction: entry.grade === "green" ? entry.friction || "none" : null,
       solutionQuality: entry.solutionQuality || "unknown",
@@ -9243,7 +9246,7 @@ function defaultBackfillDraft(problem = null) {
     grade: "",
     elapsedMinutes: "",
     timeTracked: false,
-    assistance: "unknown",
+    assistance: ["unknown"],
     blocker: "unknown",
     friction: "none",
     solutionQuality: "unknown",
@@ -9264,7 +9267,7 @@ function captureBackfillDraft() {
     grade: els.backfillGrade?.value || "",
     elapsedMinutes: elapsed,
     timeTracked: elapsed !== "",
-    assistance: els.backfillAssistance?.value || "unknown",
+    assistance: selectedAssistance(els.backfillAssistance),
     blocker: els.backfillBlocker?.value || "unknown",
     friction: els.backfillFriction?.value || "none",
     solutionQuality: els.backfillSolutionQuality?.value || "unknown",
@@ -9368,7 +9371,7 @@ function renderBackfillDialog(problem) {
   }
   els.backfillGrade.value = backfillDraft.grade;
   els.backfillElapsed.value = backfillDraft.elapsedMinutes;
-  els.backfillAssistance.value = backfillDraft.assistance;
+  setSelectedAssistance(els.backfillAssistance, backfillDraft.assistance);
   els.backfillBlocker.value = backfillDraft.blocker;
   els.backfillFriction.value = backfillDraft.friction;
   els.backfillSolutionQuality.value = backfillDraft.solutionQuality;
@@ -9394,7 +9397,7 @@ function updateBackfillReflectionFields() {
   const hasWorkingSolution = grade === "yellow" || grade === "green";
   if (els.backfillReflection) els.backfillReflection.hidden = !hasGrade;
   if (els.backfillElapsed) els.backfillElapsed.disabled = false;
-  if (els.backfillAssistanceField) els.backfillAssistanceField.hidden = !["red", "yellow"].includes(grade);
+  if (els.backfillAssistance) els.backfillAssistance.hidden = !["red", "yellow"].includes(grade);
   if (els.backfillBlockerField) els.backfillBlockerField.hidden = !["red", "yellow"].includes(grade);
   updateBackfillNoteLabel();
   if (els.backfillFrictionField) els.backfillFrictionField.hidden = grade !== "green";
@@ -9415,7 +9418,7 @@ function renderAttemptMetadata(entry, problem = null) {
     const context = entry.backfilled
       ? "Manual backfill"
       : practiceTaskTypeLabel(entry.taskType) || (entry.attemptContext === "cold" ? "Assessment" : "Honest rep");
-    const support = entry.grade === "green" ? frictionLabel(entry.friction) : assistanceLabel(entry.assistance);
+    const support = entry.grade === "green" ? [frictionLabel(entry.friction)] : assistanceLabels(entry);
     const tierLabel = entry.approachTier ? approachTierLabel(entry.approachTier) : "";
     const approachLabel = entry.approachTitle && entry.approachTitle !== tierLabel ? entry.approachTitle : "";
     const goalChip = entry.goalOutcome === "achieved"
@@ -9437,7 +9440,7 @@ function renderAttemptMetadata(entry, problem = null) {
       goalChip,
       ...historyFollowUpDetails(entry, problem),
       ...historyPickFeedbackDetails(entry.pickFeedback),
-      support,
+      ...support,
       entry.grade === "green" ? "" : blockerLabel(entry.blocker),
       entry.grade === "red" || tierLabel ? "" : solutionQualityLabel(entry.solutionQuality),
     ].filter(Boolean);
@@ -9449,7 +9452,7 @@ function renderAttemptMetadata(entry, problem = null) {
   const details = [
     entry.durationMinutes ? `${entry.durationMinutes} min` : "",
     attemptResultLabel(entry.result),
-    assistanceLabel(entry.assistance),
+    ...assistanceLabels(entry),
     blockerLabel(entry.blocker),
     Number.isFinite(Number(entry.coldScore)) ? `Cold score ${entry.coldScore}/4` : "",
   ].filter(Boolean);
@@ -9526,6 +9529,28 @@ function assistanceLabel(value) {
     ai: "Asked AI",
     person: "Asked a person",
   })[value] || "";
+}
+
+function assistanceLabels(entry) {
+  const recorded = PRACTICE_V2_WORKFLOW?.recordedAssistance(entry) || [entry?.assistance];
+  return recorded.map(assistanceLabel).filter(Boolean);
+}
+
+function selectedAssistance(group) {
+  return [...(group?.querySelectorAll("input:checked") || [])].map((input) => input.value);
+}
+
+function setSelectedAssistance(group, values) {
+  group?.querySelectorAll("input").forEach((input) => {
+    input.checked = values.includes(input.value);
+  });
+}
+
+function resolveAssistanceInputs(group, changedInput) {
+  let chosen = PRACTICE_V2_WORKFLOW.resolveAssistanceChoice(selectedAssistance(group), changedInput?.value);
+  // Clearing every box in a past attempt goes back to "I don't remember".
+  if (!chosen.length && group === els.backfillAssistance) chosen = ["unknown"];
+  setSelectedAssistance(group, chosen);
 }
 
 function blockerLabel(value) {
@@ -9733,7 +9758,7 @@ async function saveBackfillAttempt(event) {
       spaceComplexity: draft.spaceComplexity,
     },
     independent: { friction: draft.friction },
-    nonIndependent: { assistance: draft.assistance, blocker: draft.blocker },
+    nonIndependent: { ...PRACTICE_V2_WORKFLOW.assistanceFields(draft.assistance), blocker: draft.blocker },
   };
   const validation = PRACTICE_V2_WORKFLOW.validateReflection({
     grade,
@@ -10225,7 +10250,7 @@ function renderPracticeV2ProblemEvidence(problem) {
   const support = latest
     ? latest.grade === "green"
       ? frictionLabel(latest.friction) || assistanceLabel(latest.assistance) || "No meaningful friction"
-      : [assistanceLabel(latest.assistance), blockerLabel(latest.blocker)].filter(Boolean).join(" · ") || "Not recorded"
+      : [...assistanceLabels(latest), blockerLabel(latest.blocker)].filter(Boolean).join(" · ") || "Not recorded"
     : "Not recorded";
   const latestOutcome = latest
     ? latest.grade === "red"
