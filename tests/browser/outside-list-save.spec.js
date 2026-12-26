@@ -38,6 +38,6 @@ test("a problem outside the study lists can be marked familiar", async ({ page, 
   await page.getByRole("button", { name: "Choose another" }).click();
   await page.getByRole("checkbox", { name: /Mark familiar for later review/ }).check();
   await page.getByRole("button", { name: "Skip and review later" }).click();
-  await expect(page.getByText(`Marked familiar. We’ll revisit ${TITLE}`)).toBeVisible();
+  await expect(page.getByText(`Marked familiar. ${TITLE} can come back from`)).toBeVisible();
   expect((await readState(request, qaOrigin)).problems.some((problem) => problem.titleSlug === outside.slug)).toBe(true);
 });

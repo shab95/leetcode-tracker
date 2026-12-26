@@ -86,8 +86,24 @@ const FEATURES = Object.freeze({
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
 });
+// Prepare once at startup. An incomplete deployment disables only the download.
+let localTrackerDownload = null;
+if (IS_HOSTED && process.env.LOCAL_TRACKER_DOWNLOAD_ENABLED === "true") {
+  try {
+    localTrackerDownload = require("./tools/package-local.js").buildBuffer();
+  } catch (error) {
+    console.error("Local tracker download unavailable: package preparation failed.");
+  }
+}
 // A release tied to a feature flag is only announced where that flag is on.
-const VISIBLE_RELEASE_NOTES = RELEASE_NOTES.filter((release) => !release.feature || FEATURES[release.feature]);
+const VISIBLE_RELEASE_NOTES = RELEASE_NOTES.filter((release) => !release.feature || FEATURES[release.feature])
+  .map((release) => ({
+    ...release,
+    updates: release.updates.flatMap((update) => {
+      if (!update.hostedFeatures || update.hostedFeatures.every((feature) => FEATURES[feature])) return [update];
+      return update.hostedFallbackDescription ? [{ ...update, description: update.hostedFallbackDescription }] : [];
+    }),
+  })).filter((release) => release.updates.length);
 const PUBLIC_FILES = new Set([
   "/index.html",
   "/app.js",
@@ -111,6 +127,7 @@ const PUBLIC_FILES = new Set([
   "/data/catalog-review.js",
   "/catalog-memberships.js",
   "/extension/leetcode-history/session-history.js",
+  "/hosted-import-history.js",
   "/extension/leetcode-history-0.4.4.zip",
   "/extension/leetcode-history-0.4.5.zip",
   "/extension/leetcode-history-0.4.6.zip",
@@ -257,10 +274,21 @@ app.get("/api/env", (request, response) => {
     isQa: IS_QA,
     authRequired: AUTH_REQUIRED,
     storageMode: IS_HOSTED ? "cloud" : "local",
+    localTrackerDownloadEnabled: Boolean(localTrackerDownload),
     features: FEATURES,
     releaseNotes: VISIBLE_RELEASE_NOTES[0] || null,
     pastReleaseNotes: VISIBLE_RELEASE_NOTES.slice(1),
   });
+});
+
+app.get("/api/local-tracker.zip", (request, response, next) => {
+  if (!IS_HOSTED || !localTrackerDownload) return response.sendStatus(404);
+  return requireAllowedUser(request, response, next);
+}, (request, response) => {
+  response.setHeader("Content-Type", "application/zip");
+  response.setHeader("Content-Disposition", 'attachment; filename="DSA-Tracker-Local.zip"');
+  response.setHeader("Cache-Control", "private, no-store");
+  response.send(localTrackerDownload);
 });
 
 app.get("/api/me", (request, response) => {
@@ -311,7 +339,15 @@ app.post("/auth/logout", hostedOnly, (request, response, next) => {
   });
 });
 
-app.get("/api/state", requireAllowedUser, async (request, response, next) => {
+function rejectPersonalInstance(request, response, next) {
+  if (request.get("X-Tracker-Local-Instance") !== undefined) {
+    response.status(409).json({ error: "The personal tracker is not running here", code: "local_instance_changed" });
+    return;
+  }
+  next();
+}
+
+app.get("/api/state", rejectPersonalInstance, requireAllowedUser, async (request, response, next) => {
   try {
     if (IS_HOSTED) {
       response.json(getHostedState(request.user.id));
@@ -325,7 +361,7 @@ app.get("/api/state", requireAllowedUser, async (request, response, next) => {
   }
 });
 
-app.post("/api/state", requireAllowedUser, stateRequestBody, async (request, response, next) => {
+app.post("/api/state", rejectPersonalInstance, requireAllowedUser, stateRequestBody, async (request, response, next) => {
   try {
     const validation = validateTrackerState(request.body);
     if (!validation.ok) {
@@ -346,7 +382,7 @@ app.post("/api/state", requireAllowedUser, stateRequestBody, async (request, res
   }
 });
 
-app.put("/api/practice-queue", requireAllowedUser, stateRequestBody, async (request, response, next) => {
+app.put("/api/practice-queue", rejectPersonalInstance, requireAllowedUser, stateRequestBody, async (request, response, next) => {
   try {
     const body = request.body || {};
     if (!ServerInputValidation.isPlainObject(body)) {
@@ -2560,7 +2596,7 @@ function validateTrackerState(state) {
 function sanitizeState(state) {
   const normalized = migrateStateToV5(state, { catalog: STUDY_CATALOG });
   if (state.leetcodeImportHistory !== undefined) {
-    normalized.leetcodeImportHistory = require("./extension/leetcode-history/session-history").mergeEntries([], state.leetcodeImportHistory);
+    normalized.leetcodeImportHistory = require("./hosted-import-history").mergeEntries([], state.leetcodeImportHistory);
   }
   return normalized;
 }

@@ -1,5 +1,47 @@
+// Keep local-only copy rules out of the hosted changelog response.
+function withPersonalNote(update, personalNote) {
+  return Object.defineProperty(update, "personalNote", { value: personalNote });
+}
+
+// Hosted flag rules are non-enumerable so internal metadata never reaches clients.
+function withHostedFeatures(update, features, fallbackDescription) {
+  Object.defineProperties(update, {
+    hostedFeatures: { value: features },
+    hostedFallbackDescription: { value: fallbackDescription },
+  });
+  return update;
+}
+
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
+  {
+    id: "2026-12-26-first-practice",
+    label: "An easier start to practice",
+    date: "December 26, 2026",
+    updates: [
+      withHostedFeatures(withPersonalNote({
+        area: "Practice",
+        title: "Start your first rep",
+        description: "New here? Start practicing right away, or bring your existing LeetCode history first.",
+      }, "Start your first rep from Practice. Auto picks a problem and adjusts future reps based on your results."), ["leetcodeImport"],
+      "New here? Start practicing right away."),
+      withHostedFeatures(withPersonalNote({
+        area: "Settings",
+        title: "Import from desktop Chrome",
+        description: "Already using LeetCode? The guide walks you through scanning your history in Chrome on a computer and reviewing it before saving.",
+      }, false), ["leetcodeImport"]),
+      withHostedFeatures(withPersonalNote({
+        area: "Settings",
+        title: "Understand a new scan",
+        description: "See what changed when you scan again, including the outcomes LeetCode reported, before you save.",
+      }, false), ["leetcodeImport"]),
+      withHostedFeatures(withPersonalNote({
+        area: "Practice",
+        title: "More room for new problems",
+        description: "If you have a large imported history, Practice makes a better effort to avoid repeating problems you have already seen when a suitable alternative is available.",
+      }, false), ["leetcodeImport", "practiceV2", "recommendationV4"]),
+    ],
+  },
   {
     id: "2026-12-memory-checks",
     label: "See if old solves stuck",
@@ -246,31 +288,31 @@ module.exports = [
         title: "A better mix of difficulty",
         description: "Auto uses your results by topic to pick a useful challenge. Choose Too easy to steer the next pick.",
       },
-      {
+      withPersonalNote({
         area: "Onboarding",
         title: "Start with your next rep",
         description: "The welcome screen and first-rep guide help you jump into practice or find the LeetCode import steps.",
-      },
-      {
+      }, "The first-rep guide helps you start practicing and log your result."),
+      withPersonalNote({
         area: "Import",
         title: "Bring your LeetCode history",
         description: "When import is enabled for your account, use the Chrome extension to scan your history and review it before saving.",
-      },
-      {
+      }, false),
+      withPersonalNote({
         area: "Library",
         title: "See your earlier practice",
         description: "Open a problem to see imported dates and outcomes. Find problems outside your study lists under Other.",
-      },
+      }, "Open a problem to see your recorded results. Find problems outside your study lists under Other."),
       {
         area: "Tracker",
         title: "More control over each rep",
         description: "Leave elapsed time blank when you want. Refresh a stale rep and pick up from the shared recommendation.",
       },
-      {
+      withPersonalNote({
         area: "Backups",
         title: "Safer restores",
         description: "Restoring an older backup keeps distinct problems and preserves activity whose problem is missing.",
-      },
+      }, "Restoring a tracker backup replaces the data in your active local folder."),
     ],
   },
 ];

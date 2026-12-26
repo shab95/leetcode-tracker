@@ -202,7 +202,7 @@ test("familiarity is a reversible, ungraded deferral across reloads", async ({ p
   const dialog = await chooseAnother(page);
   await dialog.getByRole("checkbox", { name: /Mark familiar for later review/ }).check();
   await dialog.getByRole("button", { name: "Skip and review later" }).click();
-  await expect(page.getByText(/Marked familiar. We’ll revisit Contains Duplicate/)).toBeVisible();
+  await expect(page.getByText(/Marked familiar. Contains Duplicate can come back from/)).toBeVisible();
   await page.reload();
   await expect(titleFor(page)).not.toHaveText("Contains Duplicate");
   await page.getByRole("button", { name: "Restore previous pick" }).click();

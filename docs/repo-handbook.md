@@ -1,5 +1,7 @@
 # DSA Tracker repository handbook
 
+> **December 26, 2026:** For the current verified deployment snapshot and candidate gates, see [release candidate runbook](release-candidate-2026-12-26.md). Older dated status statements below are historical.
+
 The [MVP recommendation contract](mvp-recommendation-contract.md) says what imported history may change. Verify the running release and flags in `/api/env` before troubleshooting. The website and Chrome extension ship separately.
 
 ## Start here

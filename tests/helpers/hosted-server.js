@@ -48,7 +48,8 @@ function startServer(checkout, env) {
 }
 
 async function startIsolatedHosted({ allowedEmails = "invited@example.test", phoneReminders = false, appOrigin = defaultAppOrigin,
-  leetcodeImport = true, importQA = false, recommendationV4 = importQA, memoryChecks = false } = {}) {
+  leetcodeImport = true, importQA = false, recommendationV4 = importQA, practiceV2 = true, memoryChecks = false,
+  localTrackerDownload = false, omitLocalPackageAsset = false } = {}) {
   const checkout = await mkdtemp(path.join(os.tmpdir(), "tracker-hosted-test-"));
   const sqlitePath = path.join(checkout, "hosted-test.sqlite");
   let server;
@@ -73,6 +74,17 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       copyFile(path.join(root, "extension/leetcode-history-0.4.9.zip"), path.join(checkout, "extension/leetcode-history-0.4.9.zip")),
       symlink(path.join(root, "node_modules"), path.join(checkout, "node_modules"), "junction"),
     ]);
+    if (localTrackerDownload) {
+      await Promise.all([
+        mkdir(path.join(checkout, "tools"), { recursive: true }),
+        mkdir(path.join(checkout, "local-preview"), { recursive: true }),
+      ]);
+      await Promise.all([
+        copyFile(path.join(root, "tools/package-local.js"), path.join(checkout, "tools/package-local.js")),
+        copyFile(path.join(root, "extension/leetcode-history/LICENSE"), path.join(checkout, "extension/leetcode-history/LICENSE")),
+        ...(!omitLocalPackageAsset ? [copyFile(path.join(root, "local-preview/START-HERE.txt"), path.join(checkout, "local-preview/START-HERE.txt"))] : []),
+      ]);
+    }
     const env = {
       PATH: process.env.PATH || "",
       TZ: "UTC",
@@ -89,8 +101,10 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       SQLITE_PATH: sqlitePath,
       FEATURE_LEETCODE_IMPORT: String(leetcodeImport),
       FEATURE_RECOMMENDATION_V4: String(recommendationV4),
+      FEATURE_PRACTICE_V2: String(practiceV2),
       FEATURE_MEMORY_CHECKS: String(memoryChecks),
       FEATURE_PHONE_REMINDERS: String(phoneReminders),
+      LOCAL_TRACKER_DOWNLOAD_ENABLED: String(localTrackerDownload),
     };
     const started = startServer(checkout, env);
     server = started.server;

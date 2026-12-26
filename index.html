@@ -10,7 +10,9 @@
       (() => {
         try {
           const key = "leetcode-tracker.theme.v1";
-          const saved = localStorage.getItem(key);
+          const saved = document.documentElement.hasAttribute("data-tracker-personal-shell")
+            ? null
+            : localStorage.getItem(key);
           const preference = ["system", "light", "dark"].includes(saved) ? saved : "system";
           const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
           const resolved = preference === "system" && prefersDark ? "dark" : preference === "dark" ? "dark" : "light";
@@ -30,6 +32,14 @@
       <p>This tab is paused. Your practice draft is kept for its original account. Reload to continue with the current account.</p>
       <button class="primary-btn" type="button" id="sessionChangedRetryBtn">Reload tracker</button>
     </section>
+    <section class="auth-view session-changed-view personal-recovery-view" id="personalSessionChangedView" aria-labelledby="personalSessionChangedTitle" hidden>
+      <p class="eyebrow">Personal tracker</p>
+      <h1 id="personalSessionChangedTitle">Your local tracker restarted</h1>
+      <p>This tab has paused because the tracker restarted or opened a different data folder. Reload to use the running tracker.</p>
+      <p>To resume a practice draft from this tab, start the tracker with its original data folder and then reload.</p>
+      <p id="personalSessionChangedStatus" role="status" hidden></p>
+      <button class="primary-btn" type="button" id="personalSessionChangedRetryBtn">Reload tracker</button>
+    </section>
     <main class="app-shell">
       <section class="auth-view welcome-view" id="authView" aria-labelledby="welcomeTitle" hidden>
         <div class="welcome-brand">
@@ -38,7 +48,7 @@
         </div>
         <h1 id="welcomeTitle">Make your LeetCode practice stick.</h1>
         <p>Get one problem to work on next. After you try it, tell us how it went and we’ll plan what to revisit.</p>
-        <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, reopen the extension and choose <strong>Review in DSA Tracker</strong> again.</p>
+        <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, return to LeetCode Progress, reopen the extension and choose <strong>Review in DSA Tracker</strong> again.</p>
         <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
         <a class="primary-btn auth-link" id="welcomeSignInLink" href="/auth/google">Continue with Google</a>
       </section>
@@ -60,6 +70,7 @@
         <div class="brand-lockup">
           <span class="brand-mark" aria-hidden="true">&#9707;</span>
           <strong>DSA Tracker</strong>
+          <span class="personal-mode-tag personal-only">Personal · Local</span>
         </div>
         <div class="topbar-actions">
           <nav class="app-tabs" aria-label="App sections">
@@ -96,6 +107,7 @@
       </header>
 
       <section id="dashboardView" hidden>
+        <button class="text-btn first-practice-shortcut" id="firstPracticeShortcut" type="button" hidden>Practiced before? See history options <span aria-hidden="true">&#8595;</span></button>
         <div class="practice-workspace">
         <section class="panel daily-panel" id="todayPanel" aria-label="Daily practice recommendation">
           <div class="section-head">
@@ -660,14 +672,18 @@
         </section>
 
         <aside class="practice-support" aria-label="Practice activity and settings">
-        <section class="panel first-practice" id="firstPracticeSetup" aria-labelledby="firstPracticeTitle" hidden>
+        <div class="personal-first-visit" id="personalFirstVisit" hidden>
+          <p id="personalFirstVisitTip" hidden></p>
+          <a href="/settings" data-workspace-route="data">Restore a tracker backup <span aria-hidden="true">→</span></a>
+        </div>
+        <section class="panel first-practice" id="firstPracticeSetup" aria-labelledby="firstPracticeTitle" tabindex="-1" hidden>
           <div class="first-practice-heading">
             <span class="first-practice-mark" aria-hidden="true">&lt;/&gt;</span>
             <h2 id="firstPracticeTitle">Start with one rep</h2>
           </div>
-          <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden>Bring my LeetCode history <span aria-hidden="true">&#8594;</span></button>
           <p id="firstPracticeCopy">Try the suggested problem, then log how it went. That gives your next pick a starting point.</p>
-          <p class="first-practice-tip" id="firstPracticeTip" hidden>Already know this problem? <strong>Choose another</strong> and mark it familiar.</p>
+          <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden>Bring my LeetCode history <span aria-hidden="true">&#8594;</span></button>
+          <p class="first-practice-tip" id="firstPracticeTip" hidden>Know this problem? <strong>Choose another</strong> and select Too easy, or mark it familiar for later review.</p>
           <button class="text-btn first-practice-backup" id="setupImportJsonBtn" type="button" hidden>Restore a tracker backup</button>
         </section>
         <section class="panel habit-panel" id="minimumPracticePanel" aria-labelledby="rhythmTitle">
@@ -1123,7 +1139,7 @@
               <p class="leetcode-import-kicker">LeetCode import</p>
               <h3 id="leetcodeImportCardTitle">Pick up where you left off</h3>
               <p class="data-card-copy" id="leetcodeImportCardCopy">Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.</p>
-              <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Reopen the extension and choose <strong>Review in DSA Tracker</strong> to see your preview.</p>
+              <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Return to LeetCode Progress, reopen the extension and choose <strong>Review in DSA Tracker</strong> to see your preview.</p>
               <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
               <div class="leetcode-import-actions">
                 <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
@@ -1141,7 +1157,30 @@
           </article>
 
           <div class="data-grid">
-            <article class="data-card">
+            <article class="data-card personal-storage-card personal-only" aria-labelledby="personalStorageTitle">
+              <div class="personal-storage-summary">
+                <span class="data-card-label">Local storage</span>
+                <h3 id="personalStorageTitle">Your tracker on this computer</h3>
+                <p class="data-card-copy">Practice history, notes, and reviews are saved on this device. Personal mode runs in your browser while the local tracker is open.</p>
+              </div>
+              <dl class="data-list personal-storage-details">
+                <div>
+                  <dt>Data folder</dt>
+                  <dd><code id="personalProfileLocation">~/.dsa-tracker</code></dd>
+                </div>
+                <div>
+                  <dt>Save status</dt>
+                  <dd id="personalSaveStatus">Opening local file…</dd>
+                </div>
+              </dl>
+              <details class="personal-run-help">
+                <summary>Stop, restart, or locate your files</summary>
+                <p>To stop the tracker, press <kbd>Ctrl</kbd> + <kbd>C</kbd> in its terminal. Run <code>node local-tracker.js</code> from the tracker folder to start it again. Keep the same data folder to pick up where you left off.</p>
+                <p>The terminal shows the active data folder. It contains <code>personal-state.json</code> and recent snapshots in <code>backups/</code>.</p>
+              </details>
+            </article>
+
+            <article class="data-card" data-hide-in-personal>
               <span class="data-card-label">Storage</span>
               <h3>Local server file</h3>
               <dl class="data-list">
@@ -1182,7 +1221,7 @@
               <small class="theme-status" id="themeStatus">Following your system setting.</small>
             </article>
 
-            <article class="data-card">
+            <article class="data-card" data-hide-in-personal>
               <span class="data-card-label">Navigation</span>
               <h3>Leaderboard tab</h3>
               <p class="data-card-copy">Keep the social board tucked away unless you want it in your main navigation.</p>
@@ -1207,11 +1246,20 @@
             <article class="data-card">
               <span class="data-card-label">Backup</span>
               <h3>JSON backup</h3>
+              <p class="data-card-copy personal-only">Export a copy of your tracker data. Restoring a tracker backup replaces the data in the active local folder.</p>
               <div class="data-actions">
                 <button class="ghost-btn" id="exportBtn" type="button">Export JSON</button>
-                <label class="ghost-btn import-btn" for="jsonImportInput">Import JSON</label>
+                <label class="ghost-btn import-btn" for="jsonImportInput" data-hide-in-personal>Import JSON</label>
+                <button class="ghost-btn personal-only" id="personalRestoreBtn" type="button">Restore backup</button>
                 <input id="jsonImportInput" class="visually-hidden" type="file" accept="application/json" />
               </div>
+            </article>
+
+            <article class="data-card personal-only" aria-labelledby="personalHistoryTitle">
+              <span class="data-card-label">Existing practice</span>
+              <h3 id="personalHistoryTitle">Bring your progress</h3>
+              <p class="data-card-copy">LeetCode history scanning is available in the hosted tracker. Here you can log past attempts in the Library or restore a DSA Tracker JSON backup.</p>
+              <a class="ghost-btn" href="/library" data-workspace-route="library">Open Library</a>
             </article>
 
             <article class="data-card notification-card" id="notificationSettingsCard">
@@ -1243,6 +1291,13 @@
               </div>
             </article>
           </div>
+          <details class="local-tracker-download" id="localTrackerDownload" hidden>
+            <summary>Run on your own computer</summary>
+            <p>Requires Node.js 22.13 or newer. Unzip the download and follow <code>START-HERE.txt</code>.</p>
+            <p>Practice history is saved in a separate local file and never syncs with your hosted account. LeetCode history import stays on the website.</p>
+            <button class="ghost-btn" id="localTrackerDownloadBtn" type="button">Download local tracker</button>
+            <p class="local-tracker-download-status" id="localTrackerDownloadStatus" role="status" hidden></p>
+          </details>
         </section>
       </section>
       <div class="changelog-view" id="changelogView" hidden></div>
@@ -1609,8 +1664,9 @@
 
         <div class="leetcode-import-body" id="leetcodeImportBody" tabindex="0" role="region" aria-labelledby="leetcodeImportTitle">
           <div id="leetcodeImportGuide" hidden>
-            <p class="modal-copy">Already practicing on LeetCode? Bring your history over in three steps.</p>
-            <ol class="leetcode-import-steps" role="list">
+            <p class="modal-copy" id="leetcodeImportGuideIntro">Already practicing on LeetCode? Bring your history over in three steps.</p>
+            <p class="modal-copy" id="leetcodeImportDeviceNote" hidden>To scan your history, open DSA Tracker in desktop Chrome. The free Chrome extension works there. Your saved history will be available on this device too.</p>
+            <ol class="leetcode-import-steps" id="leetcodeImportSteps" role="list">
               <li>
                 <div class="leetcode-import-illustration" aria-hidden="true">
                   <div class="leetcode-import-mini-window">
@@ -1655,9 +1711,10 @@
                 </div>
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">3</span> Review and save</h3>
-                  <p>Choose <strong>Review in DSA Tracker</strong>. If asked, sign in with Google, then choose <strong>Review in DSA Tracker</strong> again from Settings.</p>
-                  <p>Check the preview and choose <strong>Save import</strong>. In the Library, open <strong>Study list → Other</strong> for problems outside the study lists. On smaller screens, open <strong>More filters</strong> first.</p>
-                  <p>Then choose <strong>Go to Practice</strong> for your next pick. Your history sets a starting level. Only reps you log here count toward grades and reviews.</p>
+                  <p>In the extension, choose <strong>Review in DSA Tracker</strong>. Check the preview, then choose <strong>Save import</strong>.</p>
+                  <details><summary>If you’re asked to sign in</summary><p>Sign in with Google, then return to LeetCode Progress. Reopen the extension and choose <strong>Review in DSA Tracker</strong> again. Your scan is still there; no rescan needed.</p></details>
+                  <p>Choose <strong>Go to Practice</strong> for your next pick. Only reps you log here count toward grades and reviews.</p>
+                  <p>In the Library, find problems outside the study lists under <strong>Study list → Other</strong>. On smaller screens, open <strong>More filters</strong> first.</p>
                 </div>
               </li>
             </ol>
@@ -1821,6 +1878,7 @@
     <script src="/practice-v2-workflow.js"></script>
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
+    <script src="/hosted-import-history.js?v=1"></script>
     <script src="/app.js?v=library-catalog-search"></script>
   </body>
 </html>

@@ -1,0 +1,75 @@
+DSA Tracker — private local preview
+
+GET STARTED
+
+1. Install Node.js 22.13 or newer from https://nodejs.org/ if it is not already
+   installed. No npm install or Google sign-in is needed.
+2. Extract the entire ZIP. Open a terminal in the extracted DSA-Tracker-Local
+   folder. On Mac, open Terminal; on Windows, open PowerShell; on Linux, open
+   your terminal. You can type cd followed by a space, drag the folder into the
+   terminal, and press Enter.
+3. Run this one command:
+
+   node local-tracker.js
+
+4. Open http://127.0.0.1:5175/ in your browser. Leave the terminal open while
+   using the tracker. To stop it, go back to the terminal and press Ctrl+C.
+   To restart it, run the same command again from the extracted folder.
+
+If the address is already in use, stop the other process or choose another
+port. On Mac/Linux run DSA_TRACKER_PORT=5180 node local-tracker.js; in
+PowerShell run $env:DSA_TRACKER_PORT=5180; node local-tracker.js. Open the
+address printed in the terminal. Changing the port does not change the data folder. Only one tracker may use a
+data folder at a time.
+
+YOUR DATA AND PRIVACY
+
+The tracker saves data on this machine, unencrypted, in:
+  Mac/Linux: ~/.dsa-tracker/
+  Windows:   %USERPROFILE%\.dsa-tracker\
+The terminal prints the actual location at startup. Anyone who can read your
+computer account or its files may be able to read it. Some unfinished drafts
+may also be stored in this browser's local storage. This preview has no user
+accounts or sync; using another browser or machine does not transfer drafts.
+Links to LeetCode and other external sites open those services, which have their
+own privacy practices. Chrome extension history import is available only with
+the hosted tracker, not this local preview.
+
+BACK UP, RESTORE, AND RECOVER
+
+In Settings, export a JSON backup to a safe location. To restore an export, use
+Settings' Restore backup button and select your backup; this replaces the current data.
+For a full file backup, stop the tracker and copy the entire data folder above,
+including hidden files, to a safe location. The backups folder retains up to 20
+automatic snapshots. A full save attempts to snapshot both the previous state
+and the newly saved state, starting with the first full save; queue-only saves
+do not normally create snapshots. Snapshot creation can fail even if a save
+succeeds, so export a JSON backup regularly and keep it somewhere safe.
+
+If the state file is missing or damaged, stop the tracker and copy the data
+folder somewhere safe first. To recover an automatic snapshot, copy the chosen
+file from backups over personal-state.json in the data folder, then restart.
+Check the recovered history; a snapshot may be older than your latest changes.
+
+If you only have an exported JSON backup, start with a new, unused data folder
+outside the app folder. On Mac/Linux, for example, run:
+  DSA_TRACKER_HOME="$HOME/dsa-tracker-recovery" node local-tracker.js
+On PowerShell, run:
+  $env:DSA_TRACKER_HOME=Join-Path $HOME "dsa-tracker-recovery"
+  node local-tracker.js
+Open the printed address, select Settings, choose Restore backup, and select
+the exported JSON. Keep using that same DSA_TRACKER_HOME on later starts.
+Do not delete the old folder until you have checked the restored data.
+Keep backups private: they are not encrypted either.
+
+UPGRADE OR DELETE
+
+Before upgrading, export a backup and stop the tracker. Extract the new ZIP to
+a new folder and run the command above there; it uses the same data folder.
+Keep the old app and backup until you have checked your data. To delete the app,
+stop it and delete the extracted app folder. To delete saved tracker data too,
+delete the data folder above and clear this site's browser storage. This also
+deletes local backups and drafts; keep any exports you want first.
+
+For a different data location, set DSA_TRACKER_HOME to a folder outside the app
+folder before starting. The location printed at startup is authoritative.

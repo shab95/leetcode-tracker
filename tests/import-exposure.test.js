@@ -394,6 +394,40 @@ test("accepted outside problems do not use up the outside pool", () => {
   assert.notEqual(pick.difficulty, "Hard");
 });
 
+test("recent unsuccessful outside attempts do not hide an unseen thirteenth title", () => {
+  const arrays = CATALOG.filter((plan) => plan.topic === "Arrays and Hashing" && !plan.premium);
+  const outside = arrays.filter((plan) => plan.extended && plan.difficulty === "Medium")
+    .sort((a, b) => a.popularityRank - b.popularityRank);
+  assert.ok(outside.length > 12);
+  const history = [
+    ...arrays.filter((plan) => !plan.extended).map((plan) => accepted(plan.slug, "2025-01-01")),
+    ...outside.slice(0, 12).map((plan) => ({ slug: plan.slug, lastSubmitted: "2026-12-02", lastAccepted: false })),
+  ];
+  const request = finished([], {
+    catalog: arrays, studyListScope: "neetcode250",
+    state: { version: 5, problems: [], leetcodeImportHistory: history },
+  });
+  assert.equal(picked(engine.recommendNextRepV4(request)).slug, outside[12].slug);
+  // Turning import exposure off must have the same result as having no import history.
+  assert.deepEqual(engine.recommendNextRepV4({ ...request, useImportExposure: false }),
+    engine.recommendNextRepV4({ ...request, state: { ...request.state, leetcodeImportHistory: [] } }));
+});
+
+test("recent accepted outside titles do not hide an older accepted title", () => {
+  const arrays = CATALOG.filter((plan) => plan.topic === "Arrays and Hashing" && !plan.premium);
+  const outside = arrays.filter((plan) => plan.extended && plan.difficulty === "Medium")
+    .sort((a, b) => a.popularityRank - b.popularityRank);
+  assert.ok(outside.length > 12);
+  const history = arrays.map((plan) => accepted(plan.slug, plan.slug === outside[12].slug ? "2025-01-01" : TODAY));
+  const request = finished([], {
+    catalog: arrays, studyListScope: "neetcode250",
+    state: { version: 5, problems: [], leetcodeImportHistory: history },
+  });
+  const result = engine.recommendNextRepV4(request);
+  assert.equal(picked(result).slug, outside[12].slug);
+  assert.ok(result.private.reasonCodes.includes("import-accepted-repeat"));
+});
+
 test("with every problem accepted a repeat is still returned, and a pinned pick stays", () => {
   const all = finished(CATALOG.filter((plan) => !plan.listMemberships.includes("neetcode250")));
   const result = engine.recommendNextRepV4(all);

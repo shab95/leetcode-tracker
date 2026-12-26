@@ -67,16 +67,17 @@ function readState(page) {
 const solved = (plan, id, timestamp, status = "Accepted") => ({ plan, rows: [{ id: String(id), timestamp, statusDisplay: status }] });
 
 // Hands the page the same message the extension sends after a scan of LeetCode's list.
-async function sendScan(page, records, { stoppedBecause = "" } = {}) {
+async function sendScan(page, records, { stoppedBecause = "", omitCompletion = false } = {}) {
   if (!new URL(page.url()).pathname.startsWith("/settings")) {
     await page.getByRole("link", { name: "Settings", exact: true }).click();
   }
   await expect(page.locator("#leetcodeImportReviewBtn")).toBeEnabled();
-  await page.evaluate(({ records, stoppedBecause }) => {
+  await page.evaluate(({ records, stoppedBecause, omitCompletion }) => {
     const history = records.map(({ plan, rows }) => window.LeetcodeSessionHistory.fromApiSubmissions(
       { slug: plan.slug, title: plan.title, difficulty: plan.difficulty }, rows));
-    window.postMessage({ source: "leetcode-progress-extension", type: "LEETCODE_PROGRESS_CAPTURED", history, stoppedBecause }, location.origin);
-  }, { records: records.map(({ plan, rows }) => ({ plan: { slug: plan.slug, title: plan.title, difficulty: plan.difficulty }, rows })), stoppedBecause });
+    window.postMessage({ source: "leetcode-progress-extension", type: "LEETCODE_PROGRESS_CAPTURED", history,
+      ...(omitCompletion ? {} : { stoppedBecause }) }, location.origin);
+  }, { records: records.map(({ plan, rows }) => ({ plan: { slug: plan.slug, title: plan.title, difficulty: plan.difficulty }, rows })), stoppedBecause, omitCompletion });
   await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
 }
 
@@ -245,11 +246,11 @@ test("logging recent attempts shows how each one went, confirms the save and kee
   await save(page);
   await page.getByRole("button", { name: "Log 5 recent problems" }).click();
   const row = (slug) => page.locator(`[data-import-reflect="${slug}"]`);
-  await expect(row("majority-element").locator("small")).toHaveText("Solved after 3 failed tries");
-  await expect(row("group-anagrams").locator("small")).toHaveText("Solved after 1 failed try");
-  await expect(row("design-hashset").locator("small")).toHaveText("Not solved · 2 failed tries");
-  await expect(row("valid-anagram").locator("small")).toHaveText("Solved");
-  await expect(row("two-sum").locator("small")).toHaveText("Solved after 1 failed try");
+  await expect(row("majority-element").locator("small")).toHaveText("1 failed try since your last acceptance");
+  await expect(row("group-anagrams").locator("small")).toHaveText("Accepted after 1 failed try");
+  await expect(row("design-hashset").locator("small")).toHaveText("2 failed tries");
+  await expect(row("valid-anagram").locator("small")).toHaveText("Accepted");
+  await expect(row("two-sum").locator("small")).toHaveText("Accepted after 1 failed try");
   await proof(page, "log-list");
 
   const notice = page.locator(".import-logged");
@@ -264,7 +265,7 @@ test("logging recent attempts shows how each one went, confirms the save and kee
     await expect(page.locator("#backfillDialog")).toBeHidden();
   };
   await row("majority-element").click();
-  await expect(page.locator("#backfillProblemContext")).toContainText("Solved after 3 failed tries on LeetCode");
+  await expect(page.locator("#backfillProblemContext")).toContainText("1 failed try since your last acceptance on LeetCode");
   await page.locator("#backfillCancelBtn").click();
   await expect(notice).toHaveCount(0);
   await log("majority-element", "yellow", "implementation");
@@ -301,12 +302,16 @@ test("a phone says to import from a computer, and can still log what was importe
   await page.goto(new URL("/", page.url()).href);
   await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
   await expect(page.locator("#firstPracticeCopy")).toContainText("open DSA Tracker in Chrome on a computer");
-  await expect(page.locator("#firstPracticeImportBtn")).toBeHidden();
+  await expect(page.locator("#firstPracticeImportBtn")).toContainText("See import instructions");
   await proof(page, "phone-practice");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await expect(page.locator("#leetcodeImportCard")).toContainText("open DSA Tracker in Chrome on a computer");
-  await expect(page.locator("#leetcodeImportReviewBtn")).toBeHidden();
+  await expect(page.locator("#leetcodeImportReviewBtn")).toBeVisible();
   await expect(page.locator("#leetcodeImportGuideBtn")).toBeHidden();
+  await page.locator("#leetcodeImportReviewBtn").click();
+  await expect(page.locator("#leetcodeImportDeviceNote")).toBeVisible();
+  await expect(page.locator("#leetcodeImportSteps")).toBeHidden();
+  await page.locator("#cancelLeetcodeImportBtn").click();
   await proof(page, "phone-settings");
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.locator("#emptyLibraryImportBtn")).toBeHidden();
@@ -319,7 +324,7 @@ test("a phone says to import from a computer, and can still log what was importe
     render();
   });
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.locator("#leetcodeImportGuideBtn")).toBeHidden();
+  await expect(page.locator("#leetcodeImportGuideBtn")).toBeVisible();
   await page.getByRole("button", { name: "Log 1 recent problem" }).click();
   await page.locator('[data-import-reflect="valid-anagram"]').click();
   await page.locator("#backfillGrade").selectOption("green");
@@ -346,6 +351,32 @@ test("a partial scan with missing IDs and times keeps everything already saved",
   const after = await readState(page);
   expect(after.leetcodeImportHistory).toHaveLength(5);
   expect(allRows(after).map((row) => row.id).sort()).toEqual(allRows(before).map((row) => row.id).sort());
+});
+
+test("saved rescan status only claims full coverage when completion was reported", async ({ page }) => {
+  const records = nc250.slice(0, 3).map((plan, index) => solved(plan, 51_000 + index, nowSeconds() - 5 * DAY));
+  await sendScan(page, records);
+  await save(page);
+  const before = await readState(page);
+
+  await sendScan(page, records.slice(0, 1), { stoppedBecause: "Stopped at the 100-page limit." });
+  await expect(page.locator("#leetcodeImportPreview")).toContainText("Stopped at the 100-page limit.");
+  await expect(page.locator("#leetcodeImportPreview")).toContainText("No new submissions in this scan. 1 already saved.");
+  await save(page);
+  await expect(page.locator("#leetcodeImportStatus")).toContainText("No new submissions in this scan.");
+  await expect(page.locator("#leetcodeImportStatus")).not.toContainText("Nothing new since your last scan.");
+
+  await sendScan(page, records.slice(0, 1), { omitCompletion: true });
+  await save(page);
+  await expect(page.locator("#leetcodeImportStatus")).toContainText("No new submissions in this scan.");
+
+  await sendScan(page, records);
+  await save(page);
+  await expect(page.locator("#leetcodeImportStatus")).toContainText("Nothing new since your last scan.");
+  const after = await readState(page);
+  expect(allRows(after)).toEqual(allRows(before));
+  expect(after.problems).toEqual(before.problems);
+  expect(after.sessions).toEqual(before.sessions);
 });
 
 test("rescanning from another time zone adds nothing", async ({ page, context, hosted, browser }) => {
@@ -494,9 +525,93 @@ test("a problem outside the study lists can be marked familiar", async ({ page }
   await page.getByRole("button", { name: "Choose another" }).click();
   await page.getByRole("checkbox", { name: /Mark familiar for later review/ }).check();
   await page.getByRole("button", { name: "Skip and review later" }).click();
-  await expect(page.getByText(`Marked familiar. We’ll revisit ${title}`)).toBeVisible();
+  await expect(page.getByText(`Marked familiar. ${title} can come back from`)).toBeVisible();
   await expect(page.locator("#practiceV2ReadyTitle")).not.toHaveText(title);
   const state = await readState(page);
   expect(state.problems.map((problem) => problem.title)).toEqual([title]);
   expect(state.sessions).toHaveLength(0);
+});
+
+
+test("reflection describes ordered retries and preserves uncertainty across rescans", async ({ page }) => {
+  const bySlug = (slug) => nc250.find((item) => item.slug === slug);
+  const base = Math.floor(nowSeconds() / DAY) * DAY - 2 * DAY + 12 * 3600;
+  const record = (slug, statuses, id) => ({ plan: bySlug(slug), rows: statuses.map((statusDisplay, index) =>
+    ({ id: String(id + index), timestamp: base + index * 60, statusDisplay })) });
+  const records = [
+    record("two-sum", ["Accepted", "Wrong Answer", "Wrong Answer", "Accepted"], 110000),
+    record("valid-anagram", ["Accepted", "Wrong Answer", "Wrong Answer"], 120000),
+    record("contains-duplicate", ["Wrong Answer", "Accepted"], 130000),
+    record("group-anagrams", ["Accepted", "Internal Error"], 140000),
+  ];
+  await sendScan(page, records);
+  await save(page);
+  await sendScan(page, records);
+  await save(page);
+  await page.getByRole("button", { name: "Log 4 recent problems" }).click();
+  const label = (slug) => page.locator(`[data-import-reflect="${slug}"] small`);
+  await expect(label("two-sum")).toHaveText("Accepted after 2 failed tries");
+  await expect(label("valid-anagram")).toHaveText("2 failed tries since your last acceptance");
+  await expect(label("contains-duplicate")).toHaveText("Accepted after 1 failed try");
+  await expect(label("group-anagrams")).toHaveText("1 accepted · 1 result unavailable captured · order unavailable");
+  await page.locator('[data-import-reflect="valid-anagram"]').click();
+  await expect(page.locator("#backfillProblemContext")).toContainText("2 failed tries since your last acceptance on LeetCode");
+  await expect(page.locator("#backfillGrade")).toHaveValue("");
+  await page.locator("#backfillCancelBtn").click();
+  const state = await readState(page);
+  expect(state.sessions).toHaveLength(0);
+  expect(state.problems).toHaveLength(0);
+});
+
+test("date-only and mixed-time records never claim an order", async ({ page }) => {
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.evaluate(() => {
+    const date = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+    const at = `${date}T12:00:00.000Z`;
+    const history = [
+      window.LeetcodeSessionHistory.fromDetails({ slug: "two-sum", title: "Two Sum", reportedSubmissions: 2 },
+        [{ date, result: "Accepted" }, { date, result: "Wrong Answer" }], { complete: true }),
+      window.LeetcodeSessionHistory.fromDetails({ slug: "valid-anagram", title: "Valid Anagram", reportedSubmissions: 2 },
+        [{ id: "123", at, date, result: "Accepted" }, { date, result: "Wrong Answer" }], { complete: true }),
+      window.LeetcodeSessionHistory.fromDetails({ slug: "contains-duplicate", title: "Contains Duplicate", reportedSubmissions: 2 },
+        [{ id: "124", at, date, result: "Accepted" }, { id: "125", at, date, result: "Wrong Answer" }], { complete: true }),
+      window.LeetcodeSessionHistory.fromDetails({ slug: "group-anagrams", title: "Group Anagrams", reportedSubmissions: 3 },
+        [{ id: "126", at, date, result: "Accepted" }, { date, result: "Wrong Answer" }]),
+    ];
+    window.postMessage({ source: "leetcode-progress-extension", type: "LEETCODE_PROGRESS_CAPTURED", history }, location.origin);
+  });
+  await save(page);
+  await page.getByRole("button", { name: "Log 4 recent problems" }).click();
+  for (const slug of ["two-sum", "valid-anagram", "contains-duplicate", "group-anagrams"]) {
+    await expect(page.locator(`[data-import-reflect="${slug}"] small`)).toHaveText("1 accepted · 1 failed try captured · order unavailable");
+  }
+  await page.locator("#cancelLeetcodeImportBtn").click();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.locator('[data-imported-history="two-sum"]').first().click();
+  await expect(page.locator("#importedLeetcodeProblemHistory")).toContainText("order unavailable");
+});
+
+test("rescan offers every missed problem at the 14-day boundary", async ({ page }) => {
+  const plans = nc250.filter((plan) => !plan.premium).slice(0, 34);
+  const [inside, outside] = await page.evaluate(() => [13, 14].map((offset) => {
+    const day = new Date();
+    day.setDate(day.getDate() - offset);
+    day.setHours(12, 0, 0, 0);
+    return Math.floor(day.getTime() / 1000);
+  }));
+  const old = solved(plans[0], 150000, outside);
+  await sendScan(page, [old]);
+  await save(page);
+  await expect(page.locator("#leetcodeImportLogBtn")).toBeHidden();
+  const recent = plans.slice(1).map((plan, index) => solved(plan, 150001 + index, inside));
+  await sendScan(page, [old, ...recent]);
+  await save(page);
+  await page.getByRole("button", { name: "Log 33 recent problems" }).click();
+  const list = page.locator(".import-reflections");
+  await expect(list.locator("[data-import-reflect]")).toHaveCount(33);
+  await expect(list.locator(`[data-import-reflect="${plans[0].slug}"]`)).toHaveCount(0);
+  await expect(list.locator(`[data-import-reflect="${plans.at(-1).slug}"]`)).toHaveCount(1);
+  const state = await readState(page);
+  expect(state.sessions).toHaveLength(0);
+  expect(state.problems).toHaveLength(0);
 });

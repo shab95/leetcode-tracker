@@ -10,6 +10,8 @@ const THEME_KEY = "leetcode-tracker.theme.v1";
 const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
+const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
+const LOCAL_START_HELP = "Run node local-tracker.js from the tracker folder, then try again.";
 const STATE_V5 = window.TrackerStateV5 || window.TrackerStateV4;
 const STATE_V4 = STATE_V5;
 const APPROACH_LADDERS = window.ApproachLadders || null;
@@ -22,6 +24,7 @@ const EXPORT_VERSION = STATE_V5?.STATE_VERSION || 5;
 const API_STATE_URL = "/api/state";
 const API_PRACTICE_QUEUE_URL = "/api/practice-queue";
 const API_ENV_URL = "/api/env";
+const API_LOCAL_TRACKER_DOWNLOAD_URL = "/api/local-tracker.zip";
 const API_RESET_QA_URL = "/api/reset-qa";
 const API_LEADERBOARD_URL = "/api/leaderboard";
 const API_LEADERBOARD_PROFILE_URL = "/api/leaderboard/profile";
@@ -110,6 +113,14 @@ const els = {
   applyLeetcodeImportBtn: document.querySelector("#applyLeetcodeImportBtn"),
   accountLabel: document.querySelector("#accountLabel"),
   accountMenu: document.querySelector("#accountMenu"),
+  personalSessionChangedView: document.querySelector("#personalSessionChangedView"),
+  personalSessionChangedRetryBtn: document.querySelector("#personalSessionChangedRetryBtn"),
+  personalSessionChangedStatus: document.querySelector("#personalSessionChangedStatus"),
+  personalFirstVisit: document.querySelector("#personalFirstVisit"),
+  personalFirstVisitTip: document.querySelector("#personalFirstVisitTip"),
+  personalRestoreBtn: document.querySelector("#personalRestoreBtn"),
+  personalProfileLocation: document.querySelector("#personalProfileLocation"),
+  personalSaveStatus: document.querySelector("#personalSaveStatus"),
   appTopbar: document.querySelector("#appTopbar"),
   workspaceHeading: document.querySelector("#workspaceHeading"),
   workspaceTitle: document.querySelector("#workspaceTitle"),
@@ -178,6 +189,9 @@ const els = {
   dataBackupDir: document.querySelector("#dataBackupDir"),
   dataEnvLabel: document.querySelector("#dataEnvLabel"),
   dataManagementView: document.querySelector("#dataManagementView"),
+  localTrackerDownload: document.querySelector("#localTrackerDownload"),
+  localTrackerDownloadBtn: document.querySelector("#localTrackerDownloadBtn"),
+  localTrackerDownloadStatus: document.querySelector("#localTrackerDownloadStatus"),
   dataStateFile: document.querySelector("#dataStateFile"),
   deleteBtn: document.querySelector("#deleteBtn"),
   diagnosticsView: document.querySelector("#diagnosticsView"),
@@ -601,7 +615,7 @@ let currentPushSubscription = null;
 let notificationMutationInFlight = false;
 const themeMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
 
-applyThemePreference(loadThemePreference());
+applyThemePreference(PERSONAL_SHELL ? "system" : loadThemePreference());
 
 els.openBackfillBtn?.addEventListener("click", () => openBackfillDialog());
 els.backfillForm?.addEventListener("submit", saveBackfillAttempt);
@@ -753,6 +767,7 @@ els.deleteBtn.addEventListener("click", deleteCurrentProblem);
 els.disableNotificationsBtn?.addEventListener("click", disableNotifications);
 els.enableNotificationsBtn?.addEventListener("click", enableNotifications);
 els.exportBtn.addEventListener("click", exportJson);
+els.localTrackerDownloadBtn?.addEventListener("click", downloadLocalTracker);
 els.releaseNotesBtn?.addEventListener("click", openReleaseNotes);
 els.releaseNotesDialog?.addEventListener("submit", rememberReleaseNotes);
 els.releaseNotesDialog?.addEventListener("cancel", rememberReleaseNotes);
@@ -812,6 +827,9 @@ els.leetcodeImportGuideBtn?.addEventListener("click", () => openLeetcodeImportRe
 els.leetcodeImportLogBtn?.addEventListener("click", () => returnToImportReflections());
 els.emptyLibraryImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
 els.firstPracticeImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
+document.querySelector("#firstPracticeShortcut")?.addEventListener("click", () => {
+  els.firstPracticeSetup.focus();
+});
 document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
   if (!canUseLeetcodeImport() || !isLeetcodeImportEntry()) return;
   try {
@@ -1017,6 +1035,7 @@ window.addEventListener("pageshow", () => { isPageUnloading = false; });
 window.addEventListener("popstate", renderAppRoute);
 window.addEventListener("message", handleLeetcodeExtensionMessage);
 window.addEventListener("focus", checkHostedSessionThenRefresh);
+window.addEventListener("focus", checkPersonalInstance);
 document.addEventListener("click", (event) => {
   if (!event.target.closest?.(".leaderboard-info-btn")) closeLeaderboardTooltips();
 });
@@ -1024,7 +1043,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeLeaderboardTooltips(null, { dismissActive: true });
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") checkHostedSessionThenRefresh();
+  if (document.visibilityState !== "visible") return;
+  checkHostedSessionThenRefresh();
+  checkPersonalInstance();
 });
 
 document.querySelectorAll(".grade-actions").forEach((group) => {
@@ -1086,12 +1107,23 @@ if (themeMedia?.addEventListener) {
 }
 
 document.querySelector("#sessionChangedRetryBtn").addEventListener("click", () => window.location.reload());
+els.personalSessionChangedRetryBtn?.addEventListener("click", reloadPersonalTracker);
+els.personalRestoreBtn?.addEventListener("click", () => els.jsonImportInput.click());
 document.querySelector("#startupRetryBtn").addEventListener("click", () => window.location.reload());
 initApp();
 
+function isPersonalTracker() {
+  return appEnv.env === "personal";
+}
+
+function themeStorageKey() {
+  return isPersonalTracker() ? `${THEME_KEY}.personal.${appEnv.personalProfile}` : THEME_KEY;
+}
+
 function loadThemePreference() {
+  if (PERSONAL_SHELL && !isPersonalTracker()) return "system";
   try {
-    const value = localStorage.getItem(THEME_KEY);
+    const value = localStorage.getItem(themeStorageKey());
     return ["system", "light", "dark"].includes(value) ? value : "system";
   } catch {
     return "system";
@@ -1099,9 +1131,10 @@ function loadThemePreference() {
 }
 
 function setThemePreference(mode) {
+  if (PERSONAL_SHELL && (!authoritativeStateLoaded || sessionChanged)) return;
   const nextMode = ["system", "light", "dark"].includes(mode) ? mode : "system";
   try {
-    localStorage.setItem(THEME_KEY, nextMode);
+    localStorage.setItem(themeStorageKey(), nextMode);
   } catch {
     // Theme is a browser preference only; if storage is unavailable, still apply it for this page.
   }
@@ -1138,6 +1171,7 @@ function applyThemePreference(mode) {
 }
 
 function loadLeaderboardTabPreference() {
+  if (isPersonalTracker()) return false;
   try {
     return localStorage.getItem(LEADERBOARD_TAB_KEY) === "true";
   } catch {
@@ -1146,6 +1180,7 @@ function loadLeaderboardTabPreference() {
 }
 
 function setLeaderboardTabPreference(showTab) {
+  if (isPersonalTracker()) return;
   try {
     localStorage.setItem(LEADERBOARD_TAB_KEY, showTab ? "true" : "false");
   } catch {
@@ -1180,9 +1215,12 @@ async function initApp() {
   try {
     appEnv = await loadAppEnv();
   } catch {
-    showStartupError("Could not load tracker configuration. Check your connection and try again.");
+    showStartupError(PERSONAL_SHELL
+      ? `Could not connect to your personal tracker. ${LOCAL_START_HELP}`
+      : "Could not load tracker configuration. Check your connection and try again.");
     return;
   }
+  if (isPersonalTracker()) applyThemePreference(loadThemePreference());
   let sessionInfo;
   try {
     sessionInfo = await loadSessionInfo();
@@ -1210,17 +1248,22 @@ async function initApp() {
   renderQaTools();
   renderDataManagementInfo();
   syncLeaderboardTabPreference();
-  const localProblems = appEnv.authRequired ? [] : loadProblemsFromStorage();
-  const localImportMeta = appEnv.authRequired ? null : loadJson(IMPORT_META_KEY, null);
-  const localSessions = appEnv.authRequired ? [] : loadJson(SESSION_KEY, []);
-  const localPracticeGoals = appEnv.authRequired ? [] : loadJson("leetcode-tracker.practice-goals.v1", []);
-  const localPracticeTelemetry = appEnv.authRequired ? [] : loadJson(PRACTICE_TELEMETRY_KEY, []);
-  const localRecoveryProblemIds = appEnv.authRequired ? [] : loadJson(RECOVERY_LANE_KEY, []);
+  const useLegacyBrowserData = !appEnv.authRequired && !isPersonalTracker();
+  const localProblems = useLegacyBrowserData ? loadProblemsFromStorage() : [];
+  const localImportMeta = useLegacyBrowserData ? loadJson(IMPORT_META_KEY, null) : null;
+  const localSessions = useLegacyBrowserData ? loadJson(SESSION_KEY, []) : [];
+  const localPracticeGoals = useLegacyBrowserData ? loadJson("leetcode-tracker.practice-goals.v1", []) : [];
+  const localPracticeTelemetry = useLegacyBrowserData ? loadJson(PRACTICE_TELEMETRY_KEY, []) : [];
+  const localRecoveryProblemIds = useLegacyBrowserData ? loadJson(RECOVERY_LANE_KEY, []) : [];
   let remoteState;
   try {
     remoteState = await loadRemoteState();
   } catch {
-    if (!sessionChanged) showStartupError("Could not load your tracker data. Check your connection and try again.");
+    if (!sessionChanged) {
+      showStartupError(isPersonalTracker()
+        ? "Could not load your tracker file. Check the terminal running the tracker for details, then try again."
+        : "Could not load your tracker data. Check your connection and try again.");
+    }
     return;
   }
   if (sessionChanged) return;
@@ -1240,9 +1283,11 @@ async function initApp() {
       remoteState.practicePlan?.onboardingComplete
     );
 
-  if (hasRemoteData) {
+  if (hasRemoteData || isPersonalTracker()) {
     applyRemoteState(remoteState);
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSaveStatus("saved", isPersonalTracker() && !lastServerSavedAt
+      ? "Ready to save on this device."
+      : buildSavedMessage(lastServerSavedAt));
   } else {
     problems = localProblems;
     importMeta = localImportMeta;
@@ -1290,7 +1335,7 @@ function applyRemoteState(state) {
   practicePlan = { ...cloneState(migrated.practicePlan), problemPreference: "smart" };
   trackerStateExtras = extractTrackerStateExtras(migrated);
   if (trackerStateExtras.leetcodeImportHistory !== undefined) {
-    trackerStateExtras.leetcodeImportHistory = window.LeetcodeSessionHistory.mergeEntries([], trackerStateExtras.leetcodeImportHistory);
+    trackerStateExtras.leetcodeImportHistory = mergeHostedImportHistory([], trackerStateExtras.leetcodeImportHistory);
   }
   lastServerSavedAt = migrated.savedAt || "";
   currentRevision = Number(migrated.revision || 0);
@@ -1399,6 +1444,7 @@ function loadJson(key, fallback) {
 }
 
 function coldWorkflowOwner() {
+  if (isPersonalTracker()) return `personal.${appEnv.personalProfile}`;
   return currentUser?.id || currentUser?.email || (appEnv.isQa ? "qa" : "local");
 }
 
@@ -1424,7 +1470,7 @@ function restoreColdWorkflowSession() {
   let saved = null;
   try {
     saved = JSON.parse(sessionStorage.getItem(coldWorkflowStorageKey()) || "null");
-    if (!saved) {
+    if (!saved && !isPersonalTracker()) {
       const legacy = JSON.parse(sessionStorage.getItem(COLD_WORKFLOW_SESSION_KEY) || "null");
       if (legacy?.owner === coldWorkflowOwner()) {
         saved = legacy;
@@ -1606,6 +1652,7 @@ function setSettingsDataMutationBusy(busy) {
     els.confirmRemoveLeetcodeHistoryBtn.textContent = busy && savingLeetcodeImport ? "Removing…" : "Remove history";
   }
   if (els.jsonImportInput) els.jsonImportInput.disabled = busy;
+  if (els.personalRestoreBtn) els.personalRestoreBtn.disabled = busy;
 }
 
 function setPostGradeMutationBusy(busy) {
@@ -1619,7 +1666,7 @@ function setPostGradeMutationBusy(busy) {
 }
 
 function writeBrowserFallbackState() {
-  if (!authoritativeStateLoaded || appEnv.authRequired) return;
+  if (!authoritativeStateLoaded || appEnv.authRequired || isPersonalTracker()) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(problems));
     localStorage.setItem(SESSION_KEY, JSON.stringify(sessions));
@@ -1645,9 +1692,15 @@ function lockChangedSession() {
   authoritativeStateLoaded = false;
   isHostedAllowed = false;
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
-  document.documentElement.classList.add("session-changed");
-  document.querySelector("#sessionChangedView").hidden = false;
-  document.querySelector("#sessionChangedRetryBtn").focus();
+  if (isPersonalTracker()) {
+    document.documentElement.classList.add("personal-session-changed");
+    els.personalSessionChangedView.hidden = false;
+    els.personalSessionChangedRetryBtn.focus();
+  } else {
+    document.documentElement.classList.add("session-changed");
+    document.querySelector("#sessionChangedView").hidden = false;
+    document.querySelector("#sessionChangedRetryBtn").focus();
+  }
 }
 
 async function trackerFetch(input, options = {}) {
@@ -1659,8 +1712,16 @@ async function trackerFetch(input, options = {}) {
     if (!hostedSessionBinding) throw new Error("Missing session binding");
     headers.set("X-Tracker-Session", hostedSessionBinding);
   }
+  if (isPersonalTracker()) headers.set("X-Tracker-Local-Instance", appEnv.personalInstance);
   const response = await fetch(url.href, { ...options, headers });
   if (sessionChanged) throw new Error("Session changed");
+  if (isPersonalTracker() && response.status === 409) {
+    const body = await response.clone().json().catch(() => null);
+    if (body?.code === "local_instance_changed") {
+      lockChangedSession();
+      throw new Error("Local tracker restarted or changed folders");
+    }
+  }
   if (appEnv.authRequired && response.status === 401) {
     lockChangedSession();
     throw new Error("Session changed");
@@ -1674,6 +1735,30 @@ async function trackerFetch(input, options = {}) {
     }
   }
   return response;
+}
+
+async function checkPersonalInstance() {
+  if (!isPersonalTracker() || !authoritativeStateLoaded || sessionChanged) return;
+  try {
+    const liveEnv = await loadAppEnv({ requirePersonal: false });
+    if (liveEnv.personalInstance !== appEnv.personalInstance || liveEnv.personalProfile !== appEnv.personalProfile) {
+      lockChangedSession();
+    }
+  } catch {
+    // A stopped tracker may come back. Each file operation still has an instance check.
+  }
+}
+
+async function reloadPersonalTracker() {
+  els.personalSessionChangedRetryBtn.disabled = true;
+  try {
+    await loadAppEnv();
+    window.location.reload();
+  } catch {
+    els.personalSessionChangedStatus.textContent = `Your personal tracker is unavailable. ${LOCAL_START_HELP}`;
+    els.personalSessionChangedStatus.hidden = false;
+    els.personalSessionChangedRetryBtn.disabled = false;
+  }
 }
 
 async function checkHostedSessionThenRefresh() {
@@ -1735,13 +1820,21 @@ function canApplyHostedRefresh() {
     && ![els.problemDialog, els.backfillDialog, els.leetcodeImportDialog, els.practiceV2SkipDialog].some((dialog) => dialog?.open);
 }
 
-async function loadAppEnv() {
+async function loadAppEnv({ requirePersonal = PERSONAL_SHELL } = {}) {
   const response = await fetch(API_ENV_URL, { cache: "no-store" });
   if (!response.ok) throw new Error("Environment unavailable");
   const env = await response.json();
   if (!env || typeof env.authRequired !== "boolean" || typeof env.isQa !== "boolean" ||
       !["local", "cloud"].includes(env.storageMode) ||
       (env.storageMode === "cloud") !== env.authRequired) throw new Error("Invalid environment");
+  if (requirePersonal && env.env !== "personal") throw new Error("Personal tracker unavailable");
+  if (env.env === "personal") {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!PERSONAL_SHELL || env.authRequired || env.isQa || !uuid.test(env.personalInstance) ||
+        !uuid.test(env.personalProfile) || typeof env.personalCustomHome !== "boolean") {
+      throw new Error("Invalid personal tracker environment");
+    }
+  }
   return normalizeAppEnv(env);
 }
 
@@ -1751,6 +1844,10 @@ function normalizeAppEnv(env) {
     isQa: Boolean(env?.isQa),
     authRequired: Boolean(env?.authRequired),
     storageMode: env?.storageMode || "local",
+    personalInstance: env?.personalInstance,
+    personalProfile: env?.personalProfile,
+    personalCustomHome: env?.personalCustomHome,
+    localTrackerDownloadEnabled: env?.localTrackerDownloadEnabled === true,
     releaseNotes: env?.releaseNotes || null,
     pastReleaseNotes: Array.isArray(env?.pastReleaseNotes) ? env.pastReleaseNotes : [],
     features: {
@@ -1779,6 +1876,13 @@ function isPhoneOrTablet() {
     || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+// Used for guidance only; an extension transfer is accepted independently of the browser label.
+function leetcodeImportDeviceKind() {
+  if (isPhoneOrTablet()) return "mobile";
+  const ua = navigator.userAgent;
+  return /(?:Chrome|Chromium)\//i.test(ua) && !/(?:Edg|OPR|Opera)\//i.test(ua) ? "chrome" : "other";
+}
+
 function isLeetcodeImportEntry(url = new URL(window.location.href)) {
   return url.searchParams.get("from") === "leetcode-import";
 }
@@ -1804,7 +1908,7 @@ function resumeLeetcodeImportSignIn() {
 }
 
 function canUsePhoneReminders() {
-  return isFeatureEnabled("phoneReminders");
+  return !isPersonalTracker() && isFeatureEnabled("phoneReminders");
 }
 
 function canUseRecoveryLane() {
@@ -1958,9 +2062,14 @@ async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
     if (isPageUnloading || error?.name === "AbortError") {
       return { ok: false, conflict: false, aborted: true, revision: currentRevision };
     }
+    if (sessionChanged && isPersonalTracker()) {
+      return { ok: false, conflict: false, aborted: true, revision: currentRevision };
+    }
     setSaveStatus(
       "warning",
-      appEnv.authRequired ? "Cloud save failed. Your account was not updated." : "Local file save failed. The change was not kept.",
+      isPersonalTracker()
+        ? "Save failed. Check that the local tracker is running and retry."
+        : appEnv.authRequired ? "Cloud save failed. Your account was not updated." : "Local file save failed. The change was not kept.",
     );
     console.warn("Could not save tracker data to the server.");
     return { ok: false, conflict: false, aborted: false, revision: currentRevision };
@@ -1971,9 +2080,13 @@ function setSaveStatus(status, message) {
   if (!els.saveStatus) return;
   els.saveStatus.dataset.status = status;
   els.saveStatus.textContent = message;
+  if (isPersonalTracker() && els.personalSaveStatus) els.personalSaveStatus.textContent = message;
 }
 
 function buildSavedMessage(savedAt) {
+  if (isPersonalTracker()) {
+    return savedAt ? `Saved on this device · ${formatDateTime(savedAt)}` : "Saved on this device.";
+  }
   const target = appEnv.authRequired ? "your cloud account" : "local file";
   return savedAt ? `Saved to ${target} - last saved ${formatDateTime(savedAt)}` : `Saved to ${target}.`;
 }
@@ -2010,6 +2123,7 @@ function getCurrentRoute() {
 }
 
 function renderAppRoute() {
+  if (PERSONAL_SHELL && (!authoritativeStateLoaded || sessionChanged)) return;
   if (appEnv.authRequired && !isHostedAllowed) return;
   if (window.location.pathname === "/leaderboard" && !canShowLeaderboardTab()) {
     window.history.replaceState({}, "", "/index.html");
@@ -2539,7 +2653,11 @@ function rememberReleaseNotes() {
 }
 
 function renderDataManagementInfo() {
+  if (isPersonalTracker() && els.personalProfileLocation) {
+    els.personalProfileLocation.textContent = appEnv.personalCustomHome ? "$DSA_TRACKER_HOME" : "~/.dsa-tracker";
+  }
   renderLeetcodePremiumSetting();
+  if (els.localTrackerDownload) els.localTrackerDownload.hidden = !canDownloadLocalTracker();
   if (els.releaseNotesBtn) els.releaseNotesBtn.hidden = !appEnv.releaseNotes?.id;
   if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? (appEnv.isQa ? "QA cloud" : "Private beta cloud") : appEnv.isQa ? "QA" : "Production";
   if (els.dataStateFile) {
@@ -3690,34 +3808,53 @@ function renderMinimumPractice() {
   renderRecentPractice(activity);
 }
 
+function isFirstPracticeVisit() {
+  return authoritativeStateLoaded && !sessionChanged && !practicePlan.onboardingComplete &&
+    !sessions.length && !importMeta && !getLeetcodeHistory().length &&
+    !problems.some((problem) => isAttempted(problem) || hasProperGradeHistory(problem));
+}
+
 function renderFirstPracticeSetup() {
   const adaptivePractice = isFeatureEnabled("practiceV2");
-  const firstRun = authoritativeStateLoaded && !sessionChanged && !practicePlan.onboardingComplete &&
-    !sessions.length && !importMeta &&
-    !problems.some((problem) => isAttempted(problem) || hasProperGradeHistory(problem));
+  const firstRun = isFirstPracticeVisit();
   const ready = adaptivePractice ? practiceV2Runtime?.phase === "ready" : !activeAttempt && !coldGradeDraft;
-  els.firstPracticeSetup.hidden = !firstRun || !ready;
+  els.firstPracticeSetup.hidden = isPersonalTracker() || !firstRun || !ready;
+  const shortcut = document.querySelector("#firstPracticeShortcut");
+  if (shortcut) shortcut.hidden = els.firstPracticeSetup.hidden || (!canUseLeetcodeImport() && !appEnv.authRequired);
+  if (els.personalFirstVisit) els.personalFirstVisit.hidden = !isPersonalTracker() || !firstRun || !ready;
+  const pick = practiceV2Runtime?.recommendation?.public;
+  const familiarOption = pick && canMarkPracticeV2Familiar(pick);
+  const familiarTip = familiarOption
+    ? "Want a harder problem? Choose another and select Too easy. Already know it? Select Mark familiar for later review."
+    : "Want a harder problem? Choose another and select Too easy.";
+  if (isPersonalTracker() && els.personalFirstVisitTip) {
+    els.personalFirstVisitTip.textContent = familiarTip;
+    els.personalFirstVisitTip.hidden = !pick || els.practiceV2ChangeBtn.disabled;
+  }
   if (els.firstPracticeSetup.hidden) return;
 
-  const hasLeetcodeHistory = getLeetcodeHistory().length > 0;
-  const importNeedsComputer = isPhoneOrTablet();
-  const canImport = canUseLeetcodeImport() && !hasLeetcodeHistory;
-  els.firstPracticeTitle.textContent = canImport ? "Already practicing on LeetCode?" : "Start with one rep";
+  const importNeedsComputer = leetcodeImportDeviceKind() !== "chrome";
+  const canImport = canUseLeetcodeImport();
+  els.firstPracticeTitle.textContent = canImport ? "Already practicing on LeetCode?" : "Already know this problem?";
   if (canImport && importNeedsComputer) {
-    els.firstPracticeCopy.textContent = "To bring in your history, open DSA Tracker in Chrome on a computer. You can start a rep here now.";
+    els.firstPracticeCopy.textContent = useImportExposure()
+      ? "Past submissions can help reduce repeats. To import, open DSA Tracker in Chrome on a computer."
+      : "Bring your submissions into your Library. To import, open DSA Tracker in Chrome on a computer.";
   } else if (canImport) {
     els.firstPracticeCopy.textContent = useImportExposure()
-      ? "Bring in your submissions so we can suggest something you haven’t just worked on."
+      ? "Past submissions help choose a starting level and reduce repeats."
       : "Bring your past submissions into your Library. You can start a rep anytime.";
-  } else if (hasLeetcodeHistory) {
-    els.firstPracticeCopy.textContent = useImportExposure()
-      ? "Your LeetCode history helps us choose a starting point. Log a rep here to schedule reviews."
-      : "Your LeetCode history is in your Library. Log one rep here to start shaping your next pick.";
   } else {
-    els.firstPracticeCopy.textContent = "Try the suggested problem, then log how it went. That gives your next pick a starting point.";
+    els.firstPracticeCopy.textContent = familiarTip;
   }
-  els.firstPracticeImportBtn.hidden = !canImport || importNeedsComputer;
-  els.firstPracticeTip.hidden = !adaptivePractice;
+  els.firstPracticeTip.textContent = familiarTip;
+  els.firstPracticeImportBtn.hidden = !canImport;
+  els.firstPracticeImportBtn.textContent = importNeedsComputer ? "See import instructions →" : "Bring my LeetCode history →";
+  els.firstPracticeTip.hidden = !canImport || !adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled;
+  if (!canImport && (!adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled)) {
+    els.firstPracticeTitle.textContent = "Your practice";
+    els.firstPracticeCopy.textContent = "Start with the suggested problem when you’re ready.";
+  }
   els.setupImportJsonBtn.hidden = !appEnv.authRequired;
 }
 
@@ -4467,6 +4604,7 @@ function syncSharedPracticeV2Queue() {
 }
 
 async function writeSharedPracticeV2Queue(queue) {
+  if (isPersonalTracker() && !sessionChanged) setSaveStatus("saving", "Saving to local file...");
   try {
     const response = await trackerFetch(API_PRACTICE_QUEUE_URL, {
       method: "PUT",
@@ -4477,17 +4615,20 @@ async function writeSharedPracticeV2Queue(queue) {
       }),
     });
     if (response.status === 409) {
+      if (isPersonalTracker()) setSaveStatus("warning", "Another tab saved newer tracker data. Reload before saving again.");
       return { ok: false, conflict: true, revision: currentRevision };
     } else if (!response.ok) {
       // A new hosted account has no envelope until its first full save.
-      if (response.status === 404 || response.status === 405) {
+      if (!isPersonalTracker() && (response.status === 404 || response.status === 405)) {
         return performRemoteStateSave(buildTrackerStatePayload({ practiceV2Queue: queue }));
       }
+      if (isPersonalTracker()) setSaveStatus("warning", "Could not save the recommendation. Check the tracker terminal and reload.");
       return { ok: false, conflict: false, revision: currentRevision };
     } else {
       const data = await response.json();
       lastServerSavedAt = data.savedAt || lastServerSavedAt;
       currentRevision = Number(data.revision || currentRevision);
+      if (isPersonalTracker()) setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
       if (practiceV2Runtime?.phase === "ready") {
         practiceV2Runtime.expectedRevision = currentRevision;
         practiceV2Runtime.staleRevision = false;
@@ -4495,6 +4636,9 @@ async function writeSharedPracticeV2Queue(queue) {
       return { ok: true, revision: currentRevision };
     }
   } catch {
+    if (isPersonalTracker() && !sessionChanged && !isPageUnloading) {
+      setSaveStatus("warning", "Could not save the recommendation. Check that the local tracker is running and reload.");
+    }
     return { ok: false, conflict: false, revision: currentRevision };
   }
 }
@@ -4604,7 +4748,7 @@ function restorePracticeV2Runtime() {
   let saved = null;
   try {
     const sessionValue = sessionStorage.getItem(practiceV2StorageKey());
-    const legacyValue = localStorage.getItem(practiceV2StorageKey());
+    const legacyValue = isPersonalTracker() ? null : localStorage.getItem(practiceV2StorageKey());
     saved = sanitizePersistedPracticeV2Runtime(JSON.parse(sessionValue || legacyValue || "null"));
     if (!sessionValue && legacyValue) {
       sessionStorage.setItem(practiceV2StorageKey(), JSON.stringify(saved));
@@ -4716,7 +4860,7 @@ function clearPracticeV2Runtime() {
   }) || null;
   try {
     sessionStorage.removeItem(practiceV2StorageKey());
-    localStorage.removeItem(practiceV2StorageKey());
+    if (!isPersonalTracker()) localStorage.removeItem(practiceV2StorageKey());
   } catch {
     // Ignore unavailable browser storage in QA reset paths.
   }
@@ -4987,11 +5131,14 @@ function renderPracticeV2({ focusStep = false } = {}) {
         ? goalTarget.targetComplexity || approachTierLabel(goalTarget.targetTier)
         : "";
     }
+    const firstPractice = phase === "ready" && isFirstPracticeVisit();
     els.practiceV2Evidence.textContent = publicPick.evidenceStatus;
     const sourceLabel = STUDY_LISTS[publicPick.curriculumList]?.label;
     els.practiceV2Source.hidden = !sourceLabel;
     els.practiceV2Source.textContent = sourceLabel || "";
-    els.practiceV2Reason.textContent = (phase === "ready" && !goalTarget && importedPickContext(publicPick)) || publicPick.publicReason || "";
+    els.practiceV2Reason.textContent = firstPractice
+      ? "Try the problem on LeetCode, then come back to record how it went. Your grades help shape future picks and reviews."
+      : (phase === "ready" && !goalTarget && importedPickContext(publicPick)) || publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
     if (els.practiceV2AttemptGoalBanner) {
       els.practiceV2AttemptGoalBanner.hidden = !goalTarget;
@@ -5011,7 +5158,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
     const earliestFamiliarDate = recommendation?.private?.earliestFamiliarEligibleAt;
     els.practiceV2Evidence.textContent = allFamiliarDeferred
       ? earliestFamiliarDate
-        ? `Your familiar problems are deferred. The next exact-title check is after ${formatDate(earliestFamiliarDate)}.`
+        ? `Your familiar problems are deferred. One can come back from ${formatDate(earliestFamiliarDate)}.`
         : "Your familiar problems are deferred until a later check."
       : hardAcquisitionGated
         ? "Some Hard problems need more foundation practice before they’re eligible."
@@ -5440,7 +5587,7 @@ async function markPracticeV2Familiar(today, skipReasons, skipFeedback) {
   }
 
   practiceV2Runtime.expectedRevision = currentRevision;
-  practiceV2Runtime.actionNotice = `Marked familiar. We’ll revisit ${recommendation.public.title} after ${formatDate(transition.eligibleAgainAt)}.`;
+  practiceV2Runtime.actionNotice = `Marked familiar. ${recommendation.public.title} can come back from ${formatDate(transition.eligibleAgainAt)}.`;
   persistPracticeV2Runtime();
   render();
 }
@@ -5480,6 +5627,8 @@ function updatePracticeV2SkipSubmit() {
     const isV4 = practiceV2Runtime?.recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V4_ALGORITHM_VERSION;
     els.practiceV2SkipFitHint.textContent = !adaptsDifficulty
       ? "We’ll save this feedback with your skip."
+      : isV4 && feedback.reasons.includes("repeated-topic")
+      ? "We’ll look for a different topic first; the next problem may not be harder."
       : isV4
       ? "We’ll look for a harder problem in this topic if one is available."
       : "We’ll use the reasons you choose and your practice history to look for a better next pick. An Easy from a different topic can still be a good fit.";
@@ -8799,7 +8948,7 @@ function historyStageSummary(entry) {
     return entry.revokedAt
       ? "Familiarity deferral undone; no grade or schedule evidence was created."
       : entry.eligibleAgainAt
-        ? `Exact-title check after ${formatDate(entry.eligibleAgainAt)} · not a solve`
+        ? `Eligible again from ${formatDate(entry.eligibleAgainAt)} · not a solve`
         : "Exact-title check deferred · not a solve";
   }
   if (!isProperGrade(entry.grade)) return "Historical context";
@@ -10643,17 +10792,44 @@ function planToProblem(planProblem, membership = "blind75") {
   });
 }
 
+function downloadFile(blob, filename) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 function exportJson() {
   const payload = buildTrackerStatePayload({
     exportedAt: new Date().toISOString(),
     revision: currentRevision,
   });
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "dsa-anti-forgetting-tracker.json";
-  link.click();
-  URL.revokeObjectURL(link.href);
+  downloadFile(blob, "dsa-anti-forgetting-tracker.json");
+}
+
+function canDownloadLocalTracker() {
+  return appEnv.authRequired && appEnv.localTrackerDownloadEnabled && isHostedAllowed && Boolean(currentUser) && !sessionChanged;
+}
+
+async function downloadLocalTracker() {
+  if (!authoritativeStateLoaded || !canDownloadLocalTracker() || els.localTrackerDownloadBtn.disabled) return;
+  els.localTrackerDownloadBtn.disabled = true;
+  els.localTrackerDownloadStatus.hidden = false;
+  els.localTrackerDownloadStatus.textContent = "Preparing download…";
+  try {
+    const response = await trackerFetch(API_LOCAL_TRACKER_DOWNLOAD_URL, { cache: "no-store" });
+    if (!response.ok) throw new Error("Download unavailable");
+    const archive = await response.blob();
+    if (sessionChanged) return;
+    downloadFile(archive, "DSA-Tracker-Local.zip");
+    els.localTrackerDownloadStatus.textContent = "Download started.";
+  } catch {
+    if (!sessionChanged) els.localTrackerDownloadStatus.textContent = "Could not download the local tracker. Please try again.";
+  } finally {
+    els.localTrackerDownloadBtn.disabled = false;
+  }
 }
 
 function importJson(event) {
@@ -10671,6 +10847,7 @@ function importJson(event) {
         : parsed;
       const importedProblems = imported.problems;
       if (!Array.isArray(importedProblems)) throw new Error("Expected problems array");
+      if (isPersonalTracker() && !window.confirm("Restore this tracker backup? It will replace the data in the active local folder.")) return;
       if (
         appEnv.authRequired &&
         !window.confirm("Importing replaces your hosted tracker state. We'll save a backup first. Continue?")
@@ -10690,6 +10867,7 @@ function importJson(event) {
       setSettingsDataMutationBusy(false);
       if (!saveResult.ok) {
         restoreTrackerMutationState(stateBeforeMutation);
+        if (isPersonalTracker() && sessionChanged) return;
         alert(saveResult.conflict
           ? "Another tab or device changed your tracker. Reload before importing this backup."
           : "The backup was read, but its changes could not be saved.");
@@ -10705,7 +10883,7 @@ function importJson(event) {
         persistPracticeV2Runtime();
       }
       render();
-      alert(`Imported tracker backup with ${problems.length} problems.`);
+      alert(isPersonalTracker() ? "Tracker backup restored to the active local folder." : `Imported tracker backup with ${problems.length} problems.`);
     } catch (error) {
       setSettingsDataMutationBusy(false);
       console.error(error);
@@ -10740,6 +10918,10 @@ function problemsWithLeetcodeLibraryHistory() {
   return tracked;
 }
 
+function mergeHostedImportHistory(current, incoming) {
+  return (window.HostedImportHistory || window.LeetcodeSessionHistory).mergeEntries(current, incoming);
+}
+
 function handleLeetcodeExtensionMessage(event) {
   if (event.source !== window || event.origin !== window.location.origin) return;
   const payload = event.data || {};
@@ -10752,8 +10934,8 @@ function handleLeetcodeExtensionMessage(event) {
   let history;
   try {
     history = Array.isArray(payload.history)
-      ? imported.mergeEntries([], payload.history)
-      : imported.fromLegacyRows(payload.rows, payload.capturedAt);
+      ? mergeHostedImportHistory([], payload.history)
+      : mergeHostedImportHistory([], imported.fromLegacyRows(payload.rows, payload.capturedAt));
   } catch {
     els.leetcodeImportStatus.hidden = false;
     els.leetcodeImportStatus.textContent = "We couldn’t read this scan safely. Your saved history is unchanged.";
@@ -10765,6 +10947,7 @@ function handleLeetcodeExtensionMessage(event) {
     id: String(payload.captureId || "").slice(0, 120),
     pages: Number.isSafeInteger(payload.pages) && payload.pages > 0 ? payload.pages : 0,
     stoppedBecause: typeof payload.stoppedBecause === "string" ? payload.stoppedBecause.slice(0, 240) : "",
+    completionReported: typeof payload.stoppedBecause === "string",
   };
   lastImportSummary = "";
   updateLeetcodeImportStatus();
@@ -10789,11 +10972,11 @@ function updateLeetcodeImportStatus() {
   els.leetcodeImportCardLibraryLink.hidden = !saved;
   els.leetcodeImportPracticeLink.hidden = !saved;
   els.leetcodeImportResumeHint.hidden = !isLeetcodeImportEntry() || Boolean(pending);
-  const needsComputer = isPhoneOrTablet();
-  els.leetcodeImportGuideBtn.hidden = needsComputer || (!pending && !saved);
-  els.leetcodeImportReviewBtn.hidden = needsComputer && !pending && !saved;
+  const needsComputer = leetcodeImportDeviceKind() !== "chrome";
+  els.leetcodeImportGuideBtn.hidden = !pending && !saved;
+  els.leetcodeImportReviewBtn.hidden = false;
   els.leetcodeImportCardCopy.textContent = needsComputer
-    ? "To import or rescan, open DSA Tracker in Chrome on a computer. Saved history shows up here too."
+    ? "To import or rescan, open DSA Tracker in Chrome on a computer and use the free extension. Saved history is available here too."
     : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.";
   // Counted each time, so it stays right as reps are logged.
   const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
@@ -10840,7 +11023,8 @@ function describeLeetcodeRescan(history, saved) {
   for (const entry of history) {
     const old = previous.get(entry.slug);
     const byId = new Map((old?.submissions || []).map((row) => [row.id, row]));
-    if (byId.has(undefined) || (old && !byId.size) || !entry.submissions.length) uncertain = true;
+    if ((old && (old.coverage === "summary" || old.submissions.some((row) => !row.id))) ||
+        entry.coverage === "summary" || !entry.submissions.length) uncertain = true;
     for (const row of entry.submissions) {
       if (!row.id) {
         uncertain = true;
@@ -10855,7 +11039,7 @@ function describeLeetcodeRescan(history, saved) {
     }
   }
   if (uncertain) {
-    return ["Some records have no submission ID. We’ll compare dates and results where we can. Exact new counts are unavailable.",
+    return ["Some records lack details needed to match submissions. We’ll compare dates and results where we can. Exact new counts are unavailable.",
       problemText].filter(Boolean).join(" ");
   }
   return [
@@ -10870,15 +11054,16 @@ function describeLeetcodeRescan(history, saved) {
 // a pinned choice or a queue the user has already worked through.
 function importPickChange(history) {
   const runtime = practiceV2Runtime;
-  if (!useImportExposure() || runtime?.phase !== "ready" || isPracticeV2RuntimeStale()
-    || runtime.skippedProblemIds.length || runtime.rotationHistory.length || runtime.familiarOverrideProblemId
-    || (runtime.recommendationDate && runtime.recommendationDate !== toIsoDate(new Date()))) return {};
+  if (!useImportExposure() || runtime?.phase !== "ready" || isPracticeV2RuntimeStale()) return {};
+  if (runtime.recommendationDate && runtime.recommendationDate !== toIsoDate(new Date())) return {};
+  const preserved = runtime.recommendation?.public ? { preserved: true } : {};
+  if (runtime.skippedProblemIds.length || runtime.rotationHistory.length || runtime.familiarOverrideProblemId) return preserved;
   const pick = (importHistory) => getPracticeV2Recommendation({ importHistory, allowExclusionReset: false });
   const before = pick(getLeetcodeHistory())?.public;
   const current = runtime.recommendation?.public;
-  if (!before || (current && current.problemId !== before.problemId)) return {};
+  if (!before || (current && current.problemId !== before.problemId)) return preserved;
   const next = pick(history);
-  if (!next?.public || !current) return {};
+  if (!next?.public || !current) return preserved;
   return before.problemId !== next.public.problemId ? { before, next } : { unchanged: true };
 }
 
@@ -10930,23 +11115,49 @@ function returnToImportReflections(logged = "") {
   (els.leetcodeImportPreview.querySelector(".import-logged") || list)?.scrollIntoView({ block: "start" });
 }
 
-// How the latest imported attempt went, to help the user pick an honest grade. It never picks one.
-// Counts wrong tries since the last accepted one or the last graded day.
+// Describe only ordering and outcomes supported by the captured rows. These labels
+// help reflection; they never select a grade or change recommendation evidence.
+function describeImportedTries(entry, graded, lastDate, now = new Date()) {
+  const submissions = entry?.submissions || [];
+  const times = submissions.map((row) => row.at && Date.parse(row.at));
+  const timed = entry?.coverage === "complete" && !(entry.activity || []).length && !(entry.sessions || []).length && submissions.length === entry.reportedSubmissions &&
+    submissions.length > 0 && times.every((at) => Number.isFinite(at) && at <= now.getTime()) &&
+    new Set(times).size === times.length && submissions[times.indexOf(Math.max(...times))].date === lastDate;
+  const rows = submissions.filter((row) => row.date > graded && (timed || row.date <= lastDate) &&
+    row.date <= toIsoDate(now) && (!row.at || Date.parse(row.at) <= now.getTime()));
+  if (!rows.length) return "";
+  const timestamps = rows.map((row) => row.at && Date.parse(row.at));
+  const ordered = timed && rows.every((row, index) =>
+    timestamps[index] && Number.isFinite(timestamps[index]) && typeof row.accepted === "boolean") &&
+    new Set(timestamps).size === rows.length;
+  const tries = (count) => `${count} failed ${count === 1 ? "try" : "tries"}`;
+  if (ordered) {
+    rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const lastAcceptance = rows.findLastIndex((row) => row.accepted);
+    const trailing = rows.length - lastAcceptance - 1;
+    if (lastAcceptance < 0) return tries(rows.length);
+    if (trailing) return `${tries(trailing)} since your last acceptance`;
+    const previousAcceptance = rows.slice(0, lastAcceptance).findLastIndex((row) => row.accepted);
+    const failed = lastAcceptance - previousAcceptance - 1;
+    return failed ? `Accepted after ${tries(failed)}` : "Accepted";
+  }
+  // Date-only rows, unknown verdicts, partial history and tied timestamps do not
+  // establish a sequence. Limit counts to the suggested day and say what was seen.
+  const dayRows = rows.filter((row) => row.date === lastDate);
+  if (!dayRows.length) return "";
+  const accepted = dayRows.filter((row) => row.accepted === true).length;
+  const failed = dayRows.filter((row) => row.accepted === false).length;
+  const unknown = dayRows.length - accepted - failed;
+  const counts = [accepted && `${accepted} accepted`, failed && tries(failed),
+    unknown && `${unknown} ${unknown === 1 ? "result" : "results"} unavailable`].filter(Boolean);
+  return `${counts.join(" · ")} captured${dayRows.length > 1 ? " · order unavailable" : ""}`;
+}
+
 function importTriesLabel(slug, profile) {
-  if (typeof profile.accepted !== "boolean") return "";
-  const outcome = profile.accepted ? "Solved" : "Not solved";
   const entry = getLeetcodeHistory().find((item) => canonicalSlug(item.slug) === slug);
   const graded = (findProblemBySlug(slug)?.reviewHistory || []).filter((item) => isProperGrade(item.grade))
     .map((item) => normalizeDate(item.date || item.occurredAt)).sort().at(-1) || "";
-  const rows = (entry?.submissions || []).filter((row) => row.date > graded && row.date <= profile.lastDate);
-  if (entry?.coverage !== "complete" || !rows.length || rows.some((row) => !row.at || typeof row.accepted !== "boolean")) return outcome;
-  rows.sort((a, b) => a.at.localeCompare(b.at));
-  const end = profile.accepted ? rows.findIndex((row) => row.accepted && row.date === profile.lastDate) : rows.length;
-  const start = rows.slice(0, end).findLastIndex((row) => row.accepted) + 1;
-  const failed = end - start;
-  if (!failed) return outcome;
-  const tries = `${failed} failed ${failed === 1 ? "try" : "tries"}`;
-  return profile.accepted ? `Solved after ${tries}` : `Not solved · ${tries}`;
+  return describeImportedTries(entry, graded, profile.lastDate);
 }
 
 // Every eligible title with ungraded activity in the last 14 days, today included.
@@ -10981,7 +11192,7 @@ function importImpactPreview(scan, history) {
   const previous = scan ? getLeetcodeHistory() : [];
   let merged;
   try {
-    merged = scan ? window.LeetcodeSessionHistory.mergeEntries(previous, history) : history;
+    merged = scan ? mergeHostedImportHistory(previous, history) : history;
   } catch {
     return "";
   }
@@ -10991,10 +11202,10 @@ function importImpactPreview(scan, history) {
   for (const [slug, profile] of Object.entries(profiles)) {
     if (profile.lastDate > (old[slug]?.lastDate || "")) counts[profile.status]++;
   }
-  const { before, next, unchanged } = scan ? importPickChange(merged) : {};
+  const { before, next, unchanged, preserved } = scan ? importPickChange(merged) : {};
   const heading = !scan ? "How your history fits in" : next
     ? escapeHtml(before.title) + " → " + escapeHtml(next.public.title)
-    : unchanged ? "Your current pick stays the same"
+    : unchanged || preserved ? "Your current pick stays the same"
     : "We’ll check your next pick when you request one";
   const breakdown = [
     counts.covered && counts.covered + " already graded",
@@ -11007,7 +11218,9 @@ function importImpactPreview(scan, history) {
   const reason = next?.private?.reasonCodes?.includes("import-medium-assessment")
     ? "You’ve solved problems in this topic on LeetCode but haven’t graded any here yet. Try a Medium to see how it goes."
     : next && next.public.difficulty === before.difficulty ? "This gives you a different problem at the same level."
-    : "Recent activity can change fresh picks.";
+    : preserved ? "Your current choice is kept. On Practice, choose another if you’d like a fresh pick."
+    : unchanged ? "On Practice, choose another if you’d like a different pick."
+    : "On Practice, choose another to request a fresh pick using your history.";
   return `<section class="import-impact">
     <small>${scan ? "After you save" : "Practice"}</small>
     <strong>${heading}</strong>
@@ -11019,15 +11232,22 @@ function importImpactPreview(scan, history) {
 }
 
 // What the last save changed, shown on the Settings card once the preview closes.
-function describeSavedImport(previous, history) {
+function describeSavedImport(previous, history, scan, scanComplete = false) {
   if (!previous.length) {
     return `Import saved. ${history.length} ${history.length === 1 ? "problem" : "problems"} added.`;
   }
-  const ids = new Set(previous.flatMap((entry) => entry.submissions.map((row) => row.id).filter(Boolean)));
-  const slugs = new Set(previous.map((entry) => entry.slug));
-  const added = history.reduce((total, entry) => total + entry.submissions.filter((row) => row.id && !ids.has(row.id)).length, 0);
-  const newProblems = history.filter((entry) => !slugs.has(entry.slug)).length;
-  if (!added && !newProblems) return "Import saved. Nothing new since your last scan.";
+  const description = describeLeetcodeRescan(scan, previous);
+  if (description.startsWith("Some records lack details needed to match submissions.")) return `Import saved. ${description.replace("We’ll compare dates and results where we can.", "We compared dates and results where possible.")}`;
+  if (description.includes("missing result")) return `Import saved. ${description}`;
+  const previousBySlug = new Map(previous.map((entry) => [entry.slug, entry]));
+  const added = scan.reduce((total, entry) => {
+    const ids = new Set((previousBySlug.get(entry.slug)?.submissions || []).map((row) => row.id).filter(Boolean));
+    return total + entry.submissions.filter((row) => row.id && !ids.has(row.id)).length;
+  }, 0);
+  const newProblems = scan.filter((entry) => !previousBySlug.has(entry.slug)).length;
+  if (!added && !newProblems) return scanComplete && scan.every((entry) => entry.coverage === "complete")
+    ? "Import saved. Nothing new since your last scan."
+    : "Import saved. No new submissions in this scan.";
   return `Import saved. ${[
     added && `${added} new ${added === 1 ? "submission" : "submissions"}`,
     newProblems && `${newProblems} new ${newProblems === 1 ? "problem" : "problems"}`,
@@ -11059,6 +11279,10 @@ function openLeetcodeImportReview(showGuide = false) {
   els.leetcodeImportTitle.textContent = scan ? "Review your LeetCode import" : isGuide ? "Bring your LeetCode history" : "Saved LeetCode history";
   els.leetcodeImportGuide.hidden = !isGuide;
   if (isGuide) {
+    const supported = leetcodeImportDeviceKind() === "chrome";
+    document.querySelector("#leetcodeImportGuideIntro").hidden = !supported;
+    document.querySelector("#leetcodeImportDeviceNote").hidden = supported;
+    document.querySelector("#leetcodeImportSteps").hidden = !supported;
     const installSource = appEnv.isQa ? "qa" : isFeatureEnabled("leetcodeImportWebStore") ? "store" : "beta";
     for (const detail of els.leetcodeImportGuide.querySelectorAll("[data-install]")) {
       detail.hidden = detail.dataset.install !== installSource
@@ -11209,7 +11433,7 @@ async function applyLeetcodeProgressImport() {
   const previous = trackerStateExtras;
   let history;
   try {
-    history = window.LeetcodeSessionHistory.mergeEntries(getLeetcodeHistory(), scan.history);
+    history = mergeHostedImportHistory(getLeetcodeHistory(), scan.history);
   } catch {
     setLeetcodeImportError("We couldn’t combine these histories safely. Your saved history and scan are unchanged.");
     return;
@@ -11220,7 +11444,8 @@ async function applyLeetcodeProgressImport() {
     return;
   }
   setLeetcodeImportError("");
-  const summary = describeSavedImport(getLeetcodeHistory(), history);
+  const summary = describeSavedImport(getLeetcodeHistory(), history, scan.history,
+    scan.completionReported && !scan.stoppedBecause);
   savingLeetcodeImport = true;
   setSettingsDataMutationBusy(true);
   els.applyLeetcodeImportBtn.disabled = true;
@@ -11323,6 +11548,8 @@ function renderLeetcodeActivity(entry) {
     let outcomes = day.accepted ? "Accepted that day" : "No acceptance observed";
     if (completeDay) outcomes = rows.length === 1 ? resultLabel(rows[0]) :
       `${accepted} accepted${unavailable ? ` · ${unavailable} unavailable` : ""}`;
+    if (rows.length > 1 && (rows.some((row) => !row.at) ||
+      new Set(rows.map((row) => row.at)).size !== rows.length)) outcomes += " · order unavailable";
     const fullDate = formatDate(day.date, { includeYear: true });
     const daySummary = `<span><strong>${escapeHtml(fullDate)}</strong>
       <span>${day.submissions} ${day.submissions === 1 ? "submission" : "submissions"}</span></span>
@@ -11552,7 +11779,7 @@ function problemDisplayStage(problem) {
 function problemDisplayReview(problem) {
   const familiarity = latestActiveFamiliarityEntry(problem);
   if (familiarity?.eligibleAgainAt && familiarity.eligibleAgainAt > toIsoDate(new Date())) {
-    return `After ${formatDate(familiarity.eligibleAgainAt)}`;
+    return `From ${formatDate(familiarity.eligibleAgainAt)}`;
   }
   return isSeenUnverified(problem) ? "Not scheduled" : formatDate(problem.nextReview);
 }

@@ -1063,7 +1063,7 @@ function saveUserState(database, userId, incomingState, { catalog, backupRetenti
     { catalog },
   );
   if (incomingState.leetcodeImportHistory !== undefined) {
-    const history = require("./extension/leetcode-history/session-history");
+    const history = require("./hosted-import-history");
     nextState.leetcodeImportHistory = history.mergeEntries([], incomingState.leetcodeImportHistory);
   }
 

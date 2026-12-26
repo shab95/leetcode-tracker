@@ -57,6 +57,25 @@ node --version
 npm --version
 ```
 
+## Private local preview package
+
+For a dependency-free personal preview, run `npm run package:local` to create
+`~/Documents/DSA-release-review-2026-12-26/DSA-Tracker-Local.zip`. To select a
+different output, run `npm run package:local -- /absolute/path/to/preview.zip`.
+The archive contains a `DSA-Tracker-Local` folder and a START-HERE guide. It
+runs on Node 22.13 or newer with `node local-tracker.js`, without installation,
+and keeps its personal data in `~/.dsa-tracker` by default. This is a local,
+unencrypted, single-user preview; its Chrome extension import requires the hosted
+tracker. The archive is for private review, not a publication or license grant.
+
+Hosted operators can opt into an authenticated beta download by setting
+`LOCAL_TRACKER_DOWNLOAD_ENABLED=true` before startup. It defaults off. The server
+builds the archive once at startup from the same allowlist and advertises the
+feature only if preparation succeeds. The fixed `/api/local-tracker.zip` route
+requires an invited session and its session-binding header; local mode never
+serves it. Ensure the deployment contains the allowlisted sources, packaging
+script and START-HERE guide. Restart after changing the flag or bundled files.
+
 ## Run Locally
 
 From the project folder:

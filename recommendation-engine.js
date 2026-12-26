@@ -1900,9 +1900,10 @@
   // Overflow picks go most liked first, so only the top few unstarted problems per topic and
   // difficulty need scoring; started ones always stay (they come in through your own problems).
   const V4_OVERFLOW_POOL_PER_BUCKET = 12;
-  // Titles an import shows as accepted are capped separately, so they can't crowd out unseen ones.
+  // Cap each import exposure rank separately, so higher-ranked repeats can't hide unseen titles
+  // or less-recent repeats before the fresh-pick tie-break has a chance to compare them.
   // The title of a started rep always stays, whatever changed the ranking since.
-  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false, accepted = new Set(), keepSlug = "") {
+  function v4OverflowPool(overflow, problems, excluded = new Set(), hasPremium = false, repeatRank = null, keepSlug = "") {
     if (!overflow.length) return overflow;
     const started = new Set((problems || []).map((problem) => candidateSlug(problem)));
     const counts = new Map();
@@ -1912,7 +1913,7 @@
       .sort((a, b) => (Number(a.popularityRank) || 1e9) - (Number(b.popularityRank) || 1e9))
       .filter((plan) => {
         const slug = candidateSlug(plan);
-        const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}|${accepted.has(slug)}`;
+        const key = `${plan.topic}|${normalizeDifficulty(plan.difficulty)}|${repeatRank?.get(slug) || 0}`;
         const count = counts.get(key) || 0;
         counts.set(key, count + 1);
         return count < V4_OVERFLOW_POOL_PER_BUCKET || slug === keepSlug;
@@ -2049,6 +2050,7 @@
         }
       }
       const rows = Array.isArray(entry.submissions) ? entry.submissions : [];
+      const priorProfile = profiles[slug];
       const futureDays = new Set();
       for (const row of rows) {
         if (row?.at && timestampValue(row.at) > timestampValue(now)) {
@@ -2060,8 +2062,28 @@
       for (const day of Array.isArray(entry.activity) ? entry.activity : []) {
         if (!futureDays.has(day?.date)) observe(day?.date, day?.accepted);
       }
-      // A summary can add a missing day. Don't revive a future timestamp via its day summary.
-      if (!rows.some((row) => row?.date === entry.lastSubmitted)) observe(entry.lastSubmitted, entry.lastAccepted);
+      // A partial summary can add a missing day. A complete identified list has
+      // no additional submission for a conflicting summary to describe.
+      const fullTimedList = entry.coverage === "complete" && rows.length > 0 &&
+        rows.length === entry.reportedSubmissions && rows.every((row) => row?.id && timestampValue(row.at));
+      if (!fullTimedList && !rows.some((row) => row?.date === entry.lastSubmitted)) observe(entry.lastSubmitted, entry.lastAccepted);
+      // Fully timed records can cross local calendar days when scans come from
+      // different devices. Keep the acceptance dates above independent of the
+      // latest outcome, and retain the existing precedence of status buckets.
+      const times = rows.map((row) => timestampValue(row?.at));
+      const exact = !priorProfile && entry.coverage === "complete" && rows.length > 0 &&
+        rows.length === entry.reportedSubmissions && !(entry.activity || []).length && !(entry.sessions || []).length &&
+        rows.some((row) => row.date === entry.lastSubmitted) &&
+        rows.every((row, i) => times[i] && times[i] <= timestampValue(now) &&
+          normalizeDate(row.date) && row.date <= today) && new Set(times).size === rows.length;
+      if (exact) {
+        const latest = rows[times.indexOf(Math.max(...times))];
+        const status = statusFor(latest.date, latest.at);
+        if (profiles[slug]?.status === status) {
+          const verdict = latest.result === "Accepted" ? true : latest.accepted;
+          profiles[slug] = { status, lastDate: latest.date, accepted: typeof verdict === "boolean" ? verdict : null };
+        }
+      }
     }
     for (const profile of Object.values(profiles)) summary[profile.status]++;
     return { profiles, summary, acceptedDates };
@@ -2536,7 +2558,7 @@
     // Ranks of 2 and up are ungraded titles with an accepted submission.
     const accepted = new Set([...(imported?.repeatRank || [])].filter(([, rank]) => rank >= 2).map(([slug]) => slug));
     const pickCatalog = overflow.length
-      ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium, accepted,
+      ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium, imported?.repeatRank,
           input.resumingAttempt || accepted.size ? pinnedSlug : "")] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);

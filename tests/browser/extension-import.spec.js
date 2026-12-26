@@ -337,7 +337,7 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await tracker.getByRole("link", { name: "Go to Practice" }).click();
     await expect(tracker.locator("#practiceV2ReadyTitle")).toHaveText(initialPick);
     await expect(firstRunImport).toBeHidden();
-    await expect(tracker.locator("#firstPracticeSetup")).toContainText("Your LeetCode history is in your Library.");
+    await expect(tracker.locator("#firstPracticeSetup")).toBeHidden();
     await tracker.getByRole("link", { name: "Settings", exact: true }).click();
     await tracker.getByRole("button", { name: "Import instructions" }).click();
     await expect(storePage).toBeVisible();
@@ -366,7 +366,8 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await tracker.getByRole("button", { name: candidate.title, exact: true }).click();
     const detail = tracker.locator("#importedLeetcodeProblemDialog");
     await expect(detail.getByText(/4 total submissions reported/)).toBeVisible();
-    await expect(detail.getByText("1 accepted", { exact: true })).toBeVisible();
+    await expect(detail.locator("summary.history-row").filter({ hasText: "Dec 2, 2026" })
+      .getByText("1 accepted · order unavailable", { exact: true })).toBeVisible();
     const runtimeDate = detail.locator("summary.history-row").filter({ hasText: "Dec 1, 2026" });
     await expect(runtimeDate).toContainText("Runtime Error");
     await runtimeDate.click();
