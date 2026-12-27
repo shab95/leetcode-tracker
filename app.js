@@ -13,23 +13,6 @@ const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
 const ACCOUNT_DELETED_NOTICE_KEY = "leetcode-tracker.account-deleted-notice.v1";
 const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
 const LOCAL_START_HELP = "Run node local-tracker.js from the tracker folder, then try again.";
-const WELCOME_SAMPLE_PICKS = {
-  clean: {
-    kind: "Later check",
-    title: "Group Anagrams",
-    reason: "A clean solve earns some space. Once time has passed, try recalling the approach again.",
-  },
-  bug: {
-    kind: "Try again soon",
-    title: "Binary Search",
-    reason: "You found the approach and hit a code bug. Another attempt on the same problem can help check that the fix stuck.",
-  },
-  approach: {
-    kind: "Different problem",
-    title: "Min Stack",
-    reason: "When you got stuck choosing an approach, a related problem can give you a fresh chance to recognize when it fits.",
-  },
-};
 const STATE_V5 = window.TrackerStateV5 || window.TrackerStateV4;
 const STATE_V4 = STATE_V5;
 const APPROACH_LADDERS = window.ApproachLadders || null;
@@ -885,14 +868,6 @@ document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
   } catch {
     // The extension can still reopen the import after sign-in.
   }
-});
-document.querySelector("#welcomeOutcomes")?.addEventListener("change", (event) => {
-  const outcome = event.target.value;
-  const pick = WELCOME_SAMPLE_PICKS[outcome];
-  if (!pick) return;
-  document.querySelector("#welcomePickKind").textContent = pick.kind;
-  document.querySelector("#welcomePickTitle").textContent = pick.title;
-  document.querySelector("#welcomePickReason").textContent = pick.reason;
 });
 els.pactDisplayNameInput?.addEventListener("input", () => {
   if (els.leaderboardDisplayNameInput) els.leaderboardDisplayNameInput.value = els.pactDisplayNameInput.value;

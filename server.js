@@ -105,6 +105,7 @@ const VISIBLE_RELEASE_NOTES = RELEASE_NOTES.filter((release) => !release.feature
   .map((release) => ({
     ...release,
     updates: release.updates.flatMap((update) => {
+      if (update.hostedOnly && !IS_HOSTED) return [];
       if (!update.hostedFeatures || update.hostedFeatures.every((feature) => FEATURES[feature])) return [update];
       return update.hostedFallbackDescription ? [{ ...update, description: update.hostedFallbackDescription }] : [];
     }),
@@ -125,6 +126,8 @@ const PUBLIC_FILES = new Set([
   "/pwa-icon.svg",
   "/service-worker.js",
   "/styles.css",
+  "/solve-landing.css",
+  "/solve-landing.js",
   "/data/blind-75.js",
   "/data/neetcode-150.js",
   "/data/neetcode-250.js",

@@ -16,7 +16,7 @@ async function mirrorHostedOrigin(context, hosted) {
   return requests;
 }
 
-test("public Solve landing has one sign-in and a read-only recommendation sample", async ({ page, context }) => {
+test("public Solve landing has one sign-in and a read-only memory timeline", async ({ page, context }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
   try {
     const requests = await mirrorHostedOrigin(context, hosted);
@@ -29,15 +29,22 @@ test("public Solve landing has one sign-in and a read-only recommendation sample
     const signIn = page.getByRole("link", { name: "Continue with Google", exact: true });
     await expect(signIn).toHaveCount(1);
     await expect(signIn).toHaveAttribute("href", "/auth/google");
-    await expect(page.getByRole("heading", { name: "Group Anagrams" })).toBeVisible();
-    const outcomes = page.getByRole("group", { name: "How did your last attempt go?" });
-    await outcomes.getByLabel("Solved cleanly").focus();
+    await expect(page.getByRole("img", { name: "How recall might change over six weeks" })).toBeVisible();
+    await expect(page.getByText("Four tries on day 0")).toBeVisible();
+    await expect(page.getByText("Days 0, 3, 10 and 21")).toBeVisible();
+    const timeline = page.getByRole("group", { name: "Follow a Binary Search example" });
+    const story = page.locator(".memory-story");
+    await expect(story.getByRole("link", { name: "Binary Search", exact: true })).toBeVisible();
+    await timeline.getByRole("radio", { name: "Day 0", exact: true }).focus();
     await page.keyboard.press("ArrowRight");
-    await expect(outcomes.getByLabel("Hit a code bug")).toBeChecked();
-    await expect(page.locator("#welcomePick")).toContainText("Binary Search");
+    await expect(timeline.getByRole("radio", { name: "Day 3", exact: true })).toBeChecked();
+    await expect(story.getByRole("heading", { name: "Rebuild it and fix the miss." })).toBeVisible();
+    await expect(page.locator("[data-lab-marker]")).toHaveAttribute("transform", "translate(57 0)");
     await page.keyboard.press("ArrowRight");
-    await expect(outcomes.getByLabel("Unsure of approach")).toBeChecked();
-    await expect(page.locator("#welcomePick")).toContainText("Min Stack");
+    await expect(timeline.getByRole("radio", { name: "Day 10", exact: true })).toBeChecked();
+    await expect(story.getByRole("link", { name: "Search Insert Position" })).toBeVisible();
+    await timeline.getByRole("radio", { name: "Day 42", exact: true }).check();
+    await expect(story.getByRole("link", { name: "Search a 2D Matrix" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
     await expect(page.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/terms");
     await page.getByText("LeetCode history import", { exact: true }).click();
@@ -63,8 +70,79 @@ test("narrow public landing in dark mode preserves the sign-in and preserves imp
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.getByRole("link", { name: "How it works" }).click();
     await expect(page).toHaveURL(/#welcomeScience$/);
-    await expect(page.getByRole("link", { name: /Research on mixed practice/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Rohrer, Dedrick & Stershic/ })).toBeVisible();
   } finally {
+    await hosted.close();
+  }
+});
+
+test("timeline play moves along the curves, pauses at the narrated day, and can replay", async ({ page, context }) => {
+  const hosted = await startIsolatedHosted({ publicSignup: true });
+  try {
+    await mirrorHostedOrigin(context, hosted);
+    await page.clock.install();
+    await page.goto(hosted.appOrigin);
+    const marker = page.locator("[data-lab-marker]");
+    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
+    await page.getByRole("button", { name: "Play timeline" }).click();
+    await page.clock.runFor(6800);
+    const x = Number((await marker.getAttribute("transform")).slice("translate(".length).split(" ")[0]);
+    expect(x).toBeGreaterThan(20);
+    expect(x).toBeLessThan(57);
+    await page.getByRole("button", { name: "Pause timeline" }).click();
+    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
+    await page.clock.runFor(7000);
+    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
+    await page.getByRole("radio", { name: "Day 42", exact: true }).check();
+    await page.getByRole("button", { name: "Replay timeline" }).click();
+    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
+  } finally {
+    await hosted.close();
+  }
+});
+
+test("with the timeline script unavailable, controls stay disabled and the full example remains readable", async ({ page, context }) => {
+  const hosted = await startIsolatedHosted({ publicSignup: true });
+  try {
+    await mirrorHostedOrigin(context, hosted);
+    await page.route("**/solve-landing.js?*", (route) => route.abort());
+    await page.goto(hosted.appOrigin);
+    await expect(page.getByRole("img", { name: "How recall might change over six weeks" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "From “I get it” to “Can I do it?”" })).toBeVisible();
+    for (const control of await page.getByRole("radio").all()) await expect(control).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Play timeline" })).toBeDisabled();
+    await expect(page.getByRole("link", { name: "Continue with Google" })).toBeEnabled();
+  } finally {
+    await hosted.close();
+  }
+});
+
+test("a phone can inspect the plot by touch with reduced-motion playback and stable content height", async ({ browser }) => {
+  const hosted = await startIsolatedHosted({ publicSignup: true });
+  const context = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, reducedMotion: "reduce" });
+  try {
+    await mirrorHostedOrigin(context, hosted);
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(hosted.appOrigin);
+    await page.locator("[data-lab-ready]").waitFor();
+    const story = page.locator(".memory-story");
+    const initialHeight = (await story.boundingBox()).height;
+    const chart = page.getByRole("img", { name: "How recall might change over six weeks" });
+    await chart.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await chart.boundingBox();
+    await page.touchscreen.tap(x + width * .96, y + height * .45);
+    await expect(page.getByRole("radio", { name: "Day 42", exact: true })).toBeChecked();
+    await expect(story.getByRole("link", { name: "Search a 2D Matrix" })).toBeVisible();
+    expect((await story.boundingBox()).height).toBe(initialHeight);
+    await page.getByRole("button", { name: "Replay timeline" }).tap();
+    const marker = page.locator("[data-lab-marker]");
+    await page.clock.runFor(6200);
+    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
+    await page.clock.runFor(500);
+    await expect(marker).toHaveAttribute("transform", "translate(57 0)");
+  } finally {
+    await context.close();
     await hosted.close();
   }
 });

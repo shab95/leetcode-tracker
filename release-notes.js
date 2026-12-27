@@ -3,6 +3,10 @@ function withPersonalNote(update, personalNote) {
   return Object.defineProperty(update, "personalNote", { value: personalNote });
 }
 
+function hostedOnlyNote(update) {
+  return Object.defineProperty(withPersonalNote(update, false), "hostedOnly", { value: true });
+}
+
 // Hosted flag rules are non-enumerable so internal metadata never reaches clients.
 function withHostedFeatures(update, features, fallbackDescription) {
   Object.defineProperties(update, {
@@ -14,6 +18,18 @@ function withHostedFeatures(update, features, fallbackDescription) {
 
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
+  {
+    id: "2026-12-27-memory-example",
+    label: "See how spaced practice works",
+    date: "December 27, 2026",
+    updates: [
+      hostedOnlyNote({
+        area: "Welcome",
+        title: "Try the six-week memory example",
+        description: "On the sign-in page, choose a day or press Play to follow a Binary Search example from the first miss to a new problem. The illustration compares four tries in one sitting with four spaced attempts.",
+      }),
+    ],
+  },
   {
     id: "2026-12-27-solve",
     label: "Welcome to Solve",

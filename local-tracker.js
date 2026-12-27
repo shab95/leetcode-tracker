@@ -16,6 +16,8 @@ const PUBLIC_FILES = Object.freeze([
   "index.html",
   "app.js",
   "styles.css",
+  "solve-landing.css",
+  "solve-landing.js",
   "manifest.webmanifest",
   "pwa-icon.svg",
   "state-v4.js",
