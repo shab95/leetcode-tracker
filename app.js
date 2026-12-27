@@ -10,8 +10,26 @@ const THEME_KEY = "leetcode-tracker.theme.v1";
 const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
+const ACCOUNT_DELETED_NOTICE_KEY = "leetcode-tracker.account-deleted-notice.v1";
 const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
 const LOCAL_START_HELP = "Run node local-tracker.js from the tracker folder, then try again.";
+const WELCOME_SAMPLE_PICKS = {
+  clean: {
+    kind: "Later check",
+    title: "Group Anagrams",
+    reason: "A clean solve earns some space. Once time has passed, try recalling the approach again.",
+  },
+  bug: {
+    kind: "Try again soon",
+    title: "Binary Search",
+    reason: "You found the approach and hit a code bug. Another attempt on the same problem can help check that the fix stuck.",
+  },
+  approach: {
+    kind: "Different problem",
+    title: "Min Stack",
+    reason: "When you got stuck choosing an approach, a related problem can give you a fresh chance to recognize when it fits.",
+  },
+};
 const STATE_V5 = window.TrackerStateV5 || window.TrackerStateV4;
 const STATE_V4 = STATE_V5;
 const APPROACH_LADDERS = window.ApproachLadders || null;
@@ -24,6 +42,7 @@ const EXPORT_VERSION = STATE_V5?.STATE_VERSION || 5;
 const API_STATE_URL = "/api/state";
 const API_PRACTICE_QUEUE_URL = "/api/practice-queue";
 const API_ENV_URL = "/api/env";
+const API_ACCOUNT_DELETE_URL = "/api/account/delete";
 const API_LOCAL_TRACKER_DOWNLOAD_URL = "/api/local-tracker.zip";
 const API_RESET_QA_URL = "/api/reset-qa";
 const API_LEADERBOARD_URL = "/api/leaderboard";
@@ -189,6 +208,18 @@ const els = {
   dataBackupDir: document.querySelector("#dataBackupDir"),
   dataEnvLabel: document.querySelector("#dataEnvLabel"),
   dataManagementView: document.querySelector("#dataManagementView"),
+  accountPrivacyCard: document.querySelector("#accountPrivacyCard"),
+  openDeleteAccountBtn: document.querySelector("#openDeleteAccountBtn"),
+  deleteDeniedAccountBtn: document.querySelector("#deleteDeniedAccountBtn"),
+  deleteAccountDialog: document.querySelector("#deleteAccountDialog"),
+  deleteAccountForm: document.querySelector("#deleteAccountForm"),
+  deleteAccountExport: document.querySelector("#deleteAccountExport"),
+  deleteAccountExportBtn: document.querySelector("#deleteAccountExportBtn"),
+  deleteAccountConfirmation: document.querySelector("#deleteAccountConfirmation"),
+  deleteAccountError: document.querySelector("#deleteAccountError"),
+  deleteAccountPendingStatus: document.querySelector("#deleteAccountPendingStatus"),
+  cancelDeleteAccountBtn: document.querySelector("#cancelDeleteAccountBtn"),
+  confirmDeleteAccountBtn: document.querySelector("#confirmDeleteAccountBtn"),
   localTrackerDownload: document.querySelector("#localTrackerDownload"),
   localTrackerDownloadBtn: document.querySelector("#localTrackerDownloadBtn"),
   localTrackerDownloadStatus: document.querySelector("#localTrackerDownloadStatus"),
@@ -546,6 +577,10 @@ let remoteSavePendingCount = 0;
 let remoteStateRefreshInFlight = false;
 let authoritativeStateLoaded = false;
 let hostedSessionBinding = "";
+let hostedLegacyDraftSession = "";
+let accountDeletionPending = false;
+let hostedAccountDeleted = false;
+let hostedAccountChannel = null;
 let sessionChanged = false;
 let isPageUnloading = false;
 let lastRemoteStateRefreshAt = 0;
@@ -767,6 +802,19 @@ els.deleteBtn.addEventListener("click", deleteCurrentProblem);
 els.disableNotificationsBtn?.addEventListener("click", disableNotifications);
 els.enableNotificationsBtn?.addEventListener("click", enableNotifications);
 els.exportBtn.addEventListener("click", exportJson);
+els.deleteAccountExportBtn?.addEventListener("click", exportJson);
+els.openDeleteAccountBtn?.addEventListener("click", openAccountDeletion);
+els.deleteDeniedAccountBtn?.addEventListener("click", openAccountDeletion);
+els.deleteAccountForm?.addEventListener("submit", deleteHostedAccount);
+els.deleteAccountConfirmation?.addEventListener("input", () => {
+  setAccountDeletionError("");
+  updateAccountDeletionControls();
+});
+els.cancelDeleteAccountBtn?.addEventListener("click", () => els.deleteAccountDialog.close());
+els.deleteAccountDialog?.addEventListener("cancel", (event) => {
+  if (accountDeletionPending) event.preventDefault();
+});
+els.deleteAccountDialog?.addEventListener("close", () => els.deleteAccountForm.reset());
 els.localTrackerDownloadBtn?.addEventListener("click", downloadLocalTracker);
 els.releaseNotesBtn?.addEventListener("click", openReleaseNotes);
 els.releaseNotesDialog?.addEventListener("submit", rememberReleaseNotes);
@@ -837,6 +885,14 @@ document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
   } catch {
     // The extension can still reopen the import after sign-in.
   }
+});
+document.querySelector("#welcomeOutcomes")?.addEventListener("change", (event) => {
+  const outcome = event.target.value;
+  const pick = WELCOME_SAMPLE_PICKS[outcome];
+  if (!pick) return;
+  document.querySelector("#welcomePickKind").textContent = pick.kind;
+  document.querySelector("#welcomePickTitle").textContent = pick.title;
+  document.querySelector("#welcomePickReason").textContent = pick.reason;
 });
 els.pactDisplayNameInput?.addEventListener("input", () => {
   if (els.leaderboardDisplayNameInput) els.leaderboardDisplayNameInput.value = els.pactDisplayNameInput.value;
@@ -1031,7 +1087,10 @@ els.themeShortcut?.addEventListener("click", () => {
 });
 window.addEventListener("pagehide", () => { isPageUnloading = true; });
 window.addEventListener("beforeunload", () => { isPageUnloading = true; });
-window.addEventListener("pageshow", () => { isPageUnloading = false; });
+window.addEventListener("pageshow", () => {
+  isPageUnloading = false;
+  if (hostedAccountDeleted) window.location.replace("/");
+});
 window.addEventListener("popstate", renderAppRoute);
 window.addEventListener("message", handleLeetcodeExtensionMessage);
 window.addEventListener("focus", checkHostedSessionThenRefresh);
@@ -1236,9 +1295,21 @@ async function initApp() {
     return;
   }
   hostedSessionBinding = sessionInfo.sessionBinding || "";
+  if (canDeleteHostedAccount()) monitorDeletedAccount();
   if (appEnv.authRequired && (!sessionInfo.authenticated || !sessionInfo.allowed)) {
     renderAuthState(sessionInfo);
     return;
+  }
+  if (appEnv.authRequired && !isFeatureEnabled("practiceV2")) {
+    // The legacy planned-new flow has no server-side attempt event. Keep a
+    // one-way marker so an empty account can resume only within its original session.
+    try {
+      const input = new TextEncoder().encode(`solve-legacy-draft:${hostedSessionBinding}`);
+      const digest = await crypto.subtle.digest("SHA-256", input);
+      hostedLegacyDraftSession = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    } catch {
+      // Saved problems still provide authoritative draft evidence.
+    }
   }
   await loadLeaderboardProfile();
   if (canUseFriendPulse()) await loadFriendPulseData();
@@ -1453,6 +1524,7 @@ function coldWorkflowStorageKey() {
 }
 
 function persistColdWorkflowSession() {
+  if (hostedAccountDeleted) return;
   try {
     sessionStorage.setItem(coldWorkflowStorageKey(), JSON.stringify({
       owner: coldWorkflowOwner(),
@@ -1460,6 +1532,7 @@ function persistColdWorkflowSession() {
       activeAttempt: activeAttempt || null,
       draft: coldGradeDraft || null,
       newSourceId: getSelectedStudyListId(),
+      ...(hostedLegacyDraftSession ? { legacyDraftSession: hostedLegacyDraftSession } : {}),
     }));
   } catch {
     // Cold-check progress is session convenience; tracker data remains the source of truth.
@@ -1499,7 +1572,8 @@ function restoreColdWorkflowSession() {
   const activeProblem = savedActive?.problemId
     ? problems.find((problem) => problem.id === savedActive.problemId)
     : null;
-  const canRestorePlannedNew = savedActive?.type === "new" && String(savedActive.problemId || "").startsWith("planned-");
+  const canRestorePlannedNew = savedActive?.type === "new" && String(savedActive.problemId || "").startsWith("planned-") &&
+    (!appEnv.authRequired || Boolean(hostedLegacyDraftSession && saved.legacyDraftSession === hostedLegacyDraftSession));
   activeAttempt = (activeProblem || canRestorePlannedNew) && ["review", "new", "cold"].includes(savedActive.type)
     ? {
         type: savedActive.type,
@@ -1680,7 +1754,7 @@ function writeBrowserFallbackState() {
   }
 }
 
-function lockChangedSession() {
+function lockChangedSession({ deletionSignInExpired = false } = {}) {
   if (sessionChanged) return;
   // Keep the original owner and its local draft while disabling this tab.
   if (authoritativeStateLoaded) {
@@ -1698,7 +1772,12 @@ function lockChangedSession() {
     els.personalSessionChangedRetryBtn.focus();
   } else {
     document.documentElement.classList.add("session-changed");
-    document.querySelector("#sessionChangedView").hidden = false;
+    const view = document.querySelector("#sessionChangedView");
+    if (deletionSignInExpired) {
+      view.querySelector("h1").textContent = "Sign in again to manage your account";
+      view.querySelector("p").textContent = "Your session expired before we could confirm deletion. Reload to sign in again.";
+    }
+    view.hidden = false;
     document.querySelector("#sessionChangedRetryBtn").focus();
   }
 }
@@ -1723,7 +1802,7 @@ async function trackerFetch(input, options = {}) {
     }
   }
   if (appEnv.authRequired && response.status === 401) {
-    lockChangedSession();
+    lockChangedSession({ deletionSignInExpired: accountDeletionPending });
     throw new Error("Session changed");
   }
   if (appEnv.authRequired && (response.status === 409 || response.status === 403)) {
@@ -1762,11 +1841,12 @@ async function reloadPersonalTracker() {
 }
 
 async function checkHostedSessionThenRefresh() {
-  if (!appEnv.authRequired || !hostedSessionBinding || sessionChanged) return;
+  if (!appEnv.authRequired || !hostedSessionBinding || sessionChanged || accountDeletionPending) return;
   try {
     const response = await fetch("/api/me", { cache: "no-store" });
     if (!response.ok) return;
     const session = await response.json();
+    if (accountDeletionPending || sessionChanged) return;
     if (!session.authenticated || !session.allowed || session.sessionBinding !== hostedSessionBinding) {
       lockChangedSession();
       return;
@@ -1848,6 +1928,8 @@ function normalizeAppEnv(env) {
     personalProfile: env?.personalProfile,
     personalCustomHome: env?.personalCustomHome,
     localTrackerDownloadEnabled: env?.localTrackerDownloadEnabled === true,
+    publicSignupEnabled: env?.authRequired === true && env?.publicSignupEnabled === true,
+    accountDeletionEnabled: env?.authRequired === true && env?.accountDeletionEnabled === true,
     releaseNotes: env?.releaseNotes || null,
     pastReleaseNotes: Array.isArray(env?.pastReleaseNotes) ? env.pastReleaseNotes : [],
     features: {
@@ -1932,14 +2014,9 @@ function renderAuthState(sessionInfo) {
   const denied = appEnv.authRequired && sessionInfo.authenticated && !sessionInfo.allowed;
   const showApp = !needsLogin && !denied;
 
-  els.authView.hidden = !needsLogin;
-  els.authFailureStatus.hidden = !needsLogin || new URLSearchParams(window.location.search).get("auth") !== "failed";
-  const importSignInHint = document.querySelector("#authLeetcodeImportHint");
-  if (importSignInHint) {
-    importSignInHint.hidden = !needsLogin || !canUseLeetcodeImport() ||
-      (!isLeetcodeImportEntry() && !hasLeetcodeImportSignIn());
-  }
+  renderWelcome(needsLogin);
   els.notInvitedView.hidden = !denied;
+  if (els.deleteDeniedAccountBtn) els.deleteDeniedAccountBtn.hidden = !denied || !canDeleteHostedAccount();
   els.appTopbar.hidden = !showApp;
   if (els.workspaceHeading) els.workspaceHeading.hidden = !showApp;
   if (els.appStatusStrip) els.appStatusStrip.hidden = !showApp;
@@ -1951,8 +2028,12 @@ function renderAuthState(sessionInfo) {
   els.dataManagementView.hidden = true;
 
   if (denied) {
-    const email = sessionInfo.user?.email || "this Google account";
-    els.notInvitedCopy.textContent = `You signed in as ${email}, but this email is not invited yet.`;
+    const email = sessionInfo.user?.email;
+    document.querySelector("#notInvitedLabel").textContent = appEnv.isQa ? "QA preview" : appEnv.publicSignupEnabled ? "Account access" : "Private beta";
+    document.querySelector("#notInvitedTitle").textContent = appEnv.publicSignupEnabled ? "We couldn’t open your account." : "This Google account needs an invitation.";
+    els.notInvitedCopy.textContent = appEnv.publicSignupEnabled
+      ? "Sign out and try again with a Google account that has a verified email."
+      : `${email ? `You signed in as ${email}. ` : ""}Sign out and use the Google account that received your invitation.`;
   }
 
   if (els.accountMenu) {
@@ -1961,6 +2042,34 @@ function renderAuthState(sessionInfo) {
   }
   if (els.leaderboardNavLink) els.leaderboardNavLink.hidden = !canShowLeaderboardTab() || !showApp;
   if (els.pactsNavLink) els.pactsNavLink.hidden = !canUseFriendPulse() || !showApp;
+}
+
+function renderWelcome(needsLogin) {
+  els.authView.hidden = !needsLogin;
+  if (!needsLogin) return;
+  try {
+    if (sessionStorage.getItem(ACCOUNT_DELETED_NOTICE_KEY) === "true") {
+      sessionStorage.removeItem(ACCOUNT_DELETED_NOTICE_KEY);
+      document.querySelector("#authAccountDeleted").hidden = false;
+    }
+  } catch {
+    // The account is deleted even when browser storage is unavailable.
+  }
+  const inviteStatus = document.querySelector("#welcomeInviteStatus");
+  inviteStatus.hidden = appEnv.publicSignupEnabled;
+  inviteStatus.textContent = appEnv.isQa ? "QA preview · Invitation only" : "Private beta · Invitation only";
+  els.authFailureStatus.hidden = new URLSearchParams(window.location.search).get("auth") !== "failed";
+  els.authFailureStatus.textContent = appEnv.publicSignupEnabled
+    ? "Sign-in could not be completed. Try again with a Google account that has a verified email."
+    : "Sign-in could not be completed. Try again with the Google account that received your invitation.";
+  const canImport = canUseLeetcodeImport();
+  document.querySelector("#authLeetcodeImportHint").hidden = !canImport ||
+    (!isLeetcodeImportEntry() && !hasLeetcodeImportSignIn());
+  document.querySelector("#welcomeImport").hidden = !canImport;
+  const useStore = !appEnv.isQa && isFeatureEnabled("leetcodeImportWebStore");
+  document.querySelector("#welcomeImportStore").hidden = !useStore;
+  document.querySelector("#welcomeImportQa").hidden = !appEnv.isQa;
+  document.querySelector("#welcomeImportBeta").hidden = appEnv.isQa || useStore;
 }
 
 async function logout() {
@@ -2642,6 +2751,7 @@ function renderChangelog() {
 }
 
 function rememberReleaseNotes() {
+  if (hostedAccountDeleted) return;
   pendingReleaseNotes = false;
   const key = releaseNotesStorageKey();
   dismissedReleaseNotes.add(key);
@@ -2658,18 +2768,24 @@ function renderDataManagementInfo() {
   }
   renderLeetcodePremiumSetting();
   if (els.localTrackerDownload) els.localTrackerDownload.hidden = !canDownloadLocalTracker();
+  if (els.accountPrivacyCard) els.accountPrivacyCard.hidden = !canDeleteHostedAccount();
+  document.querySelector("#accountImportRemovalNote").hidden = !canUseLeetcodeImport();
   if (els.releaseNotesBtn) els.releaseNotesBtn.hidden = !appEnv.releaseNotes?.id;
-  if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? (appEnv.isQa ? "QA cloud" : "Private beta cloud") : appEnv.isQa ? "QA" : "Production";
+  if (appEnv.authRequired) {
+    document.querySelector("#dataStorageTitle").textContent = "Hosted storage";
+    document.querySelector("#dataStateLabel").textContent = "Practice data";
+  }
+  if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? (appEnv.isQa ? "QA cloud" : "Solve cloud") : appEnv.isQa ? "QA" : "Production";
   if (els.dataStateFile) {
     els.dataStateFile.textContent = appEnv.authRequired
-      ? "Your Google account"
+      ? "Stored by Solve"
       : appEnv.isQa
         ? "data/qa-tracker-state.json"
         : "data/tracker-state.json";
   }
   if (els.dataBackupDir) {
     els.dataBackupDir.textContent = appEnv.authRequired
-      ? "Cloud rolling backups"
+      ? "Export from JSON backup below"
       : appEnv.isQa
         ? "data/qa-backups/"
         : "data/backups/";
@@ -3838,8 +3954,8 @@ function renderFirstPracticeSetup() {
   els.firstPracticeTitle.textContent = canImport ? "Already practicing on LeetCode?" : "Already know this problem?";
   if (canImport && importNeedsComputer) {
     els.firstPracticeCopy.textContent = useImportExposure()
-      ? "Past submissions can help reduce repeats. To import, open DSA Tracker in Chrome on a computer."
-      : "Bring your submissions into your Library. To import, open DSA Tracker in Chrome on a computer.";
+      ? "Past submissions can help reduce repeats. To import, open Solve in Chrome on a computer."
+      : "Bring your submissions into your Library. To import, open Solve in Chrome on a computer.";
   } else if (canImport) {
     els.firstPracticeCopy.textContent = useImportExposure()
       ? "Past submissions help choose a starting level and reduce repeats."
@@ -4761,7 +4877,19 @@ function restorePracticeV2Runtime() {
   // browser-only Ready session when there is no shared queue: it may be a
   // pre-sync session whose temporary skips would otherwise hide a valid rep.
   const savedPhase = saved?.phase === "session-complete" ? "completed" : saved?.phase;
-  const hasLocalWork = ["attempting", "grading", "reflecting", "saving", "completed"].includes(savedPhase);
+  let hasLocalWork = ["attempting", "grading", "reflecting", "saving", "completed"].includes(savedPhase);
+  if (appEnv.authRequired && hasLocalWork) {
+    const attemptId = saved.attemptId || saved.completion?.attemptId;
+    const recordedGrade = attemptId && (
+      sessions.some((entry) => entry.attemptId === attemptId) ||
+      problems.some((problem) => problem.reviewHistory?.some((entry) => entry.attemptId === attemptId))
+    );
+    const recordedStart = attemptId && savedPhase !== "completed" &&
+      practiceTelemetry.some((event) => event.kind === "practice-started" && event.attemptId === attemptId);
+    // An earlier account may have used the same email on this device.
+    hasLocalWork = Boolean(recordedGrade || recordedStart);
+    if (!hasLocalWork) saved = null;
+  }
   if (!hasLocalWork && appEnv.authRequired && !practiceV2Queue) saved = null;
   practiceV2Runtime = PRACTICE_V2_WORKFLOW.normalizeRuntime(saved || {
     capacityMinutes: Number(trainingProfile.defaultSessionMinutes || 45),
@@ -4824,7 +4952,7 @@ function reconcilePracticeV2RuntimeRevision() {
 }
 
 function persistPracticeV2Runtime() {
-  if (!practiceV2Runtime || !isFeatureEnabled("practiceV2")) return;
+  if (hostedAccountDeleted || !practiceV2Runtime || !isFeatureEnabled("practiceV2")) return;
   try {
     // Persist the workflow so a reload can resume, but keep lane, pattern, and
     // rationale private. Those fields are regenerated from the current state.
@@ -10832,6 +10960,114 @@ async function downloadLocalTracker() {
   }
 }
 
+function canDeleteHostedAccount() {
+  return appEnv.authRequired && appEnv.accountDeletionEnabled && Boolean(currentUser && hostedSessionBinding) && !sessionChanged;
+}
+
+function monitorDeletedAccount() {
+  if (!("BroadcastChannel" in window)) return;
+  try {
+    hostedAccountChannel = new BroadcastChannel(`leetcode-tracker.hosted-account.${coldWorkflowOwner()}`);
+    hostedAccountChannel.addEventListener("message", ({ data }) => {
+      if (data === "deleted") leaveDeletedAccount();
+    });
+  } catch {
+    // The server still ends the account’s sessions if tab messaging is unavailable.
+  }
+}
+
+function openAccountDeletion() {
+  if (!canDeleteHostedAccount() || els.deleteAccountDialog.open) return;
+  if (remoteSavePendingCount > 0) {
+    blockTrackerMutationWhileSaving();
+    return;
+  }
+  els.deleteAccountForm.reset();
+  els.deleteAccountExport.hidden = !authoritativeStateLoaded;
+  setAccountDeletionError("");
+  updateAccountDeletionControls();
+  els.deleteAccountDialog.showModal();
+  document.querySelector("#deleteAccountTitle").focus();
+}
+
+function setAccountDeletionError(message) {
+  els.deleteAccountError.textContent = message;
+  els.deleteAccountError.hidden = !message;
+}
+
+function updateAccountDeletionControls() {
+  els.deleteAccountConfirmation.disabled = accountDeletionPending;
+  els.cancelDeleteAccountBtn.disabled = accountDeletionPending;
+  els.deleteAccountExportBtn.disabled = accountDeletionPending;
+  els.deleteAccountPendingStatus.hidden = !accountDeletionPending;
+  els.confirmDeleteAccountBtn.disabled = accountDeletionPending || els.deleteAccountConfirmation.value !== "DELETE";
+}
+
+async function deleteHostedAccount(event) {
+  event.preventDefault();
+  if (!canDeleteHostedAccount() || !els.deleteAccountDialog.open || accountDeletionPending ||
+      els.deleteAccountConfirmation.value !== "DELETE") return;
+  accountDeletionPending = true;
+  setAccountDeletionError("");
+  updateAccountDeletionControls();
+  els.deleteAccountPendingStatus.focus();
+  try {
+    const response = await trackerFetch(API_ACCOUNT_DELETE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmation: "DELETE" }),
+    });
+    if (response.status === 429) {
+      setAccountDeletionError("Too many requests. Wait a moment before trying again.");
+      return;
+    }
+    if (!response.ok || (await response.json())?.ok !== true) throw new Error("Unconfirmed deletion");
+    leaveDeletedAccount({ notifyTabs: true });
+  } catch {
+    if (!sessionChanged) setAccountDeletionError("We couldn’t verify deletion. Please try again.");
+  } finally {
+    if (!sessionChanged) {
+      accountDeletionPending = false;
+      updateAccountDeletionControls();
+      els.deleteAccountConfirmation.focus();
+    }
+  }
+}
+
+function leaveDeletedAccount({ notifyTabs = false } = {}) {
+  if (hostedAccountDeleted) return;
+  const owner = coldWorkflowOwner();
+  // Keep pending UI handlers and session checks from re-saving a deleted draft.
+  hostedAccountDeleted = true;
+  sessionChanged = true;
+  authoritativeStateLoaded = false;
+  hostedSessionBinding = "";
+  document.documentElement.classList.add("account-deleted");
+  try {
+    sessionStorage.removeItem(coldWorkflowStorageKey());
+    sessionStorage.removeItem(practiceV2StorageKey());
+    sessionStorage.removeItem(LEETCODE_IMPORT_SIGN_IN_KEY);
+    sessionStorage.setItem(ACCOUNT_DELETED_NOTICE_KEY, "true");
+    const oldDraft = JSON.parse(sessionStorage.getItem(COLD_WORKFLOW_SESSION_KEY) || "null");
+    if (oldDraft?.owner === owner) sessionStorage.removeItem(COLD_WORKFLOW_SESSION_KEY);
+  } catch {
+    // A blocked browser storage area does not reverse the server’s deletion.
+  }
+  try {
+    localStorage.removeItem(practiceV2StorageKey());
+    const releaseNotesPrefix = `${SEEN_RELEASE_NOTES_KEY}.${owner}.`;
+    Object.keys(localStorage).filter((key) => key.startsWith(releaseNotesPrefix))
+      .forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Shared browser preferences and other profiles stay intact.
+  }
+  try {
+    if (notifyTabs) hostedAccountChannel?.postMessage("deleted");
+  } finally {
+    window.location.replace("/");
+  }
+}
+
 function importJson(event) {
   if (settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
   const [file] = event.target.files;
@@ -10976,7 +11212,7 @@ function updateLeetcodeImportStatus() {
   els.leetcodeImportGuideBtn.hidden = !pending && !saved;
   els.leetcodeImportReviewBtn.hidden = false;
   els.leetcodeImportCardCopy.textContent = needsComputer
-    ? "To import or rescan, open DSA Tracker in Chrome on a computer and use the free extension. Saved history is available here too."
+    ? "To import or rescan, open Solve in Chrome on a computer and use the free extension. Saved history is available here too."
     : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.";
   // Counted each time, so it stays right as reps are logged.
   const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
@@ -11292,7 +11528,7 @@ function openLeetcodeImportReview(showGuide = false) {
   els.leetcodeImportDestination.hidden = isGuide;
   setLeetcodeImportError("");
   if (scan) {
-    els.leetcodeImportDestination.textContent = `Choose Save import to add this history to your DSA Tracker account${account ? ` (${account})` : ""}.`;
+    els.leetcodeImportDestination.textContent = `Choose Save import to add this history to your Solve account${account ? ` (${account})` : ""}.`;
   } else if (!isGuide) {
     els.leetcodeImportDestination.textContent = "Saved to your private tracker account.";
   }
@@ -11320,7 +11556,7 @@ function openLeetcodeImportReview(showGuide = false) {
         ${unavailableResults ? `<span>LeetCode didn’t show ${unavailableResults === 1 ? "a result for 1 submission" : `results for ${unavailableResults} submissions`}.</span>` : ""}
         ${scan ? `<span>${escapeHtml(describeLeetcodeRescan(history, getLeetcodeHistory()))}</span>` : ""}
         ${scan && getLeetcodeHistory().length ? "<span>We’ll keep previously saved submissions with IDs. Make sure you scanned the same LeetCode account.</span>" : ""}
-        ${useImportExposure() ? "" : "<span>Recommendations use reps you log in DSA Tracker.</span>"}
+        ${useImportExposure() ? "" : "<span>Recommendations use reps you log in Solve.</span>"}
         ${scan?.stoppedBecause ? `<span>${escapeHtml(scan.stoppedBecause)}</span>` : ""}
       </div></div>` + history.map((entry) => `
         <div class="leetcode-import-row">

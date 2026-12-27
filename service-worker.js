@@ -6,7 +6,7 @@ self.addEventListener("push", (event) => {
     payload = {};
   }
 
-  const title = typeof payload?.title === "string" ? payload.title.slice(0, 80) : "DSA Tracker";
+  const title = typeof payload?.title === "string" ? payload.title.slice(0, 80) : "Solve";
   const options = {
     body: typeof payload?.body === "string" ? payload.body.slice(0, 240) : "All that matters is the next one.",
     icon: "/pwa-icon.svg",

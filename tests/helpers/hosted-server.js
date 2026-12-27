@@ -1,6 +1,6 @@
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
-const { copyFile, mkdir, mkdtemp, readdir, rm, symlink } = require("node:fs/promises");
+const { copyFile, mkdir, mkdtemp, readdir, rm, symlink, writeFile } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
@@ -49,7 +49,7 @@ function startServer(checkout, env) {
 
 async function startIsolatedHosted({ allowedEmails = "invited@example.test", phoneReminders = false, appOrigin = defaultAppOrigin,
   leetcodeImport = true, importQA = false, recommendationV4 = importQA, practiceV2 = true, memoryChecks = false,
-  localTrackerDownload = false, omitLocalPackageAsset = false } = {}) {
+  localTrackerDownload = false, omitLocalPackageAsset = false, publicSignup = false, publicSignupQa = false, mockGoogle = false, recoveryEnabled = false } = {}) {
   const checkout = await mkdtemp(path.join(os.tmpdir(), "tracker-hosted-test-"));
   const sqlitePath = path.join(checkout, "hosted-test.sqlite");
   let server;
@@ -85,8 +85,20 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
         ...(!omitLocalPackageAsset ? [copyFile(path.join(root, "local-preview/START-HERE.txt"), path.join(checkout, "local-preview/START-HERE.txt"))] : []),
       ]);
     }
+    if (mockGoogle) await writeFile(path.join(checkout, "mock-google.js"), `
+      const OAuth2 = require("oauth").OAuth2;
+      OAuth2.prototype.getOAuthAccessToken = function(code, params, cb) { cb(null, code, "", {}); };
+      require("passport-google-oauth20").Strategy.prototype.userProfile = function(code, cb) {
+        const verified = !code.startsWith("unverified-");
+        cb(null, { id: code, displayName: "Synthetic", emails: [{value: code + "@example.test", verified}] });
+      };
+    `);
     const env = {
       PATH: process.env.PATH || "",
+      ...(mockGoogle ? { NODE_OPTIONS: "--require " + path.join(checkout, "mock-google.js") } : {}),
+      RECOVERY_ENABLED: String(recoveryEnabled),
+      PUBLIC_SIGNUP_ENABLED: String(publicSignup),
+      PUBLIC_SIGNUP_QA_ENABLED: String(publicSignupQa),
       TZ: "UTC",
       TRACKER_ENV: importQA ? "qa" : "prod",
       AUTH_REQUIRED: "true",

@@ -272,14 +272,14 @@ async function main() {
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  console.log(`Open DSA Tracker at ${origin}/`);
+  console.log(`Open Solve at ${origin}/`);
   console.log(`Data folder: ${runtime.store.directory}`);
   console.log("Keep this terminal open while practicing. Press Ctrl+C to stop.");
 }
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(`Could not start DSA Tracker. ${error.message}`);
+    console.error(`Could not start Solve. ${error.message}`);
     process.exitCode = 1;
   });
 }

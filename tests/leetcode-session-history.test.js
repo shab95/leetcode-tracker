@@ -551,7 +551,7 @@ test("removing imported history persists an empty list and a stale tab cannot re
   assert.deepEqual(hydrate().leetcodeImportHistory, []);
   // The rolling backup still holds what was removed.
   const backups = db.prepare("SELECT state_json FROM state_backups").all();
-  assert.ok(backups.some((row) => JSON.parse(row.state_json).leetcodeImportHistory?.length === 1));
+  assert.ok(backups.some((row) => require("../backup-codec").decodeBackup(row.state_json).leetcodeImportHistory?.length === 1));
 });
 
 // Date-only Progress rows, read in whichever time zone the browser was in.

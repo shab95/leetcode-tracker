@@ -44,7 +44,12 @@ const STUDY_CATALOG = loadStudyCatalog();
 const ENV = process.env.TRACKER_ENV === "qa" ? "qa" : "prod";
 const IS_QA = ENV === "qa";
 const AUTH_REQUIRED = process.env.AUTH_REQUIRED === "true";
+const RECOVERY_ACTIVE = require("./recovery-scheduler.js").isRecoveryEnabled(process.env);
+let recoveryReady = false;
 const IS_HOSTED = AUTH_REQUIRED;
+// QA remains invitation-only unless explicitly enabled in addition to public signup.
+const PUBLIC_SIGNUP_ENABLED = IS_HOSTED && process.env.PUBLIC_SIGNUP_ENABLED === "true" &&
+  (!IS_QA || process.env.PUBLIC_SIGNUP_QA_ENABLED === "true");
 const PORT = Number(process.env.PORT || (IS_QA ? 5174 : 5173));
 const HOST = process.env.HOST || (IS_HOSTED ? "0.0.0.0" : "127.0.0.1");
 const GOOGLE_CALLBACK_URL = String(process.env.GOOGLE_CALLBACK_URL || "").trim();
@@ -106,6 +111,9 @@ const VISIBLE_RELEASE_NOTES = RELEASE_NOTES.filter((release) => !release.feature
   })).filter((release) => release.updates.length);
 const PUBLIC_FILES = new Set([
   "/index.html",
+  "/privacy.html",
+  "/policy.css",
+  "/terms.html",
   "/app.js",
   "/state-v4.js",
   "/state-v5.js",
@@ -155,6 +163,7 @@ const APP_ROUTES = new Set([
   "/data-management",
   "/data-management/",
 ]);
+const POLICY_ROUTES = new Map([["/privacy", "/privacy.html"], ["/privacy/", "/privacy.html"], ["/terms", "/terms.html"], ["/terms/", "/terms.html"]]);
 APP_ROUTES.add("/leaderboard");
 APP_ROUTES.add("/leaderboard/");
 if (FEATURES.friendPulse) {
@@ -176,6 +185,9 @@ const MAX_OAUTH_STARTS_PER_WINDOW = 20;
 const MAX_ACCOUNT_WRITES_PER_WINDOW = 120;
 const oauthStartRateLimits = new Map();
 const accountWriteRateLimits = new Map();
+const signupRateLimits = new Map();
+const signupGlobalRateLimits = new Map();
+const leaderboardReadRateLimits = new Map();
 
 validateConfig();
 
@@ -207,6 +219,13 @@ const qaFriendPulse = {
   ],
 };
 const app = express();
+if (IS_HOSTED) {
+  const launchMonitor = require("./launch-monitor.js").createMonitor();
+  app.use(launchMonitor.middleware);
+  launchMonitor.checkDisk(path.dirname(path.resolve(SQLITE_PATH)));
+  const diskMonitorTimer = setInterval(() => launchMonitor.checkDisk(path.dirname(path.resolve(SQLITE_PATH))), 15 * 60 * 1000);
+  diskMonitorTimer.unref();
+}
 const stateRequestBody = [requireJsonBody, express.json({ limit: MAX_STATE_BYTES, inflate: false })];
 const controlRequestBody = [requireJsonBody, express.json({ limit: 32 * 1024, inflate: false })];
 let httpServer;
@@ -273,6 +292,8 @@ app.get("/api/env", (request, response) => {
     env: ENV,
     isQa: IS_QA,
     authRequired: AUTH_REQUIRED,
+    publicSignupEnabled: PUBLIC_SIGNUP_ENABLED,
+    accountDeletionEnabled: IS_HOSTED,
     storageMode: IS_HOSTED ? "cloud" : "local",
     localTrackerDownloadEnabled: Boolean(localTrackerDownload),
     features: FEATURES,
@@ -305,7 +326,7 @@ app.get("/api/me", (request, response) => {
   response.json({
     authRequired: true,
     authenticated: true,
-    allowed: Boolean(request.user.is_allowed) && isEmailAllowed(request.user.email, allowedEmails),
+    allowed: Boolean(request.user.is_allowed) && accountEmailAllowed(request.user.email),
     user: publicUser(request.user),
     sessionBinding: createSessionBinding(request.sessionID, request.user.id),
   });
@@ -337,6 +358,28 @@ app.post("/auth/logout", hostedOnly, (request, response, next) => {
       response.json({ ok: true });
     });
   });
+});
+
+app.post("/api/account/delete", hostedOnly, requireAuthenticatedSession, controlRequestBody, async (request, response, next) => {
+  if (request.body?.confirmation !== "DELETE") {
+    return response.status(400).json({ error: "Enter DELETE to confirm account deletion" });
+  }
+  try {
+    let recoveryReceipt;
+    if (RECOVERY_ACTIVE) {
+      if (!recoveryReady) return response.status(503).json({ error: "Account deletion is temporarily unavailable. Please retry." });
+      const row = db.prepare("SELECT recovery_id FROM users WHERE id = ?").get(request.user.id);
+      if (!row) return response.status(409).json({ error: "Account no longer exists" });
+      try { recoveryReceipt = { id: row.recovery_id, key: await require("./recovery-ledger.js").recordConfigured(row.recovery_id) }; }
+      catch (_) { return response.status(503).json({ error: "Account deletion is temporarily unavailable. Please retry." }); }
+    }
+    if (!DbStore.deleteUserAccount(db, request.user.id, { recoveryReceipt })) return response.status(409).json({ error: "Account no longer exists" });
+    request.session = null;
+    response.clearCookie("dsa_tracker.sid", { path: "/" });
+    return response.json({ ok: true });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 function rejectPersonalInstance(request, response, next) {
@@ -506,7 +549,7 @@ function handleSaveSocialProfile(request, response) {
   response.json(getSocialProfile(request.user.id));
 }
 
-app.get("/api/leaderboard", requireLeaderboardAccess, async (request, response, next) => {
+app.get("/api/leaderboard", requireLeaderboardAccess, limitLeaderboardReads, async (request, response, next) => {
   try {
     if (isQaLeaderboardRequest()) {
       response.json(await getQaLeaderboard());
@@ -751,7 +794,7 @@ app.use((error, request, response, next) => {
   console.error("Tracker request failed", {
     method: request.method,
     route: request.route?.path || "",
-    code: error?.code || error?.name || "error",
+    category: typeof error?.code === "string" && /^[A-Z][A-Z0-9_]{0,40}$/.test(error.code) ? error.code : "internal_error",
   });
   response.status(500).json({ error: "Internal server error" });
 });
@@ -771,6 +814,10 @@ httpServer = app.listen(PORT, HOST, () => {
   console.log(`Auth required: ${AUTH_REQUIRED}`);
   console.log(`Host: ${HOST}`);
   console.log(`Feature flags: ${JSON.stringify(FEATURES)}`);
+  if (recoveryReady) {
+    require("./recovery-scheduler.js").startRecovery({ source: SQLITE_PATH });
+    require("./recovery-ledger.js").startDrain(db);
+  }
   if (IS_HOSTED) console.log(`SQLite path: ${SQLITE_PATH}`);
   else console.log(`State file: ${STATE_FILE}`);
   if (IS_HOSTED) {
@@ -955,7 +1002,6 @@ function validateConfig() {
     "GOOGLE_CLIENT_SECRET",
     "GOOGLE_CALLBACK_URL",
     "SESSION_SECRET",
-    "ALLOWED_EMAILS",
     "SQLITE_PATH",
   ];
   const missing = required.filter((key) => !String(process.env[key] || "").trim());
@@ -976,7 +1022,7 @@ function validateConfig() {
   if (callbackUrl.protocol !== "https:" || callbackUrl.username || callbackUrl.password) {
     throw new Error("Hosted mode requires GOOGLE_CALLBACK_URL to be an absolute HTTPS URL.");
   }
-  if (allowedEmails.size === 0) {
+  if (!PUBLIC_SIGNUP_ENABLED && allowedEmails.size === 0) {
     throw new Error("Hosted mode requires at least one email in ALLOWED_EMAILS.");
   }
   if (Buffer.byteLength(process.env.SESSION_SECRET, "utf8") < 32) {
@@ -1002,6 +1048,14 @@ function limitOAuthStart(request, response, next) {
   }
   response.setHeader("Retry-After", String(result.retryAfterSeconds));
   response.status(429).json({ error: "Too many sign-in attempts", code: "rate_limited" });
+}
+
+function limitLeaderboardReads(request, response, next) {
+  if (!IS_HOSTED) return next();
+  const result = consumeFixedWindow(leaderboardReadRateLimits, String(request.user.id), 30, RATE_LIMIT_WINDOW_MS);
+  if (result.allowed) return next();
+  response.setHeader("Retry-After", String(result.retryAfterSeconds));
+  return response.status(429).json({ error: "Too many requests", code: "rate_limited" });
 }
 
 function consumeFixedWindow(limits, key, maxCount, windowMs) {
@@ -1072,22 +1126,38 @@ function configurePassport() {
         callbackURL: GOOGLE_CALLBACK_URL,
         state: true,
         pkce: "S256",
+        passReqToCallback: true,
       },
-      (accessToken, refreshToken, profile, done) => {
+      (request, accessToken, refreshToken, profile, done) => {
         try {
           const email = verifiedGoogleEmail(profile);
-          if (!email) {
+          if (!email || !profile.id) {
             console.log("Google login denied: verified email missing");
             done(null, false, { message: "Verified Google email required" });
             return;
           }
 
-          if (!isEmailAllowed(email, allowedEmails)) {
+          if (!accountEmailAllowed(email)) {
             console.log("Google login denied: email not allowlisted");
             done(null, false, { message: "This account is not invited to the private beta" });
             return;
           }
 
+          const existing = getUserByGoogleSub(profile.id);
+          if (existing && !existing.is_allowed) return done(null, false);
+          // A callback whose initiating session was revoked cannot recreate an account.
+          if (!db.prepare("SELECT 1 FROM sessions WHERE sid = ? AND expires > ?").get(request.sessionID, Date.now())) {
+            return done(null, false);
+          }
+          if (!existing && PUBLIC_SIGNUP_ENABLED) {
+            const ip = request.ip || request.socket.remoteAddress || "unknown";
+            const perIp = consumeFixedWindow(signupRateLimits, ip, 5, 60 * 60_000);
+            const global = consumeFixedWindow(signupGlobalRateLimits, "all", 100, 60 * 60_000);
+            if (!perIp.allowed || !global.allowed) {
+              console.warn("Public signup temporarily rate limited");
+              return done(null, false);
+            }
+          }
           const user = upsertUser({
             googleSub: profile.id,
             email,
@@ -1105,6 +1175,10 @@ function configurePassport() {
   );
 }
 
+function accountEmailAllowed(email) {
+  return PUBLIC_SIGNUP_ENABLED || isEmailAllowed(email, allowedEmails);
+}
+
 function requireAllowedUser(request, response, next) {
   if (!IS_HOSTED) {
     next();
@@ -1116,14 +1190,20 @@ function requireAllowedUser(request, response, next) {
     return;
   }
 
-  if (!request.user.is_allowed || !isEmailAllowed(request.user.email, allowedEmails)) {
+  if (!request.user.is_allowed || !accountEmailAllowed(request.user.email)) {
     response.status(403).json({ error: "This account is not invited to the private beta" });
     return;
   }
 
+  return requireAuthenticatedSession(request, response, next);
+}
+
+function requireAuthenticatedSession(request, response, next) {
+  if (!request.isAuthenticated?.() || !request.user) {
+    return response.status(401).json({ error: "Authentication required" });
+  }
   if (!matchesSessionBinding(request)) {
-    response.status(409).json({ error: "The active account changed in another tab", code: "session_changed" });
-    return;
+    return response.status(409).json({ error: "The active account changed in another tab", code: "session_changed" });
   }
 
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
@@ -1149,7 +1229,7 @@ function requirePageAccess(request, response, next) {
     response.status(404).send("Not found");
     return;
   }
-  const requestedPath = isAppRoute(pathname) ? "/index.html" : pathname;
+  const requestedPath = POLICY_ROUTES.get(pathname) || (isAppRoute(pathname) ? "/index.html" : pathname);
   if (isPublicAsset(requestedPath)) {
     request.publicFilePath = requestedPath;
     next();
@@ -1266,6 +1346,10 @@ function initDatabase(filePath) {
     );
 
   `);
+  if (RECOVERY_ACTIVE) {
+    try { require("./recovery-ledger.js").ensureIds(database); recoveryReady = true; }
+    catch (_) { console.error("Recovery: initialization failed; backups and account deletion unavailable"); }
+  }
   initializePushReminders(database);
   ensureColumn(database, "leaderboard_profiles", "handle", "TEXT NOT NULL DEFAULT ''");
   ServerDbMigrations.ensureLeaderboardOptInColumn(database);
@@ -1303,6 +1387,10 @@ function ensureColumn(database, tableName, columnName, definition) {
 }
 
 function reconcilePersistedAllowlist(database) {
+  if (PUBLIC_SIGNUP_ENABLED) {
+    database.prepare("UPDATE users SET is_allowed = 1").run();
+    return;
+  }
   const emails = [...allowedEmails];
   if (emails.length === 0) {
     database.prepare("UPDATE users SET is_allowed = 0").run();
@@ -1318,15 +1406,15 @@ function reconcilePersistedAllowlist(database) {
 function upsertUser({ googleSub, email, name, pictureUrl, isAllowed }) {
   const now = new Date().toISOString();
   db.prepare(`
-    INSERT INTO users (google_sub, email, name, picture_url, is_allowed, created_at, last_login_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO users (google_sub, email, name, picture_url, is_allowed, created_at, last_login_at${recoveryReady ? ", recovery_id" : ""})
+    VALUES (?, ?, ?, ?, ?, ?, ?${recoveryReady ? ", ?" : ""})
     ON CONFLICT(google_sub) DO UPDATE SET
       email = excluded.email,
       name = excluded.name,
       picture_url = excluded.picture_url,
       is_allowed = excluded.is_allowed,
       last_login_at = excluded.last_login_at
-  `).run(googleSub, email, name, pictureUrl, isAllowed ? 1 : 0, now, now);
+  `).run(googleSub, email, name, pictureUrl, isAllowed ? 1 : 0, now, now, ...(recoveryReady ? [crypto.randomUUID()] : []));
   return getUserByGoogleSub(googleSub);
 }
 

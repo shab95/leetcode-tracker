@@ -1,3 +1,4 @@
+const { encodeBackup } = require("./backup-codec.js");
 const path = require("node:path");
 const { createVerifiedSnapshot } = require("./sqlite-snapshot.js");
 const StateV5 = require("./state-v5.js");
@@ -1075,6 +1076,10 @@ function saveUserState(database, userId, incomingState, { catalog, backupRetenti
     // but another connection can commit after it and before this transaction
     // acquires the write lock. Recheck under the lock so a stale full-state
     // save cannot overwrite that newer revision.
+    if (!database.prepare("SELECT 1 FROM users WHERE id = ?").get(userId)) {
+      database.exec("ROLLBACK");
+      return { status: 404, body: { error: "Account no longer exists" } };
+    }
     const lockedRow = database.prepare("SELECT revision FROM tracker_state WHERE user_id = ?").get(userId);
     if (Boolean(lockedRow) !== Boolean(existing) || Number(lockedRow?.revision || 0) !== currentRevision) {
       database.exec("ROLLBACK");
@@ -1088,7 +1093,7 @@ function saveUserState(database, userId, incomingState, { catalog, backupRetenti
     }
     if (shouldCreateBackup) {
       database.prepare("INSERT INTO state_backups (user_id, revision, state_json, created_at, reason) VALUES (?, ?, ?, ?, ?)")
-        .run(userId, currentRevision, JSON.stringify(previousState), savedAt, "save");
+        .run(userId, currentRevision, encodeBackup(previousState), savedAt, "save");
       trimHostedBackups(database, userId, backupRetention);
     }
     syncNormalizedTablesForUser(database, userId, nextState);
@@ -1197,7 +1202,42 @@ function trimHostedBackups(database, userId, limit = 20) {
   `).run(userId, userId, limit);
 }
 
+// Deletes one account atomically. Sessions are bound to Passport's serialized user ID.
+function deleteUserAccount(database, userId, options = {}) {
+  if (!Number.isSafeInteger(userId) || userId <= 0) throw new TypeError("Invalid user ID");
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    if (!database.prepare("SELECT 1 FROM users WHERE id = ?").get(userId)) {
+      database.exec("ROLLBACK");
+      return false;
+    }
+    if (options.recoveryReceipt) {
+      const row = database.prepare("SELECT recovery_id FROM users WHERE id = ?").get(userId);
+      if (!row || row.recovery_id !== options.recoveryReceipt.id) throw new Error("Recovery account changed");
+      database.prepare("INSERT INTO recovery_erasure_outbox (receipt_key, recovery_id) VALUES (?, ?)").run(options.recoveryReceipt.key, row.recovery_id);
+    }
+    // Malformed session JSON cannot be safely attributed; abort rather than leave
+    // a potentially valid session behind.
+    if (database.prepare("SELECT 1 FROM sessions WHERE NOT json_valid(sess) LIMIT 1").get()) {
+      throw new Error("Cannot identify malformed sessions");
+    }
+    database.prepare("DELETE FROM sessions WHERE CAST(json_extract(sess, '$.passport.user') AS TEXT) = ?").run(String(userId));
+    for (const table of ["attempts", "problem_approaches", "practice_goals", "problems", "push_subscriptions", "push_test_cooldowns", "leaderboard_weekly_baselines", "leaderboard_profiles", "state_backups", "tracker_state"]) {
+      database.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+    }
+    database.prepare("DELETE FROM friend_pacts WHERE requester_id = ? OR receiver_id = ?").run(userId, userId);
+    database.prepare("DELETE FROM users WHERE id = ?").run(userId);
+    database.exec("COMMIT");
+    return true;
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 module.exports = {
+  deleteUserAccount,
+  deleteAccount: deleteUserAccount,
   ensureNormalizedSchema,
   createPreV5MigrationSnapshot,
   migratePendingUsersToV5,

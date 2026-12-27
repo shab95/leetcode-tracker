@@ -53,7 +53,7 @@ async function fixture(t) {
         await new Promise((resolve, reject) => {
           const cancel = setTimeout(() => reject(new Error(`Personal tracker timed out: ${stdout}${stderr}`)), 5000);
           const started = () => {
-            if (!stdout.includes(`Open DSA Tracker at ${origin}/`)) return;
+            if (!stdout.includes(`Open Solve at ${origin}/`)) return;
             clearTimeout(cancel);
             resolve();
           };
@@ -108,8 +108,10 @@ test("personal launcher serves core features and scopes access to its loopback o
   assert.equal(environment.features.leetcodeImport, false);
   assert.equal(environment.features.phoneReminders, false);
   assert.equal(environment.dataDirectory, undefined);
-  assert.equal(environment.releaseNotes.id, "2026-12-26-first-practice");
-  assert.match(environment.releaseNotes.updates[0].description, /Auto picks a problem/);
+  assert.equal(environment.releaseNotes.id, "2026-12-27-solve");
+  assert.match(environment.releaseNotes.updates.find((update) => update.title === "Keep a copy of your practice").description, /active local folder/);
+  assert.ok(!environment.releaseNotes.updates.some((update) => update.title === "Your account and privacy"));
+  assert.match(environment.pastReleaseNotes.find((release) => release.id === "2026-12-26-first-practice").updates[0].description, /Auto picks a problem/);
   assert.ok(environment.pastReleaseNotes.some(({ feature }) => feature === "recommendationV4"));
   assert.doesNotMatch(JSON.stringify([environment.releaseNotes, ...environment.pastReleaseNotes]), /Chrome extension|Scan again|import from desktop Chrome/i);
   const backupNote = environment.pastReleaseNotes.flatMap((release) => release.updates).find((update) => update.title === "Safer restores");
@@ -118,7 +120,10 @@ test("personal launcher serves core features and scopes access to its loopback o
 
   const home = await fetch(`${origin}/settings/`);
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /<html[^>]*data-tracker-personal-shell>/i);
+  const html = await home.text();
+  assert.match(html, /<html[^>]*data-tracker-personal-shell>/i);
+  assert.match(html, /rel="icon"[^>]*href="\/pwa-icon\.svg"/);
+  assert.match(await (await fetch(`${origin}/pwa-icon.svg`)).text(), /#d8f98e/);
   assert.equal(home.headers.get("cache-control"), "no-store");
   assert.match(home.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal((await fetch(`${origin}/app.js`)).status, 200);

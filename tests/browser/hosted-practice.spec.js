@@ -54,6 +54,8 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.getByRole("button", { name: "Do another rep" }).click();
     await expect(releaseDialog).toBeVisible();
     await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
+    await expect(releaseDialog.getByText("Your account and privacy")).toBeVisible();
+    await expect(releaseDialog.getByText(/Recovery copies may remain temporarily/)).toBeVisible();
     await releaseDialog.getByRole("button", { name: "Got it" }).click();
     await page.reload();
     await expect(begin).toBeEnabled();
@@ -75,6 +77,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(page.getByRole("heading", { name: "Changelog", level: 1 })).toBeFocused();
     const changelog = page.locator("#changelogView");
     await expect(changelog.getByText(latestUpdateTitle)).toBeVisible();
+    await expect(changelog.getByText("Your account and privacy")).toBeVisible();
     await page.goBack();
     await expect(changelog).toBeHidden();
     await releaseButton.click();

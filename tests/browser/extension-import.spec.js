@@ -189,7 +189,7 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await popup.locator("#captureBtn").evaluate((button) => button.click());
     await expect(popup.locator("#statusText")).toContainText("Scanned 4 problems across 4 pages. Captured 9 submissions.", { timeout: 15_000 });
     await expect(popup.locator("#statusText")).toContainText("Some details were missing for 1 problem.");
-    await expect(popup.getByRole("button", { name: "Review in DSA Tracker" })).toBeVisible();
+    await expect(popup.getByRole("button", { name: "Review in Solve" })).toBeVisible();
     const storedCapture = () => popup.evaluate(async () => (await LeetcodeCaptureStorage.read()).capture);
     const capture = await storedCapture();
     const candidate = capture.history.find((entry) => entry.slug === "synthetic-imported-problem");
@@ -267,15 +267,18 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await expect(tracker).toHaveURL(`${settingsOrigin}/settings`);
     const download = review.getByRole("link", { name: "Get the Chrome extension" });
     await expect(download).toBeVisible();
+    await expect(download).toHaveAttribute("href", "/extension/leetcode-history-0.4.9.zip");
     const downloadResponse = await tracker.evaluate(async () => {
       const response = await fetch(document.querySelector("[data-install='beta'][download]").href);
       return { type: response.headers.get("content-type"), bytes: Array.from(new Uint8Array(await response.arrayBuffer())) };
     });
     expect(downloadResponse.type).toBe("application/zip");
-    expect(Buffer.from(downloadResponse.bytes)).toEqual(await readFile(packagePath));
+    const publishedBetaPackage = await readFile(path.resolve(sourceDir, "../leetcode-history-0.4.9.zip"));
+    expect(Buffer.from(downloadResponse.bytes).equals(publishedBetaPackage)).toBe(true);
     await expect(review.getByRole("listitem")).toHaveCount(3);
     await expect(review.getByRole("link", { name: "Open LeetCode Progress" })).toHaveAttribute("href", "https://leetcode.com/progress/");
     await expect(review.getByText("Review in DSA Tracker", { exact: true }).first()).toBeVisible();
+    await expect(review.getByText("Review in Solve", { exact: true }).first()).toBeVisible();
     const desktopViewport = tracker.viewportSize();
     await tracker.setViewportSize({ width: 390, height: 650 });
     await expect(review.getByRole("button", { name: "Done" })).toBeInViewport();
@@ -304,7 +307,7 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await expect(summaryCount("Accepted submissions")).toHaveText("3");
     await expect(summaryCount("Summary only")).toHaveText("1");
     await expect(review.getByText("LeetCode didn’t show a result for 1 submission.")).toBeVisible();
-    await expect(review.getByText(/add this history to your DSA Tracker account.*invited@example.test/)).toBeVisible();
+    await expect(review.getByText(/add this history to your Solve account.*invited@example.test/)).toBeVisible();
     await expect(review.getByText("Synthetic imported problem", { exact: true })).toHaveCount(1);
     expect(await storedCapture()).toEqual(capture);
     const original = await readHostedState(tracker);

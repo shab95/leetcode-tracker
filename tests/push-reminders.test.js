@@ -148,7 +148,7 @@ test("the notification worker handles empty payloads and opens only the tracker"
   const waitUntil = (promise) => { result = promise; };
   handlers.get("push")({ data: { json: () => null }, waitUntil });
   await result;
-  assert.equal(message, "DSA Tracker");
+  assert.equal(message, "Solve");
   handlers.get("notificationclick")({
     notification: { close() {}, data: { url: "https://example.org/information" } },
     waitUntil,

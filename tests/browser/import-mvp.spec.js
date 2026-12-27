@@ -301,11 +301,11 @@ test("a phone says to import from a computer, and can still log what was importe
   });
   await page.goto(new URL("/", page.url()).href);
   await expect(page.locator("#practiceV2BeginBtn")).toBeEnabled();
-  await expect(page.locator("#firstPracticeCopy")).toContainText("open DSA Tracker in Chrome on a computer");
+  await expect(page.locator("#firstPracticeCopy")).toContainText("open Solve in Chrome on a computer");
   await expect(page.locator("#firstPracticeImportBtn")).toContainText("See import instructions");
   await proof(page, "phone-practice");
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.locator("#leetcodeImportCard")).toContainText("open DSA Tracker in Chrome on a computer");
+  await expect(page.locator("#leetcodeImportCard")).toContainText("open Solve in Chrome on a computer");
   await expect(page.locator("#leetcodeImportReviewBtn")).toBeVisible();
   await expect(page.locator("#leetcodeImportGuideBtn")).toBeHidden();
   await page.locator("#leetcodeImportReviewBtn").click();

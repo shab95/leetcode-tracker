@@ -329,6 +329,14 @@ That command needs the hosted environment variables above. For Railway deploymen
 store `SQLITE_PATH` on a persistent volume and run one app replica while using SQLite.
 See [docs/online-hosting-plan.md](docs/online-hosting-plan.md) for the full setup guide.
 
+Off-volume recovery copies are disabled by default. Before opting in, follow
+[docs/recovery.md](docs/recovery.md) for private bucket credentials, the independent
+32-byte encryption key, the scoped retention rule and deletion-receipt safeguards.
+`RECOVERY_TEMP_DIR` must be an existing absolute path on a different filesystem from
+`SQLITE_PATH`, with at least 1.5 GiB free; provision at least 2 GiB plus headroom.
+The recovery copy accepts SQLite databases up to 256 MiB. Confirm the temporary
+filesystem quota, backup readback and isolated restore drill before relying on it.
+
 ## Project Structure
 
 ```text

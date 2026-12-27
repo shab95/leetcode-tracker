@@ -55,7 +55,7 @@ async function reviewCapture() {
     }
     const result = await chrome.tabs.sendMessage(id, { type: "SEND_CAPTURE" });
     await chrome.storage.session.set({ leetcodeReviewFailure: result?.ok ? "" : result?.reason || "" });
-    setStatus(result?.ok ? "Your preview is open in DSA Tracker. Choose Save import there when you’re ready." : (result?.reason || "We couldn’t open the preview. Try again from tracker Settings."));
+    setStatus(result?.ok ? "Your preview is open in Solve. Choose Save import there when you’re ready." : (result?.reason || "We couldn’t open the preview. Try again from tracker Settings."));
   } catch {
     setStatus("We couldn’t reach the tracker. Reload Settings and try again.");
   }

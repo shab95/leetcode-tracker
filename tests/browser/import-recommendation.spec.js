@@ -14,7 +14,9 @@ const test = base.extend({
       await context.route("**/*", async (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== hosted.appOrigin) return route.abort();
-        const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https" };
+        // The proxy's pooled connection can race the temporary server's idle close
+        // during a reload. Use a fresh local connection, including for writes.
+        const headers = { ...await route.request().allHeaders(), "x-forwarded-proto": "https", connection: "close" };
         const response = await route.fetch({ url: hosted.origin + url.pathname + url.search, headers, maxRedirects: 0 });
         return route.fulfill({ response });
       });

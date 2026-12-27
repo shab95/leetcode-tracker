@@ -1,7 +1,7 @@
 {
-  "name": "DSA Tracker",
-  "short_name": "DSA Tracker",
-  "description": "Anti-forgetting tracker for LeetCode practice.",
+  "name": "Solve",
+  "short_name": "Solve",
+  "description": "Coding interview practice, one problem at a time.",
   "start_url": "/index.html",
   "scope": "/",
   "display": "standalone",

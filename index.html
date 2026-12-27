@@ -4,7 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#226a5f" />
-    <title>DSA Anti-Forgetting Tracker</title>
+    <title>Solve · Coding interview practice</title>
+    <meta name="description" content="Prepare for coding interviews with one problem at a time. Practice from memory, revisit what matters, and let each attempt shape your next pick." />
+    <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
       (() => {
@@ -24,7 +26,7 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="/styles.css?v=hosted-import" />
+    <link rel="stylesheet" href="/styles.css?v=solve" />
   </head>
   <body>
     <section class="auth-view session-changed-view" id="sessionChangedView" hidden>
@@ -41,27 +43,109 @@
       <button class="primary-btn" type="button" id="personalSessionChangedRetryBtn">Reload tracker</button>
     </section>
     <main class="app-shell">
-      <section class="auth-view welcome-view" id="authView" aria-labelledby="welcomeTitle" hidden>
-        <div class="welcome-brand">
-          <span class="brand-mark" aria-hidden="true">&#9707;</span>
-          <span>DSA Tracker <small>Private beta</small></span>
+      <section class="welcome-view" id="authView" aria-labelledby="welcomeTitle" hidden>
+        <header class="welcome-header">
+          <div class="welcome-brand">
+            <span class="brand-mark" aria-hidden="true">&#9707;</span>
+            <strong>Solve</strong>
+            <span class="welcome-descriptor">Interview practice</span>
+          </div>
+          <a href="#welcomeScience">How it works <span aria-hidden="true">↓</span></a>
+        </header>
+
+        <div class="welcome-hero">
+          <div class="welcome-intro">
+            <p class="welcome-access" id="welcomeInviteStatus" hidden>Private beta · Invitation only</p>
+            <h1 id="welcomeTitle">Let’s get you <em>interview ready.</em></h1>
+            <p class="welcome-lead">One coding problem at a time. Try it from memory, tell Solve how it went, and get a next problem shaped by what you actually need to practice.</p>
+            <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to continue.</p>
+            <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
+            <p class="welcome-note" id="authAccountDeleted" role="status" hidden>Your account was deleted. You’re signed out on all devices.</p>
+            <a class="primary-btn auth-link" id="welcomeSignInLink" href="/auth/google">Continue with Google <span aria-hidden="true">↗</span></a>
+            <p class="welcome-signin-policy">By continuing, you agree to the <a href="/terms">Terms</a>. Read the <a href="/privacy">Privacy</a> notice.</p>
+          </div>
+
+          <section class="welcome-sample" aria-labelledby="welcomeSampleTitle">
+            <div class="welcome-sample-head">
+              <h2 id="welcomeSampleTitle">See how a pick changes</h2>
+              <span>Practice example</span>
+            </div>
+            <fieldset class="welcome-outcomes" id="welcomeOutcomes">
+              <legend>How did your last attempt go?</legend>
+              <label><input type="radio" name="welcomeOutcome" value="clean" checked /><span>Solved cleanly</span></label>
+              <label><input type="radio" name="welcomeOutcome" value="bug" /><span>Hit a code bug</span></label>
+              <label><input type="radio" name="welcomeOutcome" value="approach" /><span>Unsure of approach</span></label>
+            </fieldset>
+            <div class="welcome-sample-pick" id="welcomePick" role="status" aria-atomic="true">
+              <p class="welcome-pick-kind" id="welcomePickKind">Later check</p>
+              <h3 id="welcomePickTitle">Group Anagrams</h3>
+              <p id="welcomePickReason">A clean solve earns some space. Once time has passed, try recalling the approach again.</p>
+            </div>
+            <figure class="welcome-recall-path">
+              <svg viewBox="0 0 400 49" aria-hidden="true" focusable="false">
+                <path class="welcome-path-base" d="M18 33H382" />
+                <path class="welcome-path-arc" d="M19 33Q185 -22 382 33" />
+                <circle class="welcome-path-point" cx="19" cy="33" r="6" />
+                <circle class="welcome-path-point welcome-path-revisit" cx="382" cy="33" r="7" />
+              </svg>
+              <figcaption><span>Last attempt</span><span>Next practice</span></figcaption>
+            </figure>
+            <p class="welcome-example-note">Illustrative example. Your next pick depends on your practice history.</p>
+          </section>
         </div>
-        <h1 id="welcomeTitle">Make your LeetCode practice stick.</h1>
-        <p>Get one problem to work on next. After you try it, tell us how it went and we’ll plan what to revisit.</p>
-        <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, return to LeetCode Progress, reopen the extension and choose <strong>Review in DSA Tracker</strong> again.</p>
-        <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
-        <a class="primary-btn auth-link" id="welcomeSignInLink" href="/auth/google">Continue with Google</a>
+
+        <section class="welcome-science" id="welcomeScience" aria-labelledby="welcomeScienceTitle">
+          <div class="welcome-science-head">
+            <h2 id="welcomeScienceTitle">The science behind your next pick.</h2>
+            <p>Your memory gets a workout when you pull a technique to mind, especially after time away. Solve uses what you report about each attempt to decide when to revisit a problem or give you something new.</p>
+          </div>
+          <div class="welcome-principles">
+            <article>
+              <h3>Recall the approach</h3>
+              <p>Try the problem before opening the solution. Retrieving an idea from memory can help you remember it later.</p>
+              <a href="https://pubmed.ncbi.nlm.nih.gov/16507066/">Research on retrieval practice <span aria-hidden="true">↗</span></a>
+            </article>
+            <article>
+              <h3>Leave time between attempts</h3>
+              <p>Solve can bring a problem back for a later check. Spacing attempts gives you practice recalling the idea after a gap.</p>
+              <a href="https://pubmed.ncbi.nlm.nih.gov/16719566/">Research on spaced practice <span aria-hidden="true">↗</span></a>
+            </article>
+            <article>
+              <h3>Choose the technique</h3>
+              <p>Fresh problems across topics make you work out what fits. Solve keeps the topic out of the initial pick when it could give away the approach.</p>
+              <a href="https://eric.ed.gov/?id=EJ1071568">Research on mixed practice <span aria-hidden="true">↗</span></a>
+            </article>
+            <article>
+              <h3>Use what happened</h3>
+              <p>Your grade and reflection guide the next decision. A code bug may call for another try on the same problem, while an unfamiliar approach can lead to a related problem.</p>
+            </article>
+          </div>
+          <p class="welcome-evidence-note">The studies that informed Solve’s design examined learning in other settings.</p>
+        </section>
+
+        <footer class="welcome-footer" id="welcomeImport" hidden>
+          <details>
+            <summary>LeetCode history import</summary>
+            <p>In desktop Chrome, scan your LeetCode Progress page with <strong>Solve – LeetCode Import</strong>, also known as <strong>DSA Tracker LeetCode Import</strong> in earlier builds. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong>, then sign in to save the scan.</p>
+            <p id="welcomeImportQa" hidden>This QA site uses the separate QA build, <strong>Solve – LeetCode Import (QA)</strong> or <strong>DSA Tracker LeetCode Import (QA)</strong>. The Web Store version opens the production site.</p>
+            <a id="welcomeImportStore" href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" hidden>Open Chrome Web Store</a>
+            <p id="welcomeImportBeta" hidden>To get the beta extension and installation instructions, sign in and open the LeetCode import guide in Settings.</p>
+          </details>
+        </footer>
       </section>
 
       <section class="auth-view" id="notInvitedView" hidden>
-        <p class="eyebrow">Private beta</p>
-        <h1>This tracker is in private beta.</h1>
+        <p class="eyebrow" id="notInvitedLabel">Private beta</p>
+        <h1 id="notInvitedTitle">This Google account needs an invitation.</h1>
         <p id="notInvitedCopy">This Google account is not invited yet.</p>
-        <button class="ghost-btn" id="logoutDeniedBtn" type="button">Sign out</button>
+        <div class="data-actions">
+          <button class="ghost-btn" id="logoutDeniedBtn" type="button">Sign out</button>
+          <button class="text-btn account-danger-text" id="deleteDeniedAccountBtn" type="button" hidden>Delete this Solve account</button>
+        </div>
       </section>
 
       <section class="auth-view" id="startupError" hidden>
-        <h1>DSA Tracker</h1>
+        <h1>Solve</h1>
         <p id="startupErrorMessage" role="alert"></p>
         <button class="primary-btn" type="button" id="startupRetryBtn">Try again</button>
       </section>
@@ -69,7 +153,7 @@
       <header class="topbar" id="appTopbar" hidden>
         <div class="brand-lockup">
           <span class="brand-mark" aria-hidden="true">&#9707;</span>
-          <strong>DSA Tracker</strong>
+          <strong>Solve</strong>
           <span class="personal-mode-tag personal-only">Personal · Local</span>
         </div>
         <div class="topbar-actions">
@@ -1139,7 +1223,7 @@
               <p class="leetcode-import-kicker">LeetCode import</p>
               <h3 id="leetcodeImportCardTitle">Pick up where you left off</h3>
               <p class="data-card-copy" id="leetcodeImportCardCopy">Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.</p>
-              <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Return to LeetCode Progress, reopen the extension and choose <strong>Review in DSA Tracker</strong> to see your preview.</p>
+              <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to see your preview.</p>
               <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
               <div class="leetcode-import-actions">
                 <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
@@ -1182,14 +1266,14 @@
 
             <article class="data-card" data-hide-in-personal>
               <span class="data-card-label">Storage</span>
-              <h3>Local server file</h3>
+              <h3 id="dataStorageTitle">Local server file</h3>
               <dl class="data-list">
                 <div>
                   <dt>Environment</dt>
                   <dd id="dataEnvLabel">Production</dd>
                 </div>
                 <div>
-                  <dt>State file</dt>
+                  <dt id="dataStateLabel">State file</dt>
                   <dd id="dataStateFile">data/tracker-state.json</dd>
                 </div>
                 <div>
@@ -1258,8 +1342,19 @@
             <article class="data-card personal-only" aria-labelledby="personalHistoryTitle">
               <span class="data-card-label">Existing practice</span>
               <h3 id="personalHistoryTitle">Bring your progress</h3>
-              <p class="data-card-copy">LeetCode history scanning is available in the hosted tracker. Here you can log past attempts in the Library or restore a DSA Tracker JSON backup.</p>
+              <p class="data-card-copy">LeetCode history scanning is available in the hosted tracker. Here you can log past attempts in the Library or restore a Solve JSON backup.</p>
               <a class="ghost-btn" href="/library" data-workspace-route="library">Open Library</a>
+            </article>
+
+            <article class="data-card account-privacy-card" id="accountPrivacyCard" aria-labelledby="accountPrivacyTitle" hidden>
+              <h3 id="accountPrivacyTitle">Privacy &amp; account</h3>
+              <div class="account-policy-links">
+                <a href="/privacy">Privacy</a>
+                <a href="/terms">Terms</a>
+                <a href="mailto:shabarishnair2020@gmail.com">Contact support</a>
+              </div>
+              <p class="data-card-copy">Account deletion removes your Solve account and practice data. <span id="accountImportRemovalNote" hidden>To keep the account and remove only imported LeetCode history, use the LeetCode import settings.</span></p>
+              <button class="ghost-btn account-danger-text" id="openDeleteAccountBtn" type="button">Delete account</button>
             </article>
 
             <article class="data-card notification-card" id="notificationSettingsCard">
@@ -1303,6 +1398,30 @@
       <div class="changelog-view" id="changelogView" hidden></div>
       </div>
     </main>
+
+    <dialog class="account-delete-dialog" id="deleteAccountDialog" aria-labelledby="deleteAccountTitle" aria-describedby="deleteAccountDescription">
+      <form id="deleteAccountForm" method="dialog">
+        <h2 id="deleteAccountTitle" tabindex="-1">Permanently delete your account?</h2>
+        <div class="account-delete-copy">
+          <p id="deleteAccountDescription">This removes your account and its practice history, notes, imported LeetCode history and settings from Solve’s active database. It signs you out on all devices.</p>
+          <p>Recovery copies may be retained temporarily. Browser-only drafts and downloaded backups can remain on other devices. If you sign up again, you’ll start with an empty account.</p>
+        </div>
+        <div class="account-delete-export" id="deleteAccountExport">
+          <p>Want to keep your practice history? Export a JSON backup first.</p>
+          <button class="ghost-btn" id="deleteAccountExportBtn" type="button">Export JSON backup</button>
+        </div>
+        <label class="account-delete-confirm" for="deleteAccountConfirmation">
+          <span>Type <strong>DELETE</strong> to confirm</span>
+          <input id="deleteAccountConfirmation" name="confirmation" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters" required />
+        </label>
+        <p class="account-delete-error" id="deleteAccountError" role="alert" hidden></p>
+        <p id="deleteAccountPendingStatus" role="status" tabindex="-1" hidden>Deleting your account…</p>
+        <div class="modal-actions">
+          <button class="ghost-btn" id="cancelDeleteAccountBtn" type="button">Cancel</button>
+          <button class="primary-btn account-danger-btn" id="confirmDeleteAccountBtn" type="submit" disabled>Permanently delete account</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="attentionDialog" aria-labelledby="attentionDialogTitle">
       <form method="dialog">
@@ -1665,7 +1784,7 @@
         <div class="leetcode-import-body" id="leetcodeImportBody" tabindex="0" role="region" aria-labelledby="leetcodeImportTitle">
           <div id="leetcodeImportGuide" hidden>
             <p class="modal-copy" id="leetcodeImportGuideIntro">Already practicing on LeetCode? Bring your history over in three steps.</p>
-            <p class="modal-copy" id="leetcodeImportDeviceNote" hidden>To scan your history, open DSA Tracker in desktop Chrome. The free Chrome extension works there. Your saved history will be available on this device too.</p>
+            <p class="modal-copy" id="leetcodeImportDeviceNote" hidden>To scan your history, open Solve in desktop Chrome. The free Chrome extension works there. Your saved history will be available on this device too.</p>
             <ol class="leetcode-import-steps" id="leetcodeImportSteps" role="list">
               <li>
                 <div class="leetcode-import-illustration" aria-hidden="true">
@@ -1680,7 +1799,7 @@
                 </div>
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">1</span> Add the Chrome extension</h3>
-                  <p data-install="qa" hidden>Use <strong>DSA Tracker LeetCode Import (QA)</strong> in Chrome. The Web Store version connects to production. For a local checkout, run <code>npm run package:extension:qa</code>, then load the unpacked folder from <code>extension/qa-build</code> in <code>chrome://extensions</code>.</p>
+                  <p data-install="qa" hidden>Use the QA build in Chrome. Look for <strong>Solve – LeetCode Import (QA)</strong> or <strong>DSA Tracker LeetCode Import (QA)</strong>. The Web Store version connects to production. For a local checkout, run <code>npm run package:extension:qa</code>, then load the unpacked folder from <code>extension/qa-build</code> in <code>chrome://extensions</code>.</p>
                   <p data-install="beta">Download and unzip the beta extension. In desktop Chrome, open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</p>
                   <a href="/extension/leetcode-history-0.4.9.zip" data-install="beta" download>Get the Chrome extension <span aria-hidden="true">↓</span></a>
                   <p data-install="store" hidden>Open the listing in desktop Chrome, choose <strong>Add to Chrome</strong>, then confirm with <strong>Add extension</strong>.</p>
@@ -1697,22 +1816,22 @@
                 </div>
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">2</span> Scan your practice</h3>
-                  <p>Sign in on LeetCode. On Progress, open Chrome’s <strong>Extensions</strong> menu, pick <strong>DSA Tracker LeetCode Import</strong>, and choose <strong>Scan my history</strong>. Keep the Progress tab open until the scan finishes.</p>
+                  <p>Sign in on LeetCode and open Progress. In Chrome’s <strong>Extensions</strong> menu, pick <strong>Solve – LeetCode Import</strong> or <strong>DSA Tracker LeetCode Import</strong>. Choose <strong>Scan my history</strong> and keep the Progress tab open until the scan finishes.</p>
                   <a href="https://leetcode.com/progress/" target="_blank" rel="noreferrer">Open LeetCode Progress <span aria-hidden="true">↗</span></a>
                 </div>
               </li>
               <li>
                 <div class="leetcode-import-illustration" aria-hidden="true">
                   <div class="leetcode-import-mini-window">
-                    <div class="leetcode-import-mini-bar">DSA Tracker preview</div>
+                    <div class="leetcode-import-mini-bar">Solve preview</div>
                     <div class="leetcode-import-mini-lines"><i></i><i></i></div>
                     <span class="leetcode-import-mini-action">Save import</span>
                   </div>
                 </div>
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">3</span> Review and save</h3>
-                  <p>In the extension, choose <strong>Review in DSA Tracker</strong>. Check the preview, then choose <strong>Save import</strong>.</p>
-                  <details><summary>If you’re asked to sign in</summary><p>Sign in with Google, then return to LeetCode Progress. Reopen the extension and choose <strong>Review in DSA Tracker</strong> again. Your scan is still there; no rescan needed.</p></details>
+                  <p>In the extension, choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong>. Check the preview, then choose <strong>Save import</strong>.</p>
+                  <details><summary>If you’re asked to sign in</summary><p>Sign in with Google, then return to LeetCode Progress. Reopen the extension and choose its review action again to reopen your scan.</p></details>
                   <p>Choose <strong>Go to Practice</strong> for your next pick. Only reps you log here count toward grades and reviews.</p>
                   <p>In the Library, find problems outside the study lists under <strong>Study list → Other</strong>. On smaller screens, open <strong>More filters</strong> first.</p>
                 </div>
@@ -1879,6 +1998,6 @@
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
-    <script src="/app.js?v=library-catalog-search"></script>
+    <script src="/app.js?v=solve"></script>
   </body>
 </html>

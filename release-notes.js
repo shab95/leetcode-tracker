@@ -15,6 +15,33 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-27-solve",
+    label: "Welcome to Solve",
+    date: "December 2026",
+    updates: [
+      {
+        area: "Practice",
+        title: "Your next rep, ready to go",
+        description: "Start with a suggested problem, then record how it went. Your results help shape what comes next.",
+      },
+      withHostedFeatures(withPersonalNote({
+        area: "Settings",
+        title: "Bring your LeetCode history",
+        description: "Use the Chrome extension on a computer to scan your history and review it before saving.",
+      }, false), ["leetcodeImport"]),
+      withPersonalNote({
+        area: "Settings",
+        title: "Your account and privacy",
+        description: "Find privacy, terms, and support in Settings. You can export a JSON backup or delete your account and its active data there.",
+      }, false),
+      withPersonalNote({
+        area: "Settings",
+        title: "Keep a copy of your practice",
+        description: "Export a JSON backup before deleting your account if you want to keep your history. Recovery copies may remain temporarily, as may downloads and browser drafts on other devices.",
+      }, "Export a JSON backup to keep a copy of your practice. Restoring one replaces the data in your active local folder."),
+    ],
+  },
+  {
     id: "2026-12-26-first-practice",
     label: "An easier start to practice",
     date: "December 26, 2026",

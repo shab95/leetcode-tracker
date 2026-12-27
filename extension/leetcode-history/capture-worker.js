@@ -188,7 +188,7 @@ async function openReview() {
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  return result || { ok: false, reason: "Open tracker Settings and choose Review in DSA Tracker again." };
+  return result || { ok: false, reason: "Open tracker Settings and choose Review in Solve again." };
 }
 
 async function move(tabId, from, action, view) {

@@ -3,7 +3,7 @@ const sentCaptureKeys = new Map();
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || message?.type !== "SEND_CAPTURE") return;
   (async () => {
-    if (window.location.protocol !== "https:") return { ok: false, reason: "Open your hosted DSA Tracker account to review the scan." };
+    if (window.location.protocol !== "https:") return { ok: false, reason: "Open your hosted Solve account to review the scan." };
     const { capture, key } = await LeetcodeCaptureStorage.read();
     const modern = Array.isArray(capture?.history);
     if (!modern && !Array.isArray(capture?.rows)) return { ok: false, reason: "No capture is available. Scan history first." };
