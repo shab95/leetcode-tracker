@@ -121,6 +121,7 @@ const els = {
   applyLeetcodeImportBtn: document.querySelector("#applyLeetcodeImportBtn"),
   accountLabel: document.querySelector("#accountLabel"),
   accountMenu: document.querySelector("#accountMenu"),
+  accountPopover: document.querySelector("#accountPopover"),
   personalSessionChangedView: document.querySelector("#personalSessionChangedView"),
   personalSessionChangedRetryBtn: document.querySelector("#personalSessionChangedRetryBtn"),
   personalSessionChangedStatus: document.querySelector("#personalSessionChangedStatus"),
@@ -134,7 +135,6 @@ const els = {
   workspaceTitle: document.querySelector("#workspaceTitle"),
   practiceDate: document.querySelector("#practiceDate"),
   themeShortcut: document.querySelector("#themeShortcut"),
-  appStatusStrip: document.querySelector("#appStatusStrip"),
   authView: document.querySelector("#authView"),
   authFailureStatus: document.querySelector("#authFailureStatus"),
   attentionDialog: document.querySelector("#attentionDialog"),
@@ -511,6 +511,8 @@ const els = {
   saveLeaderboardProfileBtn: document.querySelector("#saveLeaderboardProfileBtn"),
   saveProblemBtn: document.querySelector("#saveProblemBtn"),
   saveStatus: document.querySelector("#saveStatus"),
+  saveStatusLabel: document.querySelector("#saveStatusLabel"),
+  saveStatusTime: document.querySelector("#saveStatusTime"),
   searchInput: document.querySelector("#searchInput"),
   settingsNotificationNudge: document.querySelector("#settingsNotificationNudge"),
   setupImportJsonBtn: document.querySelector("#setupImportJsonBtn"),
@@ -518,6 +520,7 @@ const els = {
   firstPracticeTitle: document.querySelector("#firstPracticeTitle"),
   firstPracticeCopy: document.querySelector("#firstPracticeCopy"),
   firstPracticeImportBtn: document.querySelector("#firstPracticeImportBtn"),
+  firstPracticeImportLabel: document.querySelector("#firstPracticeImportLabel"),
   firstPracticeTip: document.querySelector("#firstPracticeTip"),
   importTourDialog: document.querySelector("#importTourDialog"),
   habitActionBtn: document.querySelector("#habitActionBtn"),
@@ -1408,9 +1411,7 @@ async function initApp() {
 
   if (hasRemoteData || isPersonalTracker()) {
     applyRemoteState(remoteState);
-    setSaveStatus("saved", isPersonalTracker() && !lastServerSavedAt
-      ? "Ready to save on this device."
-      : buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt, isPersonalTracker() && !lastServerSavedAt);
   } else {
     problems = localProblems;
     importMeta = localImportMeta;
@@ -1419,12 +1420,12 @@ async function initApp() {
     practiceTelemetry = Array.isArray(localPracticeTelemetry) ? localPracticeTelemetry : [];
     recoveryProblemIds = normalizeRecoveryProblemIds(localRecoveryProblemIds);
     if (appEnv.authRequired) {
-      setSaveStatus("saved", "Ready to save to your cloud account.");
+      setSavedStatus("", true);
     } else if (problems.length > 0 || importMeta || sessions.length > 0 || practiceTelemetry.length > 0) {
       setSaveStatus("saving", "Migrating browser data to local file...");
       await persist();
     } else {
-      setSaveStatus("saved", "Ready to save to local file.");
+      setSavedStatus("", true);
     }
   }
 
@@ -1936,7 +1937,7 @@ async function refreshHostedStateIfIdle() {
     } else {
       reconcilePracticeV2RuntimeRevision();
     }
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt);
     render();
   } catch {
     // Keep the currently loaded state and any in-progress work on refresh failure.
@@ -2071,7 +2072,6 @@ function renderAuthState(sessionInfo) {
   if (els.deleteDeniedAccountBtn) els.deleteDeniedAccountBtn.hidden = !denied || !canDeleteHostedAccount();
   els.appTopbar.hidden = !showApp;
   if (els.workspaceHeading) els.workspaceHeading.hidden = !showApp;
-  if (els.appStatusStrip) els.appStatusStrip.hidden = !showApp;
   els.dashboardView.hidden = !showApp;
   if (els.libraryView) els.libraryView.hidden = true;
   els.diagnosticsView.hidden = true;
@@ -2158,7 +2158,7 @@ async function resetQaData() {
     skippedDailyPicks = { review: new Set(), new: new Set() };
     clearColdWorkflowSession();
     clearPracticeV2Runtime();
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt);
     render();
   } catch {
     setSaveStatus("warning", "QA reset failed. Check the local server.");
@@ -2210,7 +2210,7 @@ async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
     lastServerSavedAt = result.savedAt || new Date().toISOString();
     const wasCurrent = !isPracticeV2RuntimeStale();
     currentRevision = Number(result.revision || currentRevision);
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt);
     if (onImportSaved) {
       onImportSaved(wasCurrent);
     } else if (practiceV2QueueSyncInFlight && practiceV2Runtime?.phase === "ready") {
@@ -2240,19 +2240,26 @@ async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
   }
 }
 
-function setSaveStatus(status, message) {
+function setSaveStatus(status, message, { label = message, savedAt = "" } = {}) {
   if (!els.saveStatus) return;
   els.saveStatus.dataset.status = status;
-  els.saveStatus.textContent = message;
+  els.saveStatus.title = label !== message ? message : "";
+  els.saveStatusLabel.textContent = label;
+  els.saveStatusTime.hidden = !savedAt;
+  els.saveStatusTime.dateTime = savedAt;
+  els.saveStatusTime.textContent = savedAt ? formatDateTime(savedAt) : "";
   if (isPersonalTracker() && els.personalSaveStatus) els.personalSaveStatus.textContent = message;
 }
 
-function buildSavedMessage(savedAt) {
-  if (isPersonalTracker()) {
-    return savedAt ? `Saved on this device · ${formatDateTime(savedAt)}` : "Saved on this device.";
-  }
-  const target = appEnv.authRequired ? "your cloud account" : "local file";
-  return savedAt ? `Saved to ${target} - last saved ${formatDateTime(savedAt)}` : `Saved to ${target}.`;
+function setSavedStatus(savedAt, ready = false) {
+  const target = isPersonalTracker() ? "on this device" : appEnv.authRequired ? "to your cloud account" : "to local file";
+  const labelTarget = isPersonalTracker() ? "on device" : appEnv.authRequired ? "to cloud" : "to file";
+  const label = ready ? `Ready to save ${labelTarget}` : `Saved ${labelTarget}`;
+  const timestamp = savedAt ? formatDateTime(savedAt) : "";
+  const message = ready
+    ? `Ready to save ${target}.`
+    : `Saved ${target}${timestamp ? `${isPersonalTracker() ? " · " : " - last saved "}${timestamp}` : "."}`;
+  setSaveStatus("saved", message, { label, savedAt });
 }
 
 function navigateToRoute(route) {
@@ -2289,6 +2296,7 @@ function getCurrentRoute() {
 function renderAppRoute() {
   if (PERSONAL_SHELL && (!authoritativeStateLoaded || sessionChanged)) return;
   if (appEnv.authRequired && !isHostedAllowed) return;
+  if (els.accountPopover?.matches(":popover-open")) els.accountPopover.hidePopover();
   if (window.location.pathname === "/leaderboard" && !canShowLeaderboardTab()) {
     window.history.replaceState({}, "", "/index.html");
   }
@@ -2298,7 +2306,7 @@ function renderAppRoute() {
   const route = getCurrentRoute();
   const isChangelogRoute = route === "changelog";
   const activeNav = [...routeLinks].find((link) => link.dataset.route === route);
-  if (els.workspaceTitle) els.workspaceTitle.textContent = isChangelogRoute ? "Changelog" : activeNav?.firstElementChild?.textContent || "Practice";
+  if (els.workspaceTitle) els.workspaceTitle.textContent = isChangelogRoute ? "Changelog" : activeNav?.querySelector(".nav-label")?.textContent || "Practice";
   if (els.practiceDate) {
     els.practiceDate.hidden = route !== "dashboard";
     els.practiceDate.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -4026,7 +4034,7 @@ function renderFirstPracticeSetup() {
   els.firstPracticeTip.textContent = familiarTip;
   els.firstPracticeImportBtn.hidden = !canImport;
   document.querySelector("#firstPracticeTourBtn").hidden = !canImport;
-  els.firstPracticeImportBtn.textContent = importNeedsComputer ? "See import instructions →" : "Bring my LeetCode history →";
+  els.firstPracticeImportLabel.textContent = importNeedsComputer ? "See import instructions" : "Bring my LeetCode history";
   els.firstPracticeTip.hidden = !canImport || !adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled;
   if (!canImport && (!adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled)) {
     els.firstPracticeTitle.textContent = "Your practice";
@@ -5110,7 +5118,7 @@ async function writeSharedPracticeV2Queue(queue) {
       const data = await response.json();
       lastServerSavedAt = data.savedAt || lastServerSavedAt;
       currentRevision = Number(data.revision || currentRevision);
-      if (isPersonalTracker()) setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+      if (isPersonalTracker()) setSavedStatus(lastServerSavedAt);
       if (practiceV2Runtime?.phase === "ready") {
         practiceV2Runtime.expectedRevision = currentRevision;
         practiceV2Runtime.staleRevision = false;
@@ -5527,7 +5535,7 @@ async function resetStalePracticeV2Rep() {
   }
   if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   persistPracticeV2Runtime();
-  setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+  setSavedStatus(lastServerSavedAt);
   if (reloadedRemote) {
     render();
     return;
