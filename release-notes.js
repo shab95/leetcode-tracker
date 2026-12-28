@@ -19,6 +19,18 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-28-themes",
+    label: "Pick your colors",
+    date: "December 28, 2026",
+    updates: [
+      {
+        area: "Settings",
+        title: "Color themes",
+        description: "Solve has a cleaner look by default. In Settings, pick one of ten light and dark themes, or choose your own background, text and accent colors. The earlier green look is there as Forest.",
+      },
+    ],
+  },
+  {
     id: "2026-12-28-easier-picks",
     label: "Picks that ease off when you ask",
     feature: "recommendationV4",

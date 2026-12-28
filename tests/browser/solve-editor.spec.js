@@ -6,6 +6,7 @@ const path = require("node:path");
 const { startFakeOpenAI } = require("../helpers/fake-openai");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
+const { hardToReadInAnyTheme } = require("../helpers/theme-contrast");
 
 const root = path.resolve(__dirname, "../..");
 const appOrigin = "https://solve-editor.test";
@@ -134,6 +135,17 @@ test("solves a problem on a full-screen page and records it", async ({ solve: { 
   await expect(code(page)).toContainText("return [0, 1]");
 });
 
+test("the solve page is readable in every theme", async ({ solve: { page } }) => {
+  await begin(page);
+  await code(page).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("# note\nseen: dict = {}\nreturn len(\"ab\") + 1");
+  expect(await hardToReadInAnyTheme(page, "solving")).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+'");
+  await expect(result(page)).toContainText("Accepted");
+  expect(await hardToReadInAnyTheme(page, "result")).toEqual([]);
+});
+
 test("keeps code, cases and layout through a reload but not into the next attempt", async ({ solve: { page } }) => {
   await begin(page);
   await code(page).click();
@@ -237,6 +249,7 @@ test.describe("with the interviewer", () => {
     await runButton(page).click();
     await expect(result(page)).toContainText("Accepted");
     expect(openai.requests).toHaveLength(0);
+    expect(await hardToReadInAnyTheme(page, "interviewer intro")).toEqual([]);
 
     await page.getByRole("button", { name: "Start interview" }).click();
     await expect(panel(page)).toContainText("tell me how you’d approach it");
@@ -253,6 +266,7 @@ test.describe("with the interviewer", () => {
     leetcode.verdict = () => ({ status_msg: "Accepted", correct_answer: false, total_correct: 1, total_testcases: 2, code_answer: ["[0,1]", "[0,0]"], expected_code_answer: ["[0,1]", "[1,2]"] });
     await runButton(page).click();
     await expect(panel(page)).toContainText("Counts as a hint");
+    expect(await hardToReadInAnyTheme(page, "interviewer")).toEqual([]);
     expect(openai.requests[1].body.input[2].content).toContain("output [0,0], expected [1,2]");
 
     await page.reload();
