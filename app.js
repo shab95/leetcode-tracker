@@ -52,6 +52,7 @@ const DEFAULT_FEATURES = {
   recommendationV4: false,
   reviewedOutsidePicks: false,
   memoryChecks: false,
+  solveEditor: false,
   practiceFocus: true,
   listProgress: true,
   recoveryLane: false,
@@ -5704,6 +5705,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
   renderPracticeV2Reflection();
   renderPracticeV2Completion();
   clearPracticeV2Spoilers(phase);
+  renderSolveEditor(phase, publicPick);
   if (isFeatureEnabled("practiceFocus")) {
     window.PracticeReadyLayout?.render({
       phase,
@@ -5723,6 +5725,40 @@ function renderPracticeV2({ focusStep = false } = {}) {
   }
   maybeShowReleaseNotes();
   maybeShowImportTour();
+}
+
+let solveEditorAssets = null;
+let solveEditorView = null;
+
+// The editor is large, so it loads only where the feature is on and an attempt has started.
+function renderSolveEditor(phase, pick) {
+  if (!isFeatureEnabled("solveEditor")) return;
+  solveEditorView = {
+    phase,
+    attemptId: practiceV2Runtime.attemptId || "",
+    slug: /^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)(?:\/|$)/.exec(safeUrl(pick?.url) || "")?.[1] || "",
+    title: pick?.title || "",
+    startedAt: practiceV2Runtime.startedAt || "",
+    draftKey: solveEditorStorageKey(),
+    container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
+  };
+  if (!solveEditorAssets) {
+    if (phase !== "attempting") return;
+    const load = (tag, props) => new Promise((resolve, reject) => {
+      document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
+    });
+    solveEditorAssets = Promise.all([
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=1" }),
+      load("script", { src: "/solve-codemirror.js?v=1" }),
+      load("script", { src: "/solve-editor.js?v=1" }),
+    ]);
+  }
+  // Without the editor, the step still offers the link to LeetCode.
+  solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
+}
+
+function solveEditorStorageKey() {
+  return `${practiceV2StorageKey()}.code`;
 }
 
 function practiceScopeValue() {
@@ -11441,6 +11477,7 @@ function leaveDeletedAccount({ notifyTabs = false } = {}) {
   try {
     sessionStorage.removeItem(coldWorkflowStorageKey());
     sessionStorage.removeItem(practiceV2StorageKey());
+    sessionStorage.removeItem(solveEditorStorageKey());
     sessionStorage.removeItem(LEETCODE_IMPORT_SIGN_IN_KEY);
     sessionStorage.setItem(ACCOUNT_DELETED_NOTICE_KEY, "true");
     const oldDraft = JSON.parse(sessionStorage.getItem(COLD_WORKFLOW_SESSION_KEY) || "null");

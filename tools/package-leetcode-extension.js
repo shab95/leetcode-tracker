@@ -14,6 +14,11 @@ const PROD_ORIGIN = "https://leetcode-tracker-production-4cb5.up.railway.app";
 const DEFAULT_QA_ORIGIN = "https://leetcode-tracker-qa.up.railway.app";
 const ORIGIN_FILES = ["manifest.json", "popup.js", "capture-worker.js"];
 
+// The in-app editor needs standing access to leetcode.com, so it stays out of the Web Store package until it is approved.
+const EDITOR_FILES = ["solve-bridge.js", "solve-requests.js", "solve-worker.js"];
+const EDITOR_ORIGIN_FILE = "solve-worker.js";
+
+const editorDir = path.resolve(__dirname, "../extension/solve-editor");
 const extensionDir = path.resolve(__dirname, "../extension/leetcode-history");
 const archiveDir = path.dirname(extensionDir);
 const manifest = JSON.parse(readFileSync(path.join(extensionDir, "manifest.json"), "utf8"));
@@ -51,7 +56,7 @@ function buildStorePackage() {
   }
 }
 
-function buildQaPackage(qaOrigin) {
+function buildQaPackage(qaOrigin, outDir) {
   const origin = new URL(qaOrigin);
   if (origin.protocol !== "https:" || origin.pathname !== "/" || origin.search || origin.username) {
     throw new Error("The QA origin must be a bare https:// origin.");
@@ -59,12 +64,15 @@ function buildQaPackage(qaOrigin) {
   if (origin.origin === PROD_ORIGIN) throw new Error("The QA origin must not be the production tracker.");
   assertOnlyProdOrigin(extensionDir);
 
-  const outDir = path.join(archiveDir, "qa-build", `leetcode-history-${manifest.version}-qa`);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
   for (const file of files) cpSync(path.join(extensionDir, file), path.join(outDir, file));
+  for (const file of EDITOR_FILES) cpSync(path.join(editorDir, file), path.join(outDir, file));
+  const workerPath = path.join(outDir, "capture-worker.js");
+  writeFileSync(workerPath, `${readFileSync(workerPath, "utf8")}\nimportScripts("solve-worker.js");\n`);
 
-  for (const file of ORIGIN_FILES) {
+  const originFiles = [...ORIGIN_FILES, EDITOR_ORIGIN_FILE];
+  for (const file of originFiles) {
     const target = path.join(outDir, file);
     writeFileSync(target, readFileSync(target, "utf8").split(PROD_ORIGIN).join(origin.origin));
   }
@@ -72,10 +80,12 @@ function buildQaPackage(qaOrigin) {
   const qaManifest = JSON.parse(readFileSync(qaManifestPath, "utf8"));
   qaManifest.name = `${qaManifest.name} (QA)`;
   qaManifest.action.default_title = `${qaManifest.action.default_title} (QA)`;
+  qaManifest.host_permissions.push("https://leetcode.com/*");
+  qaManifest.content_scripts[0].js.push("solve-bridge.js");
   qaManifest.version_name = `${qaManifest.version} QA`;
   writeFileSync(qaManifestPath, `${JSON.stringify(qaManifest, null, 2)}\n`);
 
-  const leftover = ORIGIN_FILES.filter((file) => readFileSync(path.join(outDir, file), "utf8").includes(PROD_ORIGIN));
+  const leftover = originFiles.filter((file) => readFileSync(path.join(outDir, file), "utf8").includes(PROD_ORIGIN));
   if (leftover.length) throw new Error(`QA build still points at production in ${leftover.join(", ")}.`);
   console.log(`Built ${path.relative(process.cwd(), outDir)} for ${origin.origin}`);
   console.log("Load it in Chrome: chrome://extensions > Developer mode > Load unpacked.");
@@ -86,5 +96,9 @@ if (qaIndex === -1) {
   buildStorePackage();
 } else {
   const next = process.argv[qaIndex + 1];
-  buildQaPackage(next && !next.startsWith("--") ? next : DEFAULT_QA_ORIGIN);
+  const outIndex = process.argv.indexOf("--out");
+  buildQaPackage(
+    next && !next.startsWith("--") ? next : DEFAULT_QA_ORIGIN,
+    outIndex === -1 ? path.join(archiveDir, "qa-build", `leetcode-history-${manifest.version}-qa`) : path.resolve(process.argv[outIndex + 1]),
+  );
 }

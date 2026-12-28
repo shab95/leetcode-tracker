@@ -1,0 +1,44 @@
+.solve-editor { display: grid; gap: 12px; justify-items: start; margin: 16px 0 18px; }
+.solve-editor-notice { margin: 0; color: var(--muted); }
+.solve-panes { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); gap: 18px; width: 100%; }
+.solve-panes[hidden] { display: none; }
+@media (min-width: 900px) {
+  .solving-in-app .practice-v2-instructions,
+  .solving-in-app .practice-support { display: none; }
+  .solving-in-app .practice-workspace { grid-template-columns: minmax(0, 1fr); }
+  .solving-in-app #todayPanel .practice-v2-state[data-v2-state="attempting"] { max-width: none; }
+  /* Submit is the main button now, so the link steps back. */
+  .solving-in-app #todayPanel #practiceV2OpenLink { order: 1; border-color: transparent; background: transparent; box-shadow: none; color: var(--muted); }
+}
+
+.solve-statement { max-height: max(560px, calc(100vh - 260px)); padding: 4px 14px 4px 0; overflow: auto; border-right: 1px solid var(--line); line-height: 1.6; overflow-wrap: anywhere; }
+.solve-statement > :first-child { margin-top: 0; }
+.solve-statement img { max-width: 100%; height: auto; border-radius: 6px; background: #fff; }
+.solve-statement code,
+.solve-statement pre,
+.solve-result pre,
+.solve-input textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.solve-statement code { padding: 1px 5px; border-radius: 4px; background: var(--surface-subtle); }
+.solve-statement pre,
+.solve-result pre { margin: 6px 0 12px; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--surface-subtle); white-space: pre-wrap; }
+
+.solve-work { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.solve-toolbar,
+.solve-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.solve-toolbar select { width: auto; min-width: 130px; }
+.solve-toolbar .text-btn { margin-left: auto; }
+.solve-clock { color: var(--muted); font-variant-numeric: tabular-nums; }
+.solve-code { height: clamp(320px, 48vh, 620px); overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-strong); color: var(--ink); font-size: 14px; }
+.solve-code:focus-within { border-color: var(--accent); }
+.solve-input summary,
+.solve-case summary { cursor: pointer; font-weight: 600; }
+.solve-input label { display: grid; gap: 6px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+.solve-input textarea { width: 100%; resize: vertical; }
+.solve-result { display: grid; gap: 8px; min-width: 0; }
+.solve-result p { margin: 0; }
+.solve-good strong { color: var(--easy); }
+.solve-bad strong,
+p.solve-bad:not(:has(strong)) { color: var(--danger); }
+.solve-case { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.solve-case > span { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+@media (max-width: 899px) { .solve-editor { display: none; } }

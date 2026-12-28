@@ -89,6 +89,8 @@ const FEATURES = Object.freeze({
   // Brings back old imported solves that were never graded, at most 1 in 10 reps. Needs the import and v4.
   memoryChecks: IS_HOSTED && readFeatureFlag("FEATURE_LEETCODE_IMPORT") && readFeatureFlag("FEATURE_RECOMMENDATION_V4") &&
     readFeatureFlag("FEATURE_MEMORY_CHECKS"),
+  // Solve inside the app. Runs and submissions go through the QA extension, so this stays off in production.
+  solveEditor: readFeatureFlag("FEATURE_SOLVE_EDITOR"),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
@@ -124,6 +126,9 @@ const PUBLIC_FILES = new Set([
   "/recommendation-engine.js",
   "/practice-v2-workflow.js",
   "/practice-ready-layout.js",
+  "/solve-editor.js",
+  "/solve-editor.css",
+  "/solve-codemirror.js",
   "/manifest.webmanifest",
   "/pwa-icon.svg",
   "/service-worker.js",
@@ -253,7 +258,8 @@ app.use(helmet({
       scriptSrcAttr: ["'none'"],
       styleSrc: ["'self'"],
       styleSrcAttr: ["'unsafe-inline'"],
-      imgSrc: ["'self'", "data:"],
+      // Problem statements in the editor show LeetCode's own diagrams.
+      imgSrc: ["'self'", "data:", ...(FEATURES.solveEditor ? ["https://assets.leetcode.com"] : [])],
       fontSrc: ["'self'"],
       connectSrc: ["'self'"],
       formAction: ["'self'"],

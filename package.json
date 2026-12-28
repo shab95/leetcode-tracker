@@ -10,10 +10,11 @@
     "start:hosted": "AUTH_REQUIRED=true NODE_ENV=production node server.js",
     "package:extension": "node tools/package-leetcode-extension.js",
     "package:extension:qa": "node tools/package-leetcode-extension.js --qa",
+    "build:editor": "esbuild tools/solve-codemirror-entry.mjs --bundle --minify --format=iife --global-name=SolveCodeMirror --target=es2022 --legal-comments=inline --outfile=solve-codemirror.js",
     "simulate:recommendations": "node tools/recommendation-replay.js",
     "check:browser": "playwright test",
     "check:release": "npm run check && npm run check:browser && npm audit --audit-level=high",
-    "check": "node --check hosted-import-history.js && node --check local-tracker.js && node --check local-tracker-store.js && node --check tools/package-local.js && node --check tools/build-solve-site.js && node --check solve-landing.js && node --check app.js && node --check server.js && node --check db-store.js && node --check state-v4.js && node --check state-v5.js && node --check catalog-memberships.js && node --check hard-learning-paths.js && node --check recommendation-engine.js && node --check practice-v2-workflow.js && node --check practice-ready-layout.js && node --check data/approach-ladders.js && node --check data/problem-kinds.js && node --check data/catalog-review.js && node --check service-worker.js && node --check extension/leetcode-history/popup.js && node --check extension/leetcode-history/tracker-bridge.js && node --test tests/*.test.js",
+    "check": "node --check hosted-import-history.js && node --check local-tracker.js && node --check local-tracker-store.js && node --check tools/package-local.js && node --check tools/build-solve-site.js && node --check solve-landing.js && node --check app.js && node --check server.js && node --check db-store.js && node --check state-v4.js && node --check state-v5.js && node --check catalog-memberships.js && node --check hard-learning-paths.js && node --check recommendation-engine.js && node --check practice-v2-workflow.js && node --check practice-ready-layout.js && node --check solve-editor.js && node --check extension/solve-editor/solve-bridge.js && node --check extension/solve-editor/solve-requests.js && node --check extension/solve-editor/solve-worker.js && node --check data/approach-ladders.js && node --check data/problem-kinds.js && node --check data/catalog-review.js && node --check service-worker.js && node --check extension/leetcode-history/popup.js && node --check extension/leetcode-history/tracker-bridge.js && node --test tests/*.test.js",
     "package:local": "node tools/package-local.js"
   },
   "engines": {
@@ -29,7 +30,22 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-cpp": "6.0.3",
+    "@codemirror/lang-go": "6.0.1",
+    "@codemirror/lang-java": "6.0.3",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/lang-rust": "6.0.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/legacy-modes": "6.5.5",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/theme-one-dark": "6.1.3",
+    "@codemirror/view": "6.44.5",
     "@playwright/test": "^1.65.2",
+    "esbuild": "0.28.2",
     "railway": "^3.22.0"
   }
 }
