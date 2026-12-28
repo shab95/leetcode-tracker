@@ -11426,3 +11426,82 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
   #todayPanel .practice-reflection-actions { position: static; }
 }
 /* End Practice journey refinements. */
+/* Library and problem detail clarity — December 2026 */
+.library-scope-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.library-skip-results:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.library-skip-results:focus,
+.library-back-filters:focus {
+  display: inline-block;
+  margin: 8px;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.library-back-filters:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#problemDialog .evidence-summary .summary-grid { display: block; }
+#problemDialog .evidence-key-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+#problemDialog .evidence-key-stats .summary-stat,
+#problemDialog .evidence-more-stats .summary-stat {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+#problemDialog .evidence-more { margin-top: 8px; }
+#problemDialog .evidence-more summary {
+  color: var(--accent-dark);
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+#problemDialog .evidence-more-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+}
+#problemDialog .modal-actions { justify-content: flex-end; }
+@media (max-width: 560px) {
+  #problemDialog .modal-actions > div { width: 100%; }
+}
+/* Keep deletion available on every tab without a second mobile action row. */
+#problemDialog .modal-actions #deleteBtn {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 560px) {
+  #problemDialog .modal-actions { flex-direction: row; align-items: center; }
+  #problemDialog .modal-actions > div { width: auto; flex: 1; }
+  #problemDialog .modal-actions #deleteBtn { font-size: 0.8rem; white-space: nowrap; }
+}
+#attentionDialog .score-guide summary {
+  cursor: pointer;
+  color: var(--accent-dark);
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+#attentionDialog .score-guide p { margin: 10px 0; color: var(--muted); }

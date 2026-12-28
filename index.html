@@ -1061,10 +1061,12 @@
                   <option value="blind75">Blind 75</option>
                   <option value="neetcode150">NeetCode 150</option>
                   <option value="due">Due reviews</option>
-                  <option value="other">Other</option>
+                  <option value="other">Other · saved problems</option>
                 </select>
               </label>
             </div>
+
+            <p class="library-scope-note" id="otherScopeNote" hidden>Saved or imported problems outside NeetCode 250.</p>
 
             <div class="divider"></div>
 
@@ -1106,6 +1108,7 @@
 
             <p class="library-action-status" id="libraryActionStatus" aria-live="polite" hidden></p>
 
+            <a class="library-skip-results" href="#libraryAfterResults">Skip problem results</a>
             <div class="table-scroll">
               <table>
                 <thead id="practiceV2ProblemTableHead" hidden>
@@ -1132,6 +1135,7 @@
               </table>
             </div>
 
+            <div id="libraryAfterResults" tabindex="-1"><a class="library-back-filters" href="#searchInput">Back to search and filters</a></div>
             <div class="empty-state" id="emptyState">
               <h3 id="emptyStateTitle">No matching problems</h3>
               <p id="emptyStateCopy">No problems match the current search or filters.</p>
@@ -1383,7 +1387,7 @@
 
           <div class="empty-state leaderboard-empty" id="leaderboardEmpty" hidden>
             <h3>No leaderboard rows yet</h3>
-            <p>Opt in with a display name to join. Friends appear here after they opt in too.</p>
+            <p id="leaderboardEmptyCopy">Opt in with a display name to join. Friends appear here after they opt in too.</p>
           </div>
         </section>
 
@@ -1643,10 +1647,9 @@
         </div>
 
         <div class="attention-dialog-body">
-          <p class="modal-copy">Scores are diagnostic only. They sort this list by current skill evidence gaps.</p>
-
-          <div class="score-guide">
-            <h3>How scores work</h3>
+          <details class="score-guide">
+            <summary>How scores work</summary>
+            <p>Scores sort skills by current evidence gaps.</p>
             <dl>
               <div><dt>Latest attempt needs repair (red)</dt><dd>+8</dd></div>
               <div><dt>Latest attempt needed help (yellow)</dt><dd>+6</dd></div>
@@ -1654,7 +1657,7 @@
               <div><dt>Missing independent solve</dt><dd>+4</dd></div>
               <div><dt>Missing transfer proof across problems</dt><dd>+2</dd></div>
             </dl>
-          </div>
+          </details>
 
           <div class="attention-topic-list" id="attentionTopicRows"></div>
         </div>
@@ -1751,7 +1754,7 @@
             </label>
           </div>
 
-          <div class="field">
+          <div class="field" id="problemNotesField">
             <label for="notesInput">Notes / gotchas</label>
             <textarea id="notesInput" aria-describedby="problemNotesHelp" rows="4" placeholder="Pattern, mistake, key insight..."></textarea>
             <small id="problemNotesHelp">Your reference note for this problem. Notes from individual attempts are saved in History.</small>
@@ -1917,6 +1920,7 @@
           <label class="field" id="backfillFrictionField" hidden>
             <span>What took extra effort?</span>
             <select id="backfillFriction">
+              <option value="unknown">I don’t remember</option>
               <option value="none">Nothing significant</option>
               <option value="syntax-api">Syntax / API</option>
               <option value="implementation">Implementation</option>

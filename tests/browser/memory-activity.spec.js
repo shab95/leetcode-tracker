@@ -126,7 +126,7 @@ test.describe("study list progress outside the lists", () => {
       const listed = new Set(window.NEETCODE_250.map((item) => window.CatalogMemberships.problemSlug?.(item) || item.slug));
       return (window.LEETCODE_CATALOG.filter((item) => !listed.has(item.slug)).length + 1).toLocaleString("en-US");
     });
-    await expect(other).toContainText("Other problems");
+    await expect(other).toContainText("Beyond NeetCode 250");
     await expect(other).toContainText(`0 of ${total} have current graded evidence`);
 
     await panel.getByRole("button", { name: "All time", exact: true }).click();

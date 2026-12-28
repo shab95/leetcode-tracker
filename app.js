@@ -3334,7 +3334,7 @@ function renderLibraryTerminology() {
       <option value="blind75">Blind 75</option>
       <option value="neetcode150">NeetCode 150</option>
       ${usesV4 ? "" : `<option value="due">Due exact-title reviews</option>`}
-      <option value="other">Other</option>
+      <option value="other">Other · saved problems</option>
     `;
     els.sortSelect.innerHTML = `
       <option value="recentPractice">Recently practiced</option>
@@ -3363,7 +3363,7 @@ function renderLibraryTerminology() {
     <option value="blind75">Blind 75</option>
     <option value="neetcode150">NeetCode 150</option>
     <option value="due">Due reviews</option>
-    <option value="other">Other</option>
+    <option value="other">Other · saved problems</option>
   `;
   els.sortSelect.innerHTML = `
     <option value="due">Due first</option>
@@ -3475,6 +3475,10 @@ function renderLeaderboard() {
     `)
     .join("");
 
+  const emptyCopy = document.querySelector("#leaderboardEmptyCopy");
+  if (emptyCopy) emptyCopy.textContent = leaderboardProfile.leaderboardOptedIn
+    ? "No rankings are available yet. Your leaderboard profile is visible."
+    : "Opt in with a display name to join. Friends appear here after they opt in too.";
   els.leaderboardEmpty.hidden = rows.length > 0;
   els.leaderboardStandings.hidden = rows.length === 0;
 }
@@ -4348,7 +4352,7 @@ function renderStudyListProgress() {
     ...BUILT_IN_CATALOG.catalog.filter((plan) => !plan.listMemberships.includes("neetcode250")),
     ...problems.filter((problem) => !BUILT_IN_CATALOG.match?.(problem)),
   ];
-  lists.push({ label: "Other problems", summary: summarize(otherProblems), other: true });
+  lists.push({ label: "Beyond NeetCode 250", summary: summarize(otherProblems), other: true });
   const copy = allTime
     ? { measured: "have been graded", qualifier: "", unmeasured: "never graded" }
     : { measured: "have current graded evidence", qualifier: "recent ", unmeasured: "no current grade" };
@@ -4373,6 +4377,7 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
+              ${other ? "<p>Full catalog beyond NeetCode 250, plus saved custom problems.</p>" : ""}
               <p><strong>${summary.measured}</strong> of ${formatCount(summary.total)} ${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${formatCount(summary.total)}</strong>
@@ -4515,7 +4520,7 @@ function buildAttentionReasons(topic) {
   if (topic.latestRed) reasons.push("latest result needs repair");
   if (topic.latestYellow) reasons.push("latest result needed help");
   if (!topic.checked) reasons.push(topic.hasHistoricalEvidence ? "evidence is older than 30 days" : "not assessed yet");
-  if (!topic.independent) reasons.push("independent proof missing");
+  if (!topic.independent && (topic.checked || topic.hasHistoricalEvidence)) reasons.push("no recent independent solve");
   if (topic.independent && !topic.transferSupported) reasons.push("transfer proof missing");
   return reasons.length ? reasons : ["evidence is current"];
 }
@@ -7499,6 +7504,8 @@ function renderLibrary() {
   const hasOther = recorded.some((problem) => !effectiveMemberships(problem).includes("neetcode250"));
   if (otherOption) otherOption.hidden = !hasOther;
   if (!hasOther && els.listFilter.value === "other") els.listFilter.value = "neetcode250";
+  const otherScopeNote = document.querySelector("#otherScopeNote");
+  if (otherScopeNote) otherScopeNote.hidden = els.listFilter.value !== "other";
   const dates = currentV4DueDates();
   renderRows(getFilteredProblems(recorded, dates), dates);
 }
@@ -9926,7 +9933,7 @@ function defaultBackfillDraft(problem = null) {
     timeTracked: false,
     assistance: ["unknown"],
     blocker: ["unknown"],
-    friction: "none",
+    friction: "unknown",
     solutionQuality: "unknown",
     approachTier: "",
     ladderTierKey: "",
@@ -9947,7 +9954,7 @@ function captureBackfillDraft() {
     timeTracked: elapsed !== "",
     assistance: selectedChoices(els.backfillAssistance),
     blocker: selectedChoices(els.backfillBlocker),
-    friction: els.backfillFriction?.value || "none",
+    friction: els.backfillFriction?.value || "unknown",
     solutionQuality: els.backfillSolutionQuality?.value || "unknown",
     approachTier: backfillDraft?.approachTier || "",
     ladderTierKey: backfillDraft?.ladderTierKey || "",
@@ -10954,15 +10961,18 @@ function renderProblemDialogTerminology(problem) {
   const isV2 = isFeatureEnabled("practiceV2");
   const isCatalogProblem = Boolean(problem && BUILT_IN_CATALOG.match?.(problem));
   els.problemCatalogLock.hidden = !isCatalogProblem;
+  const problemPanel = document.querySelector("#problemTabPanel");
+  const notesField = document.querySelector("#problemNotesField");
+  if (problemPanel && notesField) problemPanel.insertBefore(notesField, isCatalogProblem ? els.problemCatalogLock : null);
   els.titleInput.readOnly = isCatalogProblem;
   els.urlInput.readOnly = isCatalogProblem;
   els.difficultyInput.disabled = isCatalogProblem;
   els.topicInput.disabled = isCatalogProblem;
   if (els.reviewSummary) {
-    els.reviewSummary.setAttribute("aria-label", isV2 ? "Current evidence" : "Review summary");
+    els.reviewSummary.setAttribute("aria-label", isV2 ? "Progress" : "Review summary");
     els.reviewSummary.classList.toggle("evidence-summary", isV2);
   }
-  if (els.reviewSummaryLabel) els.reviewSummaryLabel.textContent = isV2 ? "Current Evidence" : "Review Summary";
+  if (els.reviewSummaryLabel) els.reviewSummaryLabel.textContent = isV2 ? "Progress" : "Review Summary";
   if (els.reviewSummaryHint) els.reviewSummaryHint.textContent = "Read-only";
   for (const [field, control] of [
     [els.statusField, els.statusInput],
@@ -11010,39 +11020,38 @@ function renderPracticeV2ProblemEvidence(problem) {
       ? "Historical context only"
       : "No honest result";
   const stats = [
-    ["Problem evidence", `${evidence.label}${evidence.stale && !usesV4 ? " · stale" : ""}`],
+    ["Status", `${evidence.label}${evidence.stale && !usesV4 ? " · last checked over 30 days ago" : ""}`],
     ["Last checked", latest?.date ? formatDate(latest.date) : "Not yet"],
     ["Latest result", latestOutcome],
     ["Approach efficiency", latest && latest.grade !== "red" ? solutionQualityLabel(latest.solutionQuality) || "Not recorded" : "Not applicable"],
     ["Help / friction", support],
     ["Stopwatch", elapsed ? `${elapsed} min` : "Not recorded"],
-    [usesV4 ? "Next review" : "Exact-title recall", `${exactReview.label} · ${exactReview.detail}`],
+    ["Next review of this problem", `${exactReview.label} · ${exactReview.detail.replace(" · same-title recall", "")}`],
   ];
 
-  els.reviewSummaryStats.innerHTML = stats
-    .map(([label, value]) => `
-      <div class="summary-stat">
-        <span>${escapeHtml(label)}</span>
-        <strong>${escapeHtml(value)}</strong>
-      </div>
-    `)
-    .join("");
+  const renderStat = ([label, value]) => `
+    <div class="summary-stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+  els.reviewSummaryStats.innerHTML = `
+    <div class="evidence-key-stats">${renderStat(stats[0])}${renderStat(stats[stats.length - 1])}</div>
+    <details class="evidence-more"><summary>More details</summary>
+      <div class="evidence-more-stats">${stats.slice(1, -1).map(renderStat).join("")}</div>
+    </details>`;
   renderEvidenceGuidance({ problem, evidence, latest, skill });
 }
 
 function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   const next = [];
   if (!problem || (!latest && !isAttempted(problem))) {
-    next.push("First honest attempt");
+    next.push("Try this problem and record the result");
   } else if (!latest) {
-    next.push("Current assessment");
+    next.push("Try this problem to check recall");
   } else {
-    if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Fresh check");
+    if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Practice this problem again");
     if (latest.grade === "red") next.push("Repair the main blocker");
-    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Independent result");
+    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Try solving without help");
     if (latest.solutionQuality === "suboptimal") next.push("Improve time or auxiliary space");
-    if (latest.solutionQuality === "unknown") next.push("Verify approach efficiency");
-    if (skill?.independent && !skill.transferSupported) next.push("Distinct-title transfer proof");
+    if (latest.solutionQuality === "unknown") next.push("Check your approach efficiency");
+    if (skill?.independent && !skill.transferSupported) next.push("Solve a different problem in this skill independently");
   }
 
   if (next.length === 0 && skill?.transferSupported) {
@@ -11051,7 +11060,7 @@ function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   }
 
   els.masteryBlockers.innerHTML = `
-    <span>Next evidence to build</span>
+    <span>Next step</span>
     <div>${next.map((item) => `<span class="blocker-pill">${escapeHtml(item)}</span>`).join("")}</div>
   `;
 }
