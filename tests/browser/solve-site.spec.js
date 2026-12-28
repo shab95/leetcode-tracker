@@ -121,8 +121,8 @@ test('touch changes the sample pick without shifting the page and still scrubs t
   await context.close();
 });
 
-test('without JavaScript the example remains readable and its slider is disabled', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+test('without JavaScript the chart stays readable and the transfer switch works at 320px', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 760 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(url + '/');
   await expect(page.locator('#welcomeTitle')).toBeVisible();
@@ -131,6 +131,23 @@ test('without JavaScript the example remains readable and its slider is disabled
   await expect(page.locator('#welcomeOpenSolve')).toHaveAttribute('href', `${ORIGIN}/`);
   await expect(page.getByRole('img', { name: 'Eight weeks of example practice' })).toBeVisible();
   await expect(page.locator('#practiceProgressWeek')).toBeDisabled();
+  const transfer = page.getByRole('region', { name: 'Can you spot the pattern?' });
+  const grid = transfer.getByRole('table');
+  const list = transfer.getByRole('list');
+  const switchLabel = transfer.getByText('Read as a sorted list');
+  await expect(grid).toBeVisible();
+  const initialHeight = (await transfer.boundingBox()).height;
+  const initialPageHeight = await page.locator('html').evaluate(element => element.scrollHeight);
+  await switchLabel.tap();
+  await expect(list).toBeVisible();
+  await expect(grid).toBeHidden();
+  await expect(transfer.getByText('The numbers keep increasing', { exact: false })).toBeVisible();
+  expect((await transfer.boundingBox()).height).toBe(initialHeight);
+  expect(await page.locator('html').evaluate(element => element.scrollHeight)).toBe(initialPageHeight);
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(320);
+  await switchLabel.tap();
+  await expect(grid).toBeVisible();
+  await expect(list).toBeHidden();
   await page.getByRole('link', { name: 'Solve, back to top' }).click();
   await expect(page).toHaveURL(url + '/#welcomeTop');
   await expect(page.locator('#welcomeTop')).toBeFocused();

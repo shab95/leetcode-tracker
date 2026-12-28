@@ -27,7 +27,7 @@
       })();
     </script>
     <link rel="stylesheet" href="/styles.css?v=solve" />
-    <link rel="stylesheet" href="/solve-landing.css?v=3" />
+    <link rel="stylesheet" href="/solve-landing.css?v=4" />
     <script src="/solve-landing.js?v=3" defer></script>
   </head>
   <body>
@@ -250,12 +250,43 @@
 
         <section class="welcome-transfer" aria-labelledby="welcomeTransferTitle">
           <div>
-            <p class="welcome-section-label">From practice to the interview</p>
-            <h2 id="welcomeTransferTitle">Then try one you <em>don’t know yet.</em></h2>
+            <p class="welcome-section-label">In the interview</p>
+            <h2 id="welcomeTransferTitle">Can you spot <em>the pattern?</em></h2>
+            <div class="welcome-transfer-story">
+              <p>You’ve practiced finding a number in a sorted list. Now the interviewer gives you a grid. What carries over?</p>
+              <p>Solve gives you new problems so you can practice spotting familiar ideas on your own.</p>
+            </div>
           </div>
-          <div class="welcome-transfer-story">
-            <p>Say you needed help on <a href="https://leetcode.com/problems/binary-search/">Binary Search</a> and later solved it on your own. Solve can follow up with a different problem, like <a href="https://leetcode.com/problems/search-a-2d-matrix/">Search a 2D Matrix</a>.</p>
-            <p>The new title gives you a chance to choose an approach without a hint. If the idea doesn’t carry over yet, that attempt tells you what still needs practice.</p>
+          <div class="welcome-transfer-demo">
+            <input class="welcome-transfer-toggle welcome-visually-hidden" id="welcomeTransferRead" type="checkbox" role="switch" autocomplete="off" aria-controls="welcomeTransferViews welcomeTransferHint" />
+            <div class="welcome-transfer-prompt">
+              <p>Looking for <strong>18</strong></p>
+              <label for="welcomeTransferRead">
+                Read as a sorted list
+                <span class="welcome-transfer-track" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="welcome-transfer-views" id="welcomeTransferViews">
+              <div class="welcome-transfer-grid">
+                <table>
+                  <caption class="welcome-visually-hidden">Three rows of numbers</caption>
+                  <tbody>
+                    <tr><td>2</td><td>4</td><td>6</td></tr>
+                    <tr><td>9</td><td>13</td><td class="welcome-transfer-target">18</td></tr>
+                    <tr><td>21</td><td>23</td><td>31</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="welcome-transfer-list">
+                <ol role="list" aria-label="Numbers in sorted order">
+                  <li>2</li><li>4</li><li>6</li><li>9</li><li>13</li><li class="welcome-transfer-target">18</li><li>21</li><li>23</li><li>31</li>
+                </ol>
+              </div>
+            </div>
+            <div class="welcome-transfer-hint" id="welcomeTransferHint">
+              <p class="welcome-transfer-grid">Each row is sorted. Where does the next row start?</p>
+              <p class="welcome-transfer-list">The numbers keep increasing from one row to the next. Read across the rows and you get one sorted list. <a href="https://leetcode.com/problems/binary-search/">Binary Search</a> works for <a href="https://leetcode.com/problems/search-a-2d-matrix/">Search a 2D Matrix</a>, too.</p>
+            </div>
           </div>
         </section>
 
