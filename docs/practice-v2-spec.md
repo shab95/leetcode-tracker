@@ -640,8 +640,8 @@ current evidence across Blind 75 and NeetCode 150:
 - empty means the title has no current real grade, including imported-only, stale, and unseen
   titles.
 
-Problems you have graded or imported that are on no study list share one "Other problems" row,
-measured against the ones in your Library. The row is hidden when there are none.
+An "Other problems" row does the same for every problem in the LeetCode catalog that is on no
+study list, premium ones included, plus your own problems that the catalog does not have.
 
 This is evidence coverage, not a latest-result status. A later rough attempt does not erase
 independent proof that is still inside the window. Imported history never colors the bar. The

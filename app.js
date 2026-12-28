@@ -4343,15 +4343,19 @@ function renderStudyListProgress() {
     label: studyList.label,
     summary: summarize(studyList.problems),
   }));
-  // Same problems as Library's "Other" filter: yours, graded or imported, in none of the lists.
-  const otherProblems = problemsWithLeetcodeLibraryHistory()
-    .filter((problem) => !effectiveMemberships(problem).includes("neetcode250"));
-  if (otherProblems.length) {
-    lists.push({ label: "Other problems", summary: summarize(otherProblems), other: true });
-  }
+  // The rest of LeetCode, plus your own problems that LeetCode's catalog doesn't have.
+  const otherProblems = [
+    ...BUILT_IN_CATALOG.catalog.filter((plan) => !plan.listMemberships.includes("neetcode250")),
+    ...problems.filter((problem) => !BUILT_IN_CATALOG.match?.(problem)),
+  ];
+  lists.push({ label: "Other problems", summary: summarize(otherProblems), other: true });
   const copy = allTime
     ? { measured: "have been graded", qualifier: "", unmeasured: "never graded" }
     : { measured: "have current graded evidence", qualifier: "recent ", unmeasured: "no current grade" };
+
+  const formatCount = (count) => count.toLocaleString("en-US");
+  // Out of thousands, a few problems would be under a pixel wide.
+  const barStyle = (count, width) => `width: ${width}%${count ? "; min-width: 3px" : ""}`;
 
   els.listProgressCards.innerHTML = lists
     .map(({ label, summary, other }) => {
@@ -4369,18 +4373,18 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
-              <p><strong>${summary.measured}</strong> of ${summary.total} ${other ? "in your Library " : ""}${copy.measured}</p>
+              <p><strong>${summary.measured}</strong> of ${formatCount(summary.total)} ${copy.measured}</p>
             </div>
-            <strong class="list-progress-ratio">${summary.measured}/${summary.total}</strong>
+            <strong class="list-progress-ratio">${summary.measured}/${formatCount(summary.total)}</strong>
           </div>
           <div class="list-progress-track" role="img" aria-label="${escapeAttr(ariaLabel)}">
-            <span class="list-progress-independent" style="width: ${independentWidth}%"></span>
-            <span class="list-progress-developing" style="width: ${developingWidth}%"></span>
+            <span class="list-progress-independent" style="${barStyle(summary.independent, independentWidth)}"></span>
+            <span class="list-progress-developing" style="${barStyle(summary.developing, developingWidth)}"></span>
           </div>
           <div class="list-progress-legend">
             <span><i class="legend-swatch independent" aria-hidden="true"></i><strong>${summary.independent}</strong> independent</span>
             <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing</span>
-            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${summary.unmeasured}</strong> ${copy.unmeasured}</span>
+            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${formatCount(summary.unmeasured)}</strong> ${copy.unmeasured}</span>
           </div>
         </article>
       `;

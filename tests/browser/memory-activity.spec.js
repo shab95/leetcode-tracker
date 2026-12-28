@@ -101,7 +101,6 @@ test.describe("study list progress", () => {
 
     await panel.getByRole("button", { name: "30 days", exact: true }).click();
     await expect(first.locator(".list-progress-legend")).toContainText("0 independent");
-    await expect(panel.getByText("Other problems")).toHaveCount(0);
   });
 });
 
@@ -122,13 +121,18 @@ test.describe("study list progress outside the lists", () => {
     const panel = page.locator("#listProgressPanel");
     await expect(panel.locator(".list-progress-item")).toHaveCount(4);
     const other = panel.locator(".list-progress-other");
+    // Every catalog problem on no study list, plus the custom one.
+    const total = await page.evaluate(() => {
+      const listed = new Set(window.NEETCODE_250.map((item) => window.CatalogMemberships.problemSlug?.(item) || item.slug));
+      return (window.LEETCODE_CATALOG.filter((item) => !listed.has(item.slug)).length + 1).toLocaleString("en-US");
+    });
     await expect(other).toContainText("Other problems");
-    await expect(other).toContainText("0 of 3 in your Library have current graded evidence");
+    await expect(other).toContainText(`0 of ${total} have current graded evidence`);
 
     await panel.getByRole("button", { name: "All time", exact: true }).click();
-    await expect(other).toContainText("2 of 3 in your Library have been graded");
+    await expect(other).toContainText(`2 of ${total} have been graded`);
     await expect(other.locator(".list-progress-legend")).toContainText("1 independent");
     await expect(other.locator(".list-progress-legend")).toContainText("1 developing");
-    await expect(other.locator(".list-progress-legend")).toContainText("1 never graded");
+    await expect(other.locator(".list-progress-legend")).toContainText("never graded");
   });
 });
