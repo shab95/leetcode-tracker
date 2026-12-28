@@ -19,6 +19,19 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-28-easier-picks",
+    label: "Picks that ease off when you ask",
+    feature: "recommendationV4",
+    date: "December 28, 2026",
+    updates: [
+      {
+        area: "Practice",
+        title: "“Too hard” now gets you an easier problem",
+        description: "Choose another and select Too hard for an easier problem, or Too time-consuming for something shorter. Rate a finished problem that way and the next new one in its topic will be easier too, when one is available.",
+      },
+    ],
+  },
+  {
     id: "2026-12-28-practice-progress",
     label: "Practice for problems you haven’t seen",
     date: "December 28, 2026",

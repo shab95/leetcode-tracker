@@ -60,6 +60,7 @@
   const V4_LAUNCH_DATE = "2026-12-11";
   const V4_LAUNCH_SPREAD_DAYS = 56;
   const V4_RECYCLE_MIN_AGE_DAYS = 30; // a topic with no new problems left brings back a solved one this old
+  const V4_TOO_HARD_REST_HOURS = 24; // how long a "Too hard" skip keeps the problem away and its topic easier
   const V4_CHECK_BACKLOG_LIMIT = 10; // with this many misses waiting (or check-ins 2+ weeks late), two reviews in a row
   const V4_LATE_CHECK_IN_DAYS = 14;
   const V4_MISS_PRIORITY_DAYS = 60; // a miss goes ahead of check-ins unless one is this many days later
@@ -73,6 +74,7 @@
   const EXACT_TITLE_COOLDOWN_HOURS = 24;
   const TRANSFER_DEBT_WINDOW = 12;
   const TASK_PRECEDENCE = Object.freeze({ repair: 0, assessment: 1, transfer: 2, retention: 3, learn: 4, mixed: 5, mock: 6 });
+  const DIFFICULTY_RANK = Object.freeze({ Easy: 0, Medium: 1, Hard: 2 });
   const NEW_TIME_BOX = Object.freeze({ Easy: 20, Medium: 30, Hard: 45 });
   const REVIEW_TIME_BOX = Object.freeze({ Easy: 10, Medium: 15, Hard: 20 });
   const INDEPENDENT_CHECKPOINT = Object.freeze({ Easy: 10, Medium: 15, Hard: 20 });
@@ -2152,7 +2154,78 @@
     return { repeatRank, mediumStart, profiles, acceptedDates };
   }
 
-  function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure) {
+  // "Too hard" on Choose another, or "Too hard" / "Too time-consuming" on a saved rep, makes the next
+  // new problem in that topic one level easier. It lasts until a new problem there is logged; a skip also wears off after 24 hours.
+  // Returns skill id -> difficulty of the problem that was too much.
+  function v4TopicsToEase(evidence, skips, feedbackPick) {
+    const topics = new Map();
+    const lastFresh = new Map();
+    const add = (skillId, difficulty) => {
+      const current = topics.get(skillId);
+      if (!current || DIFFICULTY_RANK[difficulty] < DIFFICULTY_RANK[current]) topics.set(skillId, difficulty);
+    };
+    for (const attempt of [...evidence.allAttemptsGlobal].sort(compareAttemptsChronologically)) {
+      if (attempt.practiceKind === "first" && !v4IsMemoryCheck(attempt)) {
+        topics.delete(attempt.skillId);
+        lastFresh.set(attempt.skillId, attempt);
+      }
+      const reasons = attempt.pickFeedback?.rating === "bad" ? attempt.pickFeedback.reasons || [] : [];
+      if (!reasons.includes("too-easy") && (reasons.includes("too-hard") || reasons.includes("too-time-consuming"))) {
+        add(attempt.skillId, attempt.difficulty);
+      }
+    }
+    for (const skip of skips) {
+      const pick = feedbackPick(skip.problemId);
+      if (!pick) continue;
+      const fresh = lastFresh.get(pick.skillId);
+      const freshAt = fresh ? attemptOccurrenceTimestamp(fresh) : NaN;
+      const answered = fresh && (Number.isFinite(freshAt) ? freshAt > skip.at : fresh.date > skip.date);
+      if (!answered) add(pick.skillId, normalizeDifficulty(pick.difficulty));
+    }
+    return topics;
+  }
+
+  // "Too hard" skips on Choose another in the last 24 hours that weren't restored.
+  function v4TooHardSkips(state, today, now) {
+    return (Array.isArray(state.practiceTelemetry) ? state.practiceTelemetry : [])
+      .filter((event) => event?.kind === "choose-another" && !event.restoredAt && Array.isArray(event.skipReasons) &&
+        event.skipReasons.includes("too-hard") && !event.skipReasons.includes("too-easy"))
+      .map((event) => ({
+        problemId: String(event.problemId || ""),
+        date: normalizeDate(event.date || event.occurredAt),
+        at: timestampValue(event.occurredAt),
+      }))
+      .filter((skip) => skip.problemId && skip.date && skip.date <= today && !(skip.at > timestampValue(now)))
+      .filter((skip) => Number.isFinite(skip.at) && Number.isFinite(timestampValue(now))
+        ? timestampValue(now) - skip.at < V4_TOO_HARD_REST_HOURS * 3600000
+        : skip.date === today);
+  }
+
+  // The pick right after "Too hard" or "Too time-consuming". Too hard: an Easy in the
+  // same topic, then anything easier there, then an easier problem in any topic. Too time-consuming: a smaller time box and never a
+  // higher difficulty, so a review can follow a new problem. With nothing like that ready, stay at or
+  // below the same difficulty.
+  function v4EasePool(pool, tooHard, tooLong) {
+    const skipped = tooHard || tooLong;
+    if (!skipped) return { pool, reason: "" };
+    const rank = DIFFICULTY_RANK[skipped.difficulty];
+    const first = (...options) => options.find((items) => items.length);
+    const notHarder = pool.filter((item) => DIFFICULTY_RANK[item.difficulty] <= rank);
+    if (tooHard) {
+      const easier = pool.filter((item) => DIFFICULTY_RANK[item.difficulty] < rank);
+      const inTopic = (items) => items.filter((item) => item.skillId === skipped.skillId);
+      const easies = (items) => items.filter((item) => item.difficulty === "Easy");
+      if (easier.length) {
+        return { pool: first(easies(inTopic(easier)), inTopic(easier), easies(easier), easier), reason: "easier-after-too-hard" };
+      }
+      return { pool: first(inTopic(notHarder), notHarder, pool) || pool, reason: "no-easier-available" };
+    }
+    const shorter = notHarder.filter((item) => timeBoxFor(item.difficulty, item.taskType) < timeBoxFor(skipped.difficulty, skipped.taskType));
+    if (shorter.length) return { pool: shorter, reason: "shorter-after-too-long" };
+    return { pool: first(notHarder, pool) || pool, reason: "no-shorter-available" };
+  }
+
+  function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure, easeTopics) {
     if (!freshes.length) return { candidate: null, reason: "" };
     const byTopic = new Map();
     for (const item of freshes) {
@@ -2206,8 +2279,12 @@
     const stage = topics.get(topicId)?.stage ?? (mediumRule ? 1 : 0);
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
     const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
+    const easierThan = { Easy: ["Easy", "Medium", "Hard"], Medium: ["Easy", "Medium", "Hard"], Hard: ["Medium", "Easy", "Hard"] };
+    const easing = tooEasy ? "" : easeTopics?.get(topicId) || "";
     const preferred = tooEasy && tooEasy.skillId === topicId && harderThan[tooEasy.difficulty]
       ? harderThan[tooEasy.difficulty]
+      : easing
+      ? easierThan[easing]
       : pendingMiss
       ? [pendingMiss.difficulty, ...(pendingMiss.route === "time" ? [] : ["Easy", "Medium"]), ...v4PreferredDifficulties(stage)]
           .filter((value, index, list) => value && list.indexOf(value) === index)
@@ -2221,15 +2298,17 @@
     // Skip a match tried on LeetCode in the last week. It would only test short-term memory.
     const justTried = (item) => [1, 4].includes(exposure?.repeatRank.get(item.slug));
     const matches = wanted && wanted.source !== "topic"
-      ? pool.filter((item) => item.transferPattern?.id === wanted.id && !justTried(item) &&
-          (item.difficulty === pendingMiss.difficulty || item.difficulty === "Medium" && pendingMiss.difficulty === "Hard"))
+      ? pool.filter((item) => item.transferPattern?.id === wanted.id && !justTried(item) && (easing
+          ? item.difficulty === preferred[0]
+          : item.difficulty === pendingMiss.difficulty || item.difficulty === "Medium" && pendingMiss.difficulty === "Hard"))
       : [];
     const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");
     const fallback = matches.length ? matches : pool;
     const repeatRank = (item) => exposure?.repeatRank.get(item.slug) || 0;
     // Decide the topic and difficulty before avoiding repeats. Removing recent
     // titles up front can accidentally leave a learner with only Hards.
-    const options = nonBasic.length ? nonBasic : fallback;
+    // A warm-up counts when the learner asked for something easier and nothing else is.
+    const options = nonBasic.length && !(easing && !nonBasic.some((item) => item.difficulty === preferred[0])) ? nonBasic : fallback;
     const target = preferred.find((level) => options.some((item) => item.difficulty === level));
     let peers = exposure ? options.filter((item) => item.difficulty === target) : options.slice();
     if (exposure && peers.length && peers.every((item) => repeatRank(item) > 0)) {
@@ -2251,6 +2330,7 @@
     }
     if (candidate && repeatRank(candidate) >= 2) importReasons.push("import-accepted-repeat");
     else if (candidate && candidate !== ordered[0] && repeatRank(ordered[0]) >= 2) importReasons.push("import-accepted-avoided");
+    if (easing && candidate && DIFFICULTY_RANK[candidate.difficulty] < DIFFICULTY_RANK[easing]) importReasons.push("topic-eased");
     return { candidate, reason, matchedPattern: matches.length > 0, importReasons };
   }
 
@@ -2280,7 +2360,8 @@
       return plan ? toCandidate(plan) : null;
     }
     // Asking for something else, or skipping a check, shouldn't bring up another old problem.
-    if (input.tooEasyProblemId || input.rotateAwayFromProblemId || input.afterConsecutiveRepairSkips) return null;
+    if (input.tooEasyProblemId || input.tooHardProblemId || input.tooLongProblemId ||
+      input.rotateAwayFromProblemId || input.afterConsecutiveRepairSkips) return null;
     if (waiting.some((plan) => excluded.has(candidateSlug(plan)))) return null;
     if (selection.reason === "return-after-break-drill") return null;
 
@@ -2330,7 +2411,7 @@
     return Number(v4IsQuickRedo(b)) - Number(v4IsQuickRedo(a)) || (key(b) - key(a));
   }
 
-  function selectV4Candidate(candidates, evidence, topics, tooEasy, exposure) {
+  function selectV4Candidate(candidates, evidence, topics, tooEasy, exposure, easeTopics) {
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
     const drills = candidates.filter((item) => item.v4Lane === "drill" || item.v4Lane === "stubborn").sort(byRisk);
@@ -2340,7 +2421,7 @@
     const recent = v4LastRepKinds(evidence, 2);
     const checks = [...repairs, ...drills, ...longChecks].sort((a, b) => v4QueueOrder(a, b) || byRisk(a, b));
     // A solved problem brought back for a topic with nothing new left waits while real reviews are due.
-    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy, exposure);
+    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy, exposure, easeTopics);
 
     const lastGlobal = evidence.allAttemptsGlobal[0] || null;
     const dueDrills = [...repairs, ...drills, ...longChecks].filter((item) => item.kind === "drill").sort(byRisk);
@@ -2573,6 +2654,17 @@
       const plan = catalog.find((item) => candidateSlug(item) === slug);
       return plan ? { skillId: skillIdFor(plan.topic), difficulty: plan.difficulty } : null;
     }
+    // "Too hard" and "Too time-consuming" on Choose another change the next pick.
+    function skippedPick(id) {
+      const pick = feedbackPick(id);
+      if (!pick) return null;
+      const reviewed = properAttempts(pick.problem, { throughDate: today, throughTimestamp: now }).length > 0;
+      return { skillId: pick.skillId, difficulty: normalizeDifficulty(pick.difficulty), taskType: reviewed ? "retention" : "learn" };
+    }
+    const tooHard = skippedPick(input.tooHardProblemId);
+    const tooLong = skippedPick(input.tooLongProblemId);
+    const tooHardSkips = v4TooHardSkips(state, today, now);
+    const easeTopics = v4TopicsToEase(evidence, tooHardSkips, feedbackPick);
     const tooEasyPick = feedbackPick(input.tooEasyProblemId);
     const tooEasy = tooEasyPick ? { skillId: tooEasyPick.skillId, difficulty: tooEasyPick.difficulty } : null;
     // Long checks that were already overdue at launch are spread out at no more than ~1.5 a day.
@@ -2613,8 +2705,15 @@
         (item.v4Lane !== "fresh" || item.difficulty !== "Hard"));
       if (alternatives.length) pool = alternatives;
     }
+    // A new problem skipped as too hard doesn't come straight back.
+    const resting = new Set(tooHardSkips
+      .map((skip) => allCandidates.find((item) => String(item.id) === skip.problemId)?.slug || skip.problemId.replace(/^planned-/, "")));
+    const awake = pool.filter((item) => !item.unseen || !resting.has(item.slug));
+    if (awake.length) pool = awake;
+    const eased = v4EasePool(pool, tooHard, tooLong);
+    pool = eased.pool;
     const exposure = pinnedWinner ? null : imported;
-    let selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure);
+    let selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure, easeTopics);
     if (input.memoryChecks === true && imported) {
       // Outside problems follow the same permission and Premium rules as any new pick.
       const allowed = [...core, ...offered].filter((plan) => hasPremium || !plan.premium);
@@ -2697,6 +2796,7 @@
           ...(selection.importReasons || []),
           ...(selection.matchedPattern ? ["matched-technique"] : []),
           ...(skippedSkill && !pinnedWinner ? [winner.skillId === skippedSkill ? "only-topic-available" : "topic-rotated"] : []),
+          ...(eased.reason && !pinnedWinner ? [eased.reason] : []),
           ...(winner.v4Overflow ? ["v4-overflow"] : []),
           ...(selection.reason ? [selection.reason] : []),
         ],

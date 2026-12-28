@@ -593,3 +593,155 @@ test("an outside Hard stays out even after matching Mediums", () => {
   });
   assert.notEqual(result.public?.problemId, "planned-making-a-large-island");
 });
+
+const RANK = { Easy: 0, Medium: 1, Hard: 2 };
+const SCOPE = "neetcode250";
+
+function next(problems, extra = {}) {
+  const { practiceTelemetry = [], today = TODAY, ...input } = extra;
+  return engine.recommendNextRepV4({
+    today, now: `${today}T18:00:00.000Z`,
+    state: { version: 5, trainingProfile: { studyListScope: SCOPE }, problems, practiceTelemetry },
+    catalog: CATALOG, studyListScope: SCOPE, v4LaunchDate: "", ...input,
+  });
+}
+
+function skip(problemId, skipReasons, extra = {}) {
+  return { id: `skip-${problemId}`, kind: "choose-another", date: TODAY, occurredAt: `${TODAY}T17:00:00.000Z`, problemId, skipReasons, restoredAt: "", ...extra };
+}
+
+// One clean solve makes the topic due with Mediums first.
+const STARTED = () => [problem("contains-duplicate", [grade("2026-11-01", "green")])];
+// Only one topic, so a steady one isn't put off to open another.
+const ARRAYS = { catalog: CATALOG.filter((item) => item.topic === "Arrays and Hashing") };
+const slugOf = (result) => result.public.problemId.replace(/^planned-/, "");
+
+test("Too hard on Choose another gives an easier problem in the same topic", () => {
+  const plain = next(STARTED());
+  assert.equal(plain.public.difficulty, "Medium");
+  const id = plain.public.problemId;
+  const easier = next(STARTED(), { skippedProblemIds: [id], tooHardProblemId: id });
+  assert.equal(easier.public.difficulty, "Easy");
+  assert.equal(easier.private.topic.id, plain.private.topic.id);
+  assert.ok(easier.private.reasonCodes.includes("easier-after-too-hard"));
+  // Without the reason, the skip still moves on at the same level.
+  assert.equal(next(STARTED(), { skippedProblemIds: [id] }).public.difficulty, "Medium");
+});
+
+test("Too hard leaves the topic when it has nothing easier, and never goes harder", () => {
+  const tries = CATALOG.filter((item) => item.topic === "Tries" && !item.extended && item.difficulty === "Medium");
+  const id = `planned-${tries[0].slug}`;
+  const other = next(STARTED(), { skippedProblemIds: [id], tooHardProblemId: id });
+  assert.equal(other.public.difficulty, "Easy");
+  const easy = next([]);
+  const after = next([], { skippedProblemIds: [easy.public.problemId], tooHardProblemId: easy.public.problemId });
+  assert.equal(after.public.difficulty, "Easy");
+  assert.notEqual(after.public.problemId, easy.public.problemId);
+  assert.equal(after.private.topic.id, easy.private.topic.id);
+  assert.ok(after.private.reasonCodes.includes("no-easier-available"));
+});
+
+test("Too hard on a Hard looks for an Easy in the topic before a Medium", () => {
+  const id = "planned-trapping-rain-water";
+  const result = next([problem("valid-palindrome", [grade("2026-11-01", "green")])], { skippedProblemIds: [id], tooHardProblemId: id });
+  assert.equal(result.private.topic.id, "two-pointers");
+  assert.equal(result.public.difficulty, "Easy");
+});
+
+test("Too hard with a different topic wanted changes both", () => {
+  const plain = next(STARTED());
+  const id = plain.public.problemId;
+  const result = next(STARTED(), { skippedProblemIds: [id], tooHardProblemId: id, rotateAwayFromProblemId: id });
+  assert.equal(result.public.difficulty, "Easy");
+  assert.notEqual(result.private.topic.id, plain.private.topic.id);
+});
+
+test("Too hard on a redo doesn't bring another redo that is just as hard", () => {
+  const missed = (slug, days) => problem(slug, [grade(daysBefore(days), "red", { blocker: "wrong-approach" })]);
+  const problems = [missed("group-anagrams", 40), missed("3sum", 35), missed("valid-palindrome", 30)];
+  const plain = next(problems);
+  assert.equal(plain.private.v4Lane, "repair");
+  assert.equal(plain.public.difficulty, "Medium");
+  const id = plain.public.problemId;
+  assert.equal(next(problems, { skippedProblemIds: [id] }).public.difficulty, "Medium");
+  assert.equal(next(problems, { skippedProblemIds: [id], tooHardProblemId: id }).public.difficulty, "Easy");
+});
+
+test("Too time-consuming gives a smaller time box: an easier problem or a review", () => {
+  const plain = next(STARTED());
+  const id = plain.public.problemId;
+  const shorter = next(STARTED(), { skippedProblemIds: [id], tooLongProblemId: id });
+  assert.equal(shorter.public.difficulty, "Easy");
+  assert.ok(shorter.private.reasonCodes.includes("shorter-after-too-long"));
+  // A Medium review is shorter than a new Medium, so a waiting one can be offered.
+  const waiting = [
+    problem("group-anagrams", [grade(daysBefore(30), "red", { blocker: "wrong-approach" })]),
+    problem("valid-palindrome", [grade(daysBefore(1), "green")]),
+  ];
+  const skippedNew = "planned-3sum";
+  const review = next(waiting, { skippedProblemIds: [skippedNew], tooLongProblemId: skippedNew });
+  assert.equal(slugOf(review), "group-anagrams");
+  // A review skipped for time isn't followed by a longer new problem while a shorter review waits.
+  const reviews = [...waiting, problem("two-sum", [grade(daysBefore(30), "red", { blocker: "wrong-approach" })])];
+  assert.equal(slugOf(next(reviews, { skippedProblemIds: ["group-anagrams"], tooLongProblemId: "group-anagrams" })), "two-sum");
+});
+
+test("a new problem skipped as too hard rests for 24 hours, unless it was restored", () => {
+  const id = next(STARTED()).public.problemId;
+  const on = (days, event) => next(STARTED(), { today: daysBefore(-days), practiceTelemetry: [event] });
+  const late = { occurredAt: `${TODAY}T19:00:00.000Z` };
+  assert.notEqual(on(0, skip(id, ["too-hard"])).public.problemId, id);
+  assert.notEqual(on(1, skip(id, ["too-hard"], late)).public.problemId, id, "23 hours later");
+  assert.equal(on(1, skip(id, ["too-hard"])).public.problemId, id, "25 hours later");
+  assert.equal(on(0, skip(id, ["too-hard"], { restoredAt: NOW })).public.problemId, id);
+  assert.equal(on(1, skip(id, ["too-time-consuming"])).public.problemId, id);
+  assert.equal(on(1, skip(id, ["too-hard", "too-easy"])).public.problemId, id);
+  // Restoring or resuming the pick itself is never blocked by the rest.
+  assert.equal(next(STARTED(), { practiceTelemetry: [skip(id, ["too-hard"])], pinnedProblemId: id }).public.problemId, id);
+});
+
+test("a too-hard skip keeps the topic easier for 24 hours or until a new problem there is logged", () => {
+  const id = next(STARTED()).public.problemId;
+  const events = [skip(id, ["too-hard"], { occurredAt: `${TODAY}T19:00:00.000Z` })];
+  const tomorrow = { today: daysBefore(-1), practiceTelemetry: events };
+  const eased = next(STARTED(), tomorrow);
+  assert.equal(eased.public.difficulty, "Easy");
+  assert.ok(eased.private.reasonCodes.includes("topic-eased"));
+  assert.equal(next(STARTED(), { ...tomorrow, today: daysBefore(-2) }).public.difficulty, "Medium");
+  const done = [...STARTED(), problem(slugOf(eased), [grade(TODAY, "green", { occurredAt: `${TODAY}T20:00:00.000Z` })])];
+  const after = next(done, { ...ARRAYS, ...tomorrow });
+  assert.equal(after.public.difficulty, "Medium");
+});
+
+test("rating a saved rep too hard or too time-consuming makes the topic's next new problem easier once", () => {
+  const rated = (reasons, rating = "bad") => [
+    problem("contains-duplicate", [grade("2026-10-20", "green")]),
+    problem("group-anagrams", [grade("2026-11-01", "green", { pickFeedback: { rating, reasons } })]),
+  ];
+  assert.equal(next(rated([]), ARRAYS).public.difficulty, "Medium");
+  for (const reason of ["too-hard", "too-time-consuming"]) {
+    const result = next(rated([reason]), ARRAYS);
+    assert.equal(result.public.difficulty, "Easy", reason);
+    const later = [...rated([reason]), problem(slugOf(result), [grade("2026-11-10", "green")])];
+    assert.equal(next(later, ARRAYS).public.difficulty, "Medium", `${reason} applies once`);
+  }
+  assert.equal(next(rated(["too-hard", "too-easy"]), ARRAYS).public.difficulty, "Medium");
+});
+
+test("a too-hard rating also makes the follow-up after a miss easier", () => {
+  const missed = (extra) => [problem("group-anagrams", [grade(daysBefore(3), "red", { blocker: "wrong-approach", ...extra })])];
+  assert.equal(next(missed({})).public.difficulty, "Medium");
+  const eased = next(missed({ pickFeedback: { rating: "bad", reasons: ["too-hard"] } }));
+  assert.equal(eased.public.difficulty, "Easy");
+  assert.ok(eased.private.reasonCodes.includes("sibling-after-miss"));
+});
+
+test("feedback never offers a harder problem than the one skipped, for any new problem in the lists", () => {
+  for (const plan of CATALOG.filter((item) => !item.extended && !item.premium)) {
+    const id = `planned-${plan.slug}`;
+    for (const input of [{ tooHardProblemId: id }, { tooLongProblemId: id }]) {
+      const result = next(STARTED(), { skippedProblemIds: [id], ...input });
+      assert.ok(RANK[result.public.difficulty] <= RANK[plan.difficulty], `${plan.slug} -> ${result.public.title}`);
+    }
+  }
+});

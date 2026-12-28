@@ -219,3 +219,78 @@ test("a familiar deferral hides a due repair until restored", async ({ page }) =
   await page.getByRole("button", { name: "Restore previous pick" }).click();
   await expect(readyTitle(page)).toHaveText(first);
 });
+
+async function skipBecause(page, ...reasons) {
+  await page.locator("#practiceV2ChangeBtn").click();
+  const dialog = page.locator("#practiceV2SkipDialog");
+  for (const reason of reasons) await dialog.getByRole("checkbox", { name: reason, exact: true }).check();
+  return dialog;
+}
+
+async function reachMedium(page) {
+  await currentPick(page);
+  await logRep(page, "green");
+  const title = await goToDay(page, 4);
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
+  return title;
+}
+
+test("Too hard: an easier problem in the same topic, and the skipped one can return a day later", async ({ page }) => {
+  const hard = await reachMedium(page);
+  const dialog = await skipBecause(page, "Too hard");
+  await expect(dialog.getByRole("status")).toHaveText("We’ll look for an easier problem, starting with this topic.");
+  await dialog.getByRole("button", { name: "Skip problem" }).click();
+  await expect(readyTitle(page)).not.toHaveText(hard);
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Easy");
+  const easier = (await readyTitle(page).textContent()).trim();
+  expect(topicOf(easier)).toBe(topicOf(hard));
+  await page.reload();
+  await expect(readyTitle(page)).toHaveText(easier);
+  expect(await goToDay(page, 5)).toBe(hard);
+});
+
+test("Too hard can be undone with Restore previous pick", async ({ page }) => {
+  const hard = await reachMedium(page);
+  await (await skipBecause(page, "Too hard")).getByRole("button", { name: "Skip problem" }).click();
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Easy");
+  await page.getByRole("button", { name: "Restore previous pick" }).click();
+  await expect(readyTitle(page)).toHaveText(hard);
+  await page.reload();
+  await expect(readyTitle(page)).toHaveText(hard);
+});
+
+test("Too time-consuming: something shorter", async ({ page }) => {
+  await reachMedium(page);
+  const dialog = await skipBecause(page, "Too time-consuming");
+  await expect(dialog.getByRole("status")).toContainText("something shorter");
+  await dialog.getByRole("button", { name: "Skip problem" }).click();
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Easy");
+});
+
+test("nothing easier than an Easy: says so and gives a different one", async ({ page }) => {
+  const first = await currentPick(page);
+  await (await skipBecause(page, "Too hard")).getByRole("button", { name: "Skip problem" }).click();
+  await expect(page.getByText("No easier problem is ready right now. Here’s a different one.")).toBeVisible();
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Easy");
+  await expect(readyTitle(page)).not.toHaveText(first);
+});
+
+test("rating a saved rep too hard explains the change and eases the topic's next new problem", async ({ page }) => {
+  const medium = await reachMedium(page);
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator('[data-v2-grade="red"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await chooseFrom(page, "#practiceV2Assistance", "solution");
+  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
+  const hint = page.locator("#practiceV2PickFitHint");
+  await expect(hint).toBeHidden();
+  await page.getByRole("radio", { name: "Bad pick", exact: true }).check();
+  await page.locator('[data-pick-reasons="bad"] input[value="too-hard"]').check();
+  await expect(hint).toHaveText("We’ll look for an easier new problem next time this topic comes up.");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+  const followUp = await goToDay(page, 6);
+  expect(topicOf(followUp)).toBe(topicOf(medium));
+  await expect(page.locator("#practiceV2Difficulty")).toHaveText("Easy");
+});

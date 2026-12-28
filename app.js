@@ -387,6 +387,7 @@ const els = {
   practiceV2BackAttemptBtn: document.querySelector("#practiceV2BackAttemptBtn"),
   practiceV2ReflectionForm: document.querySelector("#practiceV2ReflectionForm"),
   practiceV2PickFeedback: document.querySelector("#practiceV2PickFeedback"),
+  practiceV2PickFitHint: document.querySelector("#practiceV2PickFitHint"),
   practiceV2PickOtherField: document.querySelector("#practiceV2PickOtherField"),
   practiceV2PickOtherInput: document.querySelector("#practiceV2PickOtherInput"),
   practiceV2PickEnergy: document.querySelector("#practiceV2PickEnergy"),
@@ -5409,6 +5410,8 @@ function getPracticeV2Recommendation({
   rotateAwayFromProblemId = "",
   afterConsecutiveRepairSkips = false,
   tooEasyProblemId = "",
+  tooHardProblemId = "",
+  tooLongProblemId = "",
 } = {}) {
   if (!PRACTICE_V2_ENGINE || !practiceV2Runtime) return null;
   if (resetExclusions) {
@@ -5437,6 +5440,8 @@ function getPracticeV2Recommendation({
     rotateAwayFromProblemId,
     afterConsecutiveRepairSkips,
     tooEasyProblemId,
+    tooHardProblemId,
+    tooLongProblemId,
     includeFamiliarDeferred: shouldIncludeFamiliarDeferred,
     pinnedProblemId: pinnedProblemId || practiceV2Runtime.familiarOverrideProblemId || "",
     problemPreference: "smart",
@@ -5973,6 +5978,17 @@ async function dismissActivePracticeV2Goal() {
   render();
 }
 
+// What the skip reasons ask of the next pick. "Too easy" and "Too hard" together cancel out.
+function skipFitInput(skipReasons, problemId) {
+  const tooEasy = skipReasons.includes("too-easy");
+  const tooHard = skipReasons.includes("too-hard");
+  return {
+    tooEasyProblemId: tooEasy && !tooHard ? problemId : "",
+    tooHardProblemId: tooHard && !tooEasy ? problemId : "",
+    tooLongProblemId: skipReasons.includes("too-time-consuming") && !tooEasy ? problemId : "",
+  };
+}
+
 async function markPracticeV2Familiar(today, skipReasons, skipFeedback) {
   const stateBeforeMutation = captureTrackerMutationState();
   const recommendation = cloneState(practiceV2Runtime.recommendation);
@@ -6022,7 +6038,7 @@ async function markPracticeV2Familiar(today, skipReasons, skipFeedback) {
   practiceV2Runtime = result.runtime;
   practiceV2Runtime.recommendation = getPracticeV2Recommendation({
     rotateAwayFromProblemId: skipReasons.includes("repeated-topic") ? problem.id : "",
-    tooEasyProblemId: skipReasons.includes("too-easy") && !skipReasons.includes("too-hard") ? problem.id : "",
+    ...skipFitInput(skipReasons, problem.id),
   });
   practiceV2Runtime.recommendationDate = today;
   practiceV2Runtime.staleRevision = false;
@@ -6099,11 +6115,19 @@ function updatePracticeV2SkipSubmit() {
   const { ok, feedback } = readPracticeV2SkipFeedback(els.practiceV2SkipForm);
   const showOther = feedback.reasons.includes("other");
   if (els.practiceV2SkipFitHint) {
-    els.practiceV2SkipFitHint.hidden = !feedback.reasons.includes("too-easy");
+    const { tooHardProblemId: tooHard, tooLongProblemId: tooLong } = skipFitInput(feedback.reasons, "current");
     const adaptsDifficulty = practiceScopeValue() === "auto" && !feedback.reasons.includes("too-hard") &&
       isV3FamilyAlgorithm(practiceV2Runtime?.recommendation?.algorithmVersion);
     const isV4 = practiceV2Runtime?.recommendation?.algorithmVersion === PRACTICE_V2_ENGINE?.V4_ALGORITHM_VERSION;
-    els.practiceV2SkipFitHint.textContent = !adaptsDifficulty
+    const easesPick = isV4 && Boolean(tooHard || tooLong);
+    els.practiceV2SkipFitHint.hidden = !feedback.reasons.includes("too-easy") && !easesPick;
+    els.practiceV2SkipFitHint.textContent = easesPick
+      ? tooHard
+        ? feedback.reasons.includes("repeated-topic")
+          ? "We’ll look for an easier problem in a different topic."
+          : "We’ll look for an easier problem, starting with this topic."
+        : "We’ll look for something shorter, like an easier problem or a quick review."
+      : !adaptsDifficulty
       ? "We’ll save this feedback with your skip."
       : isV4 && feedback.reasons.includes("repeated-topic")
       ? "We’ll look for a different topic first; the next problem may not be harder."
@@ -6169,7 +6193,7 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
   const nextRecommendation = getPracticeV2Recommendation({
     allowExclusionReset: false,
     rotateAwayFromProblemId: skipReasons.includes("repeated-topic") ? currentId : "",
-    tooEasyProblemId: skipReasons.includes("too-easy") && !skipReasons.includes("too-hard") ? currentId : "",
+    ...skipFitInput(skipReasons, currentId),
     afterConsecutiveRepairSkips: currentRecommendation.private?.taskType === "repair"
       && previousRotation?.type === "choose-another"
       && practiceTelemetry.some((event) => event.id === previousRotation.telemetryEventId
@@ -6263,8 +6287,13 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
   }
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
-  practiceV2Runtime.actionNotice = nextRecommendation.private?.reasonCodes?.includes("only-topic-available")
+  const nextReasons = nextRecommendation.private?.reasonCodes || [];
+  practiceV2Runtime.actionNotice = nextReasons.includes("only-topic-available")
     ? "Only this topic is available right now. Here’s a different problem."
+    : nextReasons.includes("no-easier-available")
+    ? "No easier problem is ready right now. Here’s a different one."
+    : nextReasons.includes("no-shorter-available")
+    ? "Nothing shorter is ready right now. Here’s a different problem."
     : "Different problem selected.";
   persistPracticeV2Runtime();
   render();
@@ -6771,6 +6800,11 @@ function renderPracticeV2Reflection() {
       }
     }
     const showOther = Boolean(feedback?.reasons.includes("other"));
+    if (els.practiceV2PickFitHint) {
+      const { tooHardProblemId, tooLongProblemId } = skipFitInput(feedback?.rating === "bad" ? feedback.reasons || [] : [], "current");
+      els.practiceV2PickFitHint.hidden = !(tooHardProblemId || tooLongProblemId) ||
+        practiceV2Runtime.recommendation?.algorithmVersion !== PRACTICE_V2_ENGINE?.V4_ALGORITHM_VERSION;
+    }
     els.practiceV2PickOtherField.hidden = !showOther;
     els.practiceV2PickOtherInput.disabled = saving || !showOther;
     els.practiceV2PickOtherInput.value = feedback?.otherExplanation || "";

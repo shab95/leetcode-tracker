@@ -13,9 +13,10 @@ for (const flags of [
     const hosted = await startIsolatedHosted(flags);
     t.after(() => hosted.close());
     const env = await (await fetch(`${hosted.origin}/api/env`)).json();
-    assert.equal(env.releaseNotes.id, "2026-12-28-practice-progress");
-    assert.equal(env.pastReleaseNotes[0].id, "2026-12-28-velocity");
     const releases = [env.releaseNotes, ...env.pastReleaseNotes];
+    assert.deepEqual(releases.slice(0, 3).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
+      ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
+    ]);
     const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
     assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
     const memory = releases.find((release) => release.id === "2026-12-27-memory-example");
