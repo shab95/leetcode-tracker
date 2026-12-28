@@ -4332,22 +4332,29 @@ function renderStudyListProgress() {
   });
   const now = new Date();
   const today = toIsoDate(now);
+  const summarize = (catalog) => PRACTICE_V2_ENGINE.summarizeStudyListEvidence({
+    problems,
+    catalog,
+    today,
+    now: now.toISOString(),
+    windowDays: allTime ? LIST_PROGRESS_ALL_TIME_DAYS : PRACTICE_V2_EVIDENCE_WINDOW_DAYS,
+  });
   const lists = Object.values(STUDY_LISTS).map((studyList) => ({
     label: studyList.label,
-    summary: PRACTICE_V2_ENGINE.summarizeStudyListEvidence({
-      problems,
-      catalog: studyList.problems,
-      today,
-      now: now.toISOString(),
-      windowDays: allTime ? LIST_PROGRESS_ALL_TIME_DAYS : PRACTICE_V2_EVIDENCE_WINDOW_DAYS,
-    }),
+    summary: summarize(studyList.problems),
   }));
+  // Same problems as Library's "Other" filter: yours, graded or imported, in none of the lists.
+  const otherProblems = problemsWithLeetcodeLibraryHistory()
+    .filter((problem) => !effectiveMemberships(problem).includes("neetcode250"));
+  if (otherProblems.length) {
+    lists.push({ label: "Other problems", summary: summarize(otherProblems), other: true });
+  }
   const copy = allTime
     ? { measured: "have been graded", qualifier: "", unmeasured: "never graded" }
     : { measured: "have current graded evidence", qualifier: "recent ", unmeasured: "no current grade" };
 
   els.listProgressCards.innerHTML = lists
-    .map(({ label, summary }) => {
+    .map(({ label, summary, other }) => {
       const independentWidth = summary.total ? (summary.independent / summary.total) * 100 : 0;
       const developingWidth = summary.total ? (summary.developing / summary.total) * 100 : 0;
       const ariaLabel = [
@@ -4358,11 +4365,11 @@ function renderStudyListProgress() {
       ].join(" ");
 
       return `
-        <article class="list-progress-item">
+        <article class="list-progress-item${other ? " list-progress-other" : ""}">
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
-              <p><strong>${summary.measured}</strong> of ${summary.total} ${copy.measured}</p>
+              <p><strong>${summary.measured}</strong> of ${summary.total} ${other ? "in your Library " : ""}${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${summary.total}</strong>
           </div>

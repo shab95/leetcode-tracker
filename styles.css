@@ -776,6 +776,18 @@ h3 {
   border-left: 1px solid var(--line);
 }
 
+/* Not a list, so it gets its own row under the study lists. */
+.list-progress-item.list-progress-other {
+  grid-column: 1 / -1;
+  padding-left: 0;
+  border-top: 1px solid var(--line);
+  border-left: 0;
+}
+
+.list-progress-item:has(+ .list-progress-other) {
+  padding-right: 0;
+}
+
 .list-progress-head {
   display: flex;
   align-items: start;

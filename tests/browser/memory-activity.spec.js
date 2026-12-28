@@ -101,5 +101,34 @@ test.describe("study list progress", () => {
 
     await panel.getByRole("button", { name: "30 days", exact: true }).click();
     await expect(first.locator(".list-progress-legend")).toContainText("0 independent");
+    await expect(panel.getByText("Other problems")).toHaveCount(0);
+  });
+});
+
+test.describe("study list progress outside the lists", () => {
+  const outside = (id, title, reviewHistory) => ({
+    id, title, titleSlug: id, topic: "Arrays and Hashing", status: "review", difficulty: "Medium",
+    stage: 1, nextReview: "2026-12-20", reviewHistory,
+  });
+  test.use({ seedState: { ...emptyState, problems: [
+    outside("two-sum", "Two Sum", [{ id: "l", date: "2025-03-04", grade: "green", assistance: "none" }]),
+    outside("max-consecutive-ones", "Max Consecutive Ones", [{ id: "a", date: "2025-03-04", grade: "green", assistance: "none" }]),
+    outside("fizz-buzz", "Fizz Buzz", [{ id: "b", date: "2025-03-05", grade: "red", assistance: "solution" }]),
+    outside("my-own-problem", "My Own Problem", [{ id: "c", date: "2025-03-06", grade: "imported" }]),
+  ] } });
+
+  test("problems on no study list get their own progress row", async ({ page }) => {
+    await page.getByRole("link", { name: "Memory", exact: true }).click();
+    const panel = page.locator("#listProgressPanel");
+    await expect(panel.locator(".list-progress-item")).toHaveCount(4);
+    const other = panel.locator(".list-progress-other");
+    await expect(other).toContainText("Other problems");
+    await expect(other).toContainText("0 of 3 in your Library have current graded evidence");
+
+    await panel.getByRole("button", { name: "All time", exact: true }).click();
+    await expect(other).toContainText("2 of 3 in your Library have been graded");
+    await expect(other.locator(".list-progress-legend")).toContainText("1 independent");
+    await expect(other.locator(".list-progress-legend")).toContainText("1 developing");
+    await expect(other.locator(".list-progress-legend")).toContainText("1 never graded");
   });
 });
