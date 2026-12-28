@@ -14,6 +14,9 @@
   const ICONS = {
     back: "M15 5l-7 7 7 7", play: "M8 5v14l11-7z", pause: "M8 5v14M16 5v14", submit: "M12 16V5m0 0L7 10m5-5l5 5M5 19h14",
     reset: "M4 5v5h5M4.5 10a8 8 0 1 1-.4 4", theme: "M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z",
+    mic: "M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21",
+    voice: "M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11", close: "M6 6l12 12M18 6L6 18",
+    talk: "M4 5h16v11H9l-5 4z",
   };
   const STATEMENT_TAGS = new Set(["P", "DIV", "SPAN", "STRONG", "B", "EM", "I", "U", "CODE", "PRE", "UL", "OL", "LI", "SUP", "SUB",
     "BR", "HR", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "IMG", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "FONT"]);
@@ -110,6 +113,27 @@
     }
     if (result.reason === "no-result") return "LeetCode took too long to answer. Try again.";
     return "Couldn’t reach LeetCode. Try again, or solve this one on LeetCode.";
+  }
+
+  // Plain text for the interviewer. Powers would otherwise read as 104 instead of 10^4.
+  function statementText(content) {
+    const copy = content.cloneNode(true);
+    copy.querySelectorAll("sup").forEach((node) => node.prepend("^"));
+    copy.querySelectorAll("p, li, pre, br").forEach((node) => node.after("\n"));
+    return copy.textContent.replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function summarize(kind, answer, sent) {
+    const lines = [`${kind === "run" ? "Run" : "Submission"}: ${answer.verdict}${kind === "run" && answer.correct === false ? " (wrong answer)" : ""}, ${answer.passed} of ${answer.total} passed`];
+    if (answer.error) lines.push(answer.error);
+    if (kind === "submit" && answer.failedInput) lines.push(`Failed on ${answer.failedInput}`, `Output ${answer.failedOutput}, expected ${answer.failedExpected}`);
+    if (kind === "run") {
+      sent.forEach((values, index) => {
+        const [output, expected] = [answer.answers[index], answer.expectedAnswers[index]];
+        if (output !== expected) lines.push(`Input ${values.join(", ")}: output ${output || "nothing"}, expected ${expected}`);
+      });
+    }
+    return lines.join("\n");
   }
 
   function readDraft(key, attemptId) {
@@ -250,6 +274,7 @@
     let saveTimer = 0;
     let cases = [];
     let names = [];
+    let lastResult = "";
 
     // What the normal Practice page shows while the editor is closed or unavailable.
     const notice = el("p", { className: "solve-notice" });
@@ -266,12 +291,13 @@
     clock.setAttribute("aria-label", "Solving time");
     const pause = button("solve-icon", "", "pause", "Pause timer");
     const restart = button("solve-icon", "", "reset", "Reset timer");
+    const talk = button("solve-icon", "", "talk", "Interviewer");
     const theme = button("solve-icon", "", "theme", "Switch light or dark");
     const finish = button("solve-finish", "Finish", "", "End the attempt and record how it went");
     const bar = el("header", { className: "solve-bar" },
       el("div", {}, leave),
       el("div", { className: "solve-bar-middle" }, run, submit),
-      el("div", { className: "solve-bar-end" }, el("div", { className: "solve-timer" }, clock, pause, restart), theme, finish));
+      el("div", { className: "solve-bar-end" }, el("div", { className: "solve-timer" }, clock, pause, restart), talk, theme, finish));
 
     const status = el("p", { className: "solve-status" });
     status.setAttribute("role", "status");
@@ -302,7 +328,20 @@
     const work = el("div", { className: "solve-work" });
     work.append(codePane, splitter({ name: "code", label: "Resize code and tests", vertical: false, area: work, fallback: 62 }), testPane);
     const panes = el("div", { className: "solve-panes" });
-    panes.append(statement, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
+    const left = el("div", { className: "solve-left" });
+    const interviewer = options.askInterviewer ? root.SolveInterviewer.create({
+      el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer,
+      isActive: () => !app.hidden && Boolean(editor) && timer.isRunning(),
+      context: () => ({ title, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
+      onToggle: showInterviewer,
+    }) : null;
+    left.append(statement);
+    if (interviewer) {
+      draft.interview = interviewer.state;
+      left.append(splitter({ name: "talk", label: "Resize description and interviewer", vertical: false, area: left, fallback: 55 }), interviewer.section);
+    }
+    talk.hidden = !interviewer;
+    panes.append(left, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
     const app = el("div", { className: "solve-app", hidden: true }, bar, panes);
     app.setAttribute("role", "region");
     app.setAttribute("aria-label", `Solving ${title}`);
@@ -311,6 +350,12 @@
     const shell = page.closest(".app-shell");
     const plain = (text) => result.replaceChildren(el("p", { textContent: text }));
     const starter = () => problem.snippets.find((snippet) => snippet.langSlug === LANGUAGE).code;
+
+    function showInterviewer(show) {
+      left.classList.toggle("is-interview", show);
+      talk.setAttribute("aria-pressed", String(show));
+    }
+    showInterviewer(Boolean(interviewer?.isOpen()));
 
     // The editor covers the page only while Practice itself would be showing.
     function sync() {
@@ -391,6 +436,7 @@
         onChange(code) {
           draft.code = code;
           saveSoon();
+          interviewer?.touch();
         },
         onRun: () => void send("run"),
         onSubmit: () => void send("submit"),
@@ -459,7 +505,11 @@
       sending = false;
       if (session.closed) return;
       run.disabled = submit.disabled = false;
-      if (answer.ok) showResult(kind, answer, sent);
+      if (answer.ok) {
+        showResult(kind, answer, sent);
+        lastResult = summarize(kind, answer, sent);
+        interviewer?.ranCode(kind);
+      }
       else result.replaceChildren(el("p", { className: "solve-problem", textContent: explain(answer, kind) }));
     }
 
@@ -501,6 +551,7 @@
       return el("div", { className: "solve-values" }, ...rows.filter(([, value]) => value).flatMap(([name, value]) => [el("span", { textContent: name }), el("pre", { textContent: value })]));
     }
 
+    talk.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
     leave.addEventListener("click", () => setOpen(false));
     reopen.addEventListener("click", () => setOpen(true));
     retry.addEventListener("click", () => void load());
@@ -509,7 +560,7 @@
     theme.addEventListener("click", () => session.options.onToggleTheme());
     finish.addEventListener("click", () => {
       saveDraft();
-      session.options.onFinish(timer.minutes());
+      session.options.onFinish(timer.minutes(), interviewer?.state.hints || 0);
     });
     // Goes through the editor, so undo brings the code back.
     resetCode.addEventListener("click", () => editor?.setCode(starter()));
@@ -558,6 +609,7 @@
       window.removeEventListener("pagehide", saveDraft);
       open = false;
       sync();
+      interviewer?.close();
       editor?.destroy();
       app.remove();
       inline.remove();

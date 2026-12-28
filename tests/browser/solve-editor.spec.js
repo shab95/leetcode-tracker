@@ -3,6 +3,8 @@ const { execFileSync } = require("node:child_process");
 const { mkdtemp, rm } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
+const { startFakeOpenAI } = require("../helpers/fake-openai");
+const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
 
 const root = path.resolve(__dirname, "../..");
@@ -13,15 +15,23 @@ const statement = `<p>Given <code>nums</code>, return <strong>indices</strong>.<
 // The real extension, the real worker and a pretend LeetCode. Requests from the LeetCode tab are recorded.
 const test = plain.extend({
   features: [{ FEATURE_SOLVE_EDITOR: "true" }, { option: true }],
-  solve: async ({ features }, use) => {
+  interviewer: [false, { option: true }],
+  solve: async ({ features, interviewer }, use) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), "solve-editor-"));
-    const qa = await startIsolatedQa(emptyState, { env: features });
+    const openai = interviewer ? await startFakeOpenAI() : null;
+    const qa = interviewer
+      ? await startIsolatedHosted({ appOrigin, extraEnv: { ...features, FEATURE_INTERVIEWER: "true", OPENAI_API_KEY: "synthetic-key", OPENAI_BASE_URL: openai.origin } })
+      : await startIsolatedQa(emptyState, { env: features });
     const extension = path.join(folder, "extension");
     execFileSync(process.execPath, [path.join(root, "tools/package-leetcode-extension.js"), "--qa", appOrigin, "--out", extension], { cwd: root });
     const context = await chromium.launchPersistentContext(path.join(folder, "profile"), {
       channel: "chromium", headless: true, viewport: { width: 1440, height: 1000 }, serviceWorkers: "allow",
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
     });
+    if (interviewer) {
+      const [name, value] = (await qa.createSession({ id: 1 })).cookie.split("=");
+      await context.addCookies([{ name, value, url: appOrigin, secure: true, httpOnly: true }]);
+    }
     const leetcode = { requests: [], signedIn: true, submitStatus: 200, loadStatus: 200, content: statement, dropChecks: 0,
       verdict: (kind) => (kind === "run"
         ? { status_msg: "Accepted", correct_answer: true, total_correct: 2, total_testcases: 2, code_answer: ["[0,1]", "[1,2]", ""], expected_code_answer: ["[0,1]", "[1,2]", ""] }
@@ -52,7 +62,7 @@ const test = plain.extend({
     await context.route("https://assets.leetcode.com/**", (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>' }));
     await context.route(`${appOrigin}/**`, async (route) => {
       const url = new URL(route.request().url());
-      const response = await route.fetch({ url: `${qa.origin}${url.pathname}${url.search}`, headers: { ...route.request().headers(), origin: qa.origin, host: new URL(qa.origin).host } });
+      const response = await route.fetch({ url: `${qa.origin}${url.pathname}${url.search}`, headers: { ...await route.request().allHeaders(), "x-forwarded-proto": "https", ...(interviewer ? {} : { origin: qa.origin, host: new URL(qa.origin).host }) } });
       return route.fulfill({ response });
     });
     const tab = await context.newPage();
@@ -62,10 +72,12 @@ const test = plain.extend({
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => { if (/content security policy/i.test(message.text())) errors.push(message.text()); });
     await page.goto(`${appOrigin}/index.html`);
-    await use({ page, leetcode, context });
+    if (interviewer) await page.getByRole("dialog", { name: "Already practicing on LeetCode?" }).getByRole("button", { name: "Start practicing" }).click();
+    await use({ page, leetcode, context, openai });
     expect(errors).toEqual([]);
     await context.close();
     await qa.close();
+    await openai?.close();
     await rm(folder, { recursive: true, force: true });
   },
 });
@@ -212,6 +224,106 @@ test("explains sign-in and loading problems and can try again", async ({ solve: 
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".solve-status")).toContainText("not signed in to LeetCode");
   await expect(runButton(page)).toBeEnabled();
+});
+
+test.describe("with the interviewer", () => {
+  test.use({ interviewer: true });
+  const panel = (page) => page.getByRole("region", { name: "Interviewer" });
+  const moment = (request) => /What just happened: (.*)/.exec(request.body.input[2].content)[1];
+
+  test("sends nothing before Start, then follows the code, the runs and the conversation", async ({ solve: { page, leetcode, openai } }) => {
+    await begin(page);
+    await expect(panel(page)).toContainText("go to OpenAI");
+    await runButton(page).click();
+    await expect(result(page)).toContainText("Accepted");
+    expect(openai.requests).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await expect(panel(page)).toContainText("tell me how you’d approach it");
+    await page.getByLabel("Your thoughts").fill("I'd use a map");
+    await page.keyboard.press("Enter");
+    await expect(panel(page)).toContainText("What does your loop do?");
+    expect(openai.requests).toHaveLength(1);
+    const [, problem, now] = openai.requests[0].body.input;
+    expect(problem.content).toContain("return indices");
+    expect(now.content).toContain("Candidate: I'd use a map");
+    expect(now.content).toContain("def twoSum");
+
+    openai.reply = () => ({ say: "Look at what you store.", hint: true });
+    leetcode.verdict = () => ({ status_msg: "Accepted", correct_answer: false, total_correct: 1, total_testcases: 2, code_answer: ["[0,1]", "[0,0]"], expected_code_answer: ["[0,1]", "[1,2]"] });
+    await runButton(page).click();
+    await expect(panel(page)).toContainText("Counts as a hint");
+    expect(openai.requests[1].body.input[2].content).toContain("output [0,0], expected [1,2]");
+
+    await page.reload();
+    await expect(panel(page)).toContainText("Look at what you store.");
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    expect(await page.evaluate(() => practiceV2Runtime.reflectionDrafts.nonIndependent.assistance)).toBe("hint");
+  });
+
+  test("speaks up after a pause, never while typing, and can be turned off", async ({ solve: { page, openai } }) => {
+    await page.clock.install({ time: Date.now() });
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.clock.runFor(4_000);
+    await code(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("seen = {}\nfor index, value in enumerate(nums): print(index, value)");
+    await page.clock.runFor(8_000);
+    expect(openai.requests).toHaveLength(0);
+    openai.reply = () => ({ say: "", hint: false });
+    await page.clock.runFor(60_000);
+    await expect.poll(() => openai.requests.length).toBe(1);
+    expect(moment(openai.requests[0])).toContain("paused after writing code");
+    await expect(panel(page).locator(".solve-talk-line")).toHaveCount(1);
+
+    openai.reply = () => ({ say: "What are you thinking about?", hint: false });
+    await page.clock.runFor(150_000);
+    await expect(panel(page)).toContainText("What are you thinking about?");
+    expect(moment(openai.requests[1])).toContain("has not typed or spoken");
+    await page.clock.runFor(400_000);
+    expect(openai.requests).toHaveLength(2);
+
+    await page.getByRole("button", { name: "Turn the interviewer off" }).click();
+    await expect(panel(page)).toBeHidden();
+    await runButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(result(page)).toContainText("Accepted");
+    expect(openai.requests).toHaveLength(2);
+  });
+
+  test("turns speech into messages on this computer only", async ({ solve: { page, openai } }) => {
+    await page.addInitScript(() => {
+      window.SpeechRecognition = class {
+        static available(options) { window.speechOptions = options; return Promise.resolve("available"); }
+        start() { window.heard = this; }
+        stop() { this.onend?.(); }
+        abort() { this.onend?.(); }
+      };
+    });
+    await page.reload();
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Stop talking" })).toBeVisible();
+    await page.waitForFunction(() => window.heard);
+    expect(await page.evaluate(() => [window.heard.processLocally, window.speechOptions.processLocally])).toEqual([true, true]);
+    await page.evaluate(() => {
+      const heard = Object.assign([{ transcript: "I would sort it first" }], { isFinal: true });
+      window.heard.onresult({ resultIndex: 0, results: [heard] });
+    });
+    await expect(page.getByLabel("Your thoughts")).toHaveValue("I would sort it first");
+    await expect(panel(page)).toContainText("What does your loop do?", { timeout: 8_000 });
+    expect(openai.requests[0].body.input[2].content).toContain("Candidate: I would sort it first");
+  });
+
+  test("explains when OpenAI has no credit", async ({ solve: { page, openai } }) => {
+    openai.failure = { status: 429, payload: { error: { code: "insufficient_quota" } } };
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByRole("button", { name: "Hint" }).click();
+    await expect(panel(page)).toContainText("out of credit");
+  });
 });
 
 test.describe("with the feature off", () => {

@@ -53,6 +53,7 @@ const DEFAULT_FEATURES = {
   reviewedOutsidePicks: false,
   memoryChecks: false,
   solveEditor: false,
+  interviewer: false,
   practiceFocus: true,
   listProgress: true,
   recoveryLane: false,
@@ -5744,10 +5745,13 @@ function renderSolveEditor(phase, pick) {
     draftKey: solveEditorStorageKey(),
     page: els.dashboardView,
     container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
+    askInterviewer: isFeatureEnabled("interviewer") ? askInterviewer : null,
     onToggleTheme: () => els.themeShortcut?.click(),
     // A paused or reset timer replaces the time measured from start to finish. It can still be changed in Reflect.
-    onFinish(minutes) {
-      if (minutes !== null) practiceV2Runtime.reflectionDrafts.shared.elapsedMinutes = String(minutes);
+    onFinish(minutes, hints) {
+      const drafts = practiceV2Runtime.reflectionDrafts;
+      if (minutes !== null) drafts.shared.elapsedMinutes = String(minutes);
+      if (hints && !drafts.nonIndependent.assistance) drafts.nonIndependent.assistance = "hint";
       movePracticeV2("finish");
     },
   };
@@ -5757,13 +5761,29 @@ function renderSolveEditor(phase, pick) {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=2" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=3" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
-      load("script", { src: "/solve-editor.js?v=2" }),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=1" })] : []),
+      load("script", { src: "/solve-editor.js?v=3" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.
   solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
+}
+
+async function askInterviewer(turn) {
+  try {
+    const response = await fetch("/api/interviewer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Tracker-Session": hostedSessionBinding },
+      body: JSON.stringify(turn),
+    });
+    const reply = await response.json();
+    if (response.ok) return { ok: true, ...reply };
+    return { ok: false, reason: response.status === 401 || response.status === 409 ? "session" : reply.reason };
+  } catch {
+    return { ok: false, reason: "unreachable" };
+  }
 }
 
 function solveEditorStorageKey() {
