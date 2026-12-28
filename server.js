@@ -27,6 +27,7 @@ const {
   migrateStateToV5,
   projectActivitySessions: getActivitySessions,
 } = require("./state-v5.js");
+const Interviewer = require("./interviewer.js");
 const { isEmailAllowed, parseAllowedEmails, verifiedGoogleEmail } = require("./auth-policy.js");
 const { SqliteSessionStore, SESSION_LIFETIME_MS } = require("./sqlite-session-store.js");
 const { createVerifiedSnapshot } = require("./sqlite-snapshot.js");
@@ -89,6 +90,10 @@ const FEATURES = Object.freeze({
   // Brings back old imported solves that were never graded, at most 1 in 10 reps. Needs the import and v4.
   memoryChecks: IS_HOSTED && readFeatureFlag("FEATURE_LEETCODE_IMPORT") && readFeatureFlag("FEATURE_RECOMMENDATION_V4") &&
     readFeatureFlag("FEATURE_MEMORY_CHECKS"),
+  // Solve inside the app. Runs and submissions go through the QA extension, so this stays off in production.
+  solveEditor: readFeatureFlag("FEATURE_SOLVE_EDITOR"),
+  // The AI interviewer in the editor. It spends money, so it needs sign-in, its own flag and a key.
+  interviewer: IS_HOSTED && readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_INTERVIEWER") && Boolean(process.env.OPENAI_API_KEY),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
@@ -124,10 +129,15 @@ const PUBLIC_FILES = new Set([
   "/recommendation-engine.js",
   "/practice-v2-workflow.js",
   "/practice-ready-layout.js",
+  "/solve-editor.js",
+  "/solve-editor.css",
+  "/solve-codemirror.js",
+  "/solve-interviewer.js",
   "/manifest.webmanifest",
   "/pwa-icon.svg",
   "/service-worker.js",
   "/styles.css",
+  "/themes.js",
   "/solve-landing.css",
   "/solve-landing.js",
   "/data/blind-75.js",
@@ -186,6 +196,9 @@ const MIME_TYPES = {
 };
 const allowedEmails = parseAllowedEmails(process.env.ALLOWED_EMAILS);
 const RATE_LIMIT_WINDOW_MS = 60_000;
+const INTERVIEWER_TURNS_PER_DAY = 200;
+const INTERVIEWER_MONTHLY_LIMIT_USD = Number(process.env.INTERVIEWER_MONTHLY_LIMIT_USD || 10);
+const interviewerTurnsInFlight = new Set();
 const MAX_OAUTH_STARTS_PER_WINDOW = 20;
 const MAX_ACCOUNT_WRITES_PER_WINDOW = 120;
 const oauthStartRateLimits = new Map();
@@ -236,6 +249,7 @@ if (IS_HOSTED) {
   diskMonitorTimer.unref();
 }
 const stateRequestBody = [requireJsonBody, express.json({ limit: MAX_STATE_BYTES, inflate: false })];
+const interviewerRequestBody = [requireJsonBody, express.json({ limit: 256 * 1024, inflate: false })];
 const controlRequestBody = [requireJsonBody, express.json({ limit: 32 * 1024, inflate: false })];
 let httpServer;
 const SHUTDOWN_GRACE_MS = 5_000;
@@ -253,7 +267,8 @@ app.use(helmet({
       scriptSrcAttr: ["'none'"],
       styleSrc: ["'self'"],
       styleSrcAttr: ["'unsafe-inline'"],
-      imgSrc: ["'self'", "data:"],
+      // Problem statements in the editor show LeetCode's own diagrams.
+      imgSrc: ["'self'", "data:", ...(FEATURES.solveEditor ? ["https://assets.leetcode.com"] : [])],
       fontSrc: ["'self'"],
       connectSrc: ["'self'"],
       formAction: ["'self'"],
@@ -651,6 +666,35 @@ app.post("/api/friend-pulse/pacts/:id/remove", requireFeature("friendPulse"), re
 
   const result = removeFriendPact(request.user.id, request.params.id);
   response.status(result.status).json(result.body);
+});
+
+app.post("/api/interviewer", requireFeature("interviewer"), requireAllowedUser, interviewerRequestBody, async (request, response, next) => {
+  const turn = Interviewer.readTurn(request.body);
+  if (!turn) return response.status(400).json({ error: "Invalid interviewer request" });
+  const userId = request.user.id;
+  const stop = (status, reason) => response.status(status).json({ error: "The interviewer is not available", reason });
+  const today = new Date().toISOString().slice(0, 10);
+  const used = db.prepare("SELECT turns FROM interviewer_usage WHERE user_id = ? AND day = ?").get(userId, today)?.turns || 0;
+  if (used >= INTERVIEWER_TURNS_PER_DAY) return stop(429, "turns");
+  const spent = db.prepare("SELECT coalesce(sum(cost_micros), 0) AS total FROM interviewer_usage WHERE day >= ?").get(`${today.slice(0, 7)}-01`).total;
+  if (!(spent < INTERVIEWER_MONTHLY_LIMIT_USD * 1_000_000)) return stop(429, "limit");
+  if (interviewerTurnsInFlight.has(userId)) return stop(429, "busy");
+  interviewerTurnsInFlight.add(userId);
+  const record = (cost) => db.prepare(`
+    INSERT INTO interviewer_usage (user_id, day, turns, cost_micros) VALUES (?, ?, 1, ?)
+    ON CONFLICT(user_id, day) DO UPDATE SET turns = turns + 1, cost_micros = cost_micros + excluded.cost_micros
+  `).run(userId, today, Math.ceil(cost * 1_000_000));
+  try {
+    const reply = await Interviewer.takeTurn(turn, { apiKey: process.env.OPENAI_API_KEY, baseUrl: process.env.OPENAI_BASE_URL || undefined });
+    record(reply.cost);
+    return response.json({ say: reply.say, hint: reply.hint });
+  } catch (error) {
+    if (!error.reason) return next(error);
+    record(error.cost);
+    return stop(502, error.reason);
+  } finally {
+    interviewerTurnsInFlight.delete(userId);
+  }
 });
 
 app.get("/api/notifications/config", requireAllowedUser, (request, response) => {
@@ -1363,6 +1407,16 @@ function initDatabase(filePath) {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (user_id, week_start),
       FOREIGN KEY (user_id) REFERENCES users(id)
+    );
+
+    -- What the interviewer cost, never what was said.
+    CREATE TABLE IF NOT EXISTS interviewer_usage (
+      user_id INTEGER NOT NULL,
+      day TEXT NOT NULL,
+      turns INTEGER NOT NULL,
+      cost_micros INTEGER NOT NULL,
+      PRIMARY KEY (user_id, day),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
   `);

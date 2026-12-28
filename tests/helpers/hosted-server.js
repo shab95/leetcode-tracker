@@ -49,7 +49,7 @@ function startServer(checkout, env) {
 
 async function startIsolatedHosted({ allowedEmails = "invited@example.test", phoneReminders = false, appOrigin = defaultAppOrigin,
   leetcodeImport = true, importQA = false, recommendationV4 = importQA, practiceV2 = true, memoryChecks = false,
-  localTrackerDownload = false, omitLocalPackageAsset = false, publicSignup = false, publicSignupQa = false, mockGoogle = false, recoveryEnabled = false, maxPublicAccounts } = {}) {
+  localTrackerDownload = false, omitLocalPackageAsset = false, publicSignup = false, publicSignupQa = false, mockGoogle = false, recoveryEnabled = false, maxPublicAccounts, extraEnv = {} } = {}) {
   const checkout = await mkdtemp(path.join(os.tmpdir(), "tracker-hosted-test-"));
   const sqlitePath = path.join(checkout, "hosted-test.sqlite");
   let server;
@@ -118,6 +118,7 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       FEATURE_MEMORY_CHECKS: String(memoryChecks),
       FEATURE_PHONE_REMINDERS: String(phoneReminders),
       LOCAL_TRACKER_DOWNLOAD_ENABLED: String(localTrackerDownload),
+      ...extraEnv,
     };
     const started = startServer(checkout, env);
     server = started.server;

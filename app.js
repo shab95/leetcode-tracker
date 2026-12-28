@@ -6,7 +6,7 @@ const PRACTICE_TELEMETRY_KEY = "leetcode-tracker.practice-telemetry.v1";
 const RECOVERY_LANE_KEY = "leetcode-tracker.recovery.v1";
 const COLD_WORKFLOW_SESSION_KEY = "leetcode-tracker.cold-workflow.v1";
 const NOTIFICATION_BANNER_KEY = "leetcode-tracker.notification-banner-seen.v1";
-const THEME_KEY = "leetcode-tracker.theme.v1";
+const Themes = globalThis.SolveThemes;
 const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
@@ -54,6 +54,8 @@ const DEFAULT_FEATURES = {
   recommendationV4: false,
   reviewedOutsidePicks: false,
   memoryChecks: false,
+  solveEditor: false,
+  interviewer: false,
   practiceFocus: true,
   listProgress: true,
   recoveryLane: false,
@@ -555,6 +557,8 @@ const els = {
   timeComplexityInput: document.querySelector("#timeComplexityInput"),
   testNotificationBtn: document.querySelector("#testNotificationBtn"),
   themeStatus: document.querySelector("#themeStatus"),
+  paletteGroups: document.querySelector("#paletteGroups"),
+  customColorNote: document.querySelector("#customColorNote"),
   disableNotificationsBtn: document.querySelector("#disableNotificationsBtn"),
   undoGradeBtn: document.querySelector("#undoGradeBtn"),
   urlInput: document.querySelector("#urlInput"),
@@ -570,6 +574,7 @@ const dialogTabPanels = document.querySelectorAll("[data-dialog-panel]");
 const tableSortButtons = document.querySelectorAll("[data-table-sort]");
 const tableSortHeaders = document.querySelectorAll("[data-sort-column]");
 const themeModeInputs = document.querySelectorAll("input[name='themeMode']");
+const customColorInputs = document.querySelectorAll("[data-custom-color]");
 
 let problems = [];
 let importMeta = null;
@@ -668,7 +673,8 @@ let currentPushSubscription = null;
 let notificationMutationInFlight = false;
 const themeMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
 
-applyThemePreference(PERSONAL_SHELL ? "system" : loadThemePreference());
+renderPalettes();
+showTheme(loadTheme());
 
 els.openBackfillBtn?.addEventListener("click", () => openBackfillDialog());
 els.backfillForm?.addEventListener("submit", saveBackfillAttempt);
@@ -1151,7 +1157,7 @@ els.memoryActivityBars.addEventListener("keydown", (event) => {
   });
 });
 els.themeShortcut?.addEventListener("click", () => {
-  setThemePreference(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  saveTheme({ ...loadTheme(), mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
 });
 window.addEventListener("pagehide", () => { isPageUnloading = true; });
 window.addEventListener("beforeunload", () => { isPageUnloading = true; });
@@ -1215,8 +1221,13 @@ els.testNotificationBtn?.addEventListener("click", sendTestNotification);
 els.notificationTimeInput?.addEventListener("change", saveNotificationSettings);
 themeModeInputs.forEach((input) => {
   input.addEventListener("change", () => {
-    if (input.checked) setThemePreference(input.value);
+    if (input.checked) saveTheme({ ...loadTheme(), mode: input.value });
   });
+});
+customColorInputs.forEach((input) => {
+  // Preview while the picker is open; save when it closes.
+  input.addEventListener("input", () => Themes.apply(customThemeFromPickers()));
+  input.addEventListener("change", () => saveTheme(customThemeFromPickers()));
 });
 els.leetcodePremiumToggle?.addEventListener("change", () => {
   setLeetcodePremium(Boolean(els.leetcodePremiumToggle.checked));
@@ -1225,7 +1236,8 @@ els.leaderboardTabToggle?.addEventListener("change", () => {
   setLeaderboardTabPreference(Boolean(els.leaderboardTabToggle.checked));
 });
 const handleSystemThemeChange = () => {
-  if (loadThemePreference() === "system") applyThemePreference("system");
+  const theme = loadTheme();
+  if (theme.mode === "system") showTheme(theme);
 };
 if (themeMedia?.addEventListener) {
   themeMedia.addEventListener("change", handleSystemThemeChange);
@@ -1243,58 +1255,116 @@ function isPersonalTracker() {
   return appEnv.env === "personal";
 }
 
-function themeStorageKey() {
-  return isPersonalTracker() ? `${THEME_KEY}.personal.${appEnv.personalProfile}` : THEME_KEY;
+function themeStorageSuffix() {
+  return isPersonalTracker() ? `.personal.${appEnv.personalProfile}` : "";
 }
 
-function loadThemePreference() {
-  if (PERSONAL_SHELL && !isPersonalTracker()) return "system";
-  try {
-    const value = localStorage.getItem(themeStorageKey());
-    return ["system", "light", "dark"].includes(value) ? value : "system";
-  } catch {
-    return "system";
-  }
+function loadTheme() {
+  if (PERSONAL_SHELL && !isPersonalTracker()) return Themes.normalize(null);
+  return Themes.load(themeStorageSuffix());
 }
 
-function setThemePreference(mode) {
+function saveTheme(theme) {
   if (PERSONAL_SHELL && (!authoritativeStateLoaded || sessionChanged)) return;
-  const nextMode = ["system", "light", "dark"].includes(mode) ? mode : "system";
-  try {
-    localStorage.setItem(themeStorageKey(), nextMode);
-  } catch {
-    // Theme is a browser preference only; if storage is unavailable, still apply it for this page.
-  }
-  applyThemePreference(nextMode);
+  Themes.save(theme, themeStorageSuffix());
+  showTheme(theme);
 }
 
-function applyThemePreference(mode) {
-  const preference = ["system", "light", "dark"].includes(mode) ? mode : "system";
-  const resolvedTheme = preference === "system" ? (themeMedia?.matches ? "dark" : "light") : preference;
-  document.documentElement.dataset.themePreference = preference;
-  document.documentElement.dataset.theme = resolvedTheme;
-  document.documentElement.style.colorScheme = resolvedTheme;
+// Choosing a theme shows it right away, so picking a dark one while the app is light also switches to dark.
+function choosePalette(kind, palette) {
+  const theme = loadTheme();
+  saveTheme({ ...theme, [kind]: palette, mode: kind === Themes.kindShown(theme) ? theme.mode : kind });
+}
+
+function customThemeFromPickers() {
+  const colors = Object.fromEntries([...customColorInputs].map((input) => [input.dataset.customColor, input.value]));
+  const kind = Themes.kindOf(colors.bg);
+  const theme = loadTheme();
+  const mode = kind === Themes.kindShown(theme) ? theme.mode : kind;
+  return { ...theme, mode, [kind]: "custom", custom: { ...theme.custom, [kind]: colors } };
+}
+
+function renderPalettes() {
+  els.paletteGroups?.replaceChildren(...["light", "dark"].map((kind) => {
+    const group = document.createElement("div");
+    group.className = "palette-group";
+    group.setAttribute("role", "radiogroup");
+    const heading = document.createElement("h4");
+    heading.id = `${kind}PaletteHeading`;
+    heading.textContent = kind === "light" ? "Light theme" : "Dark theme";
+    group.setAttribute("aria-labelledby", heading.id);
+    group.append(heading, ...[...Themes.PALETTES[kind], ["custom", "Your colors"]].map(([id, name]) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = `${kind}Palette`;
+      input.value = id;
+      input.addEventListener("change", () => choosePalette(kind, id));
+      const preview = document.createElement("i");
+      preview.dataset.swatch = id;
+      preview.setAttribute("aria-hidden", "true");
+      preview.append(document.createElement("b"));
+      const text = document.createElement("span");
+      text.textContent = name;
+      label.append(input, preview, text);
+      return label;
+    }));
+    return group;
+  }));
+}
+
+function showTheme(theme) {
+  const kind = Themes.apply(theme);
   if (els.themeShortcut) {
-    const label = `Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`;
+    const label = `Switch to ${kind === "dark" ? "light" : "dark"} mode`;
     els.themeShortcut.setAttribute("aria-label", label);
     els.themeShortcut.title = label;
   }
-
-  const metaTheme = document.querySelector("meta[name='theme-color']");
-  if (metaTheme) metaTheme.setAttribute("content", resolvedTheme === "dark" ? "#0c1110" : "#f7f8f6");
+  const page = getComputedStyle(document.documentElement);
+  document.querySelector("meta[name='theme-color']")?.setAttribute("content", page.getPropertyValue("--bg").trim());
 
   themeModeInputs.forEach((input) => {
-    input.checked = input.value === preference;
+    input.checked = input.value === theme.mode;
   });
+  for (const slot of ["light", "dark"]) {
+    els.paletteGroups?.querySelectorAll(`input[name="${slot}Palette"]`).forEach((input) => {
+      input.checked = input.value === theme[slot];
+      if (input.value !== "custom") return;
+      const label = input.closest("label");
+      label.hidden = !theme.custom[slot];
+      if (!theme.custom[slot]) return;
+      const colors = Themes.customColors(theme.custom[slot]);
+      const preview = label.querySelector("i").style;
+      preview.setProperty("--bg", colors.bg);
+      preview.setProperty("--card", colors.bg);
+      preview.setProperty("--ink", colors.ink);
+      preview.setProperty("--accent", colors.accent);
+    });
+  }
+  showCustomColors(theme, kind, page);
 
   if (els.themeStatus) {
-    const labels = {
-      system: `Following your system setting (${resolvedTheme}).`,
+    els.themeStatus.textContent = {
+      system: `Following your system setting (${kind}).`,
       light: "Light mode selected.",
       dark: "Dark mode selected.",
-    };
-    els.themeStatus.textContent = labels[preference];
+    }[theme.mode];
   }
+}
+
+// The pickers start from the theme on screen.
+function showCustomColors(theme, kind, page) {
+  const custom = theme[kind] === "custom" ? theme.custom[kind] : null;
+  customColorInputs.forEach((input) => {
+    const name = input.dataset.customColor;
+    input.value = custom?.[name] || page.getPropertyValue(`--${name}`).trim() || Themes.CUSTOM_START[kind][name];
+  });
+  if (!els.customColorNote) return;
+  const shown = custom && Themes.customColors(custom);
+  const changed = shown ? [["ink", "text"], ["accent", "accent"]].filter(([name]) => shown[name] !== custom[name].toLowerCase()).map(([, word]) => word) : [];
+  els.customColorNote.textContent = changed.length
+    ? `Your ${changed.join(" and ")} color is shown a little ${kind === "dark" ? "lighter" : "darker"} so it stays readable.`
+    : "";
 }
 
 function loadLeaderboardTabPreference() {
@@ -1347,7 +1417,7 @@ async function initApp() {
       : "Could not load tracker configuration. Check your connection and try again.");
     return;
   }
-  if (isPersonalTracker()) applyThemePreference(loadThemePreference());
+  if (isPersonalTracker()) showTheme(loadTheme());
   let sessionInfo;
   try {
     sessionInfo = await loadSessionInfo();
@@ -5745,6 +5815,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
   renderPracticeV2Reflection();
   renderPracticeV2Completion();
   clearPracticeV2Spoilers(phase);
+  renderSolveEditor(phase, publicPick);
   if (isFeatureEnabled("practiceFocus")) {
     window.PracticeReadyLayout?.render({
       phase,
@@ -5764,6 +5835,68 @@ function renderPracticeV2({ focusStep = false } = {}) {
   }
   maybeShowReleaseNotes();
   maybeShowImportTour();
+}
+
+let solveEditorAssets = null;
+let solveEditorView = null;
+
+// The editor is large, so it loads only where the feature is on and an attempt has started.
+function renderSolveEditor(phase, pick) {
+  if (!isFeatureEnabled("solveEditor")) return;
+  solveEditorView = {
+    phase,
+    attemptId: practiceV2Runtime.attemptId || "",
+    slug: /^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)(?:\/|$)/.exec(safeUrl(pick?.url) || "")?.[1] || "",
+    title: pick?.title || "",
+    difficulty: pick?.difficulty || "",
+    url: safeUrl(pick?.url) || "",
+    startedAt: practiceV2Runtime.startedAt || "",
+    draftKey: solveEditorStorageKey(),
+    page: els.dashboardView,
+    container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
+    askInterviewer: isFeatureEnabled("interviewer") ? askInterviewer : null,
+    onToggleTheme: () => els.themeShortcut?.click(),
+    // A paused or reset timer replaces the time measured from start to finish. It can still be changed in Reflect.
+    onFinish(minutes, hints) {
+      const drafts = practiceV2Runtime.reflectionDrafts;
+      if (minutes !== null) drafts.shared.elapsedMinutes = String(minutes);
+      if (hints && !drafts.nonIndependent.assistance) drafts.nonIndependent.assistance = "hint";
+      movePracticeV2("finish");
+    },
+  };
+  if (!solveEditorAssets) {
+    if (phase !== "attempting") return;
+    const load = (tag, props) => new Promise((resolve, reject) => {
+      document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
+    });
+    solveEditorAssets = Promise.all([
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=4" }),
+      load("script", { src: "/solve-codemirror.js?v=2" }),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=1" })] : []),
+      load("script", { src: "/solve-editor.js?v=3" }),
+    ]);
+  }
+  // Without the editor, the step still offers the link to LeetCode.
+  solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
+}
+
+async function askInterviewer(turn) {
+  try {
+    const response = await fetch("/api/interviewer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Tracker-Session": hostedSessionBinding },
+      body: JSON.stringify(turn),
+    });
+    const reply = await response.json();
+    if (response.ok) return { ok: true, ...reply };
+    return { ok: false, reason: response.status === 401 || response.status === 409 ? "session" : reply.reason };
+  } catch {
+    return { ok: false, reason: "unreachable" };
+  }
+}
+
+function solveEditorStorageKey() {
+  return `${practiceV2StorageKey()}.code`;
 }
 
 function practiceScopeValue() {
@@ -11501,6 +11634,7 @@ function leaveDeletedAccount({ notifyTabs = false } = {}) {
   try {
     sessionStorage.removeItem(coldWorkflowStorageKey());
     sessionStorage.removeItem(practiceV2StorageKey());
+    sessionStorage.removeItem(solveEditorStorageKey());
     sessionStorage.removeItem(LEETCODE_IMPORT_SIGN_IN_KEY);
     sessionStorage.setItem(ACCOUNT_DELETED_NOTICE_KEY, "true");
     const oldDraft = JSON.parse(sessionStorage.getItem(COLD_WORKFLOW_SESSION_KEY) || "null");

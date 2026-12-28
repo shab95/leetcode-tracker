@@ -8,25 +8,8 @@
     <meta name="description" content="Prepare for coding interviews with one problem at a time. Practice from memory, revisit what matters, and let each attempt shape your next pick." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script>
-      (() => {
-        try {
-          const key = "leetcode-tracker.theme.v1";
-          const saved = document.documentElement.hasAttribute("data-tracker-personal-shell")
-            ? null
-            : localStorage.getItem(key);
-          const preference = ["system", "light", "dark"].includes(saved) ? saved : "system";
-          const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-          const resolved = preference === "system" && prefersDark ? "dark" : preference === "dark" ? "dark" : "light";
-          document.documentElement.dataset.themePreference = preference;
-          document.documentElement.dataset.theme = resolved;
-          document.documentElement.style.colorScheme = resolved;
-        } catch {
-          document.documentElement.dataset.theme = "light";
-        }
-      })();
-    </script>
-    <link rel="stylesheet" href="/styles.css?v=solve" />
+    <link rel="stylesheet" href="/styles.css?v=themes2" />
+    <script src="/themes.js?v=2"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=2" />
     <script src="/solve-landing.js?v=2" defer></script>
   </head>
@@ -1362,6 +1345,36 @@
               </details>
             </article>
 
+            <article class="data-card theme-card">
+              <span class="data-card-label">Appearance</span>
+              <h3>Theme</h3>
+              <div class="theme-options" role="radiogroup" aria-label="Theme preference">
+                <label>
+                  <input type="radio" name="themeMode" value="system" checked />
+                  <span>System</span>
+                </label>
+                <label>
+                  <input type="radio" name="themeMode" value="light" />
+                  <span>Light</span>
+                </label>
+                <label>
+                  <input type="radio" name="themeMode" value="dark" />
+                  <span>Dark</span>
+                </label>
+              </div>
+              <div class="palette-groups" id="paletteGroups"></div>
+              <details class="custom-colors" id="customColors">
+                <summary>Pick your own colors</summary>
+                <div class="custom-color-fields">
+                  <label><input type="color" data-custom-color="bg" /><span>Background</span></label>
+                  <label><input type="color" data-custom-color="ink" /><span>Text</span></label>
+                  <label><input type="color" data-custom-color="accent" /><span>Accent</span></label>
+                </div>
+                <small class="theme-status" id="customColorNote" role="status"></small>
+              </details>
+              <small class="theme-status" id="themeStatus" role="status">Following your system setting.</small>
+            </article>
+
             <article class="data-card" data-hide-in-personal>
               <span class="data-card-label">Storage</span>
               <h3 id="dataStorageTitle">Local server file</h3>
@@ -1380,27 +1393,6 @@
                 </div>
               </dl>
               <p class="import-meta" id="importMeta" hidden></p>
-            </article>
-
-            <article class="data-card theme-card">
-              <span class="data-card-label">Appearance</span>
-              <h3>Theme</h3>
-              <p class="data-card-copy">Choose a steady look, or let the tracker follow your device.</p>
-              <div class="theme-options" role="radiogroup" aria-label="Theme preference">
-                <label>
-                  <input type="radio" name="themeMode" value="system" checked />
-                  <span>System</span>
-                </label>
-                <label>
-                  <input type="radio" name="themeMode" value="light" />
-                  <span>Light</span>
-                </label>
-                <label>
-                  <input type="radio" name="themeMode" value="dark" />
-                  <span>Dark</span>
-                </label>
-              </div>
-              <small class="theme-status" id="themeStatus">Following your system setting.</small>
             </article>
 
             <article class="data-card" data-hide-in-personal>

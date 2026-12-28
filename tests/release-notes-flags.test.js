@@ -15,7 +15,7 @@ for (const flags of [
     const env = await (await fetch(`${hosted.origin}/api/env`)).json();
     const releases = [env.releaseNotes, ...env.pastReleaseNotes];
     assert.deepEqual(releases.slice(0, 4).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
-      "2026-12-28-shorter-reflect", ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
+      "2026-12-28-themes", ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
     ]);
     const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
     assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
@@ -43,7 +43,7 @@ test("legacy local release notes skip the hosted welcome example", async (t) => 
   const local = await startIsolatedQa();
   t.after(() => local.close());
   const env = await (await fetch(`${local.origin}/api/env`)).json();
-  assert.equal(env.releaseNotes.id, "2026-12-28-shorter-reflect");
+  assert.equal(env.releaseNotes.id, "2026-12-28-themes");
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-27-memory-example"));
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-28-practice-progress"));
 });

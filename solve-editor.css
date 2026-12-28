@@ -1,0 +1,119 @@
+/* The full-screen solve page. Colors are the app's theme variables, so themes apply here too, syntax colors (--code-*) included. */
+html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
+
+.solve-inline { display: grid; gap: 12px; justify-items: start; margin: 16px 0; }
+.solve-notice { margin: 0; color: var(--muted); }
+
+.solve-app { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: 48px minmax(0, 1fr); background: var(--bg); color: var(--ink); font-size: 14px; }
+.solve-app [hidden],
+.solve-app[hidden] { display: none; }
+.solve-app button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-weight: 550; box-shadow: none; cursor: pointer; }
+.solve-app button:hover:not(:disabled) { background: var(--tint-accent); }
+.solve-app button:disabled { opacity: 0.5; cursor: default; }
+.solve-app :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.solve-app svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.solve-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 10px; }
+.solve-bar-middle,
+.solve-bar-end,
+.solve-timer { display: flex; align-items: center; gap: 6px; }
+.solve-bar-end { justify-content: flex-end; }
+.solve-app .solve-run,
+.solve-app .solve-finish { background: var(--panel-strong); box-shadow: inset 0 0 0 1px var(--line); }
+.solve-app .solve-submit,
+.solve-app .solve-finish.is-next { background: var(--accent); color: var(--accent-ink, var(--panel-strong)); }
+.solve-app :is(.solve-submit, .solve-finish.is-next):hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.solve-app button[aria-pressed="true"] { background: var(--tint-accent); color: var(--accent); }
+.solve-app .solve-icon { width: 32px; padding: 0; color: var(--muted); }
+.solve-timer { gap: 0; }
+.solve-clock { min-width: 48px; font-variant-numeric: tabular-nums; text-align: right; margin-right: 4px; }
+.solve-clock.is-paused { color: var(--muted); }
+
+.solve-panes { display: grid; grid-template-columns: minmax(0, calc(var(--solve-statement) - 4px)) 8px minmax(0, 1fr); min-height: 0; padding: 0 8px 8px; }
+.solve-work { display: grid; grid-template-rows: minmax(0, calc(var(--solve-code) - 4px)) 8px minmax(0, 1fr); min-width: 0; min-height: 0; }
+.solve-left { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.solve-left.is-interview { grid-template-rows: minmax(0, calc(var(--solve-talk) - 4px)) 8px minmax(0, 1fr); }
+.solve-left:not(.is-interview) > :not(.solve-statement) { display: none; }
+.solve-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-strong); }
+.solve-pane-head { display: flex; flex: none; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.solve-language { margin: 0 auto 0 12px; color: var(--muted); font-weight: 400; }
+.solve-pane-head .solve-icon { margin-right: -8px; }
+.solve-scroll { flex: 1; min-height: 0; padding: 16px 20px 24px; overflow: auto; }
+.solve-code { flex: 1; min-height: 0; overflow: hidden; font-size: 14px; }
+
+.solve-splitter { position: relative; border-radius: 4px; touch-action: none; }
+.solve-splitter.is-vertical { cursor: col-resize; }
+.solve-splitter.is-horizontal { cursor: row-resize; }
+.solve-splitter::after { position: absolute; inset: 0; margin: auto; border-radius: 2px; background: var(--line); content: ""; }
+.solve-splitter.is-vertical::after { width: 2px; height: 24px; }
+.solve-splitter.is-horizontal::after { width: 24px; height: 2px; }
+.solve-splitter:hover::after,
+.solve-splitter:active::after { background: var(--accent); }
+
+.solve-statement h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+.solve-facts { display: flex; align-items: center; gap: 12px; margin: 12px 0 20px; }
+.solve-facts a { color: var(--muted); font-size: 13px; }
+.solve-difficulty { padding: 3px 10px; border-radius: 999px; background: var(--surface-subtle); font-size: 12px; font-weight: 600; }
+.solve-difficulty:empty { display: none; }
+.solve-difficulty[data-difficulty="Easy"] { color: var(--easy); }
+.solve-difficulty[data-difficulty="Medium"] { color: var(--medium); }
+.solve-difficulty[data-difficulty="Hard"] { color: var(--danger); }
+.solve-status { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: var(--surface-subtle); }
+.solve-content { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.solve-content p { margin: 0 0 14px; }
+.solve-content :is(ul, ol) { margin: 0 0 14px; padding-left: 22px; }
+.solve-content li { margin-bottom: 6px; }
+.solve-content img { max-width: 100%; height: auto; border-radius: 6px; background: #fff; }
+.solve-content code { padding: 1px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-subtle); }
+.solve-app :is(code, pre, textarea) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.solve-content pre { margin: 0 0 18px; padding: 2px 0 2px 14px; border-left: 2px solid var(--line); line-height: 1.7; white-space: pre-wrap; }
+.solve-content pre code { padding: 0; border: 0; background: none; }
+
+.solve-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.solve-app .solve-tabs button { min-height: 30px; color: var(--muted); font-weight: 500; }
+.solve-app .solve-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.solve-app .solve-tabs.solve-pane-head { padding: 0 6px; }
+.solve-app .solve-tabs:not(.solve-pane-head) button[aria-selected="true"] { background: var(--surface-subtle); }
+.solve-app .solve-tabs button:is(.is-good, .is-bad)::before { width: 6px; height: 6px; border-radius: 50%; background: var(--easy); content: ""; }
+.solve-app .solve-tabs button.is-bad::before { background: var(--danger); }
+.solve-case-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 14px; }
+.solve-app .solve-add { min-width: 30px; min-height: 30px; padding: 0; color: var(--muted); }
+.solve-app .solve-case-bar .solve-quiet { min-height: 30px; margin-left: auto; color: var(--muted); font-weight: 500; }
+.solve-case,
+.solve-values { display: grid; gap: 6px; }
+.solve-case label { display: grid; gap: 6px; margin: 0 0 8px; }
+.solve-case label span,
+.solve-values > span { color: var(--muted); font-size: 12px; font-weight: 500; }
+.solve-case textarea { width: 100%; min-height: 40px; padding: 10px 12px; border: 1px solid transparent; border-radius: 8px; background: var(--surface-subtle); color: var(--ink); line-height: 1.4; resize: vertical; }
+.solve-values { margin-top: 12px; }
+.solve-values pre,
+.solve-error { margin: 0 0 8px; padding: 10px 12px; overflow: auto; border-radius: 8px; background: var(--surface-subtle); white-space: pre-wrap; overflow-wrap: anywhere; }
+.solve-error { background: var(--tint-danger); color: var(--danger); }
+.solve-problem { margin: 0; color: var(--danger); }
+.solve-scroll:not(:has(h1)) > p { margin-top: 0; }
+.solve-verdict { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; color: var(--muted); }
+.solve-verdict strong { font-size: 19px; }
+.solve-verdict.is-good strong { color: var(--easy); }
+.solve-verdict.is-bad strong { color: var(--danger); }
+.solve-stats { display: flex; gap: 10px; margin: 0 0 14px; }
+.solve-stats div { min-width: 130px; padding: 10px 14px; border-radius: 8px; background: var(--surface-subtle); }
+.solve-stats dt { color: var(--muted); font-size: 12px; }
+.solve-stats dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
+
+.solve-talk .solve-pane-head > span { margin-right: auto; }
+.solve-talk .solve-pane-head .solve-icon { margin-right: 0; }
+.solve-talk-intro p { margin: 0 0 12px; line-height: 1.5; }
+.solve-talk-note,
+.solve-talk-thinking { color: var(--muted); font-size: 13px; }
+.solve-talk-log { display: grid; align-content: start; gap: 14px; }
+.solve-talk-log p { margin: 0; }
+.solve-talk-line > span { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.solve-talk-line.is-interviewer > span { color: var(--accent); }
+.solve-talk-line p { line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.solve-talk-line small { color: var(--medium); font-size: 12px; }
+.solve-talk > .solve-problem { padding: 0 20px 8px; font-size: 13px; }
+.solve-talk-compose { flex: none; margin: 0 10px 10px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.solve-talk-compose:focus-within { border-color: var(--accent); }
+.solve-app .solve-talk-compose textarea { display: block; width: 100%; padding: 4px 6px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; resize: none; }
+.solve-talk-compose div { display: flex; align-items: center; gap: 4px; }
+.solve-talk-compose .solve-quiet { margin-left: auto; color: var(--muted); }
