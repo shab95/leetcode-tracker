@@ -19,6 +19,17 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-28-clearer-practice",
+    label: "A clearer path through practice",
+    date: "December 28, 2026",
+    updates: [
+      { area: "Practice", title: "Move through a rep more easily", description: "Choose why to skip a problem and complete your reflection more comfortably, including on a phone." },
+      { area: "Library", title: "Find the context behind your progress", description: "See clearer study list progress and read notes and past attempts in problem history." },
+      withHostedFeatures(withPersonalNote({ area: "Library", title: "Find LeetCode import", description: "Find the import option in an empty Library when you’re ready to bring in your history." }, false), ["leetcodeImport"]),
+      hostedOnlyNote({ area: "Welcome", title: "Explore the new Solve welcome", description: "See how a suggested problem and your practice history work together before you begin." }),
+    ],
+  },
+  {
     id: "2026-12-28-easier-picks",
     label: "Picks that ease off when you ask",
     feature: "recommendationV4",

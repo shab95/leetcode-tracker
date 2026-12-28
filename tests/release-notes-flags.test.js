@@ -14,9 +14,15 @@ for (const flags of [
     t.after(() => hosted.close());
     const env = await (await fetch(`${hosted.origin}/api/env`)).json();
     const releases = [env.releaseNotes, ...env.pastReleaseNotes];
-    assert.deepEqual(releases.slice(0, 3).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
+    assert.deepEqual(releases.slice(1, 4).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
       ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
     ]);
+    assert.equal(env.releaseNotes.id, "2026-12-28-clearer-practice");
+    const latestTitles = env.releaseNotes.updates.map((update) => update.title);
+    assert.ok(latestTitles.includes("Move through a rep more easily"));
+    assert.ok(latestTitles.includes("Find the context behind your progress"));
+    assert.equal(latestTitles.includes("Find LeetCode import"), flags.leetcodeImport);
+    assert.ok(latestTitles.includes("Explore the new Solve welcome"));
     const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
     assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
     const memory = releases.find((release) => release.id === "2026-12-27-memory-example");
@@ -43,7 +49,9 @@ test("legacy local release notes skip the hosted welcome example", async (t) => 
   const local = await startIsolatedQa();
   t.after(() => local.close());
   const env = await (await fetch(`${local.origin}/api/env`)).json();
-  assert.equal(env.releaseNotes.id, "2026-12-28-velocity");
+  assert.equal(env.releaseNotes.id, "2026-12-28-clearer-practice");
+  assert.ok(!env.releaseNotes.updates.some((update) => update.title === "Explore the new Solve welcome"));
+  assert.ok(!env.releaseNotes.updates.some((update) => update.title === "Find LeetCode import"));
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-27-memory-example"));
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-28-practice-progress"));
 });
