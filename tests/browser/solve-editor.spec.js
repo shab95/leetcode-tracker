@@ -72,89 +72,146 @@ const test = plain.extend({
 
 async function begin(page) {
   await page.getByRole("button", { name: "Begin rep" }).click();
-  await expect(page.locator("#practiceV2FinishBtn")).toBeVisible();
+  await expect(page.locator('[data-v2-state="attempting"]')).toBeVisible();
 }
 const code = (page) => page.locator(".solve-code .cm-content");
+const runButton = (page) => page.locator(".solve-run", { hasText: "Run" });
+const submitButton = (page) => page.locator(".solve-submit");
+const result = (page) => page.getByRole("tabpanel", { name: "Test Result" });
 const sent = (leetcode, kind) => leetcode.requests.filter((request) => request.kind === kind);
 
-test("solves a problem in Practice and records it", async ({ solve: { page, leetcode } }) => {
+test("solves a problem on a full-screen page and records it", async ({ solve: { page, leetcode } }) => {
   await begin(page);
-  await expect(page.locator(".solve-statement")).toContainText("return indices");
-  await expect(page.locator(".solve-statement img")).toHaveCount(1);
+  await expect(page.locator(".solve-content")).toContainText("return indices");
+  await expect(page.locator(".solve-content img")).toHaveCount(1);
   expect(await page.evaluate(() => window.leaked)).toBeUndefined();
-  expect(await page.locator(".solve-statement [style], .solve-statement [onclick], .solve-statement script").count()).toBe(0);
-  await expect(page.getByLabel("Programming language")).toHaveValue("python3");
-  await expect(page.locator(".practice-v2-instructions")).toBeHidden();
+  expect(await page.locator(".solve-content [style], .solve-content [onclick], .solve-content script").count()).toBe(0);
+  const box = await page.locator(".solve-app").boundingBox();
+  expect(box).toMatchObject({ x: 0, y: 0, height: 1000 });
+  expect(box.width).toBeGreaterThan(1420);
+  expect(await page.locator(".app-shell").evaluate((shell) => shell.inert)).toBe(true);
+  await expect(page.getByRole("textbox", { name: "nums" })).toHaveValue("[2,7]");
+  await expect(page.getByRole("textbox", { name: "target" })).toHaveValue("9");
 
   await code(page).click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("return [0, 1]");
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.locator(".solve-result")).toContainText("Passed these tests · 2 of 2 tests passed");
-  await expect(page.locator(".solve-case")).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+'");
+  await expect(result(page)).toContainText("Accepted");
+  await expect(result(page)).toContainText("2 / 2 cases passed");
   expect(sent(leetcode, "submit")).toHaveLength(0);
+  expect(sent(leetcode, "run")).toHaveLength(1);
   expect(sent(leetcode, "run")[0].body).toMatchObject({ lang: "python3", question_id: "1", data_input: "[2,7]\n9\n[3,2,4]\n6" });
   expect(sent(leetcode, "run")[0].body.typed_code).toContain("return [0, 1]");
 
-  await page.getByRole("button", { name: "Submit to LeetCode" }).click();
-  await expect(page.locator(".solve-result")).toContainText("Accepted · 66 of 66 tests passed · 3 ms · 18 MB");
+  // The shortcut also works from a test case field, and one press sends one submission.
+  await page.getByRole("tab", { name: "Testcase" }).click();
+  await page.getByRole("textbox", { name: "target" }).focus();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(result(page)).toContainText("66 / 66 tests passed");
+  await expect(result(page)).toContainText("3 ms");
   expect(sent(leetcode, "submit")).toHaveLength(1);
   const state = await page.evaluate(async () => (await fetch("/api/state")).text());
   expect(state).not.toContain("return [0, 1]");
   expect(state).not.toContain("return indices");
 
-  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.locator(".solve-app")).toBeHidden();
   await expect(page.getByRole("radio", { name: /Solved independently/ })).toBeVisible();
   await page.getByRole("button", { name: "Back to attempt" }).click();
   await expect(code(page)).toContainText("return [0, 1]");
 });
 
-test("keeps code through a reload but not into the next attempt", async ({ solve: { page } }) => {
+test("keeps code, cases and layout through a reload but not into the next attempt", async ({ solve: { page } }) => {
   await begin(page);
   await code(page).click();
   await page.keyboard.type("# my idea ");
+  await page.getByRole("textbox", { name: "target" }).fill("11");
+  const splitter = page.getByRole("separator", { name: "Resize description and code" });
+  await splitter.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "44");
   await page.reload();
   await expect(code(page)).toContainText("# my idea");
-  await page.getByLabel("Programming language").selectOption("cpp");
-  await expect(code(page)).toContainText("class Solution {};");
-  await page.getByLabel("Programming language").selectOption("python3");
+  await expect(page.getByRole("textbox", { name: "target" })).toHaveValue("11");
+  await expect(splitter).toHaveAttribute("aria-valuenow", "44");
+
+  // Leaving the editor keeps the attempt, and Library is reachable from there.
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
+  await expect(page.locator(".solve-app")).toBeHidden();
+  await page.getByRole("button", { name: "Open the editor" }).click();
   await expect(code(page)).toContainText("# my idea");
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
   await page.getByRole("button", { name: "Back to ready" }).click();
   await begin(page);
   await expect(code(page)).toContainText("class Solution");
   await expect(code(page)).not.toContainText("# my idea");
 });
 
+test("the timer pauses and resets, and the paused time is what gets recorded", async ({ solve: { page } }) => {
+  await page.clock.install({ time: Date.now() });
+  await begin(page);
+  await expect(code(page)).toBeVisible();
+  const clock = page.getByRole("timer");
+  await page.clock.fastForward("06:00");
+  await expect(clock).toHaveText(/^06:0\d$/);
+  await page.getByRole("button", { name: "Pause timer" }).click();
+  await page.clock.fastForward("30:00");
+  await expect(clock).toHaveText(/^06:0\d$/);
+  await page.reload();
+  await expect(clock).toHaveText(/^06:0\d$/);
+  await page.getByRole("button", { name: "Reset timer" }).click();
+  await expect(clock).toHaveText("00:00");
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await page.clock.fastForward("12:00");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue(/^12(\.1)?$/);
+});
+
 test("shows failed runs and never sends a submission twice by itself", async ({ solve: { page, leetcode } }) => {
   await begin(page);
   await expect(code(page)).toBeVisible();
   leetcode.verdict = () => ({ status_msg: "Accepted", correct_answer: false, total_correct: 1, total_testcases: 2, code_answer: ["[0,1]", "[0,0]"], expected_code_answer: ["[0,1]", "[1,2]"] });
-  await page.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.locator(".solve-result")).toContainText("Wrong answer · 1 of 2 tests passed");
-  await expect(page.locator(".solve-case[open]")).toContainText("[3,2,4]");
+  await runButton(page).click();
+  await expect(result(page)).toContainText("Wrong Answer");
+  await expect(result(page).getByRole("tab", { name: "Case 2 (wrong)" })).toHaveAttribute("aria-selected", "true");
+  await expect(result(page)).toContainText("nums = [3,2,4]");
 
   leetcode.verdict = () => ({ status_msg: "Wrong Answer", total_correct: 5, total_testcases: 66, last_testcase: "[3,3]\n6", code_output: "[]", expected_output: "[0,1]" });
   leetcode.dropChecks = 2;
-  await page.getByRole("button", { name: "Submit to LeetCode" }).click();
-  await expect(page.locator(".solve-result")).toContainText("Wrong Answer · 5 of 66 tests passed");
-  await expect(page.locator(".solve-case")).toContainText("[3,3]");
+  await submitButton(page).click();
+  await expect(result(page)).toContainText("5 / 66 tests passed");
+  await expect(result(page)).toContainText("[3,3]");
   expect(sent(leetcode, "submit")).toHaveLength(1);
 
   leetcode.submitStatus = 429;
-  await page.getByRole("button", { name: "Submit to LeetCode" }).click();
-  await expect(page.locator(".solve-result")).toContainText("too many requests");
+  await submitButton(page).click();
+  await expect(result(page)).toContainText("too many requests");
   expect(sent(leetcode, "submit")).toHaveLength(2);
+});
+
+test("test cases can be added and removed", async ({ solve: { page, leetcode } }) => {
+  await begin(page);
+  await page.getByRole("button", { name: "Add a test case" }).click();
+  await page.getByRole("textbox", { name: "target" }).fill("0");
+  await runButton(page).click();
+  await expect(result(page)).toContainText("Accepted");
+  expect(sent(leetcode, "run")[0].body.data_input).toBe("[2,7]\n9\n[3,2,4]\n6\n[2,7]\n0");
+  await page.getByRole("tab", { name: "Testcase" }).click();
+  await page.getByRole("button", { name: "Remove case" }).click();
+  await expect(page.getByRole("tab", { name: /^Case/ }).and(page.locator(":visible"))).toHaveCount(2);
 });
 
 test("explains sign-in and loading problems and can try again", async ({ solve: { page, leetcode } }) => {
   leetcode.loadStatus = 500;
   await begin(page);
-  await expect(page.locator(".solve-editor-notice")).toContainText("Couldn’t reach LeetCode");
-  await expect(page.getByRole("link", { name: /LeetCode/ }).first()).toBeVisible();
+  await expect(page.locator(".solve-status")).toContainText("Couldn’t reach LeetCode");
+  await expect(runButton(page)).toBeDisabled();
   leetcode.loadStatus = 200;
   leetcode.signedIn = false;
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.locator(".solve-editor-notice")).toContainText("not signed in to LeetCode");
+  await expect(page.locator(".solve-status")).toContainText("not signed in to LeetCode");
+  await expect(runButton(page)).toBeEnabled();
 });
 
 test.describe("with the feature off", () => {
@@ -162,7 +219,7 @@ test.describe("with the feature off", () => {
   test("Practice is unchanged and nothing is loaded", async ({ solve: { page, leetcode } }) => {
     await begin(page);
     await expect(page.locator(".practice-v2-instructions")).toBeVisible();
-    await expect(page.locator(".solve-editor")).toHaveCount(0);
+    await expect(page.locator(".solve-app, .solve-inline")).toHaveCount(0);
     expect(await page.evaluate(() => [...document.scripts].filter((script) => /solve-(editor|codemirror)\.js/.test(script.src)).length)).toBe(0);
     expect(leetcode.requests).toEqual([]);
   });
