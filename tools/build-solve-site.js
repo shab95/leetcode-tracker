@@ -21,6 +21,8 @@ function onceReplace(input, regex, replacement, label) {
   return input.replace(regex, replacement);
 }
 function render(source, assets = new Map(ASSETS.map(name => [name, readSource(name)]))) {
+  const description = source.match(/<meta name="description" content="([^"]+)"\s*\/?>/)?.[1];
+  if (!description) throw new Error('Page description missing');
   const version = name => createHash('sha256').update(assets.get(name)).digest('hex').slice(0, 16);
   const begin = '<!-- solve-landing:begin -->';
   const end = '<!-- solve-landing:end -->';
@@ -30,7 +32,7 @@ function render(source, assets = new Map(ASSETS.map(name => [name, readSource(na
   landing = landing.replace(/<!-- solve-app-only:begin -->[\s\S]*?<!-- solve-app-only:end -->/g, '');
   if (/solve-app-only:/.test(landing)) throw new Error('Unbalanced app-only markers');
   landing = onceReplace(landing, /(<section class="welcome-view" id="authView"[^>]*?)\s+hidden(?=>)/, '$1', 'hidden landing section');
-  landing = onceReplace(landing, /(<footer class="welcome-footer" id="welcomeImport")\s+hidden(?=>)/, '$1', 'hidden import footer');
+  landing = onceReplace(landing, /(<section id="welcomeImport"[^>]*?)\s+hidden(?=>)/, '$1', 'hidden import section');
   landing = onceReplace(landing, /(<a id="welcomeImportStore"[^>]*?)\s+hidden(?=>)/, '$1', 'hidden store link');
   landing = onceReplace(landing, /(<a id="welcomeOpenSolve" href=")\/"\s+hidden(?=>)/, `$1${ORIGIN}/"`, 'Open Solve link');
   for (const route of ['/auth/google', '/terms', '/privacy', '/settings?from=leetcode-import']) {
@@ -40,7 +42,7 @@ function render(source, assets = new Map(ASSETS.map(name => [name, readSource(na
   if (/\b(?:authFailureStatus|authAccountDeleted|welcomeInviteStatus|authLeetcodeImportHint|welcomeImportQa|welcomeImportBeta)\b/.test(landing)) throw new Error('App-only status leaked into landing');
   if (/\b(?:src|href)="\/(?!\/)/.test(landing)) throw new Error('Unexpected relative-root URL in landing');
   if (/<(?:script|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:href|src)="(?:javascript:|\/\/)/i.test(landing)) throw new Error('Unexpected active or protocol-relative content in landing');
-  return `<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <meta name="theme-color" content="#226a5f">\n  <title>Solve · Coding interview practice</title>\n  <meta name="description" content="Prepare for coding interviews by practicing unfamiliar problems and choosing approaches on your own.">\n  <meta property="og:type" content="website">\n  <meta property="og:title" content="Solve · Coding interview practice">\n  <meta property="og:description" content="Prepare for coding interviews by practicing unfamiliar problems and choosing approaches on your own.">\n  <meta property="og:url" content="https://trysolve.up.railway.app/">\n  <meta name="twitter:card" content="summary">\n  <link rel="canonical" href="https://trysolve.up.railway.app/">\n  <link rel="icon" type="image/svg+xml" href="./pwa-icon.svg">\n  <script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; }</script>\n  <link rel="stylesheet" href="./styles.css?v=${version('styles.css')}">\n  <link rel="stylesheet" href="./solve-landing.css?v=${version('solve-landing.css')}">\n  <script defer src="./solve-landing.js?v=${version('solve-landing.js')}"></script>\n</head>\n<body>\n  <main class="app-shell">${landing}\n  </main>\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <meta name="theme-color" content="#226a5f">\n  <title>Solve · Coding interview practice</title>\n  <meta name="description" content="${description}">\n  <meta property="og:type" content="website">\n  <meta property="og:title" content="Solve · Coding interview practice">\n  <meta property="og:description" content="${description}">\n  <meta property="og:url" content="https://trysolve.up.railway.app/">\n  <meta name="twitter:card" content="summary">\n  <link rel="canonical" href="https://trysolve.up.railway.app/">\n  <link rel="icon" type="image/svg+xml" href="./pwa-icon.svg">\n  <script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; }</script>\n  <link rel="stylesheet" href="./styles.css?v=${version('styles.css')}">\n  <link rel="stylesheet" href="./solve-landing.css?v=${version('solve-landing.css')}">\n  <script defer src="./solve-landing.js?v=${version('solve-landing.js')}"></script>\n</head>\n<body>\n  <main class="app-shell">${landing}\n  </main>\n</body>\n</html>\n`;
 }
 function build(destination) {
   if (!destination || !path.isAbsolute(destination)) throw new Error('Provide an absolute path to a new output directory');

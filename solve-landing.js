@@ -1,6 +1,26 @@
 (() => {
   "use strict";
 
+  const preview = document.querySelector("[data-practice-preview]");
+  if (preview) {
+    const options = preview.querySelector("fieldset");
+    const examples = preview.querySelectorAll("[data-practice-example]");
+    const announcement = preview.querySelector("[data-practice-announcement]");
+
+    options.addEventListener("change", (event) => {
+      for (const example of examples) {
+        example.hidden = example.dataset.practiceExample !== event.target.value;
+        if (!example.hidden) {
+          const title = example.querySelector("h2").textContent;
+          const reason = example.querySelector(".welcome-pick-reason").textContent;
+          announcement.textContent = `${title}. ${reason}`;
+        }
+      }
+    });
+    options.querySelector("input").checked = true;
+    options.hidden = false;
+  }
+
   const progress = document.querySelector("[data-practice-progress]");
   if (!progress) return;
 

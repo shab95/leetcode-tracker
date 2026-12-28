@@ -14,13 +14,23 @@ test('public page uses the shared landing and fixed production routes', () => {
   assert.match(html, /<title>Solve · Coding interview practice<\/title>/);
   assert.match(html, /<meta property="og:type" content="website">/);
   assert.match(html, /<meta property="og:title" content="Solve · Coding interview practice">/);
-  assert.match(html, /<meta property="og:description" content="Prepare for coding interviews by practicing unfamiliar problems and choosing approaches on your own\.">/);
+  const description = 'Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved.';
+  assert.ok(html.includes(`<meta name="description" content="${description}">`));
+  assert.ok(html.includes(`<meta property="og:description" content="${description}">`));
   assert.match(html, /<meta property="og:url" content="https:\/\/trysolve\.up\.railway\.app\/">/);
   assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\/pwa-icon\.svg">/);
   assert.match(html, /<link rel="canonical" href="https:\/\/trysolve\.up\.railway\.app\/">/);
   assert.doesNotMatch(html, /Same practice\. Different timing|data-lab-day|memoryDay/);
   assert.match(html, /id="authView"(?![^>]*\shidden)/);
+  assert.match(html, /id="welcomeImport"(?![^>]*\shidden)/);
   assert.match(html, /id="welcomeImportStore"(?![^>]*\shidden)/);
+  const footer = html.match(/<footer class="welcome-footer">([\s\S]*?)<\/footer>\s*<\/section>\s*<\/main>/)?.[1];
+  assert.ok(footer);
+  for (const policy of ['/terms', '/privacy']) {
+    const href = `href="${ORIGIN}${policy}"`;
+    assert.ok(footer.includes(href));
+    assert.equal(html.split(href).length, 2);
+  }
   assert.doesNotMatch(html, /welcomeImportQa|welcomeImportBeta|authFailureStatus|authAccountDeleted|Private beta|QA site|service-worker|manifest\.webmanifest|app\.js/);
   const allowedHosts = new Set([new URL(ORIGIN).host, 'chromewebstore.google.com', 'leetcode.com', 'pubmed.ncbi.nlm.nih.gov', 'eric.ed.gov', 'trysolve.up.railway.app']);
   for (const [, href] of html.matchAll(/href="(https:\/\/[^"]+)"/g)) assert.ok(allowedHosts.has(new URL(href).host), href);
