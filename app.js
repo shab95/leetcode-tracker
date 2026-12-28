@@ -5806,9 +5806,18 @@ function renderSolveEditor(phase, pick) {
     attemptId: practiceV2Runtime.attemptId || "",
     slug: /^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)(?:\/|$)/.exec(safeUrl(pick?.url) || "")?.[1] || "",
     title: pick?.title || "",
+    difficulty: pick?.difficulty || "",
+    url: safeUrl(pick?.url) || "",
     startedAt: practiceV2Runtime.startedAt || "",
     draftKey: solveEditorStorageKey(),
+    page: els.dashboardView,
     container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
+    onToggleTheme: () => els.themeShortcut?.click(),
+    // A paused or reset timer replaces the time measured from start to finish. It can still be changed in Reflect.
+    onFinish(minutes) {
+      if (minutes !== null) practiceV2Runtime.reflectionDrafts.shared.elapsedMinutes = String(minutes);
+      movePracticeV2("finish");
+    },
   };
   if (!solveEditorAssets) {
     if (phase !== "attempting") return;
@@ -5816,9 +5825,9 @@ function renderSolveEditor(phase, pick) {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=1" }),
-      load("script", { src: "/solve-codemirror.js?v=1" }),
-      load("script", { src: "/solve-editor.js?v=1" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=2" }),
+      load("script", { src: "/solve-codemirror.js?v=2" }),
+      load("script", { src: "/solve-editor.js?v=2" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.

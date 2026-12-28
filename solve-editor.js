@@ -3,10 +3,18 @@
 (function initSolveEditor(root) {
   "use strict";
 
-  const LANGUAGE_KEY = "leetcode-tracker.solve-editor-language.v1";
+  const LAYOUT_KEY = "leetcode-tracker.solve-editor-layout.v1";
+  const LANGUAGE = "python3";
   const WIDE_SCREEN = "(min-width: 900px)";
   const HELLO_TIMEOUT_MS = 1_500;
   const REQUEST_TIMEOUT_MS = 100_000;
+  const MAX_CASES = 8;
+  const MINUTES_LIMIT = 180;
+  const IS_MAC = /mac/i.test(navigator.platform);
+  const ICONS = {
+    back: "M15 5l-7 7 7 7", play: "M8 5v14l11-7z", pause: "M8 5v14M16 5v14", submit: "M12 16V5m0 0L7 10m5-5l5 5M5 19h14",
+    reset: "M4 5v5h5M4.5 10a8 8 0 1 1-.4 4", theme: "M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z",
+  };
   const STATEMENT_TAGS = new Set(["P", "DIV", "SPAN", "STRONG", "B", "EM", "I", "U", "CODE", "PRE", "UL", "OL", "LI", "SUP", "SUB",
     "BR", "HR", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "IMG", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "FONT"]);
   const DROPPED_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "TEMPLATE", "NOSCRIPT", "SVG", "MATH"]);
@@ -16,6 +24,22 @@
   function el(tag, props = {}, ...children) {
     const node = Object.assign(document.createElement(tag), props);
     node.append(...children);
+    return node;
+  }
+
+  function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  function button(className, text, iconName = "", title = "") {
+    const node = el("button", { className, type: "button", title }, ...(iconName ? [icon(iconName)] : []), ...(text ? [el("span", { textContent: text })] : []));
+    if (!text) node.setAttribute("aria-label", title);
     return node;
   }
 
@@ -75,6 +99,7 @@
   }
 
   function explain(result, action = "load") {
+    if (result.reason === "no-python") return "This problem has no Python version on LeetCode, so it can’t be solved here yet.";
     if (result.reason === "premium") return "This problem needs LeetCode Premium, and the LeetCode account in this browser doesn’t have it.";
     if (result.reason === "signed-out" || result.status === 401 || result.status === 403) return "LeetCode turned this down. Open leetcode.com, check that you’re signed in, then try again.";
     if (result.status === 429) return "LeetCode says that was too many requests. Wait a few seconds, then try again.";
@@ -90,215 +115,468 @@
   function readDraft(key, attemptId) {
     try {
       const draft = JSON.parse(sessionStorage.getItem(key) || "null");
-      return draft?.attemptId === attemptId && draft.code && typeof draft.code === "object" ? draft : null;
+      return draft?.attemptId === attemptId ? draft : null;
     } catch {
       return null;
     }
   }
 
-  function preferredLanguage() {
-    try { return localStorage.getItem(LANGUAGE_KEY) || "python3"; } catch { return "python3"; }
+  // Reads "nums" and "target" from "def twoSum(self, nums: List[int], target: int)". Class-design problems have no single signature.
+  function parameterNames(code) {
+    const definitions = code.split("\n").filter((line) => /^\s*def /.test(line));
+    const signature = definitions.length === 1 ? /\((.*)\)/.exec(definitions[0])?.[1] : "";
+    if (!signature) return [];
+    const names = [];
+    let depth = 0;
+    let part = "";
+    for (const character of `${signature},`) {
+      if (character === "," && depth === 0) {
+        names.push(part.split(":")[0].trim());
+        part = "";
+        continue;
+      }
+      if (character === "[") depth += 1;
+      if (character === "]") depth -= 1;
+      part += character;
+    }
+    return names.filter((name) => name && name !== "self");
   }
 
-  function createSession({ attemptId, slug, title, startedAt, draftKey, container }) {
-    const session = { attemptId, draftKey, problem: null, editor: null, sending: false, closed: false };
-    const draft = readDraft(draftKey, attemptId) || { attemptId, language: "", code: {} };
+  // Counts only while it runs, so breaks don't count as solving time.
+  function createTimer(saved, startedAt) {
+    const started = Date.parse(startedAt) || Date.now();
+    const state = saved && Number.isFinite(saved.banked) ? saved : { banked: 0, since: started, changed: false };
+    const elapsed = () => state.banked + (state.since === null ? 0 : Math.max(0, Date.now() - state.since));
+    return {
+      state,
+      elapsed,
+      isRunning: () => state.since !== null,
+      toggle() {
+        state.banked = elapsed();
+        state.since = state.since === null ? Date.now() : null;
+        state.changed = true;
+      },
+      reset() {
+        state.banked = 0;
+        if (state.since !== null) state.since = Date.now();
+        state.changed = true;
+      },
+      // Null means the usual start-to-finish time is right.
+      minutes: () => (state.changed ? Math.min(MINUTES_LIMIT, Math.max(0.1, Math.round(elapsed() / 6000) / 10)) : null),
+    };
+  }
+
+  function tabs(label, items) {
+    const list = el("div", { className: "solve-tabs" });
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", label);
+    const select = (name, focus = false) => items.forEach((item) => {
+      const active = item.name === name;
+      item.tab.setAttribute("aria-selected", String(active));
+      item.tab.tabIndex = active ? 0 : -1;
+      item.panel.hidden = !active;
+      if (active && focus) item.tab.focus();
+    });
+    items.forEach((item, index) => {
+      item.tab = el("button", { type: "button", className: item.className || "", textContent: item.label });
+      item.tab.setAttribute("role", "tab");
+      item.panel.setAttribute("role", "tabpanel");
+      item.panel.setAttribute("aria-label", item.label);
+      item.tab.addEventListener("click", () => select(item.name));
+      item.tab.addEventListener("keydown", (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (step) select(items[(index + step + items.length) % items.length].name, true);
+      });
+      list.append(item.tab);
+    });
+    if (items.length) select(items[0].name);
+    return { list, select };
+  }
+
+  function readLayout() {
+    try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}") || {}; } catch { return {}; }
+  }
+
+  // A bar between two panes. Drag it, or focus it and use the arrow keys.
+  function splitter({ name, label, vertical, area, fallback }) {
+    const bar = el("div", { className: `solve-splitter ${vertical ? "is-vertical" : "is-horizontal"}`, tabIndex: 0 });
+    bar.setAttribute("role", "separator");
+    bar.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+    bar.setAttribute("aria-label", label);
+    bar.setAttribute("aria-valuemin", "20");
+    bar.setAttribute("aria-valuemax", "80");
+    let size = fallback;
+    const set = (percent) => {
+      size = Math.min(80, Math.max(20, percent));
+      area.style.setProperty(`--solve-${name}`, `${size}%`);
+      bar.setAttribute("aria-valuenow", String(Math.round(size)));
+    };
+    const save = () => {
+      try { localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...readLayout(), [name]: size })); } catch { /* Only the layout is lost. */ }
+    };
+    set(Number(readLayout()[name]) || fallback);
+    bar.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      bar.setPointerCapture(event.pointerId);
+    });
+    bar.addEventListener("pointermove", (event) => {
+      if (!bar.hasPointerCapture(event.pointerId)) return;
+      const box = area.getBoundingClientRect();
+      set(vertical ? ((event.clientX - box.left) / box.width) * 100 : ((event.clientY - box.top) / box.height) * 100);
+    });
+    bar.addEventListener("lostpointercapture", save);
+    bar.addEventListener("dblclick", () => { set(fallback); save(); });
+    bar.addEventListener("keydown", (event) => {
+      const step = (vertical ? { ArrowLeft: -2, ArrowRight: 2 } : { ArrowUp: -2, ArrowDown: 2 })[event.key];
+      if (!step) return;
+      event.preventDefault();
+      set(size + step);
+      save();
+    });
+    return bar;
+  }
+
+  function createSession(options) {
+    const { attemptId, slug, title, difficulty, url, startedAt, draftKey, page, container } = options;
+    const session = { attemptId, options, closed: false };
+    const draft = readDraft(draftKey, attemptId) || { attemptId };
+    const timer = createTimer(draft.timer, startedAt);
+    draft.timer = timer.state;
+    const shortcut = (key) => `${IS_MAC ? "⌘" : "Ctrl "}${key}`;
+    let problem = null;
+    let editor = null;
+    let sending = false;
+    let open = false;
     let saveTimer = 0;
+    let cases = [];
+    let names = [];
 
-    const notice = el("p", { className: "solve-editor-notice" });
+    // What the normal Practice page shows while the editor is closed or unavailable.
+    const notice = el("p", { className: "solve-notice" });
     notice.setAttribute("role", "status");
-    const retry = el("button", { className: "ghost-btn", type: "button", textContent: "Try again", hidden: true });
-    const statement = el("div", { className: "solve-statement", tabIndex: 0 });
-    statement.setAttribute("role", "region");
-    statement.setAttribute("aria-label", `${title} statement`);
-    const language = el("select");
-    language.setAttribute("aria-label", "Programming language");
-    const clock = el("span", { className: "solve-clock" });
-    clock.setAttribute("aria-label", "Time spent");
-    const reset = el("button", { className: "text-btn", type: "button", textContent: "Reset code" });
-    const host = el("div", { className: "solve-code" });
-    const input = el("textarea", { rows: 4, spellcheck: false });
-    const inputBox = el("details", { className: "solve-input" }, el("summary", { textContent: "Test inputs" }),
-      el("label", {}, el("span", { textContent: "Run uses these. Put each value on its own line." }), input));
-    const run = el("button", { className: "ghost-btn", type: "button", textContent: "Run" });
-    const submit = el("button", { className: "primary-btn", type: "button", textContent: "Submit to LeetCode" });
-    const result = el("div", { className: "solve-result" });
-    result.setAttribute("role", "status");
-    const work = el("div", { className: "solve-work" },
-      el("div", { className: "solve-toolbar" }, language, clock, reset), host, inputBox,
-      el("div", { className: "solve-actions" }, run, submit), result);
-    const panes = el("div", { className: "solve-panes", hidden: true }, statement, work);
-    const section = el("section", { className: "solve-editor" }, notice, retry, panes);
-    section.setAttribute("aria-label", "In-app editor");
-    container.before(section);
+    const reopen = button("primary-btn", "Open the editor");
+    const inline = el("div", { className: "solve-inline" }, notice, reopen);
+    container.before(inline);
 
-    const say = (text) => { notice.textContent = text; notice.hidden = !text; };
-    const starter = (name) => session.problem.snippets.find((snippet) => snippet.langSlug === name)?.code || "";
+    const leave = button("solve-quiet", "Practice", "back", "Close the editor. Your code stays.");
+    const run = button("solve-run", "Run", "play", `Run the test cases (${shortcut("'")})`);
+    const submit = button("solve-submit", "Submit", "submit", `Submit to LeetCode (${shortcut("Enter")})`);
+    const clock = el("span", { className: "solve-clock" });
+    clock.setAttribute("role", "timer");
+    clock.setAttribute("aria-label", "Solving time");
+    const pause = button("solve-icon", "", "pause", "Pause timer");
+    const restart = button("solve-icon", "", "reset", "Reset timer");
+    const theme = button("solve-icon", "", "theme", "Switch light or dark");
+    const finish = button("solve-finish", "Finish", "", "End the attempt and record how it went");
+    const bar = el("header", { className: "solve-bar" },
+      el("div", {}, leave),
+      el("div", { className: "solve-bar-middle" }, run, submit),
+      el("div", { className: "solve-bar-end" }, el("div", { className: "solve-timer" }, clock, pause, restart), theme, finish));
+
+    const status = el("p", { className: "solve-status" });
+    status.setAttribute("role", "status");
+    const retry = button("solve-run", "Try again");
+    const content = el("div", { className: "solve-content" });
+    const heading = el("h1", { textContent: title });
+    const facts = el("p", { className: "solve-facts" }, el("span", { className: "solve-difficulty", textContent: difficulty }),
+      el("a", { href: url, target: "_blank", rel: "noreferrer", textContent: "Open on LeetCode" }));
+    facts.firstElementChild.dataset.difficulty = difficulty;
+    const statement = el("section", { className: "solve-pane solve-statement" }, el("div", { className: "solve-pane-head", textContent: "Description" }),
+      el("div", { className: "solve-scroll", tabIndex: 0 }, heading, facts, status, retry, content));
+    statement.setAttribute("aria-label", "Description");
+
+    const resetCode = button("solve-icon", "", "reset", "Reset to the starting code");
+    const host = el("div", { className: "solve-code" });
+    const codePane = el("section", { className: "solve-pane" }, el("div", { className: "solve-pane-head" }, el("span", { textContent: "Code" }),
+      el("span", { className: "solve-language", textContent: "Python3" }), resetCode), host);
+    codePane.setAttribute("aria-label", "Code");
+
+    const caseArea = el("div", { className: "solve-scroll" });
+    const result = el("div", { className: "solve-scroll" });
+    result.setAttribute("aria-live", "polite");
+    const tests = tabs("Tests", [{ name: "cases", label: "Testcase", panel: caseArea }, { name: "result", label: "Test Result", panel: result }]);
+    tests.list.classList.add("solve-pane-head");
+    const testPane = el("section", { className: "solve-pane" }, tests.list, caseArea, result);
+    testPane.setAttribute("aria-label", "Tests");
+
+    const work = el("div", { className: "solve-work" });
+    work.append(codePane, splitter({ name: "code", label: "Resize code and tests", vertical: false, area: work, fallback: 62 }), testPane);
+    const panes = el("div", { className: "solve-panes" });
+    panes.append(statement, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
+    const app = el("div", { className: "solve-app", hidden: true }, bar, panes);
+    app.setAttribute("role", "region");
+    app.setAttribute("aria-label", `Solving ${title}`);
+    document.body.append(app);
+
+    const shell = page.closest(".app-shell");
+    const plain = (text) => result.replaceChildren(el("p", { textContent: text }));
+    const starter = () => problem.snippets.find((snippet) => snippet.langSlug === LANGUAGE).code;
+
+    // The editor covers the page only while Practice itself would be showing.
+    function sync() {
+      const show = open && session.options.phase === "attempting" && page.getClientRects().length > 0 && window.matchMedia(WIDE_SCREEN).matches;
+      if (app.hidden === !show) return;
+      app.hidden = !show;
+      shell.inert = show;
+      document.documentElement.classList.toggle("solving-in-app", show);
+      if (show) (editor || leave).focus();
+      else if (session.options.phase === "attempting") reopen.focus();
+    }
+
+    function setOpen(value) {
+      open = value;
+      notice.hidden = true;
+      reopen.hidden = false;
+      sync();
+    }
 
     function saveDraft() {
       clearTimeout(saveTimer);
-      saveTimer = 0;
       if (session.closed) return;
       try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* The code still works, it just won't survive a reload. */ }
     }
+    function saveSoon() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveDraft, 300);
+    }
 
-    async function start() {
-      retry.hidden = true;
-      say("Looking for the Solve extension…");
+    function drawTimer() {
+      const seconds = Math.floor(timer.elapsed() / 1000);
+      const two = (value) => String(value).padStart(2, "0");
+      const hours = Math.floor(seconds / 3600);
+      clock.textContent = `${hours ? `${hours}:` : ""}${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+      clock.classList.toggle("is-paused", !timer.isRunning());
+    }
+
+    async function connect() {
+      notice.hidden = false;
+      reopen.hidden = true;
+      notice.textContent = "Opening the editor…";
       const hello = await ask("hello", {}, HELLO_TIMEOUT_MS);
       if (session.closed) return;
       if (!hello.ok) {
-        say("To solve here, use Chrome with the Solve QA extension on. You can still solve this one on LeetCode.");
-        retry.hidden = false;
+        notice.textContent = "To solve here, use Chrome with the Solve QA extension on, then reload. You can still solve this one on LeetCode.";
         return;
       }
-      say("Loading the problem from LeetCode…");
-      const loaded = await ask("load", { slug });
-      if (session.closed) return;
-      if (!loaded.ok || !loaded.snippets?.length) {
-        say(explain(loaded));
-        retry.hidden = false;
-        return;
-      }
-      session.problem = loaded;
-      show(loaded);
+      setOpen(true);
+      void load();
     }
 
-    function show(problem) {
-      say(problem.signedIn ? "" : "You’re not signed in to LeetCode in this browser. Sign in there before you run or submit.");
-      statement.replaceChildren(cleanStatement(problem.content));
-      language.replaceChildren(...problem.snippets.map((snippet) => el("option", { value: snippet.langSlug, textContent: snippet.lang })));
-      const wanted = [draft.language, preferredLanguage(), "python3"].find((name) => starter(name));
-      language.value = wanted || problem.snippets[0].langSlug;
-      draft.language = language.value;
-      input.value = problem.examples.join("\n");
-      panes.hidden = false;
+    async function load() {
+      retry.hidden = true;
+      status.hidden = false;
+      status.textContent = "Loading the problem from LeetCode…";
+      run.disabled = submit.disabled = resetCode.disabled = true;
+      let loaded = await ask("load", { slug });
+      if (session.closed) return;
+      if (loaded.ok && !loaded.snippets.some((snippet) => snippet.langSlug === LANGUAGE)) loaded = { ok: false, reason: "no-python" };
+      if (!loaded.ok) {
+        status.textContent = explain(loaded);
+        retry.hidden = loaded.reason === "no-python" || loaded.reason === "premium";
+        return;
+      }
+      problem = loaded;
+      status.textContent = "You’re not signed in to LeetCode in this browser. Sign in there before you run or submit.";
+      status.hidden = problem.signedIn;
+      content.replaceChildren(cleanStatement(problem.content));
+      run.disabled = submit.disabled = resetCode.disabled = false;
+      names = parameterNames(starter());
+      cases = Array.isArray(draft.cases) && draft.cases.length ? draft.cases : exampleCases();
+      drawCases();
+      plain("Run your code to see results here.");
       const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
-      session.editor?.destroy();
-      session.editor = root.SolveCodeMirror.createEditor({
+      editor = root.SolveCodeMirror.createEditor({
         // CodeMirror adds its styles to a shadow root in a way the site's content policy allows.
-        parent: shadow, root: shadow, language: language.value, dark: isDark(), label: `Code for ${title}`,
-        doc: draft.code[language.value] ?? starter(language.value),
+        parent: shadow, root: shadow, label: `Code for ${title}`, doc: typeof draft.code === "string" ? draft.code : starter(),
         onChange(code) {
-          draft.code[language.value] = code;
-          clearTimeout(saveTimer);
-          saveTimer = setTimeout(saveDraft, 300);
+          draft.code = code;
+          saveSoon();
         },
         onRun: () => void send("run"),
         onSubmit: () => void send("submit"),
       });
-      sync();
+      if (!app.hidden) editor.focus();
+    }
+
+    const exampleCases = () => problem.examples.slice(0, MAX_CASES).map((example) => example.split("\n"));
+
+    function drawCases(selected = 0) {
+      const labels = cases[0]?.length === names.length ? names : [];
+      const items = cases.map((values, index) => ({
+        name: index, label: `Case ${index + 1}`,
+        panel: el("div", { className: "solve-case" }, ...values.map((value, line) => {
+          const field = el("textarea", { value, rows: 1, spellcheck: false });
+          field.setAttribute("aria-label", labels[line] || `Input ${line + 1}`);
+          field.addEventListener("input", () => {
+            // One line is one value for LeetCode.
+            values[line] = field.value.replace(/\n/g, " ");
+            draft.cases = cases;
+            saveSoon();
+          });
+          return el("label", {}, el("span", { textContent: labels[line] ? `${labels[line]} =` : `Input ${line + 1}` }), field);
+        })),
+      }));
+      const list = tabs("Test cases", items);
+      if (items.length) list.select(Math.min(selected, items.length - 1));
+      const add = button("solve-add", "+", "", "Add a test case");
+      add.setAttribute("aria-label", "Add a test case");
+      add.hidden = !cases.length || cases.length >= MAX_CASES;
+      add.addEventListener("click", () => {
+        const from = items.findIndex((item) => !item.panel.hidden);
+        cases.push([...cases[from]]);
+        changeCases(cases.length - 1);
+      });
+      const remove = button("solve-quiet", "Remove case");
+      remove.hidden = cases.length < 2;
+      remove.addEventListener("click", () => {
+        const from = items.findIndex((item) => !item.panel.hidden);
+        cases.splice(from, 1);
+        changeCases(from);
+      });
+      caseArea.replaceChildren(el("div", { className: "solve-case-bar" }, list.list, add, remove), ...items.map((item) => item.panel));
+    }
+
+    function changeCases(selected) {
+      draft.cases = cases;
+      saveSoon();
+      drawCases(selected);
     }
 
     async function send(kind) {
-      if (session.sending || !session.editor) return;
-      const code = session.editor.getCode();
+      if (sending || !editor) return;
+      tests.select("result");
+      const code = editor.getCode();
       if (!code.trim()) {
-        result.replaceChildren(el("p", { textContent: "Write some code first." }));
+        plain("Write some code first.");
         return;
       }
       saveDraft();
-      session.sending = true;
+      sending = true;
       run.disabled = submit.disabled = true;
-      result.replaceChildren(el("p", { textContent: kind === "run" ? "Running on LeetCode…" : "Submitting to LeetCode…" }));
-      const testInput = input.value;
-      const answer = await ask(kind, { slug, questionId: session.problem.questionId, lang: language.value, code, input: testInput });
-      session.sending = false;
+      plain(kind === "run" ? "Running on LeetCode…" : "Submitting to LeetCode…");
+      const sent = cases.map((values) => [...values]);
+      const answer = await ask(kind, { slug, questionId: problem.questionId, lang: LANGUAGE, code, input: sent.map((values) => values.join("\n")).join("\n") });
+      sending = false;
       if (session.closed) return;
       run.disabled = submit.disabled = false;
-      result.replaceChildren(...(answer.ok ? describe(kind, answer, testInput) : [el("p", { className: "solve-bad", textContent: explain(answer, kind) })]));
+      if (answer.ok) showResult(kind, answer, sent);
+      else result.replaceChildren(el("p", { className: "solve-problem", textContent: explain(answer, kind) }));
     }
 
-    function describe(kind, answer, testInput) {
+    function showResult(kind, answer, sent) {
       const accepted = answer.verdict === "Accepted" && (kind === "submit" || answer.correct !== false);
-      const verdict = kind === "run" && answer.verdict === "Accepted" ? (accepted ? "Passed these tests" : "Wrong answer") : answer.verdict || "No verdict";
-      const parts = [answer.total ? `${answer.passed} of ${answer.total} tests passed` : "",
-        kind === "submit" && accepted ? answer.runtime : "", kind === "submit" && accepted ? answer.memory : ""].filter(Boolean);
-      const nodes = [el("p", { className: accepted ? "solve-good" : "solve-bad" }, el("strong", { textContent: verdict }), parts.length ? ` · ${parts.join(" · ")}` : "")];
-      if (accepted && kind === "submit") nodes.push(el("p", { textContent: "It’s in your LeetCode history. Finish the attempt below to record how it went." }));
-      if (answer.error) nodes.push(el("pre", { textContent: answer.error }));
+      const verdict = answer.verdict === "Accepted" && !accepted ? "Wrong Answer" : answer.verdict || "No verdict";
+      const count = answer.total ? `${answer.passed} / ${answer.total} ${kind === "run" ? "cases" : "tests"} passed` : "";
+      const nodes = [el("p", { className: `solve-verdict ${accepted ? "is-good" : "is-bad"}` }, el("strong", { textContent: verdict }), el("span", { textContent: count }))];
+      if (answer.error) nodes.push(el("pre", { className: "solve-error", textContent: answer.error }));
       if (kind === "submit") {
-        if (!accepted && (answer.failedInput || answer.failedExpected)) nodes.push(caseBox("First failed test", answer.failedInput, answer.failedOutput, answer.failedExpected));
-        return nodes;
+        if (accepted) {
+          finish.classList.add("is-next");
+          nodes.push(el("dl", { className: "solve-stats" }, el("div", {}, el("dt", { textContent: "Runtime" }), el("dd", { textContent: answer.runtime || "–" })),
+            el("div", {}, el("dt", { textContent: "Memory" }), el("dd", { textContent: answer.memory || "–" }))),
+          el("p", { textContent: "Saved in your LeetCode history. Click Finish to record how it went." }));
+        } else if (answer.failedInput || answer.failedExpected) {
+          nodes.push(values([["Input", answer.failedInput], ["Output", answer.failedOutput], ["Expected", answer.failedExpected]]));
+        }
+      } else {
+        const shown = sent.slice(0, Math.max(answer.answers.length, answer.expectedAnswers.length));
+        const labels = shown[0]?.length === names.length ? names : [];
+        const items = shown.map((lines, index) => {
+          const same = answer.answers[index] === answer.expectedAnswers[index];
+          return {
+            name: index, label: `Case ${index + 1}${same ? "" : " (wrong)"}`, className: same ? "is-good" : "is-bad",
+            panel: values([["Input", lines.map((line, at) => (labels[at] ? `${labels[at]} = ${line}` : line)).join("\n")], ["Stdout", answer.printed[index]],
+              ["Output", answer.answers[index]], ["Expected", answer.expectedAnswers[index]]]),
+          };
+        });
+        const list = tabs("Results", items);
+        const firstWrong = items.find((item) => item.className === "is-bad");
+        if (firstWrong) list.select(firstWrong.name);
+        nodes.push(list.list, ...items.map((item) => item.panel));
       }
-      // LeetCode gives every example the same number of lines, one for each value.
-      const perCase = Math.max(1, (session.problem.examples[0] || "").split("\n").length);
-      const lines = testInput.replace(/\n+$/, "").split("\n");
-      const cases = Math.min(Math.ceil(lines.length / perCase), Math.max(answer.answers.length, answer.expectedAnswers.length));
-      for (let index = 0; index < cases; index += 1) {
-        nodes.push(caseBox(`Test ${index + 1}`, lines.slice(index * perCase, (index + 1) * perCase).join("\n"),
-          answer.answers[index], answer.expectedAnswers[index], answer.printed[index]));
-      }
-      return nodes;
+      result.replaceChildren(...nodes);
     }
 
-    function caseBox(name, given, output, expected, printed = "") {
-      const matches = output === expected;
-      const rows = [["Input", given], ["Your output", output], ["Expected", expected], ["Printed", printed]].filter(([, value]) => value);
-      const box = el("details", { className: "solve-case", open: !matches }, el("summary", { textContent: `${name}${name.startsWith("Test") ? (matches ? ": same as expected" : ": different") : ""}` }));
-      for (const [label, value] of rows) box.append(el("span", { textContent: label }), el("pre", { textContent: value }));
-      return box;
+    function values(rows) {
+      return el("div", { className: "solve-values" }, ...rows.filter(([, value]) => value).flatMap(([name, value]) => [el("span", { textContent: name }), el("pre", { textContent: value })]));
     }
 
-    language.addEventListener("change", () => {
-      draft.language = language.value;
-      try { localStorage.setItem(LANGUAGE_KEY, language.value); } catch { /* Only the preference is lost. */ }
-      session.editor.setCode(draft.code[language.value] ?? starter(language.value), language.value);
-      saveDraft();
-    });
-    // Goes through the editor, so undo brings the code back.
-    reset.addEventListener("click", () => session.editor?.setCode(starter(language.value), language.value));
+    leave.addEventListener("click", () => setOpen(false));
+    reopen.addEventListener("click", () => setOpen(true));
+    retry.addEventListener("click", () => void load());
     run.addEventListener("click", () => void send("run"));
     submit.addEventListener("click", () => void send("submit"));
-    retry.addEventListener("click", () => void start());
+    theme.addEventListener("click", () => session.options.onToggleTheme());
+    finish.addEventListener("click", () => {
+      saveDraft();
+      session.options.onFinish(timer.minutes());
+    });
+    // Goes through the editor, so undo brings the code back.
+    resetCode.addEventListener("click", () => editor?.setCode(starter()));
+    pause.addEventListener("click", () => {
+      timer.toggle();
+      const label = timer.isRunning() ? "Pause timer" : "Start timer";
+      pause.replaceChildren(icon(timer.isRunning() ? "pause" : "play"));
+      pause.title = label;
+      pause.setAttribute("aria-label", label);
+      drawTimer();
+      saveDraft();
+    });
+    restart.addEventListener("click", () => {
+      timer.reset();
+      drawTimer();
+      saveDraft();
+    });
+    if (!timer.isRunning()) {
+      pause.replaceChildren(icon("play"));
+      pause.title = "Start timer";
+      pause.setAttribute("aria-label", "Start timer");
+    }
+    // The editor handles these itself when it has focus.
+    app.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || (event.key !== "'" && event.key !== "Enter")) return;
+      event.preventDefault();
+      void send(event.key === "Enter" ? "submit" : "run");
+    });
     window.addEventListener("pagehide", saveDraft);
+    drawTimer();
+    const clockTimer = setInterval(drawTimer, 500);
+    // Also closes the editor when the app leaves Practice or shows a message in its place.
+    const pageWatcher = new ResizeObserver(sync);
+    pageWatcher.observe(page);
 
-    const tick = () => {
-      const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000));
-      clock.textContent = Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
+    session.update = (next) => {
+      session.options = next;
+      saveDraft();
+      sync();
     };
-    tick();
-    const clockTimer = setInterval(tick, 1000);
-    const themeWatcher = new MutationObserver(() => session.editor?.setDark(isDark()));
-    themeWatcher.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-
-    session.isShowing = () => !panes.hidden;
-    session.saveDraft = saveDraft;
     session.close = () => {
       session.closed = true;
       clearTimeout(saveTimer);
       clearInterval(clockTimer);
-      themeWatcher.disconnect();
+      pageWatcher.disconnect();
       window.removeEventListener("pagehide", saveDraft);
-      session.editor?.destroy();
-      section.remove();
+      open = false;
+      sync();
+      editor?.destroy();
+      app.remove();
+      inline.remove();
     };
-    void start();
+    void connect();
     return session;
   }
 
-  const isDark = () => document.documentElement.dataset.theme === "dark";
-  let solving = false;
-
-  // The Practice page makes room for the editor only while it is on screen.
-  function sync() {
-    document.documentElement.classList.toggle("solving-in-app", Boolean(solving && current?.isShowing()));
-  }
-
-  function render({ phase, attemptId, slug, title, startedAt, draftKey, container }) {
-    if (phase === "ready" || phase === "completed") {
-      try { sessionStorage.removeItem(draftKey); } catch { /* Nothing saved to remove. */ }
+  function render(options) {
+    const over = options.phase === "ready" || options.phase === "completed";
+    if (over) {
+      try { sessionStorage.removeItem(options.draftKey); } catch { /* Nothing saved to remove. */ }
     }
-    if (current && (current.attemptId !== attemptId || phase === "ready" || phase === "completed")) {
+    if (current && (over || current.attemptId !== options.attemptId)) {
       current.close();
       current = null;
     }
-    solving = phase === "attempting";
-    if (solving && !current && attemptId && slug && window.matchMedia(WIDE_SCREEN).matches) {
-      current = createSession({ attemptId, slug, title, startedAt, draftKey, container });
-    }
-    if (!solving) current?.saveDraft();
-    sync();
+    if (current) current.update(options);
+    else if (options.phase === "attempting" && options.attemptId && options.slug && window.matchMedia(WIDE_SCREEN).matches) current = createSession(options);
   }
 
   root.SolveEditor = Object.freeze({ render });
