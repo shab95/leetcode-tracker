@@ -19,6 +19,18 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-28-velocity",
+    label: "See your pace and where it leads",
+    date: "December 28, 2026",
+    updates: [
+      {
+        area: "Memory",
+        title: "Your weekly velocity",
+        description: "See how many new problems and reviews you do each week, and when you'd reach your next milestones at that pace. Set your own goal to see its date.",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-memory-example",
     label: "See how spaced practice works",
     date: "December 27, 2026",

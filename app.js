@@ -78,6 +78,11 @@ const STUDY_LISTS = {
   neetcode250: { label: "NeetCode 250", membership: "neetcode250", problems: NEETCODE_250 },
 };
 const GRADED_ATTEMPT_GRADES = ["red", "yellow", "green"];
+const VELOCITY_WEEKS = 12;
+const VELOCITY_PACE_DAYS = 28;
+// Fewer recent firsts than this say too little to put a date on.
+const VELOCITY_MIN_FIRSTS = 3;
+const VELOCITY_MAX_DAYS = 730;
 const MEMORY_ACTIVITY_OUTCOMES = ["Independent", "With help or friction", "Needs repair"];
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
 const STATUSES = ["todo", "solving", "solved", "review"];
@@ -479,6 +484,26 @@ const els = {
   memoryActivityLabels: document.querySelector("#memoryActivityLabels"),
   memoryActivityEmpty: document.querySelector("#memoryActivityEmpty"),
   memoryActivityDetail: document.querySelector("#memoryActivityDetail"),
+  velocityPeriod: document.querySelector("#velocityPeriod"),
+  velocityEmpty: document.querySelector("#velocityEmpty"),
+  velocityContent: document.querySelector("#velocityContent"),
+  velocityNewPace: document.querySelector("#velocityNewPace"),
+  velocityIndependentPace: document.querySelector("#velocityIndependentPace"),
+  velocityReviewPace: document.querySelector("#velocityReviewPace"),
+  velocityPeak: document.querySelector("#velocityPeak"),
+  velocityMidpoint: document.querySelector("#velocityMidpoint"),
+  velocityBars: document.querySelector("#velocityBars"),
+  velocityLabels: document.querySelector("#velocityLabels"),
+  velocityDetail: document.querySelector("#velocityDetail"),
+  velocityChart: document.querySelector("#velocityChart"),
+  velocityReadout: document.querySelector("#velocityReadout"),
+  velocityWaiting: document.querySelector("#velocityWaiting"),
+  velocityGoals: document.querySelector("#velocityGoals"),
+  velocityMilestones: document.querySelector("#velocityMilestones"),
+  velocityTarget: document.querySelector("#velocityTarget"),
+  velocityTargetResult: document.querySelector("#velocityTargetResult"),
+  velocityAbout: document.querySelector("#velocityAbout"),
+  velocityTable: document.querySelector("#velocityTable"),
   masteryBlockers: document.querySelector("#masteryBlockers"),
   savePostGradeNoteBtn: document.querySelector("#savePostGradeNoteBtn"),
   saveLeaderboardOnlyProfileBtn: document.querySelector("#saveLeaderboardOnlyProfileBtn"),
@@ -630,6 +655,7 @@ let leaderboardSort = {
   lifetime: { column: "uniqueGradedProblems", direction: "desc" },
 };
 let memoryActivityDays = 30; // 7, 30, or "all"
+let velocityModel = null;
 let listProgressRange = "recent"; // "recent" (evidence window) or "all"
 const LIST_PROGRESS_ALL_TIME_DAYS = 36500;
 let notificationConfig = { available: false, configured: false, vapidPublicKey: "", settings: null, reason: "" };
@@ -1054,6 +1080,30 @@ els.listProgressPeriod?.addEventListener("click", (event) => {
   listProgressRange = control.dataset.listRange === "all" ? "all" : "recent";
   renderStudyListProgress();
 });
+els.velocityBars.addEventListener("click", (event) => {
+  const week = event.target.closest("[data-velocity-week]");
+  if (week) selectVelocityWeek(week);
+});
+els.velocityBars.addEventListener("keydown", (event) => {
+  const week = event.target.closest("[data-velocity-week]");
+  if (!week) return;
+  const next = {
+    ArrowLeft: week.previousElementSibling,
+    ArrowRight: week.nextElementSibling,
+    Home: els.velocityBars.firstElementChild,
+    End: els.velocityBars.lastElementChild,
+  }[event.key];
+  if (!next) return;
+  event.preventDefault();
+  selectVelocityWeek(next);
+  next.focus();
+});
+els.velocityTarget.addEventListener("input", () => {
+  renderVelocityTarget();
+  drawVelocityChart();
+});
+// The chart is drawn at its real width so its text stays the same size on every screen.
+new ResizeObserver(() => drawVelocityChart()).observe(els.velocityChart);
 els.memoryActivityBars.addEventListener("click", (event) => {
   const day = event.target.closest("[data-memory-date]");
   if (day) selectMemoryActivityDay(day);
@@ -4237,6 +4287,7 @@ function renderMemoryHealth() {
   renderAttentionTopics(evidence);
   renderEvidenceChart(evidence);
   renderMemoryActivity();
+  renderVelocity();
 }
 
 function renderApproachDepthCard() {
@@ -4605,6 +4656,298 @@ function selectMemoryActivityDay(day) {
   els.memoryActivityDetail.innerHTML = `<strong>${escapeHtml(label)}</strong>${counts.map((count, index) => `
     <span><i class="memory-activity-grade-${index}" aria-hidden="true"></i>${count} ${MEMORY_ACTIVITY_OUTCOMES[index].toLowerCase()}</span>
   `).join("")}`;
+}
+
+// Weekly pace, running totals and the pace the projection uses. "New" is the first graded rep of a
+// problem; "independent" is the first graded rep solved without help.
+function buildVelocityModel() {
+  const today = dateOnly(new Date());
+  const todayIso = toIsoDate(today);
+  const entries = getActivitySessions()
+    .filter((entry) => entry.date && entry.date <= todayIso && isProperGrade(entry.grade) && isHistoryEntryAtOrBeforeNow(entry))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!entries.length) return null;
+
+  const firstTried = new Map();
+  const firstIndependent = new Map();
+  const thisWeek = startOfWeekMonday(today);
+  const weeks = new Map(Array.from({ length: VELOCITY_WEEKS }, (_, index) =>
+    [toIsoDate(addDays(thisWeek, 7 * (index + 1 - VELOCITY_WEEKS))), { fresh: 0, reviews: 0 }]));
+  const paceStart = toIsoDate(addDays(today, 1 - VELOCITY_PACE_DAYS));
+  let recentReviews = 0;
+  for (const entry of entries) {
+    const key = entry.problemId || entry.title;
+    const isNew = !firstTried.has(key);
+    if (isNew) firstTried.set(key, entry.date);
+    if (isIndependentHistoryEntry(entry) && !firstIndependent.has(key)) firstIndependent.set(key, entry.date);
+    if (!isNew && entry.date >= paceStart) recentReviews += 1;
+    const week = weeks.get(toIsoDate(startOfWeekMonday(parseIsoDate(entry.date))));
+    if (week) week[isNew ? "fresh" : "reviews"] += 1;
+  }
+
+  const historyDays = Math.round((today - parseIsoDate(entries[0].date)) / 86400000) + 1;
+  // Someone who started 10 days ago is measured over 10 days, not 28; never over less than a week.
+  const paceDays = Math.min(VELOCITY_PACE_DAYS, Math.max(7, historyDays));
+  const triedDates = [...firstTried.values()];
+  const independentDates = [...firstIndependent.values()];
+  const recent = (dates) => dates.filter((date) => date >= paceStart).length;
+  const upTo = (dates, date) => dates.filter((value) => value <= date).length;
+  const recentTried = recent(triedDates);
+  const recentIndependent = recent(independentDates);
+  const enoughHistory = historyDays >= 7;
+  const model = {
+    today,
+    weeks,
+    paceDays,
+    enoughHistory,
+    tried: triedDates.length,
+    independent: independentDates.length,
+    triedPerDay: recentTried / paceDays,
+    independentPerDay: recentIndependent / paceDays,
+    reviewsPerDay: recentReviews / paceDays,
+    canProjectTried: enoughHistory && recentTried >= VELOCITY_MIN_FIRSTS,
+    canProjectIndependent: enoughHistory && recentIndependent >= VELOCITY_MIN_FIRSTS,
+  };
+  model.points = Array.from({ length: VELOCITY_WEEKS + 1 }, (_, index) => {
+    const date = addDays(today, 7 * (index - VELOCITY_WEEKS));
+    const iso = toIsoDate(date);
+    return { date, tried: upTo(triedDates, iso), independent: upTo(independentDates, iso), projected: false };
+  });
+  if (model.canProjectTried) {
+    for (let week = 1; week <= VELOCITY_WEEKS; week += 1) {
+      const tried = model.tried + model.triedPerDay * 7 * week;
+      model.points.push({
+        date: addDays(today, 7 * week),
+        tried,
+        // Independent solves can catch up with the problems practiced, never pass them.
+        independent: model.canProjectIndependent
+          ? Math.min(tried, model.independent + model.independentPerDay * 7 * week)
+          : null,
+        projected: true,
+      });
+    }
+  }
+  return model;
+}
+
+// Days until a total is reached at the current pace: 0 when already there, null when there's no pace to use.
+function velocityDaysTo(model, kind, target) {
+  if (target <= model[kind]) return 0;
+  if (!model.canProjectTried) return null;
+  const triedDays = Math.max(0, (target - model.tried) / model.triedPerDay);
+  if (kind === "tried") return Math.ceil(triedDays);
+  if (!model.canProjectIndependent) return null;
+  return Math.ceil(Math.max(triedDays, (target - model.independent) / model.independentPerDay));
+}
+
+function velocityDateText(model, days) {
+  if (days === 0) return "Done";
+  if (days === null) return "No date yet";
+  if (days > VELOCITY_MAX_DAYS) return "2+ years";
+  // Past three months, a pace can't point at a single day.
+  return addDays(model.today, days)
+    .toLocaleDateString(undefined, days > 90 ? { month: "short", year: "numeric" } : { month: "short", day: "numeric" });
+}
+
+function nextVelocityMilestone(count) {
+  const step = count < 100 ? 25 : count < 500 ? 50 : 100;
+  return (Math.floor(count / step) + 1) * step;
+}
+
+// The next round number of each kind, plus the study list closest to done.
+function velocityMilestones(model) {
+  const total = (kind, label) => {
+    const target = nextVelocityMilestone(model[kind]);
+    return { kind, target, label: `${target} ${label}`, done: model[kind], total: target };
+  };
+  const items = [total("tried", "practiced"), total("independent", "independent")];
+  const today = toIsoDate(model.today);
+  const lists = PRACTICE_V2_ENGINE?.summarizeStudyListEvidence ? Object.values(STUDY_LISTS).map((studyList) => ({
+    label: studyList.label,
+    ...PRACTICE_V2_ENGINE.summarizeStudyListEvidence({
+      problems, catalog: studyList.problems, today, now: new Date().toISOString(), windowDays: LIST_PROGRESS_ALL_TIME_DAYS,
+    }),
+  })) : [];
+  const next = lists.filter((list) => list.measured && list.measured < list.total)
+    .sort((a, b) => (a.total - a.measured) - (b.total - b.measured))[0];
+  if (next) {
+    items.push({
+      kind: "tried", target: model.tried + next.total - next.measured,
+      label: `Finish ${next.label}`, done: next.measured, total: next.total,
+    });
+  }
+  return items.map((item) => ({ ...item, days: velocityDaysTo(model, item.kind, item.target) }));
+}
+
+function velocityTargetValue() {
+  const target = Number(els.velocityTarget.value);
+  return Number.isInteger(target) && target >= 1 && target <= 4000 ? target : null;
+}
+
+function renderVelocity() {
+  const model = buildVelocityModel();
+  velocityModel = model;
+  els.velocityEmpty.hidden = Boolean(model);
+  els.velocityContent.hidden = !model;
+  els.velocityPeriod.textContent = !model ? "" : model.paceDays === VELOCITY_PACE_DAYS
+    ? "Weekly average, last 4 weeks"
+    : `Weekly average, last ${model.paceDays} days`;
+  if (!model) return;
+
+  const perWeek = (perDay) => String(Math.round(perDay * 70) / 10);
+  els.velocityNewPace.textContent = perWeek(model.triedPerDay);
+  els.velocityIndependentPace.textContent = perWeek(model.independentPerDay);
+  els.velocityReviewPace.textContent = perWeek(model.reviewsPerDay);
+
+  const weeks = [...model.weeks];
+  const peak = Math.max(2, 2 * Math.ceil(Math.max(...weeks.map(([, week]) => week.fresh + week.reviews)) / 2));
+  const selectedWeek = els.velocityBars.querySelector('[aria-pressed="true"]')?.dataset.velocityWeek;
+  const activeWeek = model.weeks.has(selectedWeek) ? selectedWeek : weeks.at(-1)[0];
+  const restoreFocus = els.velocityBars.contains(document.activeElement);
+  els.velocityPeak.textContent = peak;
+  els.velocityMidpoint.textContent = peak / 2;
+  els.velocityBars.style.setProperty("--activity-days", weeks.length);
+  els.velocityBars.innerHTML = weeks.map(([date, { fresh, reviews }], index) => {
+    const name = index === weeks.length - 1 ? "This week" : memoryActivityBucketLabel(date, "week", { detail: true });
+    const segments = [["velocity-new", fresh], ["velocity-review", reviews]].filter(([, count]) => count)
+      .map(([className, count]) => `<i class="${className}" style="height:${count / peak * 100}%"></i>`).join("");
+    const selected = date === activeWeek;
+    return `<button type="button" data-velocity-week="${date}" data-label="${escapeAttr(name)}" data-counts="${fresh},${reviews}" aria-label="${escapeAttr(`${name}: ${fresh} new, ${reviews} reviews`)}" aria-pressed="${selected}" tabindex="${selected ? 0 : -1}"><span aria-hidden="true">${segments || '<i class="memory-activity-zero"></i>'}</span></button>`;
+  }).join("");
+  els.velocityLabels.innerHTML = `<span>${escapeHtml(memoryActivityBucketLabel(weeks[0][0], "week"))}</span><span>This week</span>`;
+  const selected = els.velocityBars.querySelector('[aria-pressed="true"]');
+  selectVelocityWeek(selected);
+  if (restoreFocus) selected.focus({ preventScroll: true });
+
+  els.velocityWaiting.hidden = model.canProjectTried;
+  els.velocityWaiting.textContent = model.enoughHistory
+    ? `Grade ${VELOCITY_MIN_FIRSTS} new problems within 4 weeks to see where your pace takes you.`
+    : "After your first week, you'll see where your pace takes you.";
+  els.velocityGoals.hidden = !model.canProjectTried;
+  if (model.canProjectTried) {
+    if (!els.velocityTarget.value) els.velocityTarget.value = nextVelocityMilestone(nextVelocityMilestone(model.tried));
+    renderVelocityTarget();
+    els.velocityMilestones.innerHTML = velocityMilestones(model).map((item) => `
+      <div class="velocity-goal">
+        <span>${escapeHtml(item.label)}</span>
+        <strong>${escapeHtml(velocityDateText(model, item.days))}</strong>
+        <div class="velocity-goal-track" aria-hidden="true"><i class="velocity-${item.kind === "tried" ? "new" : "independent"}" style="width:${item.done / item.total * 100}%"></i></div>
+        <small>${item.total - item.done} to go</small>
+      </div>`).join("");
+  }
+  els.velocityAbout.textContent = "New is the first time you grade a problem here. Independent is the first time you solve it without help. Dates assume you keep your current pace, and a study list's date assumes every new problem comes from it.";
+  els.velocityTable.innerHTML = '<tr><th scope="col">Date</th><th scope="col">Practiced</th><th scope="col">Independent</th></tr>'
+    + model.points.map((point) => `<tr><th scope="row">${escapeHtml(formatPlanDate(toIsoDate(point.date)))}${point.projected ? " (estimate)" : ""}</th><td>${Math.floor(point.tried)}</td><td>${point.independent === null ? "–" : Math.floor(point.independent)}</td></tr>`).join("");
+  drawVelocityChart();
+}
+
+function selectVelocityWeek(week) {
+  const previous = els.velocityBars.querySelector('[aria-pressed="true"]');
+  if (previous && previous !== week) {
+    previous.setAttribute("aria-pressed", "false");
+    previous.tabIndex = -1;
+  }
+  week.setAttribute("aria-pressed", "true");
+  week.tabIndex = 0;
+  const [fresh, reviews] = week.dataset.counts.split(",");
+  els.velocityDetail.innerHTML = velocityReadout(week.dataset.label, [
+    ["new", `${fresh} new`],
+    ["review", `${reviews} ${reviews === "1" ? "review" : "reviews"}`],
+  ]);
+}
+
+// One line under each chart that is both its legend and the values of the selected point.
+function velocityReadout(label, values) {
+  return `<strong>${escapeHtml(label)}</strong>${values.map(([className, text]) =>
+    `<span><i class="velocity-${className}" aria-hidden="true"></i>${escapeHtml(text)}</span>`).join("")}`;
+}
+
+function renderVelocityTarget() {
+  const model = velocityModel;
+  if (!model) return;
+  const target = velocityTargetValue();
+  els.velocityTarget.setAttribute("aria-invalid", String(target === null));
+  els.velocityTargetResult.innerHTML = target === null
+    ? "<div><dt>Enter 1 to 4000</dt></div>"
+    : [["tried", "new", "Practiced"], ["independent", "independent", "Independent"]].map(([kind, className, label]) =>
+      `<div><dt><i class="velocity-${className}" aria-hidden="true"></i>${label}</dt><dd>${escapeHtml(velocityDateText(model, velocityDaysTo(model, kind, target)))}</dd></div>`).join("");
+}
+
+function drawVelocityChart() {
+  const model = velocityModel;
+  const width = els.velocityChart.clientWidth;
+  const height = els.velocityChart.clientHeight;
+  if (!model || !width || !height) return;
+  const pad = { left: 33, right: 8, top: 8, bottom: 23 };
+  const { points } = model;
+  const values = points.flatMap((point) => [point.tried, point.independent]).filter((value) => value !== null);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((size) => (high - low) / size <= 3) || 1000;
+  const min = Math.floor(low / step) * step;
+  const max = Math.max(min + step, Math.ceil(high / step) * step);
+  const lastWeek = points.length - 1;
+  const projecting = lastWeek > VELOCITY_WEEKS;
+  const x = (week) => pad.left + week / lastWeek * (width - pad.left - pad.right);
+  const y = (value) => height - pad.bottom - (value - min) / (max - min) * (height - pad.top - pad.bottom);
+  const line = (key, from, to) => points.slice(from, to + 1).filter((point) => point[key] !== null)
+    .map((point, index) => `${index ? "L" : "M"}${x(from + index).toFixed(1)},${y(point[key]).toFixed(1)}`).join("");
+
+  let svg = "";
+  const todayX = x(VELOCITY_WEEKS);
+  if (projecting) svg += `<rect class="velocity-future" x="${todayX}" y="${pad.top}" width="${width - pad.right - todayX}" height="${height - pad.top - pad.bottom}"/>`;
+  for (let tick = min; tick <= max; tick += step) {
+    svg += `<line class="velocity-grid" x1="${pad.left}" x2="${width - pad.right}" y1="${y(tick)}" y2="${y(tick)}"/><text x="${pad.left - 8}" y="${y(tick) + 4}" text-anchor="end">${tick}</text>`;
+  }
+  const dateLabel = (point) => escapeHtml(point.date.toLocaleDateString(undefined, { month: "short", day: "numeric" }));
+  svg += `<text x="${pad.left}" y="${height - 5}">${dateLabel(points[0])}</text>`;
+  if (projecting) svg += `<text x="${todayX}" y="${height - 5}" text-anchor="middle">Today</text>`;
+  svg += `<text x="${width - pad.right}" y="${height - 5}" text-anchor="end">${projecting ? dateLabel(points.at(-1)) : "Today"}</text>`;
+  for (const [key, className] of [["tried", "new"], ["independent", "independent"]]) {
+    if (projecting) svg += `<path class="velocity-line velocity-line-${className} velocity-line-ahead" d="${line(key, VELOCITY_WEEKS, lastWeek)}"/>`;
+    svg += `<path class="velocity-line velocity-line-${className}" d="${line(key, 0, VELOCITY_WEEKS)}"/>`;
+  }
+  // The typed goal shows up on the lines when it falls inside the chart.
+  const target = velocityTargetValue();
+  if (projecting && target !== null) {
+    for (const [kind, className] of [["tried", "new"], ["independent", "independent"]]) {
+      const days = velocityDaysTo(model, kind, target);
+      if (!days || days > VELOCITY_WEEKS * 7) continue;
+      svg += `<circle class="velocity-dot velocity-dot-${className}" cx="${x(VELOCITY_WEEKS + days / 7)}" cy="${y(target)}" r="5"/>`;
+    }
+  }
+  const last = points.at(-1);
+  const label = `${model.tried} problems practiced and ${model.independent} solved independently today.`
+    + (last.projected ? ` In ${VELOCITY_WEEKS} weeks at this pace, about ${Math.floor(last.tried)} practiced${last.independent === null ? "" : ` and ${Math.floor(last.independent)} independent`}.` : "");
+  els.velocityChart.innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeAttr(label)}">${svg}<line class="velocity-cursor" y1="${pad.top}" y2="${height - pad.bottom}" visibility="hidden"/></svg>`;
+
+  const drawing = els.velocityChart.firstElementChild;
+  const cursor = drawing.querySelector(".velocity-cursor");
+  const show = (point) => {
+    const about = point.projected ? "~" : "";
+    els.velocityReadout.innerHTML = velocityReadout(
+      point === points[VELOCITY_WEEKS] ? "Today" : point.date.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      [
+        ["new", `${about}${Math.floor(point.tried)} practiced`],
+        ...(point.independent === null ? [] : [["independent", `${about}${Math.floor(point.independent)} independent`]]),
+      ],
+    );
+  };
+  const inspect = (event) => {
+    const ratio = (event.clientX - drawing.getBoundingClientRect().left - pad.left) / (width - pad.left - pad.right);
+    const week = Math.max(0, Math.min(lastWeek, Math.round(ratio * lastWeek)));
+    cursor.setAttribute("x1", x(week));
+    cursor.setAttribute("x2", x(week));
+    cursor.setAttribute("visibility", "visible");
+    show(points[week]);
+  };
+  drawing.addEventListener("pointerdown", inspect);
+  drawing.addEventListener("pointermove", inspect);
+  drawing.addEventListener("pointerleave", () => {
+    cursor.setAttribute("visibility", "hidden");
+    show(points[VELOCITY_WEEKS]);
+  });
+  show(points[VELOCITY_WEEKS]);
 }
 
 function renderDailyPicks(options = {}) {

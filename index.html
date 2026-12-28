@@ -1070,6 +1070,50 @@
           <p class="memory-activity-empty" id="memoryActivityEmpty">Graded reps will appear here as you practice.</p>
           <p class="memory-activity-detail" id="memoryActivityDetail" aria-live="polite" hidden></p>
         </section>
+        <section class="panel memory-activity memory-velocity" aria-labelledby="velocityTitle">
+          <div class="memory-activity-head">
+            <div><h2 id="velocityTitle">Velocity</h2><p id="velocityPeriod"></p></div>
+          </div>
+          <p class="memory-activity-empty" id="velocityEmpty">Your weekly pace will appear here once you grade a rep.</p>
+          <div id="velocityContent" hidden>
+            <dl class="memory-activity-totals">
+              <div><dt>New problems</dt><dd id="velocityNewPace">0</dd></div>
+              <div><dt>Newly independent</dt><dd id="velocityIndependentPace">0</dd></div>
+              <div><dt>Reviews</dt><dd id="velocityReviewPace">0</dd></div>
+            </dl>
+            <div class="velocity-charts">
+              <div>
+                <h3>Each week</h3>
+                <div class="memory-activity-plot">
+                  <div class="memory-activity-axis" aria-hidden="true"><span id="velocityPeak"></span><span id="velocityMidpoint"></span><span>0</span></div>
+                  <div class="memory-activity-bars" id="velocityBars" role="group" aria-label="Reps by week. Use left and right arrow keys to move between weeks."></div>
+                </div>
+                <div class="memory-activity-labels" id="velocityLabels" aria-hidden="true"></div>
+                <p class="velocity-readout" id="velocityDetail" aria-live="polite"></p>
+              </div>
+              <div>
+                <h3>Total problems</h3>
+                <div class="velocity-chart" id="velocityChart"></div>
+                <p class="velocity-readout" id="velocityReadout" aria-live="polite"></p>
+              </div>
+            </div>
+            <p class="velocity-waiting" id="velocityWaiting" hidden></p>
+            <div class="velocity-goals" id="velocityGoals" hidden>
+              <h3>At this pace</h3>
+              <div class="velocity-goal-list" id="velocityMilestones"></div>
+              <div class="velocity-goal velocity-goal-custom">
+                <label for="velocityTarget">Your goal</label>
+                <input id="velocityTarget" type="number" inputmode="numeric" min="1" max="4000" step="1" />
+                <dl id="velocityTargetResult" aria-live="polite"></dl>
+              </div>
+            </div>
+            <details class="velocity-about">
+              <summary>How this is estimated</summary>
+              <p id="velocityAbout"></p>
+              <table id="velocityTable"></table>
+            </details>
+          </div>
+        </section>
         <div class="memory-overview">
           <section class="panel memory-evidence" aria-labelledby="memoryEvidenceTitle">
             <div class="memory-section-head">

@@ -108,9 +108,10 @@ test("personal launcher serves core features and scopes access to its loopback o
   assert.equal(environment.features.leetcodeImport, false);
   assert.equal(environment.features.phoneReminders, false);
   assert.equal(environment.dataDirectory, undefined);
-  assert.equal(environment.releaseNotes.id, "2026-12-27-solve");
-  assert.match(environment.releaseNotes.updates.find((update) => update.title === "Keep a copy of your practice").description, /active local folder/);
-  assert.ok(!environment.releaseNotes.updates.some((update) => update.title === "Your account and privacy"));
+  assert.equal(environment.releaseNotes.id, "2026-12-28-velocity");
+  const welcome = environment.pastReleaseNotes.find((release) => release.id === "2026-12-27-solve");
+  assert.match(welcome.updates.find((update) => update.title === "Keep a copy of your practice").description, /active local folder/);
+  assert.ok(!welcome.updates.some((update) => update.title === "Your account and privacy"));
   assert.ok(!environment.pastReleaseNotes.some((release) => release.id === "2026-12-27-memory-example"));
   assert.match(environment.pastReleaseNotes.find((release) => release.id === "2026-12-26-first-practice").updates[0].description, /Auto picks a problem/);
   assert.ok(environment.pastReleaseNotes.some(({ feature }) => feature === "recommendationV4"));

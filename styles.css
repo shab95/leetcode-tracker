@@ -10511,7 +10511,7 @@ html[data-theme="dark"] .memory-activity-bars button:is(:hover, [aria-pressed="t
   background: #ffffff21;
 }
 
-#diagnosticsView .memory-activity :is(.memory-period, .memory-activity-bars) button:focus-visible {
+#diagnosticsView .memory-activity :is(.memory-period button, .memory-activity-bars button, .velocity-goal-custom input):focus-visible {
   outline: 2px solid var(--activity-lime);
   outline-offset: 1px;
 }
@@ -10588,6 +10588,262 @@ html[data-theme="dark"] .memory-activity-detail strong {
   border: 1px dashed var(--activity-line);
   border-radius: 10px;
   color: var(--activity-muted);
+}
+
+/* Mid green is new or practiced; dark green is independent, as in Practice activity. */
+.memory-velocity {
+  --velocity-new: #4a9a74;
+  --velocity-review: #c9d8cd;
+  --velocity-independent: #1d5747;
+  --velocity-surface: var(--workspace-card);
+  --velocity-tile: #e4eee299;
+}
+
+html[data-theme="dark"] .memory-velocity {
+  --velocity-new: #6fb592;
+  --velocity-review: #4d7d67;
+  --velocity-independent: #d9fa92;
+  --velocity-surface: #14352b;
+  --velocity-tile: #ffffff0f;
+}
+
+.velocity-new { background: var(--velocity-new); }
+.velocity-review { background: var(--velocity-review); }
+.velocity-independent { background: var(--velocity-independent); }
+
+.velocity-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px clamp(22px, 4vw, 52px);
+  margin-top: 24px;
+}
+
+.velocity-charts h3,
+.velocity-goals h3 {
+  margin: 0 0 12px;
+  font-size: 0.92rem;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+
+.velocity-charts .memory-activity-bars { height: 160px; }
+.velocity-charts .memory-activity-labels { height: 23px; }
+
+html[data-theme="dark"] #velocityBars button:is(:hover, [aria-pressed="true"]) { background: var(--velocity-tile); }
+
+#velocityBars i + i { border-bottom: 2px solid var(--velocity-surface); }
+#velocityBars i:last-child { border-radius: 4px 4px 0 0; }
+#velocityBars button > span { width: min(100% - 2px, 22px); }
+
+/* Same plot height as the bars: 160px plus the date row and the top inset. */
+.velocity-chart {
+  height: 191px;
+  margin-top: -8px;
+  overflow: hidden;
+}
+
+.velocity-chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.velocity-chart text {
+  fill: var(--activity-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.velocity-future { fill: var(--velocity-tile); }
+
+.velocity-grid,
+.velocity-cursor {
+  stroke: var(--activity-line);
+  stroke-width: 1;
+}
+
+.velocity-cursor { stroke: var(--activity-muted); }
+
+.velocity-line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.velocity-line-new { stroke: var(--velocity-new); }
+.velocity-line-independent { stroke: var(--velocity-independent); }
+.velocity-line-ahead { stroke-dasharray: 2 6; }
+
+.velocity-dot {
+  stroke: var(--velocity-surface);
+  stroke-width: 2;
+}
+
+.velocity-dot-new { fill: var(--velocity-new); }
+.velocity-dot-independent { fill: var(--velocity-independent); }
+
+.velocity-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 0 0;
+  color: var(--activity-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.velocity-readout strong { color: var(--workspace-ink); }
+
+html[data-theme="dark"] .velocity-readout strong { color: #f1f8ef; }
+
+.velocity-readout span,
+.velocity-goal dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.velocity-readout i,
+.velocity-goal dt i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.velocity-waiting {
+  margin: 20px 0 0;
+  color: var(--activity-muted);
+  font-size: 0.86rem;
+}
+
+.velocity-goals {
+  display: grid;
+  grid-template-columns: 3fr minmax(190px, 1.15fr);
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.velocity-goals h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.velocity-goal-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+
+.velocity-goal {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--velocity-tile);
+}
+
+.velocity-goal :is(span, small, label) {
+  color: var(--activity-muted);
+  font-size: 0.8rem;
+}
+
+.velocity-goal strong {
+  font-size: 1.3rem;
+  font-weight: 660;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.velocity-goal-track {
+  height: 4px;
+  margin: 7px 0 1px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--velocity-review);
+}
+
+.velocity-goal-track i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+}
+
+.velocity-goal-custom {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.velocity-goal-custom input {
+  width: 76px;
+  min-height: 36px;
+  padding: 2px 10px;
+  border: 1px solid var(--activity-line);
+  border-radius: 9px;
+  background: var(--velocity-surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 640;
+}
+
+.velocity-goal-custom input[aria-invalid="true"] { border-color: var(--danger); }
+
+.velocity-goal-custom dl {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 5px;
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+}
+
+.velocity-goal-custom dl div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.velocity-goal-custom dt { color: var(--activity-muted); }
+
+.velocity-goal-custom dd {
+  margin: 0;
+  font-weight: 640;
+}
+
+.velocity-about {
+  margin-top: 18px;
+  color: var(--activity-muted);
+  font-size: 0.8rem;
+}
+
+.velocity-about summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.velocity-about p {
+  max-width: 68ch;
+  margin: 10px 0;
+  line-height: 1.5;
+}
+
+.velocity-about table { border-collapse: collapse; }
+
+.velocity-about :is(th, td) {
+  padding: 3px 18px 3px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.velocity-about th { text-align: left; font-weight: 500; }
+
+@media (max-width: 760px) {
+  .velocity-charts,
+  .velocity-goals { grid-template-columns: minmax(0, 1fr); }
+  .velocity-goal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .velocity-goal-list > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
 .leaderboard-position h2 {
