@@ -54,11 +54,13 @@ for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 
   });
 }
 
-test('guest navigation fits with enlarged mobile text', async ({ browser }) => {
+for (const [name, font] of [['default', 'font-size: 22px'], ['wide fallback', 'font: 22px "Courier New", monospace']]) {
+test(`guest navigation fits with enlarged mobile text (${name})`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 320, height: 844 } });
   const page = await context.newPage();
   await page.goto(url + '/');
-  await page.addStyleTag({ content: '.welcome-header nav a { font-size: 22px !important; }' });
+  // A wide fallback font exercises platforms where both links cannot fit on one row.
+  await page.addStyleTag({ content: `.welcome-header nav a { ${font} !important; }` });
   const header = page.locator('.welcome-header');
   const brand = header.locator('.welcome-brand');
   const nav = header.locator('nav');
@@ -67,15 +69,25 @@ test('guest navigation fits with enlarged mobile text', async ({ browser }) => {
     const header = document.querySelector('.welcome-header').getBoundingClientRect();
     const nav = document.querySelector('.welcome-header nav').getBoundingClientRect();
     const brand = document.querySelector('.welcome-brand').getBoundingClientRect();
-    return { width: document.documentElement.scrollWidth, viewport: innerWidth, headerBottom: header.bottom, navRight: nav.right, navBottom: nav.bottom, navTop: nav.top, brandBottom: brand.bottom };
+    const overflowing = [...document.querySelectorAll('body *')].filter(node => node.getBoundingClientRect().right > innerWidth).map(node => node.outerHTML.slice(0, 120));
+    return { width: document.documentElement.scrollWidth, viewport: innerWidth, headerBottom: header.bottom, navRight: nav.right, navBottom: nav.bottom, navTop: nav.top, brandBottom: brand.bottom, overflowing };
   });
+  expect(bounds.overflowing).toEqual([]);
   expect(bounds.width).toBeLessThanOrEqual(bounds.viewport);
   expect(bounds.navRight).toBeLessThanOrEqual(bounds.viewport);
   expect(bounds.navBottom).toBeLessThanOrEqual(bounds.headerBottom);
   expect(bounds.navTop).toBeGreaterThanOrEqual(bounds.brandBottom);
+  for (const link of await nav.getByRole('link').all()) {
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.viewport);
+    expect(box.y + box.height).toBeLessThanOrEqual(bounds.headerBottom);
+  }
   await expect(brand).toBeVisible();
   await context.close();
 });
+}
 
 test('touch changes the week on mobile', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

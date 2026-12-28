@@ -542,7 +542,7 @@ html[data-theme="dark"] .welcome-view .auth-link:hover {
 @media (max-width: 760px) {
   .welcome-view .welcome-header { min-height: 64px; flex-wrap: wrap; column-gap: 0; row-gap: 8px; }
   .welcome-view .welcome-descriptor { display: none; }
-  .welcome-view .welcome-header nav { gap: 10px; }
+  .welcome-view .welcome-header nav { gap: 10px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
   .welcome-view .welcome-header nav a { font-size: .8rem; }
   .welcome-view .welcome-hero { padding-block: 56px 58px; }
   .welcome-view .welcome-hero h1 { font-size: clamp(2.82rem, 13.4vw, 5.1rem); }
