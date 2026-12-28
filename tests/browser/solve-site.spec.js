@@ -95,3 +95,36 @@ test('slider works with reduced motion', async ({ browser }) => {
   await expect(slider).toHaveValue('8');
   await context.close();
 });
+
+for (const width of [320, 390, 480, 481, 1440]) {
+  test(`focus ring clears nearby content at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(url + '/');
+    const slider = page.locator('#practiceProgressWeek');
+    await slider.focus();
+    const metrics = await slider.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const extent = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const ring = { left: rect.left - extent, right: rect.right + extent, top: rect.top - extent, bottom: rect.bottom + extent };
+      const controls = element.closest('.practice-progress-inner').getBoundingClientRect();
+      const border = element.closest('.practice-progress-controls').getBoundingClientRect().bottom;
+      const neighbors = [...element.closest('.practice-progress-controls').querySelectorAll('label, .practice-progress-week')].map(node => {
+        const r = node.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      });
+      return { extent, border, outlineStyle: style.outlineStyle, ring, controls: { left: controls.left, right: controls.right, top: controls.top, bottom: controls.bottom }, neighbors };
+    });
+    expect(metrics.outlineStyle).toBe('solid');
+    expect(metrics.extent).toBeGreaterThanOrEqual(6);
+    for (const neighbor of metrics.neighbors) {
+      expect(metrics.ring.right <= neighbor.left || metrics.ring.left >= neighbor.right || metrics.ring.bottom <= neighbor.top || metrics.ring.top >= neighbor.bottom).toBeTruthy();
+    }
+    expect(metrics.ring.left).toBeGreaterThanOrEqual(metrics.controls.left);
+    expect(metrics.ring.right).toBeLessThanOrEqual(metrics.controls.right);
+    expect(metrics.ring.top).toBeGreaterThanOrEqual(metrics.controls.top);
+    expect(metrics.ring.bottom).toBeLessThan(metrics.border);
+    await context.close();
+  });
+}

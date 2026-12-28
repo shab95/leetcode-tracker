@@ -556,7 +556,7 @@ html[data-theme="dark"] .welcome-view .auth-link:hover {
   .welcome-view .practice-progress { border-radius: 13px; }
   .welcome-view .practice-progress-inner { padding: 24px 15px; }
   .welcome-view .practice-progress-plot { grid-template-columns: 2ch minmax(0, 1fr) 4.4ch; gap: 9px; }
-  .welcome-view .practice-progress-controls { gap: 0 8px; grid-template-columns: minmax(0, 1fr) auto; }
+  .welcome-view .practice-progress-controls { gap: 8px; grid-template-columns: minmax(0, 1fr) auto; }
   .welcome-view .practice-progress-controls input[type="range"] { grid-column: 1 / -1; grid-row: 2; }
   .welcome-view .practice-progress-week { grid-column: 2; grid-row: 1; }
   .welcome-view .practice-progress-totals { margin-bottom: 20px; }
