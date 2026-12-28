@@ -54,6 +54,29 @@ for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 
   });
 }
 
+test('guest navigation fits with enlarged mobile text', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 } });
+  const page = await context.newPage();
+  await page.goto(url + '/');
+  await page.addStyleTag({ content: '.welcome-header nav a { font-size: 22px !important; }' });
+  const header = page.locator('.welcome-header');
+  const brand = header.locator('.welcome-brand');
+  const nav = header.locator('nav');
+  await expect(nav.getByRole('link', { name: 'Open Solve' })).toBeVisible();
+  const bounds = await page.evaluate(() => {
+    const header = document.querySelector('.welcome-header').getBoundingClientRect();
+    const nav = document.querySelector('.welcome-header nav').getBoundingClientRect();
+    const brand = document.querySelector('.welcome-brand').getBoundingClientRect();
+    return { width: document.documentElement.scrollWidth, viewport: innerWidth, headerBottom: header.bottom, navRight: nav.right, navBottom: nav.bottom, navTop: nav.top, brandBottom: brand.bottom };
+  });
+  expect(bounds.width).toBeLessThanOrEqual(bounds.viewport);
+  expect(bounds.navRight).toBeLessThanOrEqual(bounds.viewport);
+  expect(bounds.navBottom).toBeLessThanOrEqual(bounds.headerBottom);
+  expect(bounds.navTop).toBeGreaterThanOrEqual(bounds.brandBottom);
+  await expect(brand).toBeVisible();
+  await context.close();
+});
+
 test('touch changes the week on mobile', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();

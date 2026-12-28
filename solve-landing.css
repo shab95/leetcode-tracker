@@ -540,7 +540,7 @@ html[data-theme="dark"] .welcome-view .auth-link:hover {
 }
 
 @media (max-width: 760px) {
-  .welcome-view .welcome-header { min-height: 64px; }
+  .welcome-view .welcome-header { min-height: 64px; flex-wrap: wrap; column-gap: 0; row-gap: 8px; }
   .welcome-view .welcome-descriptor { display: none; }
   .welcome-view .welcome-header nav { gap: 10px; }
   .welcome-view .welcome-header nav a { font-size: .8rem; }
