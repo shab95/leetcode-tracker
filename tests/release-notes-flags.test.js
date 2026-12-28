@@ -19,10 +19,10 @@ for (const flags of [
     ]);
     assert.equal(env.releaseNotes.id, "2026-12-28-clearer-practice");
     const latestTitles = env.releaseNotes.updates.map((update) => update.title);
-    assert.ok(latestTitles.includes("Move through a rep more easily"));
-    assert.ok(latestTitles.includes("Find the context behind your progress"));
-    assert.equal(latestTitles.includes("Find LeetCode import"), flags.leetcodeImport);
-    assert.ok(latestTitles.includes("Explore the new Solve welcome"));
+    assert.ok(latestTitles.includes("Save without losing your place"));
+    assert.ok(latestTitles.includes("Get to your notes sooner"));
+    assert.equal(latestTitles.includes("See what changed after a scan"), flags.leetcodeImport);
+    assert.ok(latestTitles.includes("Try a sample recommendation"));
     const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
     assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
     const memory = releases.find((release) => release.id === "2026-12-27-memory-example");
@@ -50,8 +50,8 @@ test("legacy local release notes skip the hosted welcome example", async (t) => 
   t.after(() => local.close());
   const env = await (await fetch(`${local.origin}/api/env`)).json();
   assert.equal(env.releaseNotes.id, "2026-12-28-clearer-practice");
-  assert.ok(!env.releaseNotes.updates.some((update) => update.title === "Explore the new Solve welcome"));
-  assert.ok(!env.releaseNotes.updates.some((update) => update.title === "Find LeetCode import"));
+  assert.ok(!env.releaseNotes.updates.some((update) => update.title === "Try a sample recommendation"));
+  assert.ok(!env.releaseNotes.updates.some((update) => update.title === "See what changed after a scan"));
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-27-memory-example"));
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-28-practice-progress"));
 });

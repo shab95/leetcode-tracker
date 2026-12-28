@@ -23,10 +23,10 @@ module.exports = [
     label: "A clearer path through practice",
     date: "December 28, 2026",
     updates: [
-      { area: "Practice", title: "Move through a rep more easily", description: "Choose why to skip a problem and complete your reflection more comfortably, including on a phone." },
-      { area: "Library", title: "Find the context behind your progress", description: "See clearer study list progress and read notes and past attempts in problem history." },
-      withHostedFeatures(withPersonalNote({ area: "Library", title: "Find LeetCode import", description: "Find the import option in an empty Library when you’re ready to bring in your history." }, false), ["leetcodeImport"]),
-      hostedOnlyNote({ area: "Welcome", title: "Explore the new Solve welcome", description: "See how a suggested problem and your practice history work together before you begin." }),
+      { area: "Practice", title: "Save without losing your place", description: "On phones, the Save button stays in reach as you reflect. When you skip, you can see which problem Restore brings back." },
+      { area: "Library", title: "Get to your notes sooner", description: "Your notes are near the top of each problem. When you log an old attempt, details you don’t remember can stay unknown." },
+      withHostedFeatures(withPersonalNote({ area: "Library", title: "See what changed after a scan", description: "After importing, see your next pick and which problems from the last 14 days you can still log." }, false), ["leetcodeImport"]),
+      hostedOnlyNote({ area: "Welcome", title: "Try a sample recommendation", description: "Switch between a fresh start and past LeetCode practice to see why Solve picks different problems." }),
     ],
   },
   {
