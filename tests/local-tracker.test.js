@@ -113,6 +113,7 @@ test("personal launcher serves core features and scopes access to its loopback o
   assert.match(welcome.updates.find((update) => update.title === "Keep a copy of your practice").description, /active local folder/);
   assert.ok(!welcome.updates.some((update) => update.title === "Your account and privacy"));
   assert.ok(!environment.pastReleaseNotes.some((release) => release.id === "2026-12-27-memory-example"));
+  assert.ok(!environment.pastReleaseNotes.some((release) => release.id === "2026-12-28-practice-progress"));
   assert.match(environment.pastReleaseNotes.find((release) => release.id === "2026-12-26-first-practice").updates[0].description, /Auto picks a problem/);
   assert.ok(environment.pastReleaseNotes.some(({ feature }) => feature === "recommendationV4"));
   assert.doesNotMatch(JSON.stringify([environment.releaseNotes, ...environment.pastReleaseNotes]), /Chrome extension|Scan again|import from desktop Chrome/i);

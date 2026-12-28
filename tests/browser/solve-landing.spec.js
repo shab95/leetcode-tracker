@@ -16,7 +16,7 @@ async function mirrorHostedOrigin(context, hosted) {
   return requests;
 }
 
-test("public Solve landing has one sign-in and a read-only memory timeline", async ({ page, context }) => {
+test("public Solve landing has one sign-in and an illustrative progress graph", async ({ page, context }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
   try {
     const requests = await mirrorHostedOrigin(context, hosted);
@@ -25,26 +25,40 @@ test("public Solve landing has one sign-in and a read-only memory timeline", asy
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/pwa-icon.svg");
     expect(await page.evaluate(async () => (await fetch('/pwa-icon.svg')).status)).toBe(200);
     await expect(page.getByRole("heading", { name: "Let’s get you interview ready.", level: 1 })).toBeVisible();
+    await expect(page.getByText("Solve picks your next LeetCode problem", { exact: false })).toBeVisible();
     await expect(page.getByText("Invitation only")).toBeHidden();
     const signIn = page.getByRole("link", { name: "Continue with Google", exact: true });
     await expect(signIn).toHaveCount(1);
     await expect(signIn).toHaveAttribute("href", "/auth/google");
-    await expect(page.getByRole("img", { name: "How recall might change over six weeks" })).toBeVisible();
-    await expect(page.getByText("Four tries on day 0")).toBeVisible();
-    await expect(page.getByText("Days 0, 3, 10 and 21")).toBeVisible();
-    const timeline = page.getByRole("group", { name: "Follow a Binary Search example" });
-    const story = page.locator(".memory-story");
-    await expect(story.getByRole("link", { name: "Binary Search", exact: true })).toBeVisible();
-    await timeline.getByRole("radio", { name: "Day 0", exact: true }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(timeline.getByRole("radio", { name: "Day 3", exact: true })).toBeChecked();
-    await expect(story.getByRole("heading", { name: "Rebuild it and fix the miss." })).toBeVisible();
-    await expect(page.locator("[data-lab-marker]")).toHaveAttribute("transform", "translate(57 0)");
-    await page.keyboard.press("ArrowRight");
-    await expect(timeline.getByRole("radio", { name: "Day 10", exact: true })).toBeChecked();
-    await expect(story.getByRole("link", { name: "Search Insert Position" })).toBeVisible();
-    await timeline.getByRole("radio", { name: "Day 42", exact: true }).check();
-    await expect(story.getByRole("link", { name: "Search a 2D Matrix" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Eight weeks of example practice" })).toBeVisible();
+    const tried = page.locator("[data-progress-tried]");
+    const solo = page.locator("[data-progress-solo]");
+    const slider = page.getByRole("slider", { name: "Week of practice" });
+    await expect(slider).toHaveValue("8");
+    await expect(tried).toHaveText("32");
+    await expect(solo).toHaveText("22");
+    await expect(page.getByText("By week 8, 22 of the 32 titles tried have a solo solve recorded.")).toBeVisible();
+    await expect(page.locator("[data-progress-marker]")).toHaveAttribute("transform", "translate(640 0)");
+    await slider.fill("3");
+    await expect(solo).toHaveText("6");
+    await slider.press("ArrowRight");
+    await expect(slider).toHaveValue("4");
+    await expect(tried).toHaveText("12");
+    await expect(solo).toHaveText("8");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Week 4, 12 distinct problems tried and 8 solved on your own");
+    await expect(page.locator("[data-progress-marker]")).toHaveAttribute("transform", "translate(320 0)");
+    const flatBreadth = page.getByText("Two earlier problems become solo solves this week. The tried total stays at 12.");
+    await expect(flatBreadth).toBeVisible();
+    await slider.press("Home");
+    await expect(tried).toHaveText("0");
+    await expect(solo).toHaveText("0");
+    await expect(page.getByText("Both totals begin at zero, before the first attempt.")).toBeVisible();
+    await expect(flatBreadth).toBeHidden();
+    await slider.press("End");
+    await expect(tried).toHaveText("32");
+    await expect(solo).toHaveText("22");
+    await expect(page.getByRole("link", { name: "Binary Search", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Search a 2D Matrix" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
     await expect(page.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/terms");
     await page.getByText("LeetCode history import", { exact: true }).click();
@@ -70,77 +84,51 @@ test("narrow public landing in dark mode preserves the sign-in and preserves imp
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.getByRole("link", { name: "How it works" }).click();
     await expect(page).toHaveURL(/#welcomeScience$/);
-    await expect(page.getByRole("link", { name: /Rohrer, Dedrick & Stershic/ })).toBeVisible();
+    const study = page.getByRole("link", { name: /Rohrer, Dedrick & Stershic/ });
+    await expect(study).toBeHidden();
+    await page.getByText("Research behind these choices", { exact: true }).click();
+    await expect(study).toBeVisible();
   } finally {
     await hosted.close();
   }
 });
 
-test("timeline play moves along the curves, pauses at the narrated day, and can replay", async ({ page, context }) => {
-  const hosted = await startIsolatedHosted({ publicSignup: true });
-  try {
-    await mirrorHostedOrigin(context, hosted);
-    await page.clock.install();
-    await page.goto(hosted.appOrigin);
-    const marker = page.locator("[data-lab-marker]");
-    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
-    await page.getByRole("button", { name: "Play timeline" }).click();
-    await page.clock.runFor(6800);
-    const x = Number((await marker.getAttribute("transform")).slice("translate(".length).split(" ")[0]);
-    expect(x).toBeGreaterThan(20);
-    expect(x).toBeLessThan(57);
-    await page.getByRole("button", { name: "Pause timeline" }).click();
-    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
-    await page.clock.runFor(7000);
-    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
-    await page.getByRole("radio", { name: "Day 42", exact: true }).check();
-    await page.getByRole("button", { name: "Replay timeline" }).click();
-    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
-  } finally {
-    await hosted.close();
-  }
-});
-
-test("with the timeline script unavailable, controls stay disabled and the full example remains readable", async ({ page, context }) => {
+test("with the graph script unavailable, its static results stay readable and the scrubber stays disabled", async ({ page, context }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
   try {
     await mirrorHostedOrigin(context, hosted);
     await page.route("**/solve-landing.js?*", (route) => route.abort());
     await page.goto(hosted.appOrigin);
-    await expect(page.getByRole("img", { name: "How recall might change over six weeks" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "From “I get it” to “Can I do it?”" })).toBeVisible();
-    for (const control of await page.getByRole("radio").all()) await expect(control).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Play timeline" })).toBeDisabled();
+    await expect(page.getByRole("img", { name: "Eight weeks of example practice" })).toBeVisible();
+    await expect(page.locator("[data-progress-tried]")).toHaveText("32");
+    await expect(page.locator("[data-progress-solo]")).toHaveText("22");
+    await expect(page.getByRole("slider", { name: "Week of practice" })).toBeDisabled();
     await expect(page.getByRole("link", { name: "Continue with Google" })).toBeEnabled();
   } finally {
     await hosted.close();
   }
 });
 
-test("a phone can inspect the plot by touch with reduced-motion playback and stable content height", async ({ browser }) => {
+test("a phone can inspect the graph by touch without shifting the section", async ({ browser }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
   const context = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, reducedMotion: "reduce" });
   try {
     await mirrorHostedOrigin(context, hosted);
     const page = await context.newPage();
-    await page.clock.install();
     await page.goto(hosted.appOrigin);
-    await page.locator("[data-lab-ready]").waitFor();
-    const story = page.locator(".memory-story");
-    const initialHeight = (await story.boundingBox()).height;
-    const chart = page.getByRole("img", { name: "How recall might change over six weeks" });
+    await page.locator("[data-progress-ready]").waitFor();
+    const chart = page.getByRole("img", { name: "Eight weeks of example practice" });
+    const section = page.locator("[data-practice-progress]");
+    const initialHeight = (await section.boundingBox()).height;
     await chart.scrollIntoViewIfNeeded();
     const { x, y, width, height } = await chart.boundingBox();
-    await page.touchscreen.tap(x + width * .96, y + height * .45);
-    await expect(page.getByRole("radio", { name: "Day 42", exact: true })).toBeChecked();
-    await expect(story.getByRole("link", { name: "Search a 2D Matrix" })).toBeVisible();
-    expect((await story.boundingBox()).height).toBe(initialHeight);
-    await page.getByRole("button", { name: "Replay timeline" }).tap();
-    const marker = page.locator("[data-lab-marker]");
-    await page.clock.runFor(6200);
-    await expect(marker).toHaveAttribute("transform", "translate(20 0)");
-    await page.clock.runFor(500);
-    await expect(marker).toHaveAttribute("transform", "translate(57 0)");
+    await page.touchscreen.tap(x + width / 2, y + height * .45);
+    await expect(page.getByRole("slider", { name: "Week of practice" })).toHaveValue("4");
+    await expect(page.locator("[data-progress-tried]")).toHaveText("12");
+    await expect(page.locator("[data-progress-solo]")).toHaveText("8");
+    expect((await section.boundingBox()).height).toBe(initialHeight);
+    const viewportFits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    expect(viewportFits).toBe(true);
   } finally {
     await context.close();
     await hosted.close();

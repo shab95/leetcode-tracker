@@ -13,8 +13,13 @@ for (const flags of [
     const hosted = await startIsolatedHosted(flags);
     t.after(() => hosted.close());
     const env = await (await fetch(`${hosted.origin}/api/env`)).json();
-    assert.equal(env.releaseNotes.id, "2026-12-28-velocity");
-    assert.match(env.pastReleaseNotes.find((release) => release.id === "2026-12-27-memory-example").updates.find((update) => update.title === "Try the six-week memory example").description, /choose a day or press Play/);
+    assert.equal(env.releaseNotes.id, "2026-12-28-practice-progress");
+    assert.equal(env.pastReleaseNotes[0].id, "2026-12-28-velocity");
+    const releases = [env.releaseNotes, ...env.pastReleaseNotes];
+    const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
+    assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
+    const memory = releases.find((release) => release.id === "2026-12-27-memory-example");
+    assert.match(memory.updates.find((update) => update.title === "Try the six-week memory example").description, /choose a day or press Play/);
     const welcome = env.pastReleaseNotes.find((release) => release.id === "2026-12-27-solve");
     const updates = env.pastReleaseNotes.find((release) => release.id === "2026-12-26-first-practice").updates;
     const titles = updates.map((update) => update.title);
@@ -39,4 +44,5 @@ test("legacy local release notes skip the hosted welcome example", async (t) => 
   const env = await (await fetch(`${local.origin}/api/env`)).json();
   assert.equal(env.releaseNotes.id, "2026-12-28-velocity");
   assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-27-memory-example"));
+  assert.ok(!env.pastReleaseNotes.some((release) => release.id === "2026-12-28-practice-progress"));
 });

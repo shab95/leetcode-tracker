@@ -25,31 +25,26 @@ test.afterAll(async () => {
   if (temp) fs.rmSync(temp, { recursive: true, force: true });
 });
 for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 900 }, 'light'], ['mobile', { width: 390, height: 844 }, 'light'], ['mobile dark', { width: 390, height: 844 }, 'dark']]) {
-  test(`${name}: public landing loads and the memory example responds`, async ({ browser }) => {
+  test(`${name}: landing loads and keyboard changes the example`, async ({ browser }) => {
     const context = await browser.newContext({ viewport, colorScheme, serviceWorkers: 'block' });
     const page = await context.newPage();
     const errors = []; const requests = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-    await page.route('**/*', route => {
-      requests.push(route.request().url());
-      return route.request().url().startsWith(url + '/') ? route.continue() : route.abort();
-    });
+    await page.route('**/*', route => { requests.push(route.request().url()); return route.request().url().startsWith(url + '/') ? route.continue() : route.abort(); });
     await page.goto(url + '/');
     await expect(page.locator('#authView')).toBeVisible();
     if (colorScheme === 'dark') await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('#welcomeOpenSolve')).toHaveAttribute('href', `${ORIGIN}/`);
     await expect(page.locator('#welcomeSignInLink')).toHaveAttribute('href', `${ORIGIN}/auth/google`);
-    await expect(page.locator('#welcomeImportStore')).toHaveAttribute('href', /chromewebstore\.google\.com/);
-    await expect(page.locator('#welcomeImport')).toBeVisible();
-    await page.locator('input[name=memoryDay][value="10"]').check();
-    await expect(page.locator('[data-lab-day="10"]')).toBeVisible();
-    await expect(page.locator('[data-lab-day="0"]')).toBeHidden();
-    await expect(page.locator('[data-lab-marker]')).toHaveAttribute('transform', 'translate(144 0)');
-    await page.locator('[data-lab-play]').click();
-    await expect(page.locator('[data-lab-play]')).toHaveAccessibleName('Pause timeline');
-    await page.locator('[data-lab-play]').click();
-    await expect(page.locator('[data-lab-play]')).toHaveAccessibleName('Play timeline');
+    const slider = page.getByRole('slider', { name: 'Week of practice' });
+    await expect(slider).toBeEnabled();
+    await expect(slider).toHaveValue('8');
+    const initial = await page.locator('[data-progress-tried]').textContent();
+    await slider.focus();
+    await page.keyboard.press('Home');
+    await expect(slider).toHaveValue('0');
+    await expect(page.locator('[data-progress-tried]')).not.toHaveText(initial);
     await page.locator('#welcomeImport summary').click();
     await expect(page.locator('#welcomeImportStore')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
@@ -59,46 +54,44 @@ for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 
   });
 }
 
-test('play advances smoothly and plot click selects a narrated day', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+test('touch changes the week on mobile', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
-  await page.clock.install();
   await page.goto(url + '/');
-  await page.locator('[data-lab-play]').click();
-  await page.clock.runFor(6900);
-  const transform = await page.locator('[data-lab-marker]').getAttribute('transform');
-  const x = Number(transform.match(/translate\(([\d.]+)/)[1]);
-  expect(x).toBeGreaterThan(20);
-  expect(x).toBeLessThan(57);
-  await page.clock.runFor(600);
-  await expect(page.locator('[data-lab-day="3"]')).toBeVisible();
-  await page.locator('.memory-chart').click({ position: { x: (await page.locator('.memory-chart').boundingBox()).width - 3, y: 60 } });
-  await expect(page.locator('[data-lab-day="42"]')).toBeVisible();
-  await expect(page.locator('[data-lab-play]')).toHaveAccessibleName('Replay timeline');
+  const slider = page.locator('#practiceProgressWeek');
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  await page.touchscreen.tap(box.x + 4, box.y + box.height / 2);
+  await expect(slider).not.toHaveValue('8');
   await context.close();
 });
 
-test('without JavaScript, the landing remains readable and inert controls are disabled', async ({ browser }) => {
+test('without JavaScript the example remains readable and its slider is disabled', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await page.goto(url + '/');
   await expect(page.locator('#welcomeTitle')).toBeVisible();
   await expect(page.locator('#welcomeOpenSolve')).toHaveAttribute('href', `${ORIGIN}/`);
-  await expect(page.locator('[data-lab-day="0"]')).toBeVisible();
-  await expect(page.locator('[data-lab-play]')).toBeDisabled();
-  await expect(page.locator('input[name=memoryDay]')).toHaveCount(5);
-  for (const input of await page.locator('input[name=memoryDay]').all()) await expect(input).toBeDisabled();
+  await expect(page.getByRole('img', { name: 'Eight weeks of example practice' })).toBeVisible();
+  await expect(page.locator('#practiceProgressWeek')).toBeDisabled();
   await context.close();
 });
 
-test('reduced motion advances directly to the next narrated day', async ({ browser }) => {
+test('slider works with reduced motion', async ({ browser }) => {
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   const page = await context.newPage();
-  await page.clock.install();
   await page.goto(url + '/');
-  await page.locator('[data-lab-play]').click();
-  await page.clock.runFor(6600);
-  await expect(page.locator('[data-lab-day="3"]')).toBeVisible();
-  await expect(page.locator('[data-lab-marker]')).toHaveAttribute('transform', 'translate(57 0)');
+  const slider = page.locator('#practiceProgressWeek');
+  await slider.focus();
+  await page.keyboard.press('Home');
+  await expect(slider).toHaveValue('0');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-progress-tried]')).toHaveText('12');
+  await expect(page.locator('[data-progress-solo]')).toHaveText('6');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-progress-tried]')).toHaveText('12');
+  await expect(page.locator('[data-progress-solo]')).toHaveText('8');
+  await page.keyboard.press('End');
+  await expect(slider).toHaveValue('8');
   await context.close();
 });

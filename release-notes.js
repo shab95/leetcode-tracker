@@ -19,6 +19,18 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-28-practice-progress",
+    label: "Practice for problems you haven’t seen",
+    date: "December 28, 2026",
+    updates: [
+      hostedOnlyNote({
+        area: "Welcome",
+        title: "Explore eight weeks of example practice",
+        description: "Move through the weeks on the sign-in page to compare distinct problems tried with problems solved on your own. See how Solve can follow a familiar problem with an unfamiliar one.",
+      }),
+    ],
+  },
+  {
     id: "2026-12-28-velocity",
     label: "See your pace and where it leads",
     date: "December 28, 2026",

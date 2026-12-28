@@ -4,6 +4,7 @@
 // The public site is a deliberately small, allowlisted export of the app's landing page.
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const ROOT = path.resolve(__dirname, '..');
 const ORIGIN = 'https://leetcode-tracker-production-4cb5.up.railway.app';
 const REDIRECTS = ['/practice /', '/app /', '/library /library', '/settings /settings', '/privacy /privacy', '/terms /terms', '/auth/google /auth/google'].map(line => { const [from, to] = line.split(' '); return `${from} ${ORIGIN}${to} 302`; }).join('\n') + '\n';
@@ -19,7 +20,8 @@ function onceReplace(input, regex, replacement, label) {
   if (matches.length !== 1) throw new Error(`Expected exactly one ${label}; found ${matches.length}`);
   return input.replace(regex, replacement);
 }
-function render(source) {
+function render(source, assets = new Map(ASSETS.map(name => [name, readSource(name)]))) {
+  const version = name => createHash('sha256').update(assets.get(name)).digest('hex').slice(0, 16);
   const begin = '<!-- solve-landing:begin -->';
   const end = '<!-- solve-landing:end -->';
   if (source.split(begin).length !== 2 || source.split(end).length !== 2) throw new Error('Expected one pair of landing markers');
@@ -38,7 +40,7 @@ function render(source) {
   if (/\b(?:authFailureStatus|authAccountDeleted|welcomeInviteStatus|authLeetcodeImportHint|welcomeImportQa|welcomeImportBeta)\b/.test(landing)) throw new Error('App-only status leaked into landing');
   if (/\b(?:src|href)="\/(?!\/)/.test(landing)) throw new Error('Unexpected relative-root URL in landing');
   if (/<(?:script|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:href|src)="(?:javascript:|\/\/)/i.test(landing)) throw new Error('Unexpected active or protocol-relative content in landing');
-  return `<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <meta name="theme-color" content="#226a5f">\n  <title>Solve · Coding interview practice</title>\n  <meta name="description" content="Prepare for coding interviews with one problem at a time. Practice from memory and let each attempt shape your next pick.">\n  <link rel="icon" type="image/svg+xml" href="./pwa-icon.svg">\n  <script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; }</script>\n  <link rel="stylesheet" href="./styles.css">\n  <link rel="stylesheet" href="./solve-landing.css">\n  <script defer src="./solve-landing.js"></script>\n</head>\n<body>\n  <main class="app-shell">${landing}\n  </main>\n</body>\n</html>\n`;
+  return `<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <meta name="theme-color" content="#226a5f">\n  <title>Solve · Coding interview practice</title>\n  <meta name="description" content="Prepare for coding interviews by practicing unfamiliar problems and choosing approaches on your own.">\n  <meta property="og:type" content="website">\n  <meta property="og:title" content="Solve · Coding interview practice">\n  <meta property="og:description" content="Prepare for coding interviews by practicing unfamiliar problems and choosing approaches on your own.">\n  <meta property="og:url" content="https://trysolve.up.railway.app/">\n  <meta name="twitter:card" content="summary">\n  <link rel="canonical" href="https://trysolve.up.railway.app/">\n  <link rel="icon" type="image/svg+xml" href="./pwa-icon.svg">\n  <script>if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) { document.documentElement.dataset.theme = 'dark'; document.documentElement.style.colorScheme = 'dark'; }</script>\n  <link rel="stylesheet" href="./styles.css?v=${version('styles.css')}">\n  <link rel="stylesheet" href="./solve-landing.css?v=${version('solve-landing.css')}">\n  <script defer src="./solve-landing.js?v=${version('solve-landing.js')}"></script>\n</head>\n<body>\n  <main class="app-shell">${landing}\n  </main>\n</body>\n</html>\n`;
 }
 function build(destination) {
   if (!destination || !path.isAbsolute(destination)) throw new Error('Provide an absolute path to a new output directory');
@@ -47,8 +49,8 @@ function build(destination) {
   if (fs.existsSync(output)) throw new Error('Output directory already exists');
   const parent = path.dirname(output);
   if (fs.realpathSync(parent) !== parent) throw new Error('Output parent must exist and contain no symlinks');
-  const files = new Map([['index.html', Buffer.from(render(readSource('index.html').toString('utf8')))]]);
-  for (const asset of ASSETS) files.set(asset, readSource(asset));
+  const assets = new Map(ASSETS.map(name => [name, readSource(name)]));
+  const files = new Map([['index.html', Buffer.from(render(readSource('index.html').toString('utf8'), assets))], ...assets]);
   files.set('_redirects', Buffer.from(REDIRECTS));
   fs.mkdirSync(output);
   try {
