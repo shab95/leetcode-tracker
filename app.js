@@ -3970,12 +3970,12 @@ function renderMinimumPractice() {
     `).join("");
   }
   els.habitRhythm.textContent = `${habit.rhythmDays} ${habit.rhythmDays === 1 ? "day" : "days"}`;
-  els.habitTitle.textContent = habit.todayComplete ? "Today's goal complete" : "One honest attempt completes today";
+  els.habitTitle.textContent = habit.todayComplete ? "Today’s goal complete" : "Today’s goal";
   els.habitCopy.textContent = habit.comeback
-    ? "Comeback day logged. You're back in the rhythm."
+    ? "Welcome back to practice."
     : habit.todayComplete
-      ? "Today's goal complete. Momentum protected."
-      : "One real grade is enough to keep the loop alive.";
+      ? "You can stop here or do another rep."
+      : "Log one attempt to complete today’s goal.";
   els.habitActionBtn.textContent = hasPracticePick ? "Start with today's picks" : "Log a past attempt";
   renderRecentPractice(activity);
 }
@@ -5631,7 +5631,10 @@ function renderPracticeV2({ focusStep = false } = {}) {
     els.practiceV2Source.textContent = sourceLabel || "";
     els.practiceV2Reason.textContent = firstPractice
       ? "Try the problem on LeetCode, then come back to record how it went. Your grades help shape future picks and reviews."
-      : (phase === "ready" && !goalTarget && importedPickContext(publicPick)) || publicPick.publicReason || "";
+      : (phase === "ready" && !goalTarget && importedPickContext(publicPick))
+        || (phase === "ready" && recommendation?.private?.reasonCodes?.includes("import-medium-assessment")
+          ? "You’ve solved problems in this topic on LeetCode. Try a Medium to see what stuck." : "")
+        || publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
     if (els.practiceV2AttemptGoalBanner) {
       els.practiceV2AttemptGoalBanner.hidden = !goalTarget;
@@ -5689,7 +5692,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
   }
   if (els.practiceV2ActionStatus) {
     els.practiceV2ActionStatus.textContent = refreshRequired
-      ? "A new-day refresh is ready. Refresh before changing or starting this recommendation."
+      ? "This is your previous pick. Refresh to see today’s recommendation before starting."
       : String(practiceV2Runtime.actionNotice || "");
   }
   const showStaleRecovery = ["attempting", "grading", "reflecting"].includes(phase) && isPracticeV2RuntimeStale();
@@ -6306,6 +6309,7 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
     : nextReasons.includes("no-shorter-available")
     ? "Nothing shorter is ready right now. Here’s a different problem."
     : "Different problem selected.";
+  practiceV2Runtime.actionNotice += ` Restore previous pick to return to ${currentRecommendation.public.title}.`;
   persistPracticeV2Runtime();
   render();
 }
@@ -7106,7 +7110,7 @@ function renderPracticeV2Completion() {
     els.practiceV2CompleteEvidence.textContent = v4Copy.next;
   }
   els.practiceV2CompleteReview.textContent = review
-    ? [review.label, review.detail].filter(Boolean).join(" · ")
+    ? (dates?.[completion.problemId]?.retired ? "No routine review scheduled." : [review.label, review.detail].filter(Boolean).join(" · "))
     : completion.nextReview
     ? `${completion.scheduleReason === "baseline-preserved" ? "Baseline kept · " : ["early-clean-hold", "overdue-hold"].includes(completion.scheduleReason) ? "Still due " : "Next "}${formatDate(completion.nextReview)}`
     : "No exact-title review scheduled";
@@ -8052,7 +8056,7 @@ function v4CompletionCopy(completion, entry) {
   const timing = gap ? `${when} (${gap} from now)` : when;
   let next;
   if (!entry?.dueDate) next = "Your next rep will be picked from your plan.";
-  else if (entry.retired) next = "You’ve always solved this Easy independently, so it has no routine review.";
+  else if (entry.retired) next = "You solved this one on your own, so there’s room for a new problem.";
   else if (entry.deferredUntil) next = `You marked this problem familiar. It’s eligible again from ${timing}.`;
   else if (entry.coolingDown) next = "This problem is eligible again after the 24-hour break.";
   else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${timing}.`;

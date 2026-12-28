@@ -354,6 +354,7 @@
       <section id="dashboardView" hidden>
         <button class="text-btn first-practice-shortcut" id="firstPracticeShortcut" type="button" hidden>Practiced before? See history options <span aria-hidden="true">&#8595;</span></button>
         <div class="practice-workspace">
+        <div class="practice-main">
         <section class="panel daily-panel" id="todayPanel" aria-label="Daily practice recommendation">
           <div class="section-head">
             <div>
@@ -506,7 +507,7 @@
                     </select>
                   </label>
                   <fieldset class="multi-select" id="practiceV2Assistance" data-placeholder="Select all that apply">
-                    <legend id="practiceV2AssistanceLabel">Assistance used</legend>
+                    <legend id="practiceV2AssistanceLabel">Assistance used <small>Required</small></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2AssistanceOptions" aria-labelledby="practiceV2AssistanceLabel practiceV2AssistanceValue">
                       <span id="practiceV2AssistanceValue">Select all that apply</span>
                     </button>
@@ -520,7 +521,7 @@
                     </div>
                   </fieldset>
                   <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Select all that apply">
-                    <legend id="practiceV2BlockerLabel">What went wrong?</legend>
+                    <legend id="practiceV2BlockerLabel">What went wrong? <small>Required</small></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2BlockerOptions" aria-labelledby="practiceV2BlockerLabel practiceV2BlockerValue">
                       <span id="practiceV2BlockerValue">Select all that apply</span>
                     </button>
@@ -541,7 +542,7 @@
                 <div class="ladder-picker" id="practiceV2LadderPicker"></div>
                 <div class="practice-v2-fields">
                   <label class="practice-v2-solution-quality" id="practiceV2SolutionQualityField">
-                    <span>Approach efficiency <small>Auto-filled when you pick an approach above, or set manually</small></span>
+                    <span>Approach efficiency <small>Required · auto-filled when you pick an approach, or set manually</small></span>
                     <select id="practiceV2SolutionQuality">
                       <option value="">Choose one</option>
                       <option value="expected">Interview-optimal or valid alternative complexity</option>
@@ -671,7 +672,7 @@
               </fieldset>
 
               <p class="practice-v2-error" id="practiceV2Error" role="alert"></p>
-              <div class="practice-v2-actions">
+              <div class="practice-v2-actions practice-reflection-actions">
                 <button class="primary-btn" id="practiceV2SaveBtn" type="submit">Save rep</button>
                 <button class="ghost-btn" id="practiceV2ErrorResetBtn" type="button" hidden>Choose fresh recommendation</button>
                 <button class="text-btn" id="practiceV2BackGradeBtn" type="button">Change grade</button>
@@ -917,6 +918,17 @@
           </div>
         </section>
 
+        <section class="panel recent-practice" aria-labelledby="recentPracticeTitle">
+          <div class="practice-support-head">
+            <h2 id="recentPracticeTitle">Recent practice</h2>
+            <a href="/library" data-workspace-route="library">View Library <span aria-hidden="true">&#8594;</span></a>
+          </div>
+          <p id="recentPracticeEmpty">Your graded reps will appear here.</p>
+          <ul id="recentPracticeRows" class="recent-practice-rows" hidden></ul>
+          <button id="recentImportHistoryBtn" class="text-btn" type="button" hidden>View LeetCode history</button>
+        </section>
+        </div>
+
         <aside class="practice-support" aria-label="Practice activity and settings">
         <div class="personal-first-visit" id="personalFirstVisit" hidden>
           <p id="personalFirstVisitTip" hidden></p>
@@ -941,8 +953,8 @@
           <ol id="practiceWeekDays" class="practice-week" aria-label="Practice days this week"></ol>
           <p class="practice-week-total" id="habitWeek">0 of 4 practice days</p>
           <div class="habit-copy">
-            <h3 id="habitTitle">One honest attempt completes today</h3>
-            <p id="habitCopy">One real grade is enough to keep the loop alive.</p>
+            <h3 id="habitTitle">Today’s goal</h3>
+            <p id="habitCopy">Log one attempt to complete today’s goal.</p>
           </div>
 
           <div class="habit-metrics" aria-label="Practice rhythm">
@@ -975,15 +987,7 @@
         </aside>
         </div>
 
-        <section class="panel recent-practice" aria-labelledby="recentPracticeTitle">
-          <div class="practice-support-head">
-            <h2 id="recentPracticeTitle">Recent practice</h2>
-            <a href="/library" data-workspace-route="library">View Library <span aria-hidden="true">&#8594;</span></a>
-          </div>
-          <p id="recentPracticeEmpty">Your graded reps will appear here.</p>
-          <ul id="recentPracticeRows" class="recent-practice-rows" hidden></ul>
-          <button id="recentImportHistoryBtn" class="text-btn" type="button" hidden>View LeetCode history</button>
-        </section>
+
 
         <section class="panel friend-pulse-panel" id="friendPulsePanel" aria-label="Friend Pulse" hidden>
           <div class="section-head friend-pulse-head">
@@ -2191,8 +2195,8 @@
       <form id="practiceV2SkipForm" method="dialog">
         <h2 id="practiceV2SkipTitle">Why choose another problem?</h2>
         <fieldset>
-          <legend>Select a reason below (or choose Tired right now for energy).</legend>
-          <div class="practice-feedback-options">
+          <legend>Choose all that apply, or choose Tired right now below.</legend>
+          <div class="practice-feedback-options practice-skip-options">
             <label><input type="checkbox" name="skipReasons" value="repeated-topic" /> Wanted a different topic</label>
             <label><input type="checkbox" name="skipReasons" value="too-similar" /> Too similar to recent practice</label>
             <label><input type="checkbox" name="skipReasons" value="too-hard" /> Too hard</label>

@@ -1,0 +1,76 @@
+const { test, expect } = require('./qa-fixture');
+
+test.use({ serverEnv: { FEATURE_RECOMMENDATION_V4: 'true' } });
+
+test('wide Practice keeps recent activity directly beneath the rep', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 880 });
+  const main = await page.locator('#todayPanel').boundingBox();
+  const recent = await page.locator('.recent-practice').boundingBox();
+  const rail = await page.locator('.practice-support').boundingBox();
+  expect(recent.y - (main.y + main.height)).toBeGreaterThanOrEqual(0);
+  expect(recent.y - (main.y + main.height)).toBeLessThan(30);
+  expect(recent.x).toBe(main.x);
+  expect(rail.x).toBeGreaterThan(main.x + main.width);
+});
+
+test('skip choices remain multi-selectable and describe the pick restored', async ({ page }) => {
+  const previous = await page.locator('#practiceV2ReadyTitle').innerText();
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Why choose another problem?' });
+  const tooEasy = dialog.getByRole('checkbox', { name: 'Too easy', exact: true });
+  await tooEasy.focus();
+  await page.keyboard.press('Space');
+  await expect(tooEasy).toBeChecked();
+  await dialog.getByRole('checkbox', { name: 'Wanted a different topic' }).check();
+  await expect(dialog.getByRole('status')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Skip problem' }).click();
+  await expect(page.locator('#practiceV2ActionStatus')).toContainText(`return to ${previous}`);
+  await page.getByRole('button', { name: 'Restore previous pick' }).click();
+  await expect(page.locator('#practiceV2ReadyTitle')).toHaveText(previous);
+});
+
+test('mobile reflection keeps actions reachable while preserving fields and validation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Begin rep', exact: true }).click();
+  await page.getByRole('button', { name: 'I finished the attempt' }).click();
+  await page.locator('[data-v2-grade="green"]').click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const save = page.getByRole('button', { name: 'Save rep' });
+  await expect(save).toBeInViewport();
+  await save.click();
+  await expect(page.locator('#practiceV2Error')).toContainText('efficiency');
+  await page.locator('#practiceV2SolutionQuality').selectOption('expected');
+  await page.locator('#practiceV2Note').fill('Remember the invariant');
+  await page.locator('#practiceV2OmitTime').check();
+  await page.locator('#practiceV2Note').scrollIntoViewIfNeeded();
+  await expect(page.locator('#practiceV2Note')).toBeInViewport();
+  await save.click();
+  await expect(page.locator('#practiceV2CompleteEvidence')).toContainText('room for a new problem');
+  await expect(page.locator('#practiceV2CompleteReview')).not.toContainText('Retired');
+  await page.getByRole('button', { name: 'Undo this rep' }).click();
+  await expect(page.locator('#practiceV2Note')).toHaveValue('Remember the invariant');
+  await expect(page.locator('#practiceV2OmitTime')).toBeChecked();
+});
+
+test('a previous-day pick is clearly labeled and refreshed before starting', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-06T17:00:00Z'));
+  await page.reload();
+  await expect(page.locator('#practiceV2ActionStatus')).toContainText('previous pick');
+  await expect(page.getByRole('button', { name: 'Refresh recommendation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Begin rep', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Refresh recommendation' }).click();
+  await expect(page.getByRole('button', { name: 'Begin rep', exact: true })).toBeVisible();
+});
+
+test('320px skip tiles have usable touch targets and selected styling', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const labels = page.locator('#practiceV2SkipDialog .practice-skip-options label:visible');
+  for (const label of await labels.all()) expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const label = page.locator('#practiceV2SkipDialog label').filter({ has: page.getByRole('checkbox', { name: 'Too easy', exact: true }) });
+  const before = await label.evaluate(el => getComputedStyle(el).backgroundColor);
+  await label.click();
+  expect(await label.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(before);
+  await page.getByRole('button', { name: 'Skip problem' }).click();
+  await expect(page.getByRole('dialog', { name: 'Why choose another problem?' })).toBeHidden();
+});

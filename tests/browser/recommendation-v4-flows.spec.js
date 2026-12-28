@@ -191,7 +191,7 @@ for (const [grade, expected] of [["red", "Dec 26"], ["green", "Retired"]]) {
   test(`v4 ${grade} completion agrees with Library after reload`, async ({ page }) => {
     const first = await currentPick(page);
     await logRep(page, grade, { blocker: "wrong-approach" });
-    await expect(page.locator("#practiceV2CompleteReview")).toContainText(expected);
+    await expect(page.locator("#practiceV2CompleteReview")).toContainText(grade === "green" ? "No routine review scheduled" : expected);
     await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
     await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
     await expect(page.locator("#reviewSummaryStats")).toContainText(expected);
