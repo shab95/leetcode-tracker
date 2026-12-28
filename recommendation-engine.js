@@ -2705,10 +2705,10 @@
         (item.v4Lane !== "fresh" || item.difficulty !== "Hard"));
       if (alternatives.length) pool = alternatives;
     }
-    // A new problem skipped as too hard doesn't come straight back.
+    // A problem skipped as too hard, new or review, doesn't come straight back.
     const resting = new Set(tooHardSkips
       .map((skip) => allCandidates.find((item) => String(item.id) === skip.problemId)?.slug || skip.problemId.replace(/^planned-/, "")));
-    const awake = pool.filter((item) => !item.unseen || !resting.has(item.slug));
+    const awake = pool.filter((item) => !resting.has(item.slug));
     if (awake.length) pool = awake;
     const eased = v4EasePool(pool, tooHard, tooLong);
     pool = eased.pool;
@@ -2731,7 +2731,7 @@
         input, exposure: imported, evidence, catalog: allowed, selection, excluded, toCandidate, today,
         pinnedSlug: pinnedProblemId ? pinnedWinner?.slug || pinnedSlug || pinnedProblemId : "",
       });
-      if (check) selection = { candidate: check, reason: "memory-check-oldest" };
+      if (check && (pinnedProblemId || !resting.has(check.slug))) selection = { candidate: check, reason: "memory-check-oldest" };
     }
     const winner = selection.candidate;
 

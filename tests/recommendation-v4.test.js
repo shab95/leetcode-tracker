@@ -700,6 +700,15 @@ test("a new problem skipped as too hard rests for 24 hours, unless it was restor
   assert.equal(next(STARTED(), { practiceTelemetry: [skip(id, ["too-hard"])], pinnedProblemId: id }).public.problemId, id);
 });
 
+test("a review skipped as too hard also rests for 24 hours, and its due date stays", () => {
+  const problems = [problem("group-anagrams", [grade(daysBefore(40), "red", { blocker: "wrong-approach" })])];
+  const event = skip("group-anagrams", ["too-hard"], { occurredAt: `${TODAY}T19:00:00.000Z` });
+  const on = (days) => next(problems, { today: daysBefore(-days), practiceTelemetry: [event] }).public.problemId;
+  assert.equal(next(problems).public.problemId, "group-anagrams");
+  assert.notEqual(on(1), "group-anagrams", "23 hours later");
+  assert.equal(on(2), "group-anagrams", "47 hours later");
+});
+
 test("a too-hard skip keeps the topic easier for 24 hours or until a new problem there is logged", () => {
   const id = next(STARTED()).public.problemId;
   const events = [skip(id, ["too-hard"], { occurredAt: `${TODAY}T19:00:00.000Z` })];
