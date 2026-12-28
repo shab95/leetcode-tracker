@@ -58,7 +58,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.getByRole("button", { name: "Do another rep" }).click();
     await expect(releaseDialog).toBeVisible();
     await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
-    await expect(releaseDialog.getByText(/choose a day or press Play/)).toBeVisible();
+    await expect(releaseDialog.getByText(/Set your own goal to see its date/)).toBeVisible();
     await expect(releaseDialog.getByText("Your account and privacy")).toBeHidden();
     await releaseDialog.getByRole("button", { name: "Got it" }).click();
     await page.reload();
