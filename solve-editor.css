@@ -1,21 +1,4 @@
-/* The full-screen solve page. Colors are the app's theme variables, so themes apply here too. */
-:root {
-  --code-keyword: #a626a4;
-  --code-string: #3d7a37;
-  --code-number: #986801;
-  --code-function: #2f5fd0;
-  --code-type: #0f7285;
-  --code-comment: #6f7782;
-}
-html[data-theme="dark"] {
-  --code-keyword: #c792ea;
-  --code-string: #b5d99c;
-  --code-number: #f2a97a;
-  --code-function: #82aaff;
-  --code-type: #7fd6e0;
-  --code-comment: #8b949e;
-}
-
+/* The full-screen solve page. Colors are the app's theme variables, so themes apply here too, syntax colors (--code-*) included. */
 html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 
 .solve-inline { display: grid; gap: 12px; justify-items: start; margin: 16px 0; }

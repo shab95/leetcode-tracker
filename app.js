@@ -5825,7 +5825,7 @@ function renderSolveEditor(phase, pick) {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=2" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=3" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
       load("script", { src: "/solve-editor.js?v=2" }),
     ]);

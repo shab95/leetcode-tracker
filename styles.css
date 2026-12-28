@@ -241,7 +241,7 @@ html[data-theme="dark"][data-palette="dracula"],
   --line: #474a5e;
   --ink: #f8f8f2;
   --muted: #c0c5db;
-  --accent: #bd93f9;
+  --accent: #caa8fb;
   --accent-ink: #10161a;
   --code-keyword: #ff79c6;
   --code-string: #f1fa8c;
@@ -3020,7 +3020,7 @@ h3 {
 .palette-group {
   --focus-ring: var(--accent-dark);
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
   gap: 10px;
 }
 

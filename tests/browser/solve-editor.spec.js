@@ -4,6 +4,7 @@ const { mkdtemp, rm } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
+const { hardToReadInAnyTheme } = require("../helpers/theme-contrast");
 
 const root = path.resolve(__dirname, "../..");
 const appOrigin = "https://solve-editor.test";
@@ -120,6 +121,17 @@ test("solves a problem on a full-screen page and records it", async ({ solve: { 
   await expect(page.getByRole("radio", { name: /Solved independently/ })).toBeVisible();
   await page.getByRole("button", { name: "Back to attempt" }).click();
   await expect(code(page)).toContainText("return [0, 1]");
+});
+
+test("the solve page is readable in every theme", async ({ solve: { page } }) => {
+  await begin(page);
+  await code(page).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("# note\nseen: dict = {}\nreturn len(\"ab\") + 1");
+  expect(await hardToReadInAnyTheme(page, "solving")).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+'");
+  await expect(result(page)).toContainText("Accepted");
+  expect(await hardToReadInAnyTheme(page, "result")).toEqual([]);
 });
 
 test("keeps code, cases and layout through a reload but not into the next attempt", async ({ solve: { page } }) => {

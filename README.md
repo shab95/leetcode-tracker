@@ -341,7 +341,8 @@ filesystem quota, backup readback and isolated restore drill before relying on i
 
 ```text
 index.html                  App shell and views
-styles.css                  App styling
+styles.css                  App styling, color themes at the top
+themes.js                   Saves and applies the chosen color theme
 app.js                      Frontend orchestration, rendering, persistence, import/export
 server.js                   Express server for local JSON persistence and hosted SQLite mode
 state-v4.js                 Backward-compatible state migration and normalization
