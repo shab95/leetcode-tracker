@@ -89,13 +89,13 @@ test.describe("study list progress", () => {
     await page.getByRole("link", { name: "Memory", exact: true }).click();
     const panel = page.locator("#listProgressPanel");
     const first = panel.locator(".list-progress-item").first();
-    await expect(first).toContainText("have current graded evidence");
+    await expect(first).toContainText("graded in the last 30 days");
     await expect(first.locator(".list-progress-legend")).toContainText("0 independent");
 
     await panel.getByRole("button", { name: "All time", exact: true }).click();
     await expect(panel.getByRole("button", { name: "All time", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(first).toContainText("1 of");
-    await expect(first).toContainText("have been graded");
+    await expect(first).toContainText("graded");
     await expect(first.locator(".list-progress-legend")).toContainText("1 independent");
     await expect(first.locator(".list-progress-legend")).toContainText("never graded");
 
@@ -127,10 +127,10 @@ test.describe("study list progress outside the lists", () => {
       return (window.LEETCODE_CATALOG.filter((item) => !listed.has(item.slug)).length + 1).toLocaleString("en-US");
     });
     await expect(other).toContainText("Other problems");
-    await expect(other).toContainText(`0 of ${total} have current graded evidence`);
+    await expect(other).toContainText(`0 of ${total} graded in the last 30 days`);
 
     await panel.getByRole("button", { name: "All time", exact: true }).click();
-    await expect(other).toContainText(`2 of ${total} have been graded`);
+    await expect(other).toContainText(`2 of ${total} graded`);
     await expect(other.locator(".list-progress-legend")).toContainText("1 independent");
     await expect(other.locator(".list-progress-legend")).toContainText("1 developing");
     await expect(other.locator(".list-progress-legend")).toContainText("never graded");

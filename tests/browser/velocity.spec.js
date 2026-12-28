@@ -23,9 +23,11 @@ const openVelocity = async (page) => {
 };
 
 test("an empty history shows no pace or dates", async ({ page }) => {
-  const panel = await openVelocity(page);
-  await expect(panel.locator("#velocityEmpty")).toBeVisible();
-  await expect(panel.locator("#velocityContent")).toBeHidden();
+  await openVelocity(page);
+  await expect(page.locator("#memoryStarter")).toHaveText("Finish 5 problems to see your pace, strengths and gaps.");
+  await expect(page.locator("[data-memory-later]:visible")).toHaveCount(0);
+  await expect(page.locator("#memoryActivityEmpty")).toBeVisible();
+  await expect(page.locator("#listProgressPanel")).toBeVisible();
 });
 
 test.describe("steady practice", () => {
@@ -75,6 +77,9 @@ test.describe("steady practice", () => {
 
 test.describe("too little recent practice", () => {
   test.use({ seedState: { ...emptyState, problems: [
+    // Old problems, so Memory shows its details.
+    problem("old-2", "Word Search", "word-search", [{ id: "old-2", date: "2026-10-01", ...green }]),
+    problem("old-3", "Spiral Matrix", "spiral-matrix", [{ id: "old-3", date: "2026-10-01", ...green }]),
     problem("old", "Rotate Image", "rotate-image", [{ id: "old", date: "2026-10-01", ...green }]),
     ...steady.slice(0, 2),
   ] } });

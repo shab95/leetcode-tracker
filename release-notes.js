@@ -19,6 +19,18 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-28-shorter-reflect",
+    label: "Less to fill in after a problem",
+    date: "December 28, 2026",
+    updates: [
+      {
+        area: "Practice",
+        title: "Pick your approach, save, done",
+        description: "Reflect now starts with your approach and a note. Time, energy and pick ratings are under Add details, which stays open if you leave it open.",
+      },
+    ],
+  },
+  {
     id: "2026-12-28-easier-picks",
     label: "Picks that ease off when you ask",
     feature: "recommendationV4",

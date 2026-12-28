@@ -1,4 +1,5 @@
 const { test, expect, chooseFrom, emptyState, fixedTime, readState } = require("./qa-fixture");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 const readyTitle = "#practiceV2ReadyTitle";
 const nextRep = "#practiceV2NextBtn";
@@ -68,7 +69,7 @@ test("the workspace reloads on the current route and keeps the selected theme an
   await page.getByLabel("Practice scope").selectOption("neetcode250");
   await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
-  await page.getByRole("link", { name: "View Library" }).click();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Library", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("link", { name: "Library", exact: true })).toHaveAttribute("aria-current", "page");
@@ -95,7 +96,7 @@ test.describe("a rep already started outside the study catalog", () => {
     await expect(titleFor(page)).toHaveText("My Extra Exercise");
     await reflect(page);
     await page.locator("#practiceV2Note").fill("Finish this draft after the scope update");
-    await page.locator(efficiency).selectOption("unknown");
+    await chooseEfficiency(page, "unknown");
     const previous = await readState(request, qaOrigin);
     const update = await request.post(qaOrigin + "/api/state", { data: {
       ...previous,
@@ -140,7 +141,7 @@ test("Practice keeps the same frame and side rail through every desktop step", a
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await checkPlacement("reflecting");
-  await page.locator(efficiency).selectOption("unknown");
+  await chooseEfficiency(page, "unknown");
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.getByRole("link", { name: "Memory", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeInViewport();
@@ -223,7 +224,7 @@ test("keyboard approach selection keeps focus and changing efficiency clears the
   await expect(brute).toBeFocused();
   await expect(brute).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(efficiency)).toHaveValue("brute-force");
-  await page.locator(efficiency).selectOption("unknown");
+  await chooseEfficiency(page, "unknown");
   await expect(brute).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#practiceV2SaveGoalBox")).toBeHidden();
   await page.getByRole("button", { name: /Other approach/ }).click();
@@ -235,6 +236,7 @@ test("keyboard approach selection keeps focus and changing efficiency clears the
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("button", { name: /Other approach/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("textbox", { name: "Time complexity", exact: true })).toHaveValue("O(n log n)");
+  await openReflectDetails(page);
   await page.getByRole("radio", { name: "Good pick", exact: true }).check();
   await page.getByRole("checkbox", { name: "Right challenge" }).check();
   await saveRep(page);
@@ -251,6 +253,7 @@ test("a new title starts clean after abandoning a reflection while back keeps th
   await page.getByRole("button", { name: /Other approach/ }).click();
   await page.getByLabel("Approach name (optional)").fill("First attempt approach");
   await page.locator("#practiceV2Note").fill("First attempt note");
+  await openReflectDetails(page);
   await page.getByRole("radio", { name: "Good pick", exact: true }).check();
   await page.getByRole("checkbox", { name: "Right challenge" }).check();
   await page.getByRole("button", { name: "Change grade", exact: true }).click();
@@ -279,16 +282,18 @@ test("a new title starts clean after abandoning a reflection while back keeps th
   await expect(page.locator("#practiceV2Note")).toHaveValue("");
   await expect(page.locator("#practiceV2SolutionQuality")).toHaveValue("");
   await expect(page.locator("#practiceV2ApproachTitle")).toHaveValue("");
+  await openReflectDetails(page);
   await expect(page.getByRole("radio", { name: "No rating" })).toBeChecked();
 });
 
 test("a failed save keeps the reflection and a retry records one attempt", async ({ page, request, qaOrigin }) => {
   await reflect(page, "yellow");
-  await page.locator(efficiency).selectOption("suboptimal");
+  await chooseEfficiency(page, "suboptimal");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2Error")).toContainText("Choose whether you used help");
   await chooseFrom(page, "#practiceV2Assistance", "hint");
   await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
+  await openReflectDetails(page);
   await page.getByRole("radio", { name: "Bad pick", exact: true }).check();
   await page.getByRole("checkbox", { name: "Too time-consuming" }).check();
   await page.route("**/api/state", async (route) => {
@@ -377,7 +382,7 @@ test("passive time and the same rep survive grading reload, completion reload an
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save rep" })).toBeVisible();
-  await page.locator(efficiency).selectOption("expected");
+  await chooseEfficiency(page, "expected");
   await page.reload();
   await expect(page.locator("#practiceV2ElapsedAutoHint")).toContainText("6 min");
   await saveRep(page);
@@ -416,7 +421,7 @@ test("grading lets the user enter elapsed time against yellow and green target m
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await chooseFrom(page, "#practiceV2Assistance", "hint");
   await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
-  await page.locator(efficiency).selectOption("suboptimal");
+  await chooseEfficiency(page, "suboptimal");
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
     grade: "yellow", durationMinutes: 25.25, elapsedMinutes: 25.25,
@@ -430,7 +435,13 @@ test("one rep can leave elapsed time blank across grading, reflection, and reloa
   await expect(page.locator("#practiceV2GradeTiming")).toContainText("6 min");
   await page.locator('[data-v2-grade="green"]').click();
   await page.locator("#practiceV2GradeElapsed").fill("250");
+  await page.locator("#practiceV2GradeElapsed").fill("");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await openReflectDetails(page);
+  await page.locator("#practiceV2Elapsed").fill("250");
   await page.getByRole("checkbox", { name: "Don’t save elapsed time" }).check();
+  await page.getByRole("button", { name: "Change grade", exact: true }).click();
+  await expect(page.locator("#practiceV2GradeOmitTime")).toBeChecked();
   await expect(page.locator("#practiceV2GradeElapsed")).toBeDisabled();
   await expect(page.locator("#practiceV2GradeTiming")).toContainText("left blank");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -441,7 +452,7 @@ test("one rep can leave elapsed time blank across grading, reflection, and reloa
   await omitTime.uncheck();
   await expect(page.locator("#practiceV2Elapsed")).toHaveValue("250");
   await omitTime.check();
-  await page.locator(efficiency).selectOption("expected");
+  await chooseEfficiency(page, "expected");
   await saveRep(page);
   const [entry] = recordedAttempts(await readState(request, qaOrigin));
   expect(entry).toMatchObject({ grade: "green", timeTracked: false, timingSource: "untracked" });
@@ -455,7 +466,7 @@ test("one rep can leave elapsed time blank across grading, reflection, and reloa
 
 test("a revision conflict keeps reflection notes until the user starts fresh", async ({ page, request, qaOrigin }) => {
   await reflect(page);
-  await page.locator(efficiency).selectOption("expected");
+  await chooseEfficiency(page, "expected");
   await page.locator("#practiceV2Note").fill("Remember the duplicate case");
   const concurrentState = await readState(request, qaOrigin);
   const concurrentSave = await request.post(`${qaOrigin}/api/state`, { data: concurrentState });
@@ -472,7 +483,7 @@ test("a revision conflict keeps reflection notes until the user starts fresh", a
   await startFresh.click();
   await reflect(page);
   await expect(page.locator("#practiceV2Note")).toHaveValue("");
-  await page.locator(efficiency).selectOption("expected");
+  await chooseEfficiency(page, "expected");
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toHaveLength(1);
 });
@@ -568,6 +579,7 @@ test.describe("a due review", () => {
     await reflect(page);
     await page.getByRole("button", { name: /Bottom-up quadratic DP/ }).click();
     await page.getByRole("checkbox", { name: /Review the faster approach/ }).check();
+    await openReflectDetails(page);
     await page.getByRole("radio", { name: "Good pick", exact: true }).check();
     await page.getByRole("checkbox", { name: "Right challenge" }).check();
     await page.locator("#practiceV2PickEnergy").selectOption({ label: "Feeling mid" });

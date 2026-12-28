@@ -38,10 +38,10 @@ test('first visit explains practice and offers import without changing progress'
     const { page } = h;
     await expect.poll(async () => (await state(page)).practiceV2Queue?.recommendation?.problemId).toBeTruthy();
     const before = await state(page);
-    await expect(page.locator('#practiceV2Reason')).toContainText('come back to record');
-    await expect(page.locator('#practiceV2Reason')).toContainText('future picks and reviews');
+    await expect(page.locator('#practiceV2Reason')).toContainText('come back and say how it went');
     await expect(page.locator('#firstPracticeCopy')).toContainText('reduce repeats');
-    await expect(page.locator('#firstPracticeTip')).toContainText('Too easy');
+    await expect(page.locator('#practiceV2HarderBtn')).toBeVisible();
+    for (const id of ['#minimumPracticePanel', '#recentPracticePanel', '#setupImportJsonBtn']) await expect(page.locator(id)).toBeHidden();
     await expect(page.locator('#firstPracticeImportBtn')).toBeVisible();
     await page.locator('#firstPracticeImportBtn').click();
     await expect(page.locator('#leetcodeImportGuide')).toBeVisible();
@@ -65,7 +65,7 @@ for (const [label, options] of [
       await expect(h.page.locator('#firstPracticeCopy')).toContainText('Chrome on a computer');
       await expect(h.page.locator('#firstPracticeImportBtn')).toHaveText('See import instructions →');
       await expect(h.page.locator('#practiceV2BeginBtn')).toBeVisible();
-      await expect(h.page.locator('#firstPracticeTip')).toContainText('Choose another');
+      await expect(h.page.locator('#practiceV2ChangeBtn')).toBeVisible();
     } finally { await h.close(); }
   });
 }
@@ -86,6 +86,42 @@ test('beginning an attempt removes the first-visit prompt', async ({ browser }) 
     await expect(h.page.locator('#firstPracticeSetup')).toBeHidden();
     await expect(h.page.locator('#firstPracticeShortcut')).toBeHidden();
     await expect(h.page.locator('#practiceV2OpenLink')).toBeVisible();
+  } finally { await h.close(); }
+});
+
+test('one tap swaps the first Easy for something harder', async ({ browser }) => {
+  const h = await openFresh(browser);
+  try {
+    const { page } = h;
+    await page.locator('#practiceV2HarderBtn').click();
+    await expect(page.locator('#practiceV2Difficulty')).toHaveText('Medium');
+    await expect(page.locator('#practiceV2HarderBtn')).toBeHidden();
+    await page.locator('#practiceV2RestoreBtn').click();
+    await expect(page.locator('#practiceV2ReadyTitle')).toHaveText('Two Sum');
+  } finally { await h.close(); }
+});
+
+test('reflecting asks for the approach first and remembers whether details are open', async ({ browser }) => {
+  const h = await openFresh(browser);
+  try {
+    const { page } = h;
+    const details = page.locator('#practiceV2MoreDetails');
+    await page.locator('#practiceV2BeginBtn').click();
+    await page.locator('#practiceV2FinishBtn').click();
+    await page.locator('[data-v2-grade="green"]').click();
+    await page.locator('#practiceV2ContinueGradeBtn').click();
+    await expect(details).not.toHaveAttribute('open');
+    await expect(page.locator('#practiceV2SolutionQuality')).toBeHidden();
+    await page.locator('#practiceV2SaveBtn').click();
+    await expect(page.locator('#practiceV2Error')).toHaveText('Choose the approach you used.');
+    await details.locator('summary').click();
+    await page.reload();
+    await expect(details).toHaveAttribute('open');
+    await page.locator('#practiceV2LadderPicker button').first().click();
+    await expect(page.locator('#practiceV2SolutionQuality')).toBeHidden();
+    await page.locator('#practiceV2SaveBtn').click();
+    await expect(page.locator('#practiceV2CompleteTitle')).toBeVisible();
+    await expect(page.locator('#minimumPracticePanel')).toBeVisible();
   } finally { await h.close(); }
 });
 
@@ -195,6 +231,9 @@ test('the walkthrough fits a phone, stays still with reduced motion and says whe
   const h = await openFresh(browser, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' }, { tour: true });
   try {
     const tour = tourDialog(h.page);
+    // It can't be finished on a phone, so it only opens when asked for.
+    await expect(tour).toBeHidden();
+    await h.page.getByRole('button', { name: 'Watch how it works' }).click();
     await expect(tour).toContainText('Importing needs Chrome on a computer');
     await expect(tour.getByRole('button', { name: 'Start practicing' })).toBeInViewport({ ratio: 1 });
     await expect(tour.getByRole('button', { name: 'See import instructions' })).toBeInViewport({ ratio: 1 });

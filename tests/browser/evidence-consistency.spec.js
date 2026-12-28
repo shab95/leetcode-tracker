@@ -1,5 +1,6 @@
 const { test, expect, chooseFrom, emptyState, readState } = require("./qa-fixture");
 const { deriveV3Evidence } = require("../../recommendation-engine");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 async function openLibraryProblem(page, title) {
   await page.getByRole("link", { name: "Library", exact: true }).click();
@@ -21,7 +22,7 @@ test.describe("Practice reflection notes", () => {
       await page.getByRole("button", { name: "I finished the attempt" }).click();
       await page.locator('[data-v2-grade="green"]').click();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+      await chooseEfficiency(page, "expected");
       if (note) await page.locator("#practiceV2Note").fill(note);
       await page.getByRole("button", { name: "Save rep" }).click();
       await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
@@ -237,7 +238,7 @@ test("Library shows 250 problems and attaches Practice and backfill history with
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+  await chooseEfficiency(page, "expected");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
 
@@ -289,7 +290,11 @@ test.describe("Diagnostics, imports, responsive layout, and conflict handling", 
       intervalDays: 1,
     }],
   };
-  test.use({ seedState: { ...emptyState, problems: [seedProblem] } });
+  // Memory shows skills after five graded problems.
+  const others = [["Rotate Image", "rotate-image"], ["Word Search", "word-search"], ["Spiral Matrix", "spiral-matrix"], ["Jump Game", "jump-game"]]
+    .map(([title, titleSlug]) => ({ ...seedProblem, id: titleSlug, title, titleSlug, topic: "Greedy", url: `https://leetcode.com/problems/${titleSlug}/`,
+      reviewHistory: [{ ...seedProblem.reviewHistory[0], id: `seed-${titleSlug}` }] }));
+  test.use({ seedState: { ...emptyState, problems: [seedProblem, ...others] } });
 
   test("Memory priority skills filter Library, mobile layout avoids overflow, and dark theme persists", async ({ page }) => {
     await page.getByRole("link", { name: "Memory", exact: true }).click();

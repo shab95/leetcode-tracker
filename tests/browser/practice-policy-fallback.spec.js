@@ -1,4 +1,5 @@
 const { test, expect, fixedTime, readState } = require("./qa-fixture");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 async function useV22(page) {
   await page.route("**/api/env", async (route) => {
@@ -71,7 +72,7 @@ test("an active V3 reflection keeps its original policy after falling back to V2
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+  await chooseEfficiency(page, "expected");
 
   await useV22(page);
   await page.reload();

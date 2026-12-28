@@ -11348,3 +11348,45 @@ html[data-theme="dark"] #listProgressPanel {
   outline: 2px solid var(--activity-lime);
   outline-offset: 1px;
 }
+
+.reflect-more {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.reflect-more > summary {
+  width: fit-content;
+  min-height: 32px;
+  color: var(--workspace-accent);
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.reflect-more > summary small {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.reflect-more[open] > summary {
+  margin-bottom: 12px;
+}
+
+.memory-starter {
+  margin: 0;
+  padding: 18px 28px;
+  color: var(--muted);
+}
+
+#todayPanel [data-v2-state="grading"] .practice-v2-grade-time-box {
+  margin-top: 16px;
+}
+
+.pick-recovery #practiceV2HarderBtn {
+  padding-inline: 0;
+}
+
+#todayPanel .practice-v2-reflection-head {
+  margin-bottom: 14px;
+}

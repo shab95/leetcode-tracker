@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 const catalog = loadStudyCatalog().catalog;
 const nc250 = catalog.filter((plan) => plan.listMemberships?.includes("neetcode250"));
@@ -80,7 +81,7 @@ test("hosted NC250 import, real rep and rescan preserve evidence", async ({ page
     await page.getByRole("button", { name: "I finished the attempt" }).click();
     await page.locator('[data-v2-grade="green"]').click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+    await chooseEfficiency(page, "expected");
     await page.locator("#practiceV2Note").fill("Synthetic hosted journey rep");
     await page.getByRole("button", { name: "Save rep" }).click();
     await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();

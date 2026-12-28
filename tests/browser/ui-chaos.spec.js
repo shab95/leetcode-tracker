@@ -1,4 +1,5 @@
 const { test, expect, chooseFrom, emptyState, fixedTime, readState } = require("./qa-fixture");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 function createRng(seed) {
   let a = seed >>> 0;
@@ -247,6 +248,8 @@ async function exercisePractice({ page, request, qaOrigin }) {
       await page.locator("#practiceV2ContinueGradeBtn").click();
       await expect(page.locator("#practiceV2SaveBtn")).toBeVisible();
       await assertUiInvariants(page, `${stepLabel}-reflect-${grade}`, serverErrors);
+      await openReflectDetails(page);
+      await assertUiInvariants(page, `${stepLabel}-reflect-${grade}-details`, serverErrors);
 
       if (grade !== "green") {
         await chooseFrom(page, "#practiceV2Assistance", pickOne(rng, assistances));
@@ -266,10 +269,10 @@ async function exercisePractice({ page, request, qaOrigin }) {
             await page.locator("#practiceV2ApproachTitle").fill(`Chaos approach ${step}`);
             await page.locator("#practiceV2ApproachTime").fill("O(n)");
             await page.locator("#practiceV2ApproachSpace").fill("O(1)");
-            await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+            await chooseEfficiency(page, "expected");
           }
         } else {
-          await page.locator("#practiceV2SolutionQuality").selectOption(pickOne(rng, ["expected", "suboptimal", "unknown"]));
+          await chooseEfficiency(page, pickOne(rng, ["expected", "suboptimal", "unknown"]));
         }
 
         if (await page.locator("#practiceV2SaveGoalBox").isVisible() && rng() < 0.5) {
@@ -377,13 +380,16 @@ async function exercisePractice({ page, request, qaOrigin }) {
         await lastBar.focus();
         await lastBar.press("ArrowLeft");
       }
-      await page.locator("#viewAllTopicsBtn").click();
-      await expect(page.locator("#attentionDialog")).toBeVisible();
-      await expect(page.locator("#attentionTopicRows .attention-topic-row").first()).toContainText(/Score \d+/);
-      await assertUiInvariants(page, `${stepLabel}-attention-dialog`, serverErrors);
-      const closeAttention = step === 16 ? "#closeAttentionDialogFooterBtn" : "#closeAttentionDialogBtn";
-      await page.locator(closeAttention).click();
-      await expect(page.locator("#attentionDialog")).toBeHidden();
+      // Skills appear once five problems are graded.
+      if (await page.locator("#viewAllTopicsBtn").isVisible()) {
+        await page.locator("#viewAllTopicsBtn").click();
+        await expect(page.locator("#attentionDialog")).toBeVisible();
+        await expect(page.locator("#attentionTopicRows .attention-topic-row").first()).toContainText(/Score \d+/);
+        await assertUiInvariants(page, `${stepLabel}-attention-dialog`, serverErrors);
+        const closeAttention = step === 16 ? "#closeAttentionDialogFooterBtn" : "#closeAttentionDialogBtn";
+        await page.locator(closeAttention).click();
+        await expect(page.locator("#attentionDialog")).toBeHidden();
+      }
 
       await page.getByRole("link", { name: "Leaderboard", exact: true }).click();
       await assertUiInvariants(page, `${stepLabel}-leaderboard-weekly`, serverErrors);

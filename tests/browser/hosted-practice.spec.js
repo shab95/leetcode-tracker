@@ -1,5 +1,6 @@
 const { expect, test } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 // Releases tied to a feature flag only show where the flag is on; the default test server has them off.
 const releaseNotes = require("../../release-notes").filter((release) => !release.feature || release.feature === "leetcodeImport");
 
@@ -35,7 +36,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await importTour.getByRole("button", { name: "Start practicing" }).click();
     await expect(importTour).toBeHidden();
     await expect(page.getByRole("heading", { name: "Already practicing on LeetCode?" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Restore a tracker backup" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Restore a tracker backup" })).toBeHidden();
     await expect(page.getByRole("button", { name: "Bring my LeetCode history" })).toBeVisible();
     const releaseDialog = page.getByRole("dialog", { name: "What’s new" });
     await expect(releaseDialog).toBeHidden();
@@ -48,7 +49,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.getByRole("button", { name: "I finished the attempt" }).click();
     await page.locator('[data-v2-grade="green"]').click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await page.locator("#practiceV2SolutionQuality").selectOption("expected");
+    await chooseEfficiency(page, "expected");
     await page.locator("#practiceV2Note").fill("Hosted first rep reflection");
     await page.getByRole("button", { name: "Save rep" }).click();
     await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
@@ -56,13 +57,9 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
     await expect(releaseDialog).toBeHidden();
     await page.getByRole("button", { name: "Do another rep" }).click();
-    await expect(releaseDialog).toBeVisible();
-    await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
-    await expect(releaseDialog.getByText(/Move through the weeks/)).toBeVisible();
-    await expect(releaseDialog.getByText("Your account and privacy")).toBeHidden();
-    await releaseDialog.getByRole("button", { name: "Got it" }).click();
     await page.reload();
     await expect(begin).toBeEnabled();
+    // A new account isn't told what changed before it signed up.
     await expect(releaseDialog).toBeHidden();
     await expect(page.locator("#firstPracticeSetup")).toBeHidden();
 
@@ -89,6 +86,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.goBack();
     await expect(changelog).toBeHidden();
     await releaseButton.click();
+    await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
     await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
     await page.keyboard.press("Escape");
     await expect(releaseButton).toBeFocused();

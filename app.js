@@ -11,6 +11,8 @@ const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
 const SEEN_IMPORT_TOUR_KEY = "leetcode-tracker.seen-import-tour.v1";
+const REFLECT_DETAILS_OPEN_KEY = "leetcode-tracker.reflect-details-open.v1";
+const MEMORY_DETAIL_PROBLEMS = 5;
 const ACCOUNT_DELETED_NOTICE_KEY = "leetcode-tracker.account-deleted-notice.v1";
 const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
 const LOCAL_START_HELP = "Run node local-tracker.js from the tracker folder, then try again.";
@@ -518,7 +520,9 @@ const els = {
   firstPracticeTitle: document.querySelector("#firstPracticeTitle"),
   firstPracticeCopy: document.querySelector("#firstPracticeCopy"),
   firstPracticeImportBtn: document.querySelector("#firstPracticeImportBtn"),
-  firstPracticeTip: document.querySelector("#firstPracticeTip"),
+  practiceV2HarderBtn: document.querySelector("#practiceV2HarderBtn"),
+  practiceV2MoreDetails: document.querySelector("#practiceV2MoreDetails"),
+  memoryStarter: document.querySelector("#memoryStarter"),
   importTourDialog: document.querySelector("#importTourDialog"),
   habitActionBtn: document.querySelector("#habitActionBtn"),
   habitCopy: document.querySelector("#habitCopy"),
@@ -997,6 +1001,7 @@ els.practiceV2BeginBtn?.addEventListener("click", beginPracticeV2Rep);
 els.practiceV2RefreshBtn?.addEventListener("click", refreshPracticeV2Recommendation);
 els.practiceV2DismissGoalBtn?.addEventListener("click", dismissActivePracticeV2Goal);
 els.practiceV2ChangeBtn?.addEventListener("click", openPracticeV2Skip);
+els.practiceV2HarderBtn?.addEventListener("click", skipPracticeV2AsTooEasy);
 els.practiceV2SkipForm?.addEventListener("input", updatePracticeV2SkipSubmit);
 els.practiceV2SkipForm?.addEventListener("submit", confirmPracticeV2Skip);
 document.querySelector("#practiceV2SkipCancelBtn")?.addEventListener("click", () => els.practiceV2SkipDialog?.close());
@@ -1008,6 +1013,17 @@ els.practiceV2CancelBtn?.addEventListener("click", () => movePracticeV2("cancel"
 els.practiceV2GradeElapsed?.addEventListener("input", capturePracticeV2GradeElapsed);
 els.practiceV2GradeOmitTime?.addEventListener("change", setPracticeV2OmitTime);
 els.practiceV2OmitTime?.addEventListener("change", setPracticeV2OmitTime);
+if (els.practiceV2MoreDetails) {
+  // People who fill these in every time keep them open.
+  els.practiceV2MoreDetails.open = loadJson(REFLECT_DETAILS_OPEN_KEY, false) === true;
+  els.practiceV2MoreDetails.querySelector("summary").addEventListener("click", () => {
+    try {
+      localStorage.setItem(REFLECT_DETAILS_OPEN_KEY, JSON.stringify(!els.practiceV2MoreDetails.open));
+    } catch {
+      // Without browser storage they start closed next time.
+    }
+  });
+}
 els.practiceV2BackAttemptBtn?.addEventListener("click", () => movePracticeV2("back"));
 els.practiceV2ContinueGradeBtn?.addEventListener("click", continuePracticeV2Grade);
 els.practiceV2BackGradeBtn?.addEventListener("click", () => movePracticeV2("back"));
@@ -1430,6 +1446,14 @@ async function initApp() {
 
   pendingReleaseNotes = Boolean(appEnv.authRequired && (practicePlan.onboardingComplete || importMeta ||
     getLeetcodeHistory().length || sessions.some((entry) => isProperGrade(entry.grade)) || problems.some(hasProperGradeHistory)));
+  if (appEnv.authRequired && appEnv.releaseNotes?.id && isFirstPracticeVisit()) {
+    // "What's new" means nothing to someone who just signed up; they start hearing about the next release.
+    try {
+      localStorage.setItem(releaseNotesStorageKey(), "true");
+    } catch {
+      // Without browser storage it can still open after their first rep.
+    }
+  }
   restoreColdWorkflowSession();
   restorePracticeV2Runtime();
   if (useImportExposure()) listenForImportChecks();
@@ -2251,8 +2275,7 @@ function buildSavedMessage(savedAt) {
   if (isPersonalTracker()) {
     return savedAt ? `Saved on this device · ${formatDateTime(savedAt)}` : "Saved on this device.";
   }
-  const target = appEnv.authRequired ? "your cloud account" : "local file";
-  return savedAt ? `Saved to ${target} - last saved ${formatDateTime(savedAt)}` : `Saved to ${target}.`;
+  return savedAt ? `Saved ${formatDateTime(savedAt)}` : "Saved";
 }
 
 function navigateToRoute(route) {
@@ -3974,7 +3997,7 @@ function renderMinimumPractice() {
   els.habitCopy.textContent = habit.comeback
     ? "Comeback day logged. You're back in the rhythm."
     : habit.todayComplete
-      ? "Today's goal complete. Momentum protected."
+      ? "Your next problem is ready whenever you are."
       : "One real grade is enough to keep the loop alive.";
   els.habitActionBtn.textContent = hasPracticePick ? "Start with today's picks" : "Log a past attempt";
   renderRecentPractice(activity);
@@ -3991,6 +4014,9 @@ function renderFirstPracticeSetup() {
   const firstRun = isFirstPracticeVisit();
   const ready = adaptivePractice ? practiceV2Runtime?.phase === "ready" : !activeAttempt && !coldGradeDraft;
   els.firstPracticeSetup.hidden = isPersonalTracker() || !firstRun || !ready;
+  // A brand-new account has no rhythm or recent reps to show yet.
+  document.querySelector("#minimumPracticePanel").hidden = firstRun;
+  document.querySelector("#recentPracticePanel").hidden = firstRun;
   const shortcut = document.querySelector("#firstPracticeShortcut");
   if (shortcut) shortcut.hidden = els.firstPracticeSetup.hidden || (!canUseLeetcodeImport() && !appEnv.authRequired);
   if (els.personalFirstVisit) els.personalFirstVisit.hidden = !isPersonalTracker() || !firstRun || !ready;
@@ -4019,16 +4045,15 @@ function renderFirstPracticeSetup() {
   } else {
     els.firstPracticeCopy.textContent = familiarTip;
   }
-  els.firstPracticeTip.textContent = familiarTip;
   els.firstPracticeImportBtn.hidden = !canImport;
   document.querySelector("#firstPracticeTourBtn").hidden = !canImport;
   els.firstPracticeImportBtn.textContent = importNeedsComputer ? "See import instructions →" : "Bring my LeetCode history →";
-  els.firstPracticeTip.hidden = !canImport || !adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled;
   if (!canImport && (!adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled)) {
     els.firstPracticeTitle.textContent = "Your practice";
     els.firstPracticeCopy.textContent = "Start with the suggested problem when you’re ready.";
   }
-  els.setupImportJsonBtn.hidden = !appEnv.authRequired;
+  // With the LeetCode import on, restoring a backup stays in Settings.
+  els.setupImportJsonBtn.hidden = canImport || !appEnv.authRequired;
 }
 
 function renderRecentPractice(activity) {
@@ -4273,6 +4298,7 @@ function setRecoveryMessage(message) {
 
 function renderMemoryHealth() {
   renderStudyListProgress();
+  renderMemoryStarter();
   const evidence = buildMemoryEvidenceModel();
   const remaining = Math.max(0, evidence.skillCount - evidence.transferCount);
 
@@ -4289,6 +4315,15 @@ function renderMemoryHealth() {
   renderEvidenceChart(evidence);
   renderMemoryActivity();
   renderVelocity();
+}
+
+// Pace, skills and depth say little after one or two problems, so they wait for a few.
+function renderMemoryStarter() {
+  const graded = problems.filter((problem) => hasProperGradeHistory(problem)).length;
+  const left = MEMORY_DETAIL_PROBLEMS - graded;
+  els.memoryStarter.hidden = left <= 0;
+  els.memoryStarter.textContent = `Finish ${left}${graded ? " more" : ""} ${left === 1 ? "problem" : "problems"} to see your pace, strengths and gaps.`;
+  document.querySelectorAll("[data-memory-later]").forEach((section) => { section.hidden = left > 0; });
 }
 
 function renderApproachDepthCard() {
@@ -4350,8 +4385,8 @@ function renderStudyListProgress() {
   ];
   lists.push({ label: "Other problems", summary: summarize(otherProblems), other: true });
   const copy = allTime
-    ? { measured: "have been graded", qualifier: "", unmeasured: "never graded" }
-    : { measured: "have current graded evidence", qualifier: "recent ", unmeasured: "no current grade" };
+    ? { measured: "graded", qualifier: "", unmeasured: "never graded" }
+    : { measured: "graded in the last 30 days", qualifier: "recent ", unmeasured: "no current grade" };
 
   const formatCount = (count) => count.toLocaleString("en-US");
   // Out of thousands, a few problems would be under a pixel wide.
@@ -4514,9 +4549,9 @@ function buildAttentionReasons(topic) {
   const reasons = [];
   if (topic.latestRed) reasons.push("latest result needs repair");
   if (topic.latestYellow) reasons.push("latest result needed help");
-  if (!topic.checked) reasons.push(topic.hasHistoricalEvidence ? "evidence is older than 30 days" : "not assessed yet");
-  if (!topic.independent) reasons.push("independent proof missing");
-  if (topic.independent && !topic.transferSupported) reasons.push("transfer proof missing");
+  if (!topic.checked) reasons.push(topic.hasHistoricalEvidence ? "evidence is older than 30 days" : "not graded yet");
+  if (!topic.independent) reasons.push("not solved on your own yet");
+  if (topic.independent && !topic.transferSupported) reasons.push("not tried on a different problem yet");
   return reasons.length ? reasons : ["evidence is current"];
 }
 
@@ -5609,8 +5644,8 @@ function renderPracticeV2({ focusStep = false } = {}) {
       els.practiceScopeHint.textContent = phase !== "ready"
         ? "You can change the study list when your next rep is ready."
         : scope === "auto"
-          ? "Blind 75 first, expanding into NeetCode 150 & 250 as you go."
-          : "Uses this study list for your next rep (topics stay hidden until reflection).";
+          ? "Starts with Blind 75 and mixes in NeetCode 150 and 250."
+          : "Your next rep comes from this list.";
     }
   }
   const goalTarget = publicPick?.goalTarget || null;
@@ -5630,7 +5665,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
     els.practiceV2Source.hidden = !sourceLabel;
     els.practiceV2Source.textContent = sourceLabel || "";
     els.practiceV2Reason.textContent = firstPractice
-      ? "Try the problem on LeetCode, then come back to record how it went. Your grades help shape future picks and reviews."
+      ? "Solve it on LeetCode, then come back and say how it went. That shapes your next pick."
       : (phase === "ready" && !goalTarget && importedPickContext(publicPick)) || publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
     if (els.practiceV2AttemptGoalBanner) {
@@ -5683,6 +5718,12 @@ function renderPracticeV2({ focusStep = false } = {}) {
     && !refreshRequired;
   els.practiceV2RestoreBtn.hidden = !canRestorePreviousPick;
   els.practiceV2RestoreBtn.disabled = !canRestorePreviousPick;
+  if (els.practiceV2HarderBtn) {
+    // One tap for people who arrive already past the first Easy; "Too easy" only leads to harder picks on Auto.
+    els.practiceV2HarderBtn.hidden = phase !== "ready" || !isFirstPracticeVisit() || publicPick?.difficulty !== "Easy" ||
+      practiceScopeValue() !== "auto" || recommendation?.algorithmVersion !== PRACTICE_V2_ENGINE?.V4_ALGORITHM_VERSION ||
+      els.practiceV2ChangeBtn.disabled;
+  }
   if (els.practiceV2ReviewDeferredBtn) {
     els.practiceV2ReviewDeferredBtn.hidden = phase !== "ready" || !canReviewDeferred;
     els.practiceV2ReviewDeferredBtn.disabled = practiceV2FamiliarMutationInFlight || refreshRequired;
@@ -6166,6 +6207,14 @@ function confirmPracticeV2Skip(event) {
   void chooseAnotherPracticeV2Rep(form.dataset.recommendationId, feedback, clock);
 }
 
+function skipPracticeV2AsTooEasy() {
+  const pick = practiceV2Runtime?.recommendation?.public;
+  if (!pick || practiceV2Runtime.phase !== "ready") return;
+  const { feedback } = PRACTICE_V2_WORKFLOW.validateSkipFeedback({ reasons: ["too-easy"] });
+  const clock = PRACTICE_V2_WORKFLOW.feedbackTimestamp(new Date(), browserTimezone());
+  void chooseAnotherPracticeV2Rep(pick.recommendationId, feedback, clock);
+}
+
 async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
   if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
   const displayedPick = practiceV2Runtime?.recommendation?.public;
@@ -6508,6 +6557,8 @@ function renderPracticeV2Grade() {
   const effectiveMinutes = validManual ? manualNum : (autoDuration?.elapsedMinutes ?? null);
 
   if (els.practiceV2GradeOmitTime) els.practiceV2GradeOmitTime.checked = omitElapsedTime;
+  // Opting out lives with the optional details; here it only shows once it is on, so it can be undone.
+  document.querySelector("#practiceV2GradeOmitField").hidden = !omitElapsedTime;
   if (els.practiceV2GradeElapsed) {
     els.practiceV2GradeElapsed.disabled = omitElapsedTime;
     if (document.activeElement !== els.practiceV2GradeElapsed) {
@@ -6557,23 +6608,23 @@ function renderPracticeV2Grade() {
       els.practiceV2GradeTiming.dataset.timingState = over > 0 ? "over" : "within";
       if (validManual) {
         els.practiceV2GradeTiming.textContent = over > 0
-          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target (passive · helps you choose)`
-          : `${effectiveMinutes} min entered · within ${timeBox} min target (passive · does not affect scheduling)`;
+          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target`
+          : `${effectiveMinutes} min entered · within the ${timeBox} min target`;
       } else {
         els.practiceV2GradeTiming.textContent = over > 0
-          ? `Attempt time: ${effectiveMinutes} min · ${over} min over ${timeBox} min target (passive · does not affect scheduling)`
-          : `Attempt time: ${effectiveMinutes} min · target time box ${timeBox} min (passive · does not affect scheduling)`;
+          ? `Attempt time: ${effectiveMinutes} min · ${over} min over the ${timeBox} min target`
+          : `Attempt time: ${effectiveMinutes} min · within the ${timeBox} min target`;
       }
     } else if (effectiveMinutes != null) {
       els.practiceV2GradeTiming.hidden = false;
       els.practiceV2GradeTiming.dataset.timingState = "neutral";
       els.practiceV2GradeTiming.textContent = validManual
-        ? `${effectiveMinutes} min entered (passive · does not affect scheduling)`
-        : `Attempt time: ${effectiveMinutes} min (passive · does not affect scheduling)`;
+        ? `${effectiveMinutes} min entered`
+        : `Attempt time: ${effectiveMinutes} min`;
     } else if (hasTimeBox) {
       els.practiceV2GradeTiming.hidden = false;
       els.practiceV2GradeTiming.dataset.timingState = "neutral";
-      els.practiceV2GradeTiming.textContent = `Target time box: ${timeBox} min — enter your minutes above to check your pace.`;
+      els.practiceV2GradeTiming.textContent = `Aim for ${timeBox} minutes or less.`;
     } else {
       els.practiceV2GradeTiming.hidden = true;
       els.practiceV2GradeTiming.dataset.timingState = "";
@@ -6635,7 +6686,7 @@ function renderApproachLadderButtons(picker, {
     }).join("") + `
       <button type="button" class="ladder-chip" data-ladder-key="${escapeAttr(customKey)}">
         <strong>Other approach</strong>
-        <small>Enter your time and space complexity</small>
+        <small>Something else, or not sure</small>
       </button>
     `;
   }
@@ -6872,7 +6923,10 @@ function renderPracticeV2Reflection() {
   const outcomeGroup = document.getElementById("practiceV2OutcomeGroup");
   if (outcomeGroup) outcomeGroup.hidden = independent && !goalContext;
   if (els.practiceV2SolutionQualityField) {
-    els.practiceV2SolutionQualityField.hidden = grade === "red";
+    // The approach cards already set the efficiency, so only ask for one no card covers.
+    const pickedCard = ad.ladderTierKey && ad.ladderTierKey !== PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY;
+    const askEfficiency = !pickedCard && Boolean(ad.ladderTierKey || drafts.shared.solutionQuality);
+    els.practiceV2SolutionQualityField.hidden = grade === "red" || !askEfficiency;
   }
   const approachGroup = document.getElementById("practiceV2ApproachGroup");
   if (approachGroup) approachGroup.hidden = grade === "red";
@@ -6948,10 +7002,14 @@ async function savePracticeV2Rep(event) {
     autoDurationSeconds: autoDuration?.durationSeconds ?? null,
   });
   if (!validation.ok) {
+    const missingApproach = validation.errors.solutionQuality && els.practiceV2SolutionQualityField.hidden;
+    if (missingApproach) validation.errors.solutionQuality = "Choose the approach you used.";
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
+    if (validation.errors.elapsedMinutes || validation.errors.pickFeedback) els.practiceV2MoreDetails.open = true;
     if (validation.errors.assistance) els.practiceV2Assistance?.querySelector("button")?.focus();
     else if (validation.errors.blocker) els.practiceV2Blocker?.querySelector("button")?.focus();
     else if (validation.errors.note) els.practiceV2Note?.focus();
+    else if (missingApproach) els.practiceV2LadderPicker.querySelector("button")?.focus();
     else if (validation.errors.solutionQuality) els.practiceV2SolutionQuality?.focus();
     else if (validation.errors.elapsedMinutes) els.practiceV2Elapsed?.focus();
     else if (validation.errors.pickFeedback) els.practiceV2PickOtherInput?.focus();
@@ -7105,6 +7163,8 @@ function renderPracticeV2Completion() {
     els.practiceV2CompleteSummary.textContent = v4Copy.summary;
     els.practiceV2CompleteEvidence.textContent = v4Copy.next;
   }
+  // The line above already says a retired Easy won't come back.
+  els.practiceV2CompleteReview.parentElement.hidden = Boolean(v4Copy && dates[completion.problemId]?.retired);
   els.practiceV2CompleteReview.textContent = review
     ? [review.label, review.detail].filter(Boolean).join(" · ")
     : completion.nextReview
@@ -8052,7 +8112,7 @@ function v4CompletionCopy(completion, entry) {
   const timing = gap ? `${when} (${gap} from now)` : when;
   let next;
   if (!entry?.dueDate) next = "Your next rep will be picked from your plan.";
-  else if (entry.retired) next = "You’ve always solved this Easy independently, so it has no routine review.";
+  else if (entry.retired) next = "You solved this Easy on your own, so it won’t come back for review.";
   else if (entry.deferredUntil) next = `You marked this problem familiar. It’s eligible again from ${timing}.`;
   else if (entry.coolingDown) next = "This problem is eligible again after the 24-hour break.";
   else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${timing}.`;
@@ -11640,9 +11700,9 @@ function importTourSteps() {
   return steps;
 }
 
-// New accounts see the walkthrough once. It never opens over an import, a rep or another dialog.
+// New accounts see the walkthrough once, where they can act on it. It never opens over an import, a rep or another dialog.
 function maybeShowImportTour() {
-  if (importTourDismissed || !canUseLeetcodeImport() || !isHostedAllowed || !isFirstPracticeVisit() ||
+  if (importTourDismissed || !canUseLeetcodeImport() || leetcodeImportDeviceKind() !== "chrome" || !isHostedAllowed || !isFirstPracticeVisit() ||
       getCurrentRoute() !== "dashboard" || els.dashboardView.hidden || pendingLeetcodeImport ||
       isLeetcodeImportEntry() || hasLeetcodeImportSignIn() || pendingNoteProblemId || activeAttempt || coldGradeDraft ||
       (isFeatureEnabled("practiceV2") && practiceV2Runtime?.phase !== "ready") ||

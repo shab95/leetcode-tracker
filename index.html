@@ -305,6 +305,7 @@
                 <button class="primary-btn" id="practiceV2RefreshBtn" type="button" hidden>Refresh recommendation</button>
                 <button class="ghost-btn" id="practiceV2DismissGoalBtn" type="button" hidden>Dismiss goal</button>
                 <button class="ghost-btn" id="practiceV2ChangeBtn" type="button">Choose another</button>
+                <button class="text-btn" id="practiceV2HarderBtn" type="button" hidden>Too easy? Get a harder one</button>
                 <button class="text-btn" id="practiceV2RestoreBtn" type="button" hidden>Restore previous pick</button>
                 <button class="text-btn" id="practiceV2ReviewDeferredBtn" type="button" hidden>Review a deferred problem anyway</button>
               </div>
@@ -328,15 +329,13 @@
             </div>
 
             <div class="practice-v2-state" data-v2-state="grading" hidden>
-              <div class="practice-v2-kicker">Provisional result</div>
-              <h3 class="practice-v2-title">How did the full attempt go?</h3>
-              <p class="practice-v2-subcopy">A grade is not saved until you finish reflection.</p>
+              <h3 class="practice-v2-title">How did it go?</h3>
               <div class="practice-v2-grade-time-box">
                 <label class="practice-v2-grade-time-input" for="practiceV2GradeElapsed">
                   <span>Time spent (minutes)</span>
                   <input id="practiceV2GradeElapsed" type="number" min="0.1" max="180" step="any" inputmode="decimal" placeholder="Optional" />
                 </label>
-                <label class="practice-v2-time-opt-out"><input id="practiceV2GradeOmitTime" type="checkbox" /> Don’t save elapsed time</label>
+                <label class="practice-v2-time-opt-out" id="practiceV2GradeOmitField" hidden><input id="practiceV2GradeOmitTime" type="checkbox" /> Don’t save elapsed time</label>
                 <p class="practice-v2-grade-timing" id="practiceV2GradeTiming" aria-live="polite" hidden></p>
               </div>
               <div class="practice-v2-grades" role="radiogroup" aria-label="Attempt result">
@@ -344,24 +343,21 @@
                   <span class="practice-v2-grade-head">
                     <strong>Could not solve</strong>
                   </span>
-                  <span>No working solution, the core approach never came together, or you needed the full answer.</span>
-                  <small>Next: record the main blocker and any help used.</small>
+                  <span>No working code, or you needed the full answer.</span>
                 </button>
                 <button type="button" data-v2-grade="yellow" role="radio" aria-checked="false">
                   <span class="practice-v2-grade-head">
                     <strong>Solved with help or heavy friction</strong>
                     <span class="practice-v2-grade-target" id="practiceV2YellowTimeHint" hidden></span>
                   </span>
-                  <span>Meaningful hint or help, major debugging, or substantial strategy or implementation friction.</span>
-                  <small>Next: record the assistance, approach, and main blocker.</small>
+                  <span>It works, but you needed a hint or a lot of debugging.</span>
                 </button>
                 <button type="button" data-v2-grade="green" role="radio" aria-checked="false">
                   <span class="practice-v2-grade-head">
                     <strong>Solved independently</strong>
                     <span class="practice-v2-grade-target" id="practiceV2GreenTimeHint" hidden></span>
                   </span>
-                  <span>Working code and key edge cases solved from scratch without meaningful help.</span>
-                  <small>Next: log how you solved it and any note for future you.</small>
+                  <span>It works, and you got there without help.</span>
                 </button>
               </div>
               <details class="practice-v2-gray-areas">
@@ -382,12 +378,11 @@
 
             <form class="practice-v2-state" data-v2-state="reflecting" id="practiceV2ReflectionForm" hidden>
               <div class="practice-v2-reflection-head">
-                <div><div class="practice-v2-kicker">Reflection</div><h3 class="practice-v2-title">What happened?</h3></div>
+                <h3 class="practice-v2-title">What happened?</h3>
                 <span class="practice-v2-selected-grade" id="practiceV2SelectedGrade"></span>
               </div>
 
               <div class="reflect-group" id="practiceV2OutcomeGroup">
-                <span class="reflect-group-label">Independence &amp; blocker</span>
                 <div class="practice-v2-fields">
                   <label id="practiceV2GoalOutcomeField" hidden>
                     <span>Recall goal outcome <small id="practiceV2GoalRevealHint"></small></span>
@@ -430,11 +425,11 @@
               </div>
 
               <div class="reflect-group" id="practiceV2ApproachGroup">
-                <span class="reflect-group-label">Approach used</span>
+                <span class="reflect-group-label">Which approach did you use?</span>
                 <div class="ladder-picker" id="practiceV2LadderPicker"></div>
                 <div class="practice-v2-fields">
                   <label class="practice-v2-solution-quality" id="practiceV2SolutionQualityField">
-                    <span>Approach efficiency <small>Auto-filled when you pick an approach above, or set manually</small></span>
+                    <span>How efficient was it?</span>
                     <select id="practiceV2SolutionQuality">
                       <option value="">Choose one</option>
                       <option value="expected">Interview-optimal or valid alternative complexity</option>
@@ -472,96 +467,98 @@
               </div>
 
               <div class="reflect-group" id="practiceV2DetailsGroup">
-                <span class="reflect-group-label">Optional notes &amp; context</span>
                 <div class="practice-v2-fields">
                   <label class="practice-v2-note">
                     <span>Note for future you <small id="practiceV2NoteRequirement">Optional</small></span>
-                    <textarea id="practiceV2Note" rows="2" placeholder="One invariant, mistake, or edge case worth remembering"></textarea>
+                    <textarea id="practiceV2Note" rows="2" placeholder="What do you want to remember next time?"></textarea>
                   </label>
-                  <div class="practice-v2-optional-grid">
-                    <label id="practiceV2FrictionField" hidden>
-                      <span>Minor friction <small>Optional</small></span>
-                      <select id="practiceV2Friction">
-                        <option value="none">None</option>
-                        <option value="optimization">Optimization / efficiency</option>
-                        <option value="implementation">Minor implementation friction</option>
-                        <option value="syntax-api">Syntax or API recall</option>
-                        <option value="edge-cases">Edge-case cleanup</option>
-                        <option value="explanation">Complexity explanation</option>
-                      </select>
-                    </label>
-                    <label class="practice-v2-complexity">
-                      <span>Complexity check</span>
-                      <select id="practiceV2Complexity">
-                        <option value="not-checked">I did not check it</option>
-                        <option value="partial">Understood, partial explanation</option>
-                        <option value="explained">I explained time and space confidently</option>
-                      </select>
-                    </label>
-                    <div class="practice-v2-elapsed" id="practiceV2ElapsedField">
-                      <label>
-                        <span>Time spent (minutes)</span>
-                        <input id="practiceV2Elapsed" type="number" min="0.1" max="180" step="any" inputmode="decimal" placeholder="Optional" aria-describedby="practiceV2ElapsedAutoHint" />
-                        <small class="practice-v2-field-hint" id="practiceV2ElapsedAutoHint">Optional · does not affect scheduling</small>
-                      </label>
-                      <label class="practice-v2-time-opt-out"><input id="practiceV2OmitTime" type="checkbox" /> Don’t save elapsed time</label>
-                    </div>
-                  </div>
                 </div>
               </div>
 
-              <fieldset class="practice-feedback" id="practiceV2PickFeedback">
-                <div class="practice-feedback-row">
-                  <div class="practice-feedback-main">
-                    <legend class="practice-feedback-title">How well did this pick fit your practice today?</legend>
-                    <div class="practice-feedback-options">
-                      <label><input type="radio" name="pickRating" value="good" /> Good pick</label>
-                      <label><input type="radio" name="pickRating" value="bad" /> Bad pick</label>
-                      <label><input type="radio" name="pickRating" value="" checked /> No rating</label>
-                    </div>
-                  </div>
-                  <label class="practice-feedback-energy">
-                    <span>Energy right now (optional)</span>
-                    <select id="practiceV2PickEnergy" name="feedbackEnergy">
-                      <option value="">Unspecified</option>
-                      <option value="fresh">Fresh right now</option>
-                      <option value="mid">Feeling mid</option>
-                      <option value="tired">Tired right now</option>
+              <details class="reflect-more" id="practiceV2MoreDetails">
+                <summary>Add details <small>Optional</small></summary>
+                <div class="practice-v2-optional-grid">
+                  <label id="practiceV2FrictionField" hidden>
+                    <span>Minor friction <small>Optional</small></span>
+                    <select id="practiceV2Friction">
+                      <option value="none">None</option>
+                      <option value="optimization">Optimization / efficiency</option>
+                      <option value="implementation">Minor implementation friction</option>
+                      <option value="syntax-api">Syntax or API recall</option>
+                      <option value="edge-cases">Edge-case cleanup</option>
+                      <option value="explanation">Complexity explanation</option>
                     </select>
                   </label>
-                </div>
-                <fieldset data-pick-reasons="good" hidden disabled>
-                  <legend>What made it a good fit? Select any (optional).</legend>
-                  <div class="practice-feedback-options">
-                    <label><input type="checkbox" name="pickReasons" value="right-challenge" /> Right challenge</label>
-                    <label><input type="checkbox" name="pickReasons" value="useful-practice" /> Useful for my prep</label>
-                    <label><input type="checkbox" name="pickReasons" value="good-variety" /> Good variety</label>
-                    <label><input type="checkbox" name="pickReasons" value="prior-weakness" /> Worked on a weak spot</label>
-                    <label><input type="checkbox" name="pickReasons" value="fit-my-time" /> Fit the time I had</label>
-                    <label><input type="checkbox" name="pickReasons" value="other" /> Other</label>
-                  </div>
-                </fieldset>
-                <fieldset data-pick-reasons="bad" hidden disabled>
-                  <legend>What made it a poor fit? Select any (optional).</legend>
-                  <div class="practice-feedback-options">
-                    <label><input type="checkbox" name="pickReasons" value="repeated-topic" /> Wanted a different topic</label>
-                    <label><input type="checkbox" name="pickReasons" value="too-similar" /> Too similar to recent practice</label>
-                    <label><input type="checkbox" name="pickReasons" value="too-hard" /> Too hard</label>
-                    <label><input type="checkbox" name="pickReasons" value="too-easy" /> Too easy</label>
-                    <label><input type="checkbox" name="pickReasons" value="too-time-consuming" /> Too time-consuming</label>
-                    <label><input type="checkbox" name="pickReasons" value="wanted-new" /> Wanted a new problem</label>
-                    <label><input type="checkbox" name="pickReasons" value="wanted-review" /> Wanted a review</label>
-                    <label><input type="checkbox" name="pickReasons" value="other" /> Other</label>
-                  </div>
-                </fieldset>
-                <p class="practice-skip-fit-hint" id="practiceV2PickFitHint" role="status" hidden>We’ll look for an easier new problem next time this topic comes up.</p>
-                <div class="practice-feedback-context">
-                  <label id="practiceV2PickOtherField" hidden>
-                    <span>What else influenced your rating?</span>
-                    <textarea id="practiceV2PickOtherInput" name="feedbackExplanation" rows="2" maxlength="240" disabled></textarea>
+                  <label class="practice-v2-complexity">
+                    <span>Complexity check</span>
+                    <select id="practiceV2Complexity">
+                      <option value="not-checked">I did not check it</option>
+                      <option value="partial">Understood, partial explanation</option>
+                      <option value="explained">I explained time and space confidently</option>
+                    </select>
                   </label>
+                  <div class="practice-v2-elapsed" id="practiceV2ElapsedField">
+                    <label>
+                      <span>Time spent (minutes)</span>
+                      <input id="practiceV2Elapsed" type="number" min="0.1" max="180" step="any" inputmode="decimal" placeholder="Optional" aria-describedby="practiceV2ElapsedAutoHint" />
+                      <small class="practice-v2-field-hint" id="practiceV2ElapsedAutoHint">Optional · does not affect scheduling</small>
+                    </label>
+                    <label class="practice-v2-time-opt-out"><input id="practiceV2OmitTime" type="checkbox" /> Don’t save elapsed time</label>
+                  </div>
                 </div>
-              </fieldset>
+                <fieldset class="practice-feedback" id="practiceV2PickFeedback">
+                  <div class="practice-feedback-row">
+                    <div class="practice-feedback-main">
+                      <legend class="practice-feedback-title">How well did this pick fit your practice today?</legend>
+                      <div class="practice-feedback-options">
+                        <label><input type="radio" name="pickRating" value="good" /> Good pick</label>
+                        <label><input type="radio" name="pickRating" value="bad" /> Bad pick</label>
+                        <label><input type="radio" name="pickRating" value="" checked /> No rating</label>
+                      </div>
+                    </div>
+                    <label class="practice-feedback-energy">
+                      <span>Energy right now (optional)</span>
+                      <select id="practiceV2PickEnergy" name="feedbackEnergy">
+                        <option value="">Unspecified</option>
+                        <option value="fresh">Fresh right now</option>
+                        <option value="mid">Feeling mid</option>
+                        <option value="tired">Tired right now</option>
+                      </select>
+                    </label>
+                  </div>
+                  <fieldset data-pick-reasons="good" hidden disabled>
+                    <legend>What made it a good fit? Select any (optional).</legend>
+                    <div class="practice-feedback-options">
+                      <label><input type="checkbox" name="pickReasons" value="right-challenge" /> Right challenge</label>
+                      <label><input type="checkbox" name="pickReasons" value="useful-practice" /> Useful for my prep</label>
+                      <label><input type="checkbox" name="pickReasons" value="good-variety" /> Good variety</label>
+                      <label><input type="checkbox" name="pickReasons" value="prior-weakness" /> Worked on a weak spot</label>
+                      <label><input type="checkbox" name="pickReasons" value="fit-my-time" /> Fit the time I had</label>
+                      <label><input type="checkbox" name="pickReasons" value="other" /> Other</label>
+                    </div>
+                  </fieldset>
+                  <fieldset data-pick-reasons="bad" hidden disabled>
+                    <legend>What made it a poor fit? Select any (optional).</legend>
+                    <div class="practice-feedback-options">
+                      <label><input type="checkbox" name="pickReasons" value="repeated-topic" /> Wanted a different topic</label>
+                      <label><input type="checkbox" name="pickReasons" value="too-similar" /> Too similar to recent practice</label>
+                      <label><input type="checkbox" name="pickReasons" value="too-hard" /> Too hard</label>
+                      <label><input type="checkbox" name="pickReasons" value="too-easy" /> Too easy</label>
+                      <label><input type="checkbox" name="pickReasons" value="too-time-consuming" /> Too time-consuming</label>
+                      <label><input type="checkbox" name="pickReasons" value="wanted-new" /> Wanted a new problem</label>
+                      <label><input type="checkbox" name="pickReasons" value="wanted-review" /> Wanted a review</label>
+                      <label><input type="checkbox" name="pickReasons" value="other" /> Other</label>
+                    </div>
+                  </fieldset>
+                  <p class="practice-skip-fit-hint" id="practiceV2PickFitHint" role="status" hidden>We’ll look for an easier new problem next time this topic comes up.</p>
+                  <div class="practice-feedback-context">
+                    <label id="practiceV2PickOtherField" hidden>
+                      <span>What else influenced your rating?</span>
+                      <textarea id="practiceV2PickOtherInput" name="feedbackExplanation" rows="2" maxlength="240" disabled></textarea>
+                    </label>
+                  </div>
+                </fieldset>
+              </details>
 
               <p class="practice-v2-error" id="practiceV2Error" role="alert"></p>
               <div class="practice-v2-actions">
@@ -823,7 +820,6 @@
           <p id="firstPracticeCopy">Try the suggested problem, then log how it went. That gives your next pick a starting point.</p>
           <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden>Bring my LeetCode history <span aria-hidden="true">&#8594;</span></button>
           <button class="text-btn first-practice-tour" id="firstPracticeTourBtn" type="button" hidden>Watch how it works</button>
-          <p class="first-practice-tip" id="firstPracticeTip" hidden>Know this problem? <strong>Choose another</strong> and select Too easy, or mark it familiar for later review.</p>
           <button class="text-btn first-practice-backup" id="setupImportJsonBtn" type="button" hidden>Restore a tracker backup</button>
         </section>
         <section class="panel habit-panel" id="minimumPracticePanel" aria-labelledby="rhythmTitle">
@@ -868,7 +864,7 @@
         </aside>
         </div>
 
-        <section class="panel recent-practice" aria-labelledby="recentPracticeTitle">
+        <section class="panel recent-practice" id="recentPracticePanel" aria-labelledby="recentPracticeTitle">
           <div class="practice-support-head">
             <h2 id="recentPracticeTitle">Recent practice</h2>
             <a href="/library" data-workspace-route="library">View Library <span aria-hidden="true">&#8594;</span></a>
@@ -1053,7 +1049,8 @@
           <p class="memory-activity-empty" id="memoryActivityEmpty">Graded reps will appear here as you practice.</p>
           <p class="memory-activity-detail" id="memoryActivityDetail" aria-live="polite" hidden></p>
         </section>
-        <section class="panel memory-activity memory-velocity" aria-labelledby="velocityTitle">
+        <p class="panel memory-starter" id="memoryStarter" hidden></p>
+        <section class="panel memory-activity memory-velocity" data-memory-later aria-labelledby="velocityTitle">
           <div class="memory-activity-head">
             <div><h2 id="velocityTitle">Velocity</h2><p id="velocityPeriod"></p></div>
           </div>
@@ -1097,7 +1094,7 @@
             </details>
           </div>
         </section>
-        <div class="memory-overview">
+        <div class="memory-overview" data-memory-later>
           <section class="panel memory-evidence" aria-labelledby="memoryEvidenceTitle">
             <div class="memory-section-head">
               <h2 id="memoryEvidenceTitle">Skill evidence</h2>
@@ -1149,7 +1146,7 @@
           <div class="list-progress-grid" id="listProgressCards"></div>
         </section>
 
-        <div class="memory-overview memory-secondary">
+        <div class="memory-overview memory-secondary" data-memory-later>
           <section class="panel memory-depth" aria-labelledby="memoryDepthTitle">
             <div class="memory-section-head">
               <h2 id="memoryDepthTitle">Approach depth</h2>
@@ -2084,12 +2081,12 @@
       <form id="practiceV2SkipForm" method="dialog">
         <h2 id="practiceV2SkipTitle">Why choose another problem?</h2>
         <fieldset>
-          <legend>Select a reason below (or choose Tired right now for energy).</legend>
+          <legend>Choose any that fit.</legend>
           <div class="practice-feedback-options">
+            <label><input type="checkbox" name="skipReasons" value="too-easy" /> Too easy</label>
+            <label><input type="checkbox" name="skipReasons" value="too-hard" /> Too hard</label>
             <label><input type="checkbox" name="skipReasons" value="repeated-topic" /> Wanted a different topic</label>
             <label><input type="checkbox" name="skipReasons" value="too-similar" /> Too similar to recent practice</label>
-            <label><input type="checkbox" name="skipReasons" value="too-hard" /> Too hard</label>
-            <label><input type="checkbox" name="skipReasons" value="too-easy" /> Too easy</label>
             <label><input type="checkbox" name="skipReasons" value="too-time-consuming" /> Too time-consuming</label>
             <label><input type="checkbox" name="skipReasons" value="wanted-new" /> Wanted a new problem</label>
             <label><input type="checkbox" name="skipReasons" value="wanted-review" /> Wanted a review</label>
@@ -2141,6 +2138,7 @@
           <slot name="practiceV2DismissGoalBtn"></slot>
         </div>
         <div class="pick-recovery">
+          <slot name="practiceV2HarderBtn"></slot>
           <slot name="practiceV2RestoreBtn"></slot>
           <slot name="practiceV2ReviewDeferredBtn"></slot>
         </div>
