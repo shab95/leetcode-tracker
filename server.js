@@ -50,6 +50,8 @@ const IS_HOSTED = AUTH_REQUIRED;
 // QA remains invitation-only unless explicitly enabled in addition to public signup.
 const PUBLIC_SIGNUP_ENABLED = IS_HOSTED && process.env.PUBLIC_SIGNUP_ENABLED === "true" &&
   (!IS_QA || process.env.PUBLIC_SIGNUP_QA_ENABLED === "true");
+// Public signup stops creating accounts here. Existing accounts and invited emails still get in.
+const MAX_PUBLIC_ACCOUNTS = Number(process.env.MAX_PUBLIC_ACCOUNTS || 50);
 const PORT = Number(process.env.PORT || (IS_QA ? 5174 : 5173));
 const HOST = process.env.HOST || (IS_HOSTED ? "0.0.0.0" : "127.0.0.1");
 const GOOGLE_CALLBACK_URL = String(process.env.GOOGLE_CALLBACK_URL || "").trim();
@@ -225,8 +227,12 @@ const app = express();
 if (IS_HOSTED) {
   const launchMonitor = require("./launch-monitor.js").createMonitor();
   app.use(launchMonitor.middleware);
-  launchMonitor.checkDisk(path.dirname(path.resolve(SQLITE_PATH)));
-  const diskMonitorTimer = setInterval(() => launchMonitor.checkDisk(path.dirname(path.resolve(SQLITE_PATH))), 15 * 60 * 1000);
+  const checkStorage = () => {
+    launchMonitor.checkDisk(path.dirname(path.resolve(SQLITE_PATH)));
+    if (RECOVERY_ACTIVE) launchMonitor.checkBackupSize(path.resolve(SQLITE_PATH), require("./recovery-core.js").MAX_BYTES);
+  };
+  checkStorage();
+  const diskMonitorTimer = setInterval(checkStorage, 15 * 60 * 1000);
   diskMonitorTimer.unref();
 }
 const stateRequestBody = [requireJsonBody, express.json({ limit: MAX_STATE_BYTES, inflate: false })];
@@ -340,9 +346,12 @@ app.get("/auth/google", hostedOnly, limitOAuthStart, passport.authenticate("goog
 app.get(
   "/auth/google/callback",
   hostedOnly,
-  passport.authenticate("google", { failureRedirect: "/index.html?auth=failed" }),
-  (request, response) => {
-    response.redirect("/index.html");
+  (request, response, next) => {
+    passport.authenticate("google", (error, user, info) => {
+      if (error) return next(error);
+      if (!user) return response.redirect(`/index.html?auth=${info?.message === "signup_full" ? "full" : "failed"}`);
+      return request.logIn(user, (loginError) => loginError ? next(loginError) : response.redirect("/index.html"));
+    })(request, response, next);
   },
 );
 
@@ -1028,6 +1037,9 @@ function validateConfig() {
   if (!PUBLIC_SIGNUP_ENABLED && allowedEmails.size === 0) {
     throw new Error("Hosted mode requires at least one email in ALLOWED_EMAILS.");
   }
+  if (!Number.isSafeInteger(MAX_PUBLIC_ACCOUNTS) || MAX_PUBLIC_ACCOUNTS < 0) {
+    throw new Error("MAX_PUBLIC_ACCOUNTS must be a whole number.");
+  }
   if (Buffer.byteLength(process.env.SESSION_SECRET, "utf8") < 32) {
     throw new Error("Hosted mode requires SESSION_SECRET to be at least 32 bytes.");
   }
@@ -1153,6 +1165,11 @@ function configurePassport() {
             return done(null, false);
           }
           if (!existing && PUBLIC_SIGNUP_ENABLED) {
+            if (!isEmailAllowed(email, allowedEmails) &&
+                db.prepare("SELECT count(*) AS n FROM users").get().n >= MAX_PUBLIC_ACCOUNTS) {
+              console.warn("Public signup full: account limit reached");
+              return done(null, false, { message: "signup_full" });
+            }
             const ip = request.ip || request.socket.remoteAddress || "unknown";
             const perIp = consumeFixedWindow(signupRateLimits, ip, 5, 60 * 60_000);
             const global = consumeFixedWindow(signupGlobalRateLimits, "all", 100, 60 * 60_000);

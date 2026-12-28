@@ -49,7 +49,7 @@ function startServer(checkout, env) {
 
 async function startIsolatedHosted({ allowedEmails = "invited@example.test", phoneReminders = false, appOrigin = defaultAppOrigin,
   leetcodeImport = true, importQA = false, recommendationV4 = importQA, practiceV2 = true, memoryChecks = false,
-  localTrackerDownload = false, omitLocalPackageAsset = false, publicSignup = false, publicSignupQa = false, mockGoogle = false, recoveryEnabled = false } = {}) {
+  localTrackerDownload = false, omitLocalPackageAsset = false, publicSignup = false, publicSignupQa = false, mockGoogle = false, recoveryEnabled = false, maxPublicAccounts } = {}) {
   const checkout = await mkdtemp(path.join(os.tmpdir(), "tracker-hosted-test-"));
   const sqlitePath = path.join(checkout, "hosted-test.sqlite");
   let server;
@@ -98,6 +98,7 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       ...(mockGoogle ? { NODE_OPTIONS: "--require " + path.join(checkout, "mock-google.js") } : {}),
       RECOVERY_ENABLED: String(recoveryEnabled),
       PUBLIC_SIGNUP_ENABLED: String(publicSignup),
+      ...(maxPublicAccounts === undefined ? {} : { MAX_PUBLIC_ACCOUNTS: String(maxPublicAccounts) }),
       PUBLIC_SIGNUP_QA_ENABLED: String(publicSignupQa),
       TZ: "UTC",
       TRACKER_ENV: importQA ? "qa" : "prod",

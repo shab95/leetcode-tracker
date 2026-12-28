@@ -15,7 +15,7 @@ export default defineRailway((ctx) => {
     healthcheckTimeout: 300,
     replicas: { sfo: 1 },
     deploy: { sleepApplication: true, restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 10 },
-    volumeMounts: { "/data": volume("leetcode-tracker-volume", { region: "sfo", sizeMB: ctx.isEnvironment("qa") ? 5000 : 500 }) },
+    volumeMounts: { "/data": volume("leetcode-tracker-volume", { region: "sfo", sizeMB: 5000 }) },
   });
 
   return project("stunning-growth", {

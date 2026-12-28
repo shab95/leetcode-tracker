@@ -7,7 +7,7 @@ const { pipeline } = require("node:stream/promises");
 
 const PREFIX = "tracker-recovery/v1/";
 const DAY = 86400000;
-const MAX_BYTES = 256 * 1024 * 1024;
+const MAX_BYTES = 512 * 1024 * 1024;
 const TEMP_FREE_BYTES = 1536 * 1024 * 1024;
 const MAGIC = Buffer.from("LTRCV001");
 const NAME = /^tracker-recovery\/v1\/(\d{13})-([a-f0-9]{32})\.(bin|ok)$/;

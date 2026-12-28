@@ -2,9 +2,11 @@ const { test, expect } = require("@playwright/test");
 const { DatabaseSync } = require("node:sqlite");
 const { readFile } = require("node:fs/promises");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { skipImportTour } = require("../helpers/import-tour");
 
-function addCookie(context, hosted, cookie) {
+async function addCookie(context, hosted, cookie) {
   const [name, value] = cookie.split("=");
+  await skipImportTour(context);
   return context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
 }
 

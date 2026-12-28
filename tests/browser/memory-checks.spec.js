@@ -1,6 +1,7 @@
 const { test: base, expect } = require("@playwright/test");
 const { chooseFrom } = require("./qa-fixture");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
 const { kindFor } = require("../../data/problem-kinds");
 
@@ -15,6 +16,7 @@ const test = base.extend({
     try {
       const [name, value] = (await hosted.createSession({ id: 1 })).cookie.split("=");
       await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+      await skipImportTour(context);
       await context.route("**/*", async (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== hosted.appOrigin) return route.abort();

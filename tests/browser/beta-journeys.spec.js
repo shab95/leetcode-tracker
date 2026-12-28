@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
 
 const catalog = loadStudyCatalog().catalog;
@@ -39,6 +40,7 @@ test("hosted NC250 import, real rep and rescan preserve evidence", async ({ page
     const { cookie } = await hosted.createSession({ id: 1 });
     const [name, ...value] = cookie.split("=");
     await context.addCookies([{ name, value: value.join("="), url: hosted.appOrigin, secure: true, httpOnly: true }]);
+    await skipImportTour(context);
     await context.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== hosted.appOrigin) return route.abort();
@@ -126,6 +128,7 @@ test("hosted NC250 import, real rep and rescan preserve evidence", async ({ page
     }));
     expect(normalized(removed.problems)).toEqual(normalized(graded.problems));
   } finally {
+    await context.unrouteAll({ behavior: "ignoreErrors" });
     await hosted.close();
   }
 });

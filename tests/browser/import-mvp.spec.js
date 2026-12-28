@@ -2,6 +2,7 @@ const { test: base, expect } = require("@playwright/test");
 const path = require("node:path");
 const { chooseFrom } = require("./qa-fixture");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
 
 // Production settings: QA mode off, LeetCode import and recommendation v4 on. Synthetic accounts only.
@@ -44,6 +45,7 @@ const test = base.extend({
 async function signIn(context, hosted, account) {
   const [name, value] = account.cookie.split("=");
   await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+  await skipImportTour(context);
 }
 
 async function openPractice(page, hosted, email) {
@@ -389,6 +391,7 @@ test("rescanning from another time zone adds nothing", async ({ page, context, h
   const tokyo = await browser.newContext({ timezoneId: "Asia/Tokyo", serviceWorkers: "block" });
   try {
     await tokyo.addCookies(await context.cookies());
+    await skipImportTour(tokyo);
     await tokyo.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== hosted.appOrigin) return route.abort();

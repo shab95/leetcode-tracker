@@ -133,3 +133,19 @@ test("recovery receipt outage returns 503 and leaves the account active", async 
   assert.match(db.prepare("SELECT recovery_id FROM users WHERE google_sub = ?").get("recovery-test").recovery_id, /^[0-9a-f-]{36}$/);
   db.close();
 });
+
+test("a full site turns away new public accounts but keeps existing and invited ones", async t => {
+  const hosted = await startIsolatedHosted({ publicSignup: true, allowedEmails: "invited-late@example.test", mockGoogle: true, maxPublicAccounts: 2 });
+  t.after(hosted.close);
+  const home = "/index.html";
+  assert.equal((await signIn(hosted, "first")).result.headers.get("location"), home);
+  assert.equal((await signIn(hosted, "second")).result.headers.get("location"), home);
+  const refused = await signIn(hosted, "third");
+  assert.equal(refused.result.headers.get("location"), "/index.html?auth=full");
+  assert.equal((await signIn(hosted, "first")).result.headers.get("location"), home);
+  assert.equal((await signIn(hosted, "invited-late")).result.headers.get("location"), home);
+  const db = new DatabaseSync(hosted.sqlitePath, { readOnly: true });
+  assert.equal(db.prepare("SELECT count(*) AS n FROM users WHERE google_sub = 'third'").get().n, 0);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM users").get().n, 3);
+  db.close();
+});

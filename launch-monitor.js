@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 // Signals contain fixed labels and aggregate counts only. They are not notifications.
 function createMonitor({ log = value => console.error(JSON.stringify(value)), now = Date.now } = {}) {
-  let start = now(), count = 0, lastBurst = -Infinity, lastDisk = -Infinity;
+  let start = now(), count = 0, lastBurst = -Infinity, lastDisk = -Infinity, lastBackup = -Infinity;
   return {
     middleware(req, res, next) {
       res.on("finish", () => {
@@ -24,10 +24,21 @@ function createMonitor({ log = value => console.error(JSON.stringify(value)), no
           if (time - lastDisk >= 3600000) { lastDisk = time; log({ level: "warn", message: "launch_disk_check_unavailable" }); }
           return;
         }
-        const available = info.bavail * info.bsize;
-        if ((available < 512 * 1024 * 1024 || info.bavail / info.blocks < 0.1) && time - lastDisk >= 3600000) {
+        // A share of the disk, so the warning means the same on a 500 MB or 5 GB volume.
+        if (info.bavail / info.blocks < 0.2 && time - lastDisk >= 3600000) {
           lastDisk = time; log({ level: "warn", message: "launch_disk_pressure" });
         }
+      });
+    },
+    // Recovery copies stop above maxBytes, so say so while there is still room to act.
+    checkBackupSize(file, maxBytes) {
+      fs.stat(file, (error, info) => {
+        const time = now();
+        if (error || info.size < maxBytes * 0.6 || time - lastBackup < 3600000) return;
+        lastBackup = time;
+        log({ level: info.size > maxBytes ? "error" : "warn",
+          message: info.size > maxBytes ? "launch_backup_stopped_size" : "launch_backup_size_near_limit",
+          size_mb: Math.round(info.size / 1048576), limit_mb: Math.round(maxBytes / 1048576) });
       });
     },
   };

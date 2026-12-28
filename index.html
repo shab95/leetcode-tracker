@@ -839,6 +839,7 @@
           </div>
           <p id="firstPracticeCopy">Try the suggested problem, then log how it went. That gives your next pick a starting point.</p>
           <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden>Bring my LeetCode history <span aria-hidden="true">&#8594;</span></button>
+          <button class="text-btn first-practice-tour" id="firstPracticeTourBtn" type="button" hidden>Watch how it works</button>
           <p class="first-practice-tip" id="firstPracticeTip" hidden>Know this problem? <strong>Choose another</strong> and select Too easy, or mark it familiar for later review.</p>
           <button class="text-btn first-practice-backup" id="setupImportJsonBtn" type="button" hidden>Restore a tracker backup</button>
         </section>
@@ -1303,6 +1304,7 @@
                 <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
                 <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
                 <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
+                <button class="text-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
               </div>
             </div>
             <div class="leetcode-import-card-art" aria-hidden="true">
@@ -1841,6 +1843,72 @@
           <button class="primary-btn" id="backfillSaveBtn" type="submit">Add past attempt</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog class="import-tour" id="importTourDialog" aria-labelledby="importTourTitle">
+      <div class="import-tour-head">
+        <div>
+          <p class="leetcode-import-kicker">LeetCode import</p>
+          <h2 id="importTourTitle">Already practicing on LeetCode?</h2>
+          <p id="importTourIntro">Bring your history with you. Here’s how it works.</p>
+        </div>
+        <button class="icon-btn" id="importTourCloseBtn" type="button" aria-label="Close">×</button>
+      </div>
+
+      <div class="import-tour-stage" id="importTourStage" aria-hidden="true">
+        <span class="import-tour-example">Example</span>
+        <div class="import-tour-window" data-tour-scene="install">
+          <div class="leetcode-import-mini-bar">Chrome Web Store</div>
+          <div class="import-tour-listing">
+            <span class="import-tour-logo">◫</span>
+            <div><strong>Solve – LeetCode Import</strong><small>Free Chrome extension</small></div>
+          </div>
+          <span class="import-tour-action"><b>Add to Chrome</b><b>Added ✓</b></span>
+          <i class="import-tour-pointer"></i>
+        </div>
+        <div class="import-tour-window" data-tour-scene="scan" hidden>
+          <div class="leetcode-import-mini-bar">LeetCode Progress</div>
+          <ul class="import-tour-rows">
+            <li>Two Sum <b>Accepted</b></li>
+            <li>Valid Anagram <b>Accepted</b></li>
+            <li>3Sum <b data-miss>Wrong Answer</b></li>
+          </ul>
+          <div class="import-tour-scan"><span></span></div>
+          <small class="import-tour-status"><b>Scanning your history…</b><b>Scan finished ✓</b></small>
+        </div>
+        <div class="import-tour-window" data-tour-scene="save" hidden>
+          <div class="leetcode-import-mini-bar">Review your import</div>
+          <ul class="import-tour-rows">
+            <li>Two Sum <b>Solved</b></li>
+            <li>Valid Anagram <b>Solved</b></li>
+            <li>3Sum <b data-miss>Not solved yet</b></li>
+          </ul>
+          <span class="import-tour-action"><b>Save import</b><b>Saved ✓</b></span>
+          <i class="import-tour-pointer"></i>
+        </div>
+        <div class="import-tour-window" data-tour-scene="pick" hidden>
+          <div class="leetcode-import-mini-bar">Your next rep</div>
+          <div class="import-tour-pick" data-old><strong>Two Sum</strong><small>You already solved this</small></div>
+          <div class="import-tour-pick" data-new><strong>Group Anagrams</strong><small>New to you · Medium</small></div>
+        </div>
+      </div>
+
+      <div class="import-tour-caption" id="importTourCaption">
+        <h3 id="importTourStepTitle"></h3>
+        <p id="importTourStepCopy"></p>
+      </div>
+
+      <div class="import-tour-controls">
+        <button class="text-btn" id="importTourPlayBtn" type="button">Pause</button>
+        <div class="import-tour-steps" id="importTourSteps" role="group" aria-label="Walkthrough steps"></div>
+        <button class="text-btn" id="importTourNextBtn" type="button">Next <span aria-hidden="true">→</span></button>
+      </div>
+
+      <p class="import-tour-device" id="importTourDeviceNote" hidden>Importing needs Chrome on a computer. You can start practicing here now and import later.</p>
+      <div class="import-tour-actions">
+        <button class="ghost-btn" id="importTourSkipBtn" type="button">Start practicing</button>
+        <button class="primary-btn" id="importTourStartBtn" type="button" autofocus>Bring my LeetCode history</button>
+      </div>
     </dialog>
 
     <dialog id="leetcodeImportDialog" aria-labelledby="leetcodeImportTitle">

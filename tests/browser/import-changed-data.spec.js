@@ -1,5 +1,6 @@
 const { test: base, expect } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
 
 // Production settings: QA mode off, LeetCode import and recommendation v4 on. Synthetic accounts only.
@@ -42,6 +43,7 @@ const test = base.extend({
 async function signIn(context, hosted, account) {
   const [name, value] = account.cookie.split("=");
   await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+  await skipImportTour(context);
 }
 
 async function openPractice(page, hosted, email) {

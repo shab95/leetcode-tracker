@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { promisify } = require("node:util");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
+const { skipImportTour } = require("../helpers/import-tour");
 
 const unzip = promisify(execFile);
 const settingsOrigin = "https://leetcode-tracker-production-4cb5.up.railway.app";
@@ -162,6 +163,7 @@ test("the packaged extension reads LeetCode's submission list and rescans by sub
     const { cookie } = await hosted.createSession({ id: 1 });
     const [name, value] = cookie.split("=");
     await context.addCookies([{ name, value, url: settingsOrigin, secure: true, httpOnly: true }]);
+    await skipImportTour(context);
     await context.route("**/*", async (route) => {
       const url = new URL(route.request().url());
       if (url.protocol === "chrome-extension:" && url.hostname === id) return route.continue();

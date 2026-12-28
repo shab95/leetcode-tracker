@@ -10,6 +10,7 @@ const THEME_KEY = "leetcode-tracker.theme.v1";
 const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
+const SEEN_IMPORT_TOUR_KEY = "leetcode-tracker.seen-import-tour.v1";
 const ACCOUNT_DELETED_NOTICE_KEY = "leetcode-tracker.account-deleted-notice.v1";
 const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
 const LOCAL_START_HELP = "Run node local-tracker.js from the tracker folder, then try again.";
@@ -492,6 +493,7 @@ const els = {
   firstPracticeCopy: document.querySelector("#firstPracticeCopy"),
   firstPracticeImportBtn: document.querySelector("#firstPracticeImportBtn"),
   firstPracticeTip: document.querySelector("#firstPracticeTip"),
+  importTourDialog: document.querySelector("#importTourDialog"),
   habitActionBtn: document.querySelector("#habitActionBtn"),
   habitCopy: document.querySelector("#habitCopy"),
   habitRhythm: document.querySelector("#habitRhythm"),
@@ -616,6 +618,8 @@ let friendPulseData = {
 let friendSearchNonce = 0;
 let leaderboardViewMode = "weekly";
 let pendingLeetcodeImport = null;
+let importTourStep = 0;
+let importTourDismissed = false;
 let lastImportSummary = "";
 let savingLeetcodeImport = false;
 let leetcodeHistoryRemoved = false;
@@ -858,6 +862,28 @@ els.leetcodeImportGuideBtn?.addEventListener("click", () => openLeetcodeImportRe
 els.leetcodeImportLogBtn?.addEventListener("click", () => returnToImportReflections());
 els.emptyLibraryImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
 els.firstPracticeImportBtn?.addEventListener("click", openLeetcodeImportFromWorkspace);
+document.querySelector("#firstPracticeTourBtn")?.addEventListener("click", openImportTour);
+document.querySelector("#leetcodeImportTourBtn")?.addEventListener("click", openImportTour);
+els.importTourDialog?.addEventListener("close", rememberImportTour);
+// The step's progress bar is the clock, so pausing the animation also pauses the walkthrough.
+els.importTourDialog?.addEventListener("animationend", (event) => {
+  if (event.animationName === "import-tour-progress") advanceImportTour();
+});
+document.querySelector("#importTourSteps")?.addEventListener("click", (event) => {
+  const step = event.target.closest("[data-tour-step]");
+  if (step) showImportTourStep(Number(step.dataset.tourStep), false);
+});
+document.querySelector("#importTourNextBtn")?.addEventListener("click", () => {
+  showImportTourStep((importTourStep + 1) % importTourSteps().length, false);
+});
+document.querySelector("#importTourPlayBtn")?.addEventListener("click", toggleImportTour);
+for (const id of ["#importTourCloseBtn", "#importTourSkipBtn"]) {
+  document.querySelector(id)?.addEventListener("click", closeImportTour);
+}
+document.querySelector("#importTourStartBtn")?.addEventListener("click", () => {
+  closeImportTour();
+  openLeetcodeImportFromWorkspace();
+});
 document.querySelector("#firstPracticeShortcut")?.addEventListener("click", () => {
   els.firstPracticeSetup.focus();
 });
@@ -2033,8 +2059,11 @@ function renderWelcome(needsLogin) {
   const inviteStatus = document.querySelector("#welcomeInviteStatus");
   inviteStatus.hidden = appEnv.publicSignupEnabled;
   inviteStatus.textContent = appEnv.isQa ? "QA preview · Invitation only" : "Private beta · Invitation only";
-  els.authFailureStatus.hidden = new URLSearchParams(window.location.search).get("auth") !== "failed";
-  els.authFailureStatus.textContent = appEnv.publicSignupEnabled
+  const authResult = new URLSearchParams(window.location.search).get("auth");
+  els.authFailureStatus.hidden = !["failed", "full"].includes(authResult);
+  els.authFailureStatus.textContent = authResult === "full"
+    ? "Solve isn’t taking new accounts right now. Please check back later. If you already have an account, sign in with the Google account you used before."
+    : appEnv.publicSignupEnabled
     ? "Sign-in could not be completed. Try again with a Google account that has a verified email."
     : "Sign-in could not be completed. Try again with the Google account that received your invitation.";
   const canImport = canUseLeetcodeImport();
@@ -2269,6 +2298,7 @@ function renderAppRoute() {
       else resumePendingColdBenchmark();
     }
     maybeShowReleaseNotes();
+    maybeShowImportTour();
   }
 }
 
@@ -3940,6 +3970,7 @@ function renderFirstPracticeSetup() {
   }
   els.firstPracticeTip.textContent = familiarTip;
   els.firstPracticeImportBtn.hidden = !canImport;
+  document.querySelector("#firstPracticeTourBtn").hidden = !canImport;
   els.firstPracticeImportBtn.textContent = importNeedsComputer ? "See import instructions →" : "Bring my LeetCode history →";
   els.firstPracticeTip.hidden = !canImport || !adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled;
   if (!canImport && (!adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled)) {
@@ -5332,6 +5363,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
     }
   }
   maybeShowReleaseNotes();
+  maybeShowImportTour();
 }
 
 function practiceScopeValue() {
@@ -11030,6 +11062,7 @@ function leaveDeletedAccount({ notifyTabs = false } = {}) {
   }
   try {
     localStorage.removeItem(practiceV2StorageKey());
+    localStorage.removeItem(`${SEEN_IMPORT_TOUR_KEY}.${owner}`);
     const releaseNotesPrefix = `${SEEN_RELEASE_NOTES_KEY}.${owner}.`;
     Object.keys(localStorage).filter((key) => key.startsWith(releaseNotesPrefix))
       .forEach((key) => localStorage.removeItem(key));
@@ -11201,6 +11234,109 @@ function updateLeetcodeImportStatus() {
     ? `${pending} ${pending === 1 ? "problem" : "problems"} ready to review.`
     : saved ? (lastImportSummary && lastImportSummary + importNextSteps(getLeetcodeHistory())) || `LeetCode history saved for ${saved} ${saved === 1 ? "problem" : "problems"}.`
       : removed ? "Imported history removed." : "";
+}
+
+function importTourStorageKey() {
+  return `${SEEN_IMPORT_TOUR_KEY}.${coldWorkflowOwner()}`;
+}
+
+function importTourSteps() {
+  const steps = [
+    { scene: "install", title: "Add the Chrome extension", copy: "It’s free, and it only reads your LeetCode history when you ask it to." },
+    { scene: "scan", title: "Scan your LeetCode history", copy: "Open your LeetCode Progress page and choose Scan my history." },
+    { scene: "save", title: "Check it, then save", copy: "You see everything it found before anything is added to your account." },
+  ];
+  if (useImportExposure()) {
+    steps.push({ scene: "pick", title: "Get picks that fit you", copy: "Your history helps set your starting level and cut down on repeats." });
+  }
+  return steps;
+}
+
+// New accounts see the walkthrough once. It never opens over an import, a rep or another dialog.
+function maybeShowImportTour() {
+  if (importTourDismissed || !canUseLeetcodeImport() || !isHostedAllowed || !isFirstPracticeVisit() ||
+      getCurrentRoute() !== "dashboard" || els.dashboardView.hidden || pendingLeetcodeImport ||
+      isLeetcodeImportEntry() || hasLeetcodeImportSignIn() || pendingNoteProblemId || activeAttempt || coldGradeDraft ||
+      (isFeatureEnabled("practiceV2") && practiceV2Runtime?.phase !== "ready") ||
+      loadJson(importTourStorageKey(), false)) return;
+  openImportTour();
+}
+
+function openImportTour() {
+  if (!authoritativeStateLoaded || sessionChanged || !canUseLeetcodeImport() || document.querySelector("dialog[open]")) return;
+  const supported = leetcodeImportDeviceKind() === "chrome";
+  document.querySelector("#importTourDeviceNote").hidden = supported;
+  document.querySelector("#importTourStartBtn").textContent = supported ? "Bring my LeetCode history" : "See import instructions";
+  document.querySelector("#importTourSkipBtn").textContent = getCurrentRoute() === "dashboard" ? "Start practicing" : "Close";
+  document.querySelector("#importTourSteps").replaceChildren(...importTourSteps().map((step, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.tourStep = index;
+    button.setAttribute("aria-label", `Step ${index + 1}: ${step.title}`);
+    button.append(document.createElement("i"));
+    return button;
+  }));
+  els.importTourDialog.showModal();
+  showImportTourStep(0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
+function showImportTourStep(index, playing) {
+  const step = importTourSteps()[index];
+  importTourStep = index;
+  for (const scene of els.importTourDialog.querySelectorAll("[data-tour-scene]")) {
+    scene.hidden = scene.dataset.tourScene !== step.scene;
+  }
+  for (const button of els.importTourDialog.querySelectorAll("[data-tour-step]")) {
+    const position = Number(button.dataset.tourStep);
+    button.classList.toggle("is-done", position < index);
+    if (position === index) button.setAttribute("aria-current", "step");
+    else button.removeAttribute("aria-current");
+  }
+  // Only announce steps the person chose, not each automatic change.
+  document.querySelector("#importTourCaption").setAttribute("aria-live", playing ? "off" : "polite");
+  document.querySelector("#importTourStepTitle").textContent = `${index + 1}. ${step.title}`;
+  document.querySelector("#importTourStepCopy").textContent = step.copy;
+  els.importTourDialog.classList.remove("is-paused");
+  setImportTourPlaying(playing);
+}
+
+function setImportTourPlaying(playing) {
+  els.importTourDialog.classList.toggle("is-playing", playing);
+  document.querySelector("#importTourPlayBtn").textContent = playing ? "Pause" : "Play";
+}
+
+function advanceImportTour() {
+  if (importTourStep + 1 < importTourSteps().length) showImportTourStep(importTourStep + 1, true);
+  else setImportTourPlaying(false);
+}
+
+function toggleImportTour() {
+  const { classList } = els.importTourDialog;
+  if (classList.contains("is-paused")) {
+    classList.remove("is-paused");
+    document.querySelector("#importTourPlayBtn").textContent = "Pause";
+  } else if (classList.contains("is-playing")) {
+    classList.add("is-paused");
+    document.querySelector("#importTourPlayBtn").textContent = "Play";
+  } else {
+    showImportTourStep(importTourStep + 1 < importTourSteps().length ? importTourStep : 0, true);
+  }
+}
+
+// Save first: the dialog's close event can arrive after a quick reload has started.
+function closeImportTour() {
+  rememberImportTour();
+  els.importTourDialog.close();
+}
+
+function rememberImportTour() {
+  importTourDismissed = true;
+  if (hostedAccountDeleted) return;
+  try {
+    localStorage.setItem(importTourStorageKey(), "true");
+  } catch {
+    // Without browser storage the walkthrough can appear again on the next visit.
+  }
 }
 
 function openLeetcodeImportFromWorkspace() {

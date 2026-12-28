@@ -1,12 +1,14 @@
 const { test, expect } = require('@playwright/test');
 const path = require('node:path');
 const { startIsolatedHosted } = require('../helpers/hosted-server');
+const { skipImportTour } = require('../helpers/import-tour');
 
 async function setup(page, context) {
   const hosted = await startIsolatedHosted({ recommendationV4: true, memoryChecks: true });
   const { cookie } = await hosted.createSession({ id: 1 });
   const [name, value] = cookie.split('=');
   await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+  await skipImportTour(context);
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== hosted.appOrigin) return route.abort();
@@ -73,7 +75,10 @@ test('desktop guide and anonymous rescan give honest guidance', async ({ page, c
       expect(text).toContain('No new submissions in this scan');
       expect(text).not.toContain('Nothing new');
     }
-  } finally { await hosted.close(); }
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await hosted.close();
+  }
 });
 
 test('phone can reach guidance and receive a scan', async ({ browser }) => {
@@ -104,7 +109,11 @@ test('phone can reach guidance and receive a scan', async ({ browser }) => {
     await expect(page.locator('#leetcodeImportDeviceNote')).toBeVisible();
     await page.locator('#cancelLeetcodeImportBtn').click();
     await expect(page.locator('#leetcodeImportDialog')).toBeHidden();
-  } finally { await hosted.close(); await context.close(); }
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+    await hosted.close();
+  }
 });
 
 test('unsupported desktop gives a clear next step while a rotated pick is preserved', async ({ browser }) => {
@@ -131,5 +140,9 @@ test('unsupported desktop gives a clear next step while a rotated pick is preser
     await expect(page.locator('#leetcodeImportDialog')).toBeHidden();
     await page.getByRole('link', { name: 'Go to Practice' }).click();
     await expect(page.locator('#practiceV2ReadyTitle')).toHaveText(original);
-  } finally { await hosted.close(); await context.close(); }
+  } finally {
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+    await hosted.close();
+  }
 });

@@ -1,4 +1,5 @@
 "use strict";
+const fs = require("node:fs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
@@ -41,4 +42,28 @@ test("5xx signals are bounded and never include request data", () => {
   const response = new EventEmitter(); response.statusCode = 200;
   monitor.middleware({}, response, () => {}); response.emit("finish");
   assert.equal(logs.length, 2);
+});
+
+test("disk warning follows the share of the disk left, whatever its size", t => {
+  const logs = []; let info;
+  t.mock.method(fs, "statfs", (_path, done) => done(null, info));
+  const check = value => { info = value; createMonitor({ log: x => logs.push(x.message) }).checkDisk("/data"); };
+  check({ bavail: 390, blocks: 500, bsize: 1048576 });
+  check({ bavail: 1100, blocks: 5000, bsize: 1048576 });
+  assert.deepEqual(logs, []);
+  check({ bavail: 900, blocks: 5000, bsize: 1048576 });
+  assert.deepEqual(logs, ["launch_disk_pressure"]);
+});
+
+test("backup size warns before copies stop, then reports that they stopped", t => {
+  const logs = []; let size = 59, time = 0;
+  t.mock.method(fs, "stat", (_path, done) => done(null, { size }));
+  const monitor = createMonitor({ log: x => logs.push(x), now: () => time });
+  const check = value => { size = value; time += 3600000; monitor.checkBackupSize("db", 100); };
+  check(59);
+  assert.equal(logs.length, 0);
+  check(60);
+  monitor.checkBackupSize("db", 100);
+  check(101);
+  assert.deepEqual(logs.map(x => [x.level, x.message]), [["warn", "launch_backup_size_near_limit"], ["error", "launch_backup_stopped_size"]]);
 });

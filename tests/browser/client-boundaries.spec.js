@@ -150,6 +150,14 @@ test("a failed sign-in shows invitation guidance and an OAuth retry link", async
   await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", "/auth/google");
 });
 
+test("a full site tells new people so and still offers sign-in to existing accounts", async ({ page }) => {
+  await mockHostedSession(page, { authenticated: false, allowed: false, user: null });
+  await page.goto(`${qa.origin}/index.html?auth=full`);
+  await expect(page.locator("#authFailureStatus")).toBeVisible();
+  await expect(page.locator("#authFailureStatus")).toContainText("isn’t taking new accounts right now");
+  await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+});
+
 test("signing in from an import keeps the scan instructions through a retry and returns to Settings", async ({ page }) => {
   const session = { authenticated: false, allowed: false, user: null };
   await mockHostedSession(page, session, { leetcodeImport: true });

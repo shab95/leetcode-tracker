@@ -1,11 +1,13 @@
 const { test, expect } = require('@playwright/test');
 const { startIsolatedHosted } = require('../helpers/hosted-server');
+const { skipImportTour } = require('../helpers/import-tour');
 
-async function openFresh(browser, options = {}, flags = {}) {
+async function openFresh(browser, options = {}, { tour = false, ...flags } = {}) {
   const hosted = await startIsolatedHosted({ recommendationV4: true, ...flags });
   const context = await browser.newContext(options);
   const [name, value] = (await hosted.createSession()).cookie.split('=');
   await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
+  if (!tour) await skipImportTour(context);
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== hosted.appOrigin) return route.abort();
@@ -15,7 +17,12 @@ async function openFresh(browser, options = {}, flags = {}) {
   const page = await context.newPage();
   await page.goto(hosted.appOrigin);
   await expect(page.locator('#practiceV2BeginBtn')).toBeEnabled();
-  return { hosted, context, page, close: async () => { await context.close(); await hosted.close(); } };
+  return { hosted, context, page, close: async () => {
+    // A background request can still be in flight when a short test ends.
+    await context.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.close();
+    await hosted.close();
+  } };
 }
 
 async function state(page) {
@@ -128,4 +135,76 @@ test('mobile shortcut focuses history options with the keyboard', async ({ brows
     await expect(h.page.locator('#firstPracticeSetup')).toBeFocused();
     await expect(h.page.locator('#firstPracticeImportBtn')).toBeVisible();
   } finally { await h.close(); }
+});
+
+const tourDialog = (page) => page.getByRole('dialog', { name: 'Already practicing on LeetCode?' });
+
+test('a new account gets the import walkthrough once, and it plays through every step', async ({ browser }) => {
+  test.setTimeout(60_000); // The walkthrough itself runs for 20 seconds.
+  const h = await openFresh(browser, {}, { tour: true });
+  try {
+    const { page } = h;
+    const tour = tourDialog(page);
+    await expect(tour).toBeVisible();
+    const before = await state(page);
+    await expect(tour.getByText('Example', { exact: true })).toBeVisible();
+    for (const [scene, title] of [['install', 'Add the Chrome extension'], ['scan', 'Scan your LeetCode history'], ['save', 'Check it, then save'], ['pick', 'Get picks that fit you']]) {
+      await expect(tour.locator('#importTourStepTitle')).toContainText(title, { timeout: 8000 });
+      await expect(tour.locator(`[data-tour-scene="${scene}"]`)).toBeVisible();
+      await expect(tour.locator('[data-tour-scene]:visible')).toHaveCount(1);
+    }
+    await expect(tour.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 8000 });
+    expect(await state(page)).toEqual(before);
+    await tour.getByRole('button', { name: 'Start practicing' }).click();
+    await page.reload();
+    await expect(page.locator('#practiceV2BeginBtn')).toBeEnabled();
+    await expect(tour).toBeHidden();
+    await page.getByRole('button', { name: 'Watch how it works' }).click();
+    await expect(tour).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tour).toBeHidden();
+    await page.locator('#practiceV2BeginBtn').click();
+    await expect(page.locator('#practiceV2OpenLink')).toBeVisible();
+  } finally { await h.close(); }
+});
+
+test('the walkthrough can be paused, stepped through and turned into a real import', async ({ browser }) => {
+  const h = await openFresh(browser, {}, { tour: true });
+  try {
+    const { page } = h;
+    const tour = tourDialog(page);
+    const progress = () => tour.locator('[data-tour-step][aria-current] i').evaluate((bar) => getComputedStyle(bar, '::after').transform);
+    await tour.getByRole('button', { name: 'Pause' }).click();
+    const paused = await progress();
+    await page.waitForTimeout(400);
+    expect(await progress()).toBe(paused);
+    await tour.getByRole('button', { name: 'Next' }).click();
+    await expect(tour.locator('#importTourStepTitle')).toContainText('2. Scan');
+    await tour.getByRole('button', { name: /^Step 4/ }).click();
+    await expect(tour.locator('#importTourStepTitle')).toContainText('4. Get picks');
+    await tour.getByRole('button', { name: 'Bring my LeetCode history' }).click();
+    await expect(tour).toBeHidden();
+    await expect(page.locator('#leetcodeImportGuide')).toBeVisible();
+    await page.locator('#closeLeetcodeImportDialogBtn').click();
+    await page.getByRole('button', { name: 'Watch how it works' }).click();
+    await expect(tour).toBeVisible();
+  } finally { await h.close(); }
+});
+
+test('the walkthrough fits a phone, stays still with reduced motion and says where importing works', async ({ browser }) => {
+  const h = await openFresh(browser, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' }, { tour: true });
+  try {
+    const tour = tourDialog(h.page);
+    await expect(tour).toContainText('Importing needs Chrome on a computer');
+    await expect(tour.getByRole('button', { name: 'Start practicing' })).toBeInViewport({ ratio: 1 });
+    await expect(tour.getByRole('button', { name: 'See import instructions' })).toBeInViewport({ ratio: 1 });
+    await expect(tour).not.toHaveClass(/is-playing/);
+    const size = await tour.evaluate((dialog) => [dialog.scrollWidth, dialog.clientWidth]);
+    expect(size[0]).toBeLessThanOrEqual(size[1]);
+  } finally { await h.close(); }
+});
+
+test('no walkthrough when importing is off', async ({ browser }) => {
+  const off = await openFresh(browser, {}, { tour: true, leetcodeImport: false });
+  try { await expect(off.page.locator('#importTourDialog')).toBeHidden(); } finally { await off.close(); }
 });
