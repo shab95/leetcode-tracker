@@ -1,5 +1,6 @@
 const { test, expect, chooseFrom, emptyState } = require("./qa-fixture");
 const { hardToReadInAnyTheme } = require("../helpers/theme-contrast");
+const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 const COLORS_KEY = "leetcode-tracker.theme-colors.v1";
 
@@ -33,8 +34,9 @@ async function visitScreens(page, qaOrigin, check) {
   await page.locator("#practiceV2ContinueGradeBtn").click();
   await chooseFrom(page, "#practiceV2Assistance", "hint");
   await chooseFrom(page, "#practiceV2Blocker", "time");
+  await openReflectDetails(page);
+  await chooseEfficiency(page, "expected");
   await check("reflecting");
-  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.locator("#practiceV2Complexity").selectOption("explained");
   await page.locator("#practiceV2SaveBtn").click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
