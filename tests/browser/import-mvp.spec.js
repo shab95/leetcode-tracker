@@ -278,7 +278,7 @@ test("logging recent attempts shows how each one went, confirms the save and kee
   await expect(notice).toContainText("Solved independently. No review needed.");
   await page.locator("#cancelLeetcodeImportBtn").click();
   await expect(page.getByRole("button", { name: "Log 3 recent problems" })).toBeVisible();
-  await expect(page.locator("#leetcodeImportStatus")).toContainText("log how 3 recent problems went");
+  await expect(page.locator("#leetcodeImportRecentHelp")).toContainText("last 14 days");
   await page.getByRole("button", { name: "Log 3 recent problems" }).click();
   await log("two-sum", "green");
   await log("group-anagrams", "green");
