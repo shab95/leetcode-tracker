@@ -11505,3 +11505,63 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
   font-weight: 750;
 }
 #attentionDialog .score-guide p { margin: 10px 0; color: var(--muted); }
+
+/* Settings: quieter supporting copy and a clear post-import action hierarchy. */
+.data-panel .data-card-label {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  font-weight: 700;
+}
+.data-panel .data-card-copy,
+.data-panel .theme-status,
+.data-panel .leetcode-import-status,
+.data-panel .notification-status {
+  font-weight: 450;
+  line-height: 1.5;
+}
+.data-panel .data-list dd { font-weight: 600; }
+.leetcode-import-actions { align-items: center; width: 100%; }
+.leetcode-import-actions a { text-decoration: none; }
+@media (max-width: 600px) {
+  .data-panel { padding: 18px; }
+  .data-panel .data-card { min-height: 0; }
+  .leetcode-import-actions { gap: 8px 12px; }
+  .leetcode-import-actions .text-btn { min-height: 36px; }
+}
+
+/* Keep secondary import actions available without competing with the primary step. */
+.leetcode-import-actions .ghost-btn {
+  min-height: 36px;
+  padding: 4px 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--workspace-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+html[data-theme="dark"] .data-panel .data-card-label {
+  background: transparent;
+}
+html[data-theme="dark"] .leetcode-import-actions .ghost-btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--workspace-accent);
+}
+
+/* Group the next step, optional logging and import help separately. */
+.leetcode-import-actions { display: grid; gap: 14px; }
+.leetcode-import-primary-actions,
+.leetcode-import-optional-actions > div,
+.leetcode-import-help-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.leetcode-import-optional-actions { display: grid; gap: 4px; }
+.leetcode-import-optional-actions small { color: var(--muted); font-size: 0.84rem; line-height: 1.45; font-weight: 450; }
+.leetcode-import-status { font-weight: 650 !important; color: var(--workspace-ink); }
+.leetcode-import-help-actions { border-top: 1px solid var(--workspace-line); padding-top: 8px; }
+@media (max-width: 600px) {
+  .data-panel .settings-release-links { display: flex; }
+  .data-panel .settings-release-links > * { flex: 1; }
+}
+
+.leetcode-import-optional-actions:has(#leetcodeImportLogBtn[hidden]):has(#leetcodeImportCardLibraryLink[hidden]) { display: none; }

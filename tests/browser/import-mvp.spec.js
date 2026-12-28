@@ -197,7 +197,8 @@ test("20 imports, 30 tracker grades and two missed problems: only the two are of
   await expect(page.locator("#leetcodeImportPreview")).toContainText("32 new submissions. 20 already saved. 32 problems are new to your history.");
   await save(page);
   await expect(page.locator("#leetcodeImportStatus")).toContainText("Import saved. 32 new submissions, 32 new problems.");
-  await expect(page.locator("#leetcodeImportStatus")).toContainText("Optional: log how 2 recent problems went");
+  await expect(page.locator("#leetcodeImportLogBtn")).toHaveText("Log 2 recent problems");
+  await expect(page.locator("#leetcodeImportRecentHelp")).toContainText("last 14 days");
   const after = await readState(page);
   expect(after.sessions).toEqual(before.sessions);
   expect(after.problems).toEqual(before.problems);

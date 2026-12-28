@@ -1441,12 +1441,21 @@
               <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to see your preview.</p>
               <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
               <div class="leetcode-import-actions">
-                <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
-                <button class="ghost-btn" id="leetcodeImportLogBtn" type="button" hidden>Log recent problems</button>
-                <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
-                <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
-                <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
-                <button class="text-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
+                <div class="leetcode-import-primary-actions">
+                  <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
+                  <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
+                </div>
+                <div class="leetcode-import-optional-actions">
+                  <small id="leetcodeImportRecentHelp" hidden>You can log catalog problems you have access to from the last 14 days. We leave out anything that looks like a rep you’ve already graded.</small>
+                  <div>
+                    <button class="ghost-btn" id="leetcodeImportLogBtn" type="button" hidden>Log recent problems</button>
+                    <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
+                  </div>
+                </div>
+                <div class="leetcode-import-help-actions">
+                  <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
+                  <button class="text-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
+                </div>
               </div>
             </div>
             <div class="leetcode-import-card-art" aria-hidden="true">

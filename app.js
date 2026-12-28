@@ -11620,12 +11620,14 @@ function updateLeetcodeImportStatus() {
   const needsComputer = leetcodeImportDeviceKind() !== "chrome";
   els.leetcodeImportGuideBtn.hidden = !pending && !saved;
   els.leetcodeImportReviewBtn.hidden = false;
+  els.leetcodeImportCardCopy.hidden = Boolean(saved) && !pending;
   els.leetcodeImportCardCopy.textContent = needsComputer
     ? "To import or rescan, open Solve in Chrome on a computer and use the free extension. Saved history is available here too."
     : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.";
   // Counted each time, so it stays right as reps are logged.
   const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
   els.leetcodeImportLogBtn.hidden = !loggable;
+  document.querySelector("#leetcodeImportRecentHelp").hidden = !loggable;
   els.leetcodeImportLogBtn.textContent = `Log ${loggable} recent ${loggable === 1 ? "problem" : "problems"}`;
   // Right after a save the next step is the pick, not the history.
   const justSaved = Boolean(lastImportSummary) && !pending;
@@ -11961,7 +11963,7 @@ function importImpactPreview(scan, history) {
     counts.external && counts.external + " ungraded",
     counts.newer && counts.newer + " with activity after a grade",
   ].filter(Boolean).join(" · ");
-  const detail = breakdown ? (scan ? "Problems with a newer date" : "Latest activity by problem") + " · " + breakdown
+  const detail = breakdown ? (scan && previous.length ? "Problems with a newer practice date" : "Latest activity by problem") + " · " + breakdown
     : "No problems with a newer practice date";
   const reason = next?.private?.reasonCodes?.includes("import-medium-assessment")
     ? "You’ve solved problems in this topic on LeetCode but haven’t graded any here yet. Try a Medium to see how it goes."
@@ -12005,11 +12007,7 @@ function describeSavedImport(previous, history, scan, scanComplete = false) {
 function importNextSteps(history) {
   const pick = practiceV2Runtime?.phase === "ready" && !isPracticeV2RuntimeStale()
     ? practiceV2Runtime.recommendation?.public?.title : "";
-  const recent = useImportExposure() ? recentImportSuggestions(importProfiles(history)).length : 0;
-  return [
-    pick && ` Next up: ${pick}.`,
-    recent && ` Optional: log how ${recent === 1 ? "1 recent problem" : `${recent} recent problems`} went.`,
-  ].filter(Boolean).join("");
+  return pick ? ` Next up: ${pick}.` : "";
 }
 
 function openLeetcodeImportReview(showGuide = false) {
