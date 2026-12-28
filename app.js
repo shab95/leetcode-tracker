@@ -125,6 +125,7 @@ const els = {
   applyLeetcodeImportBtn: document.querySelector("#applyLeetcodeImportBtn"),
   accountLabel: document.querySelector("#accountLabel"),
   accountMenu: document.querySelector("#accountMenu"),
+  accountPopover: document.querySelector("#accountPopover"),
   personalSessionChangedView: document.querySelector("#personalSessionChangedView"),
   personalSessionChangedRetryBtn: document.querySelector("#personalSessionChangedRetryBtn"),
   personalSessionChangedStatus: document.querySelector("#personalSessionChangedStatus"),
@@ -138,7 +139,6 @@ const els = {
   workspaceTitle: document.querySelector("#workspaceTitle"),
   practiceDate: document.querySelector("#practiceDate"),
   themeShortcut: document.querySelector("#themeShortcut"),
-  appStatusStrip: document.querySelector("#appStatusStrip"),
   authView: document.querySelector("#authView"),
   authFailureStatus: document.querySelector("#authFailureStatus"),
   attentionDialog: document.querySelector("#attentionDialog"),
@@ -515,6 +515,8 @@ const els = {
   saveLeaderboardProfileBtn: document.querySelector("#saveLeaderboardProfileBtn"),
   saveProblemBtn: document.querySelector("#saveProblemBtn"),
   saveStatus: document.querySelector("#saveStatus"),
+  saveStatusLabel: document.querySelector("#saveStatusLabel"),
+  saveStatusTime: document.querySelector("#saveStatusTime"),
   searchInput: document.querySelector("#searchInput"),
   settingsNotificationNudge: document.querySelector("#settingsNotificationNudge"),
   setupImportJsonBtn: document.querySelector("#setupImportJsonBtn"),
@@ -525,6 +527,7 @@ const els = {
   practiceV2HarderBtn: document.querySelector("#practiceV2HarderBtn"),
   practiceV2MoreDetails: document.querySelector("#practiceV2MoreDetails"),
   memoryStarter: document.querySelector("#memoryStarter"),
+  firstPracticeImportLabel: document.querySelector("#firstPracticeImportLabel"),
   importTourDialog: document.querySelector("#importTourDialog"),
   habitActionBtn: document.querySelector("#habitActionBtn"),
   habitCopy: document.querySelector("#habitCopy"),
@@ -1494,9 +1497,7 @@ async function initApp() {
 
   if (hasRemoteData || isPersonalTracker()) {
     applyRemoteState(remoteState);
-    setSaveStatus("saved", isPersonalTracker() && !lastServerSavedAt
-      ? "Ready to save on this device."
-      : buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt, isPersonalTracker() && !lastServerSavedAt);
   } else {
     problems = localProblems;
     importMeta = localImportMeta;
@@ -1505,12 +1506,12 @@ async function initApp() {
     practiceTelemetry = Array.isArray(localPracticeTelemetry) ? localPracticeTelemetry : [];
     recoveryProblemIds = normalizeRecoveryProblemIds(localRecoveryProblemIds);
     if (appEnv.authRequired) {
-      setSaveStatus("saved", "Ready to save to your cloud account.");
+      setSavedStatus("", true);
     } else if (problems.length > 0 || importMeta || sessions.length > 0 || practiceTelemetry.length > 0) {
       setSaveStatus("saving", "Migrating browser data to local file...");
       await persist();
     } else {
-      setSaveStatus("saved", "Ready to save to local file.");
+      setSavedStatus("", true);
     }
   }
 
@@ -2030,7 +2031,7 @@ async function refreshHostedStateIfIdle() {
     } else {
       reconcilePracticeV2RuntimeRevision();
     }
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt);
     render();
   } catch {
     // Keep the currently loaded state and any in-progress work on refresh failure.
@@ -2165,7 +2166,6 @@ function renderAuthState(sessionInfo) {
   if (els.deleteDeniedAccountBtn) els.deleteDeniedAccountBtn.hidden = !denied || !canDeleteHostedAccount();
   els.appTopbar.hidden = !showApp;
   if (els.workspaceHeading) els.workspaceHeading.hidden = !showApp;
-  if (els.appStatusStrip) els.appStatusStrip.hidden = !showApp;
   els.dashboardView.hidden = !showApp;
   if (els.libraryView) els.libraryView.hidden = true;
   els.diagnosticsView.hidden = true;
@@ -2252,7 +2252,7 @@ async function resetQaData() {
     skippedDailyPicks = { review: new Set(), new: new Set() };
     clearColdWorkflowSession();
     clearPracticeV2Runtime();
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt);
     render();
   } catch {
     setSaveStatus("warning", "QA reset failed. Check the local server.");
@@ -2304,7 +2304,7 @@ async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
     lastServerSavedAt = result.savedAt || new Date().toISOString();
     const wasCurrent = !isPracticeV2RuntimeStale();
     currentRevision = Number(result.revision || currentRevision);
-    setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+    setSavedStatus(lastServerSavedAt);
     if (onImportSaved) {
       onImportSaved(wasCurrent);
     } else if (practiceV2QueueSyncInFlight && practiceV2Runtime?.phase === "ready") {
@@ -2334,18 +2334,26 @@ async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
   }
 }
 
-function setSaveStatus(status, message) {
+function setSaveStatus(status, message, { label = message, savedAt = "" } = {}) {
   if (!els.saveStatus) return;
   els.saveStatus.dataset.status = status;
-  els.saveStatus.textContent = message;
+  els.saveStatus.title = label !== message ? message : "";
+  els.saveStatusLabel.textContent = label;
+  els.saveStatusTime.hidden = !savedAt;
+  els.saveStatusTime.dateTime = savedAt;
+  els.saveStatusTime.textContent = savedAt ? formatDateTime(savedAt) : "";
   if (isPersonalTracker() && els.personalSaveStatus) els.personalSaveStatus.textContent = message;
 }
 
-function buildSavedMessage(savedAt) {
-  if (isPersonalTracker()) {
-    return savedAt ? `Saved on this device · ${formatDateTime(savedAt)}` : "Saved on this device.";
-  }
-  return savedAt ? `Saved ${formatDateTime(savedAt)}` : "Saved";
+function setSavedStatus(savedAt, ready = false) {
+  const target = isPersonalTracker() ? "on this device" : appEnv.authRequired ? "to your cloud account" : "to local file";
+  const labelTarget = isPersonalTracker() ? "on device" : appEnv.authRequired ? "to cloud" : "to file";
+  const label = ready ? `Ready to save ${labelTarget}` : `Saved ${labelTarget}`;
+  const timestamp = savedAt ? formatDateTime(savedAt) : "";
+  const message = ready
+    ? `Ready to save ${target}.`
+    : `Saved ${target}${timestamp ? `${isPersonalTracker() ? " · " : " - last saved "}${timestamp}` : "."}`;
+  setSaveStatus("saved", message, { label, savedAt });
 }
 
 function navigateToRoute(route) {
@@ -2382,6 +2390,7 @@ function getCurrentRoute() {
 function renderAppRoute() {
   if (PERSONAL_SHELL && (!authoritativeStateLoaded || sessionChanged)) return;
   if (appEnv.authRequired && !isHostedAllowed) return;
+  if (els.accountPopover?.matches(":popover-open")) els.accountPopover.hidePopover();
   if (window.location.pathname === "/leaderboard" && !canShowLeaderboardTab()) {
     window.history.replaceState({}, "", "/index.html");
   }
@@ -2391,7 +2400,7 @@ function renderAppRoute() {
   const route = getCurrentRoute();
   const isChangelogRoute = route === "changelog";
   const activeNav = [...routeLinks].find((link) => link.dataset.route === route);
-  if (els.workspaceTitle) els.workspaceTitle.textContent = isChangelogRoute ? "Changelog" : activeNav?.firstElementChild?.textContent || "Practice";
+  if (els.workspaceTitle) els.workspaceTitle.textContent = isChangelogRoute ? "Changelog" : activeNav?.querySelector(".nav-label")?.textContent || "Practice";
   if (els.practiceDate) {
     els.practiceDate.hidden = route !== "dashboard";
     els.practiceDate.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -3427,7 +3436,7 @@ function renderLibraryTerminology() {
       <option value="blind75">Blind 75</option>
       <option value="neetcode150">NeetCode 150</option>
       ${usesV4 ? "" : `<option value="due">Due exact-title reviews</option>`}
-      <option value="other">Other</option>
+      <option value="other">Other · saved problems</option>
     `;
     els.sortSelect.innerHTML = `
       <option value="recentPractice">Recently practiced</option>
@@ -3456,7 +3465,7 @@ function renderLibraryTerminology() {
     <option value="blind75">Blind 75</option>
     <option value="neetcode150">NeetCode 150</option>
     <option value="due">Due reviews</option>
-    <option value="other">Other</option>
+    <option value="other">Other · saved problems</option>
   `;
   els.sortSelect.innerHTML = `
     <option value="due">Due first</option>
@@ -3568,6 +3577,10 @@ function renderLeaderboard() {
     `)
     .join("");
 
+  const emptyCopy = document.querySelector("#leaderboardEmptyCopy");
+  if (emptyCopy) emptyCopy.textContent = leaderboardProfile.leaderboardOptedIn
+    ? "No rankings are available yet. Your leaderboard profile is visible."
+    : "Opt in with a display name to join. Friends appear here after they opt in too.";
   els.leaderboardEmpty.hidden = rows.length > 0;
   els.leaderboardStandings.hidden = rows.length === 0;
 }
@@ -4063,12 +4076,12 @@ function renderMinimumPractice() {
     `).join("");
   }
   els.habitRhythm.textContent = `${habit.rhythmDays} ${habit.rhythmDays === 1 ? "day" : "days"}`;
-  els.habitTitle.textContent = habit.todayComplete ? "Today's goal complete" : "One honest attempt completes today";
+  els.habitTitle.textContent = habit.todayComplete ? "Today’s goal complete" : "Today’s goal";
   els.habitCopy.textContent = habit.comeback
-    ? "Comeback day logged. You're back in the rhythm."
+    ? "Welcome back to practice."
     : habit.todayComplete
-      ? "Your next problem is ready whenever you are."
-      : "One real grade is enough to keep the loop alive.";
+      ? "You can stop here or do another rep."
+      : "Log one attempt to complete today’s goal.";
   els.habitActionBtn.textContent = hasPracticePick ? "Start with today's picks" : "Log a past attempt";
   renderRecentPractice(activity);
 }
@@ -4117,7 +4130,7 @@ function renderFirstPracticeSetup() {
   }
   els.firstPracticeImportBtn.hidden = !canImport;
   document.querySelector("#firstPracticeTourBtn").hidden = !canImport;
-  els.firstPracticeImportBtn.textContent = importNeedsComputer ? "See import instructions →" : "Bring my LeetCode history →";
+  els.firstPracticeImportLabel.textContent = importNeedsComputer ? "See import instructions" : "Bring my LeetCode history";
   if (!canImport && (!adaptivePractice || !practiceV2Runtime?.recommendation?.public || els.practiceV2ChangeBtn.disabled)) {
     els.firstPracticeTitle.textContent = "Your practice";
     els.firstPracticeCopy.textContent = "Start with the suggested problem when you’re ready.";
@@ -4453,7 +4466,7 @@ function renderStudyListProgress() {
     ...BUILT_IN_CATALOG.catalog.filter((plan) => !plan.listMemberships.includes("neetcode250")),
     ...problems.filter((problem) => !BUILT_IN_CATALOG.match?.(problem)),
   ];
-  lists.push({ label: "Other problems", summary: summarize(otherProblems), other: true });
+  lists.push({ label: "Beyond NeetCode 250", summary: summarize(otherProblems), other: true });
   const copy = allTime
     ? { measured: "graded", qualifier: "", unmeasured: "never graded" }
     : { measured: "graded in the last 30 days", qualifier: "recent ", unmeasured: "no current grade" };
@@ -4478,6 +4491,7 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
+              ${other ? "<p>Full catalog beyond NeetCode 250, plus saved custom problems.</p>" : ""}
               <p><strong>${summary.measured}</strong> of ${formatCount(summary.total)} ${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${formatCount(summary.total)}</strong>
@@ -4620,7 +4634,7 @@ function buildAttentionReasons(topic) {
   if (topic.latestRed) reasons.push("latest result needs repair");
   if (topic.latestYellow) reasons.push("latest result needed help");
   if (!topic.checked) reasons.push(topic.hasHistoricalEvidence ? "evidence is older than 30 days" : "not graded yet");
-  if (!topic.independent) reasons.push("not solved on your own yet");
+  if (!topic.independent && (topic.checked || topic.hasHistoricalEvidence)) reasons.push("no recent solve on your own");
   if (topic.independent && !topic.transferSupported) reasons.push("not tried on a different problem yet");
   return reasons.length ? reasons : ["evidence is current"];
 }
@@ -5210,7 +5224,7 @@ async function writeSharedPracticeV2Queue(queue) {
       const data = await response.json();
       lastServerSavedAt = data.savedAt || lastServerSavedAt;
       currentRevision = Number(data.revision || currentRevision);
-      if (isPersonalTracker()) setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+      if (isPersonalTracker()) setSavedStatus(lastServerSavedAt);
       if (practiceV2Runtime?.phase === "ready") {
         practiceV2Runtime.expectedRevision = currentRevision;
         practiceV2Runtime.staleRevision = false;
@@ -5627,7 +5641,7 @@ async function resetStalePracticeV2Rep() {
   }
   if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   persistPracticeV2Runtime();
-  setSaveStatus("saved", buildSavedMessage(lastServerSavedAt));
+  setSavedStatus(lastServerSavedAt);
   if (reloadedRemote) {
     render();
     return;
@@ -5736,7 +5750,10 @@ function renderPracticeV2({ focusStep = false } = {}) {
     els.practiceV2Source.textContent = sourceLabel || "";
     els.practiceV2Reason.textContent = firstPractice
       ? "Solve it on LeetCode, then come back and say how it went. That shapes your next pick."
-      : (phase === "ready" && !goalTarget && importedPickContext(publicPick)) || publicPick.publicReason || "";
+      : (phase === "ready" && !goalTarget && importedPickContext(publicPick))
+        || (phase === "ready" && recommendation?.private?.reasonCodes?.includes("import-medium-assessment")
+          ? "You’ve solved problems in this topic on LeetCode. Try a Medium to see what stuck." : "")
+        || publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
     if (els.practiceV2AttemptGoalBanner) {
       els.practiceV2AttemptGoalBanner.hidden = !goalTarget;
@@ -5800,7 +5817,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
   }
   if (els.practiceV2ActionStatus) {
     els.practiceV2ActionStatus.textContent = refreshRequired
-      ? "A new-day refresh is ready. Refresh before changing or starting this recommendation."
+      ? "This is your previous pick. Refresh to see today’s recommendation before starting."
       : String(practiceV2Runtime.actionNotice || "");
   }
   const showStaleRecovery = ["attempting", "grading", "reflecting"].includes(phase) && isPracticeV2RuntimeStale();
@@ -6488,6 +6505,7 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
     : nextReasons.includes("no-shorter-available")
     ? "Nothing shorter is ready right now. Here’s a different problem."
     : "Different problem selected.";
+  practiceV2Runtime.actionNotice += ` Restore previous pick to return to ${currentRecommendation.public.title}.`;
   persistPracticeV2Runtime();
   render();
 }
@@ -7299,7 +7317,7 @@ function renderPracticeV2Completion() {
   // The line above already says a retired Easy won't come back.
   els.practiceV2CompleteReview.parentElement.hidden = Boolean(v4Copy && dates[completion.problemId]?.retired);
   els.practiceV2CompleteReview.textContent = review
-    ? [review.label, review.detail].filter(Boolean).join(" · ")
+    ? (dates?.[completion.problemId]?.retired ? "No routine review scheduled." : [review.label, review.detail].filter(Boolean).join(" · "))
     : completion.nextReview
     ? `${completion.scheduleReason === "baseline-preserved" ? "Baseline kept · " : ["early-clean-hold", "overdue-hold"].includes(completion.scheduleReason) ? "Still due " : "Next "}${formatDate(completion.nextReview)}`
     : "No exact-title review scheduled";
@@ -7688,6 +7706,8 @@ function renderLibrary() {
   const hasOther = recorded.some((problem) => !effectiveMemberships(problem).includes("neetcode250"));
   if (otherOption) otherOption.hidden = !hasOther;
   if (!hasOther && els.listFilter.value === "other") els.listFilter.value = "neetcode250";
+  const otherScopeNote = document.querySelector("#otherScopeNote");
+  if (otherScopeNote) otherScopeNote.hidden = els.listFilter.value !== "other";
   const dates = currentV4DueDates();
   renderRows(getFilteredProblems(recorded, dates), dates);
 }
@@ -8245,7 +8265,7 @@ function v4CompletionCopy(completion, entry) {
   const timing = gap ? `${when} (${gap} from now)` : when;
   let next;
   if (!entry?.dueDate) next = "Your next rep will be picked from your plan.";
-  else if (entry.retired) next = "You solved this Easy on your own, so it won’t come back for review.";
+  else if (entry.retired) next = "You solved this one on your own, so there’s room for a new problem.";
   else if (entry.deferredUntil) next = `You marked this problem familiar. It’s eligible again from ${timing}.`;
   else if (entry.coolingDown) next = "This problem is eligible again after the 24-hour break.";
   else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${timing}.`;
@@ -10115,7 +10135,7 @@ function defaultBackfillDraft(problem = null) {
     timeTracked: false,
     assistance: ["unknown"],
     blocker: ["unknown"],
-    friction: "none",
+    friction: "unknown",
     solutionQuality: "unknown",
     approachTier: "",
     ladderTierKey: "",
@@ -10136,7 +10156,7 @@ function captureBackfillDraft() {
     timeTracked: elapsed !== "",
     assistance: selectedChoices(els.backfillAssistance),
     blocker: selectedChoices(els.backfillBlocker),
-    friction: els.backfillFriction?.value || "none",
+    friction: els.backfillFriction?.value || "unknown",
     solutionQuality: els.backfillSolutionQuality?.value || "unknown",
     approachTier: backfillDraft?.approachTier || "",
     ladderTierKey: backfillDraft?.ladderTierKey || "",
@@ -11143,15 +11163,18 @@ function renderProblemDialogTerminology(problem) {
   const isV2 = isFeatureEnabled("practiceV2");
   const isCatalogProblem = Boolean(problem && BUILT_IN_CATALOG.match?.(problem));
   els.problemCatalogLock.hidden = !isCatalogProblem;
+  const problemPanel = document.querySelector("#problemTabPanel");
+  const notesField = document.querySelector("#problemNotesField");
+  if (problemPanel && notesField) problemPanel.insertBefore(notesField, isCatalogProblem ? els.problemCatalogLock : null);
   els.titleInput.readOnly = isCatalogProblem;
   els.urlInput.readOnly = isCatalogProblem;
   els.difficultyInput.disabled = isCatalogProblem;
   els.topicInput.disabled = isCatalogProblem;
   if (els.reviewSummary) {
-    els.reviewSummary.setAttribute("aria-label", isV2 ? "Current evidence" : "Review summary");
+    els.reviewSummary.setAttribute("aria-label", isV2 ? "Progress" : "Review summary");
     els.reviewSummary.classList.toggle("evidence-summary", isV2);
   }
-  if (els.reviewSummaryLabel) els.reviewSummaryLabel.textContent = isV2 ? "Current Evidence" : "Review Summary";
+  if (els.reviewSummaryLabel) els.reviewSummaryLabel.textContent = isV2 ? "Progress" : "Review Summary";
   if (els.reviewSummaryHint) els.reviewSummaryHint.textContent = "Read-only";
   for (const [field, control] of [
     [els.statusField, els.statusInput],
@@ -11199,39 +11222,38 @@ function renderPracticeV2ProblemEvidence(problem) {
       ? "Historical context only"
       : "No honest result";
   const stats = [
-    ["Problem evidence", `${evidence.label}${evidence.stale && !usesV4 ? " · stale" : ""}`],
+    ["Status", `${evidence.label}${evidence.stale && !usesV4 ? " · last checked over 30 days ago" : ""}`],
     ["Last checked", latest?.date ? formatDate(latest.date) : "Not yet"],
     ["Latest result", latestOutcome],
     ["Approach efficiency", latest && latest.grade !== "red" ? solutionQualityLabel(latest.solutionQuality) || "Not recorded" : "Not applicable"],
     ["Help / friction", support],
     ["Stopwatch", elapsed ? `${elapsed} min` : "Not recorded"],
-    [usesV4 ? "Next review" : "Exact-title recall", `${exactReview.label} · ${exactReview.detail}`],
+    ["Next review of this problem", `${exactReview.label} · ${exactReview.detail.replace(" · same-title recall", "")}`],
   ];
 
-  els.reviewSummaryStats.innerHTML = stats
-    .map(([label, value]) => `
-      <div class="summary-stat">
-        <span>${escapeHtml(label)}</span>
-        <strong>${escapeHtml(value)}</strong>
-      </div>
-    `)
-    .join("");
+  const renderStat = ([label, value]) => `
+    <div class="summary-stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+  els.reviewSummaryStats.innerHTML = `
+    <div class="evidence-key-stats">${renderStat(stats[0])}${renderStat(stats[stats.length - 1])}</div>
+    <details class="evidence-more"><summary>More details</summary>
+      <div class="evidence-more-stats">${stats.slice(1, -1).map(renderStat).join("")}</div>
+    </details>`;
   renderEvidenceGuidance({ problem, evidence, latest, skill });
 }
 
 function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   const next = [];
   if (!problem || (!latest && !isAttempted(problem))) {
-    next.push("First honest attempt");
+    next.push("Try this problem and record the result");
   } else if (!latest) {
-    next.push("Current assessment");
+    next.push("Try this problem to check recall");
   } else {
-    if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Fresh check");
+    if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Practice this problem again");
     if (latest.grade === "red") next.push("Repair the main blocker");
-    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Independent result");
+    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Try solving without help");
     if (latest.solutionQuality === "suboptimal") next.push("Improve time or auxiliary space");
-    if (latest.solutionQuality === "unknown") next.push("Verify approach efficiency");
-    if (skill?.independent && !skill.transferSupported) next.push("Distinct-title transfer proof");
+    if (latest.solutionQuality === "unknown") next.push("Check your approach efficiency");
+    if (skill?.independent && !skill.transferSupported) next.push("Solve a different problem in this skill independently");
   }
 
   if (next.length === 0 && skill?.transferSupported) {
@@ -11240,7 +11262,7 @@ function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   }
 
   els.masteryBlockers.innerHTML = `
-    <span>Next evidence to build</span>
+    <span>Next step</span>
     <div>${next.map((item) => `<span class="blocker-pill">${escapeHtml(item)}</span>`).join("")}</div>
   `;
 }
@@ -11801,12 +11823,14 @@ function updateLeetcodeImportStatus() {
   const needsComputer = leetcodeImportDeviceKind() !== "chrome";
   els.leetcodeImportGuideBtn.hidden = !pending && !saved;
   els.leetcodeImportReviewBtn.hidden = false;
+  els.leetcodeImportCardCopy.hidden = Boolean(saved) && !pending;
   els.leetcodeImportCardCopy.textContent = needsComputer
     ? "To import or rescan, open Solve in Chrome on a computer and use the free extension. Saved history is available here too."
     : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.";
   // Counted each time, so it stays right as reps are logged.
   const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
   els.leetcodeImportLogBtn.hidden = !loggable;
+  document.querySelector("#leetcodeImportRecentHelp").hidden = !loggable;
   els.leetcodeImportLogBtn.textContent = `Log ${loggable} recent ${loggable === 1 ? "problem" : "problems"}`;
   // Right after a save the next step is the pick, not the history.
   const justSaved = Boolean(lastImportSummary) && !pending;
@@ -12142,7 +12166,7 @@ function importImpactPreview(scan, history) {
     counts.external && counts.external + " ungraded",
     counts.newer && counts.newer + " with activity after a grade",
   ].filter(Boolean).join(" · ");
-  const detail = breakdown ? (scan ? "Problems with a newer date" : "Latest activity by problem") + " · " + breakdown
+  const detail = breakdown ? (scan && previous.length ? "Problems with a newer practice date" : "Latest activity by problem") + " · " + breakdown
     : "No problems with a newer practice date";
   const reason = next?.private?.reasonCodes?.includes("import-medium-assessment")
     ? "You’ve solved problems in this topic on LeetCode but haven’t graded any here yet. Try a Medium to see how it goes."
@@ -12186,11 +12210,7 @@ function describeSavedImport(previous, history, scan, scanComplete = false) {
 function importNextSteps(history) {
   const pick = practiceV2Runtime?.phase === "ready" && !isPracticeV2RuntimeStale()
     ? practiceV2Runtime.recommendation?.public?.title : "";
-  const recent = useImportExposure() ? recentImportSuggestions(importProfiles(history)).length : 0;
-  return [
-    pick && ` Next up: ${pick}.`,
-    recent && ` Optional: log how ${recent === 1 ? "1 recent problem" : `${recent} recent problems`} went.`,
-  ].filter(Boolean).join("");
+  return pick ? ` Next up: ${pick}.` : "";
 }
 
 function openLeetcodeImportReview(showGuide = false) {

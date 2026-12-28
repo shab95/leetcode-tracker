@@ -126,7 +126,10 @@ test("personal launcher serves core features and scopes access to its loopback o
   const html = await home.text();
   assert.match(html, /<html[^>]*data-tracker-personal-shell>/i);
   assert.match(html, /rel="icon"[^>]*href="\/pwa-icon\.svg"/);
-  assert.match(await (await fetch(`${origin}/pwa-icon.svg`)).text(), /#d8f98e/);
+  const icon = await fetch(`${origin}/pwa-icon.svg`);
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get("content-type"), /^image\/svg\+xml\b/);
+  assert.equal(await icon.text(), await fs.readFile(path.join(ROOT, "pwa-icon.svg"), "utf8"));
   assert.equal(home.headers.get("cache-control"), "no-store");
   assert.match(home.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal((await fetch(`${origin}/app.js`)).status, 200);

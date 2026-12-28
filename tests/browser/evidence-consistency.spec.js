@@ -48,6 +48,19 @@ test.describe("Manual backfill evidence", () => {
   };
   test.use({ seedState: { ...emptyState, problems: [problem] } });
 
+  test("an unremembered past friction stays unknown", async ({ page, request, qaOrigin }) => {
+    await openLibraryProblem(page, problem.title);
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    await page.getByRole("button", { name: "Log past attempt" }).click();
+    await page.locator("#backfillGrade").selectOption("green");
+    await expect(page.locator("#backfillFriction")).toHaveValue("unknown");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+    await expect(page.locator("#historyList")).toContainText("Friction not recorded");
+    const state = await readState(request, qaOrigin);
+    expect(state.problems[0].reviewHistory[0].friction).toBe("unknown");
+    expect(state.sessions[0].friction).toBe("unknown");
+  });
+
   test("changing the grade saves only evidence from the submitted branch", async ({ page, request, qaOrigin }) => {
     const beforeNoonUtc = "2026-12-05T10:15:00.000Z";
     await page.clock.setFixedTime(new Date(beforeNoonUtc));
@@ -389,5 +402,38 @@ test.describe("Diagnostics, imports, responsive layout, and conflict handling", 
     await expect(page.locator("#backfillNote")).toHaveValue("Keep my conflict draft");
     await expect(page.locator("#backfillError")).toBeVisible();
     await expect(page.locator("#backfillError")).toContainText("Reload before adding this backfill");
+  });
+});
+
+test.describe("Past attempt unknown friction", () => {
+  const first = { id: "unknown-friction", title: "Group Anagrams", titleSlug: "group-anagrams", topic: "Arrays and Hashing", difficulty: "Medium" };
+  const second = { id: "no-friction", title: "3Sum", titleSlug: "3sum", topic: "Two Pointers", difficulty: "Medium" };
+  const existing = { id: "existing", title: "Two Sum", titleSlug: "two-sum", topic: "Arrays and Hashing", difficulty: "Easy",
+    reviewHistory: [{ date: "2026-11-01", grade: "green", friction: "none" }] };
+  test.use({ seedState: { ...emptyState, problems: [first, second, existing] } });
+  test("unknown and explicit none preserve grade, independent credit and schedule without rewriting history", async ({ page, request, qaOrigin }) => {
+    const before = await readState(request, qaOrigin);
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    for (const [problem, friction] of [[first, "unknown"], [second, "none"]]) {
+      await page.getByRole("button", { name: `Log attempt for ${problem.title}`, exact: true }).click();
+      await page.locator("#backfillDate").fill("2026-12-01");
+      await page.locator("#backfillGrade").selectOption("green");
+      await page.locator("#backfillFriction").selectOption(friction);
+      await page.locator("#backfillSolutionQuality").selectOption("expected");
+      await page.getByRole("button", { name: "Add past attempt" }).click();
+      await expect(page.locator("#backfillDialog")).toBeHidden();
+    }
+    const state = await readState(request, qaOrigin);
+    const a = state.problems.find((item) => item.id === first.id);
+    const b = state.problems.find((item) => item.id === second.id);
+    for (const key of ["status", "stage", "nextReview", "greenStreak", "completionCount"]) expect(a[key]).toEqual(b[key]);
+    expect(a.reviewHistory[0].grade).toBe("green");
+    expect(b.reviewHistory[0].grade).toBe("green");
+    expect(a.reviewHistory[0].friction).toBe("unknown");
+    expect(b.reviewHistory[0].friction).toBe("none");
+    const evidence = deriveV3Evidence(state, { today: "2026-12-05", now: "2026-12-05T17:00:00.000Z", catalog: [first, second], studyListScope: "all" });
+    expect(evidence.independentMediumSlugs.has(first.titleSlug)).toBe(true);
+    expect(evidence.independentMediumSlugs.has(second.titleSlug)).toBe(true);
+    expect(state.problems.find((item) => item.id === existing.id).reviewHistory).toEqual(before.problems.find((item) => item.id === existing.id).reviewHistory);
   });
 });

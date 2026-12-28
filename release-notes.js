@@ -36,6 +36,17 @@ module.exports = [
     ],
   },
   {
+    id: "2026-12-28-clearer-practice",
+    label: "A clearer path through practice",
+    date: "December 28, 2026",
+    updates: [
+      { area: "Practice", title: "Save without losing your place", description: "On phones, the Save button stays in reach as you reflect. When you skip, you can see which problem Restore brings back." },
+      { area: "Library", title: "Get to your notes sooner", description: "Your notes are near the top of each problem. When you log an old attempt, details you don’t remember can stay unknown." },
+      withHostedFeatures(withPersonalNote({ area: "Library", title: "See what changed after a scan", description: "After importing, see your next pick and which problems from the last 14 days you can still log." }, false), ["leetcodeImport"]),
+      hostedOnlyNote({ area: "Welcome", title: "Try a sample recommendation", description: "Switch between a fresh start and past LeetCode practice to see why Solve picks different problems." }),
+    ],
+  },
+  {
     id: "2026-12-28-easier-picks",
     label: "Picks that ease off when you ask",
     feature: "recommendationV4",

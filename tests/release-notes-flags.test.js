@@ -14,9 +14,15 @@ for (const flags of [
     t.after(() => hosted.close());
     const env = await (await fetch(`${hosted.origin}/api/env`)).json();
     const releases = [env.releaseNotes, ...env.pastReleaseNotes];
-    assert.deepEqual(releases.slice(0, 4).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
-      "2026-12-28-themes", ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
+    assert.deepEqual(releases.slice(0, 5).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
+      "2026-12-28-themes", "2026-12-28-clearer-practice", ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
     ]);
+    assert.equal(env.releaseNotes.id, "2026-12-28-themes");
+    const latestTitles = releases[1].updates.map((update) => update.title);
+    assert.ok(latestTitles.includes("Save without losing your place"));
+    assert.ok(latestTitles.includes("Get to your notes sooner"));
+    assert.equal(latestTitles.includes("See what changed after a scan"), flags.leetcodeImport);
+    assert.ok(latestTitles.includes("Try a sample recommendation"));
     const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
     assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
     const memory = releases.find((release) => release.id === "2026-12-27-memory-example");

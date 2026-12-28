@@ -2,6 +2,8 @@
 
 `index.html` owns the landing markup between `solve-landing` markers. The signed-out app and public export share that markup, `styles.css`, `solve-landing.css`, and the API-independent `solve-landing.js`. App-only status messages are wrapped in `solve-app-only` markers and removed from the export. Keep those markers and the production links in sync when editing the landing page; the builder fails if expected markup changes.
 
+The recommendation preview and eight-week progress graph use fixed examples. The preview switch changes which example appears, and the graph slider changes the illustrated week. The first pick and week-eight graph remain readable when the landing script is unavailable. The shared landing footer holds the agreement copy and both legal links.
+
 From this checkout, with Node installed, build into a **new** absolute directory outside the checkout. Its parent must already exist and must not resolve through a symlink:
 
 ```sh

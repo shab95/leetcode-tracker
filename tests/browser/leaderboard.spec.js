@@ -28,14 +28,22 @@ test("Leaderboard views, ranking and profile visibility stay usable across layou
   await page.getByRole("button", { name: "All time", exact: true }).click();
   await expect(sort).toHaveValue("uniqueGradedProblems");
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  const navFits = await page.locator(".app-tabs a:visible").evaluateAll((links) => (
-    links.every((link) => {
-      const rect = link.getBoundingClientRect();
-      return rect.left >= 0 && rect.right <= window.innerWidth;
-    })
-  ));
-  expect(navFits).toBe(true);
+  const navigation = page.getByRole("navigation", { name: "App sections" });
+  await expect(navigation.getByRole("link", { name: "Leaderboard", exact: true })).toHaveAttribute("aria-current", "page");
+  for (const width of [768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const targets = await navigation.getByRole("link").evaluateAll((links) => links.map((link) => {
+      const { left, right, top, width, height } = link.getBoundingClientRect();
+      return { left, right, top, width, height, viewport: document.documentElement.clientWidth };
+    }));
+    expect(new Set(targets.map(({ top }) => top)).size).toBe(1);
+    for (const target of targets) {
+      expect(target.left).toBeGreaterThanOrEqual(0);
+      expect(target.right).toBeLessThanOrEqual(target.viewport);
+      expect(target.width).toBeGreaterThanOrEqual(44);
+      expect(target.height).toBeGreaterThanOrEqual(44);
+    }
+  }
   await page.locator(".leaderboard-settings summary").click();
   await page.getByLabel("Show on leaderboard").uncheck();
   await page.getByRole("button", { name: "Save leaderboard", exact: true }).click();
@@ -44,4 +52,48 @@ test("Leaderboard views, ranking and profile visibility stay usable across layou
   await expect(standings.locator(".leaderboard-current-user")).toHaveCount(0);
   await expect(standings).toContainText("Sam QA");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  await page.locator("html").evaluate((html) => { html.style.fontSize = "150%"; });
+  for (const name of ["Practice", "Library", "Memory", "Leaderboard", "Settings"]) {
+    const link = navigation.getByRole("link", { name, exact: true });
+    await link.focus();
+    await expect(link).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("Leaderboard and Memory filters fit phone panels at the default and enlarged text sizes", async ({ page }) => {
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator("#leaderboardTabToggle").check();
+  const leaderboard = page.getByRole("link", { name: "Leaderboard", exact: true });
+  const memory = page.getByRole("link", { name: "Memory", exact: true });
+
+  async function selectAllTime(groupName) {
+    const group = page.getByRole("group", { name: groupName });
+    const allTime = group.getByRole("button", { name: "All time", exact: true });
+    await allTime.scrollIntoViewIfNeeded();
+    await expect(allTime).toBeInViewport({ ratio: 1 });
+    expect(await group.getByRole("button").evaluateAll((buttons) => buttons.every((button) => {
+      const target = button.getBoundingClientRect();
+      const group = button.parentElement.getBoundingClientRect();
+      const panel = button.closest(".panel").getBoundingClientRect();
+      return target.left >= Math.max(panel.left, group.left)
+        && target.right <= Math.min(panel.right, group.right)
+        && target.width >= 44 && target.height >= 44
+        && button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight;
+    }))).toBe(true);
+    await allTime.click();
+    await expect(allTime).toHaveAttribute("aria-pressed", "true");
+  }
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const fontSize of ["100%", "150%"]) {
+      await page.locator("html").evaluate((html, size) => { html.style.fontSize = size; }, fontSize);
+      await leaderboard.click();
+      await selectAllTime("Leaderboard views");
+      await memory.click();
+      await selectAllTime("Practice activity date range");
+      await selectAllTime("Study list progress date range");
+    }
+  }
 });

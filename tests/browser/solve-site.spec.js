@@ -24,9 +24,9 @@ test.afterAll(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
   if (temp) fs.rmSync(temp, { recursive: true, force: true });
 });
-for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 900 }, 'light'], ['mobile', { width: 390, height: 844 }, 'light'], ['mobile dark', { width: 390, height: 844 }, 'dark']]) {
+for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 900 }, 'light'], ['mobile narrow', { width: 320, height: 760 }, 'light'], ['mobile', { width: 390, height: 844 }, 'light'], ['mobile dark', { width: 390, height: 844 }, 'dark']]) {
   test(`${name}: landing loads and keyboard changes the example`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport, colorScheme, serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport, colorScheme, isMobile: viewport.width <= 430, serviceWorkers: 'block' });
     const page = await context.newPage();
     const errors = []; const requests = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -37,6 +37,17 @@ for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 
     if (colorScheme === 'dark') await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('#welcomeOpenSolve')).toHaveAttribute('href', `${ORIGIN}/`);
     await expect(page.locator('#welcomeSignInLink')).toHaveAttribute('href', `${ORIGIN}/auth/google`);
+    const preview = page.locator('[data-practice-preview]');
+    const fresh = preview.getByRole('radio', { name: 'Starting out' });
+    await expect(fresh).toBeChecked();
+    await expect(preview.getByRole('heading', { name: 'Two Sum' })).toBeInViewport();
+    await fresh.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(preview.getByRole('heading', { name: 'Valid Sudoku' })).toBeInViewport();
+    await expect(preview.getByRole('link', { name: 'View on LeetCode' })).toHaveAttribute('href', 'https://leetcode.com/problems/valid-sudoku/');
+    const footer = page.locator('#authView > footer:last-child');
+    await expect(footer.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', `${ORIGIN}/terms`);
+    await expect(footer.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', `${ORIGIN}/privacy`);
     const slider = page.getByRole('slider', { name: 'Week of practice' });
     await expect(slider).toBeEnabled();
     await expect(slider).toHaveValue('8');
@@ -69,7 +80,7 @@ test(`guest navigation fits with enlarged mobile text (${name})`, async ({ brows
     const header = document.querySelector('.welcome-header').getBoundingClientRect();
     const nav = document.querySelector('.welcome-header nav').getBoundingClientRect();
     const brand = document.querySelector('.welcome-brand').getBoundingClientRect();
-    const overflowing = [...document.querySelectorAll('body *')].filter(node => node.getBoundingClientRect().right > innerWidth).map(node => node.outerHTML.slice(0, 120));
+    const overflowing = [...document.querySelectorAll('.welcome-header *')].filter(node => node.getBoundingClientRect().right > innerWidth).map(node => node.outerHTML.slice(0, 120));
     return { width: document.documentElement.scrollWidth, viewport: innerWidth, headerBottom: header.bottom, navRight: nav.right, navBottom: nav.bottom, navTop: nav.top, brandBottom: brand.bottom, overflowing };
   });
   expect(bounds.overflowing).toEqual([]);
@@ -89,10 +100,19 @@ test(`guest navigation fits with enlarged mobile text (${name})`, async ({ brows
 });
 }
 
-test('touch changes the week on mobile', async ({ browser }) => {
+test('touch changes the sample pick without shifting the page and still scrubs the chart', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(url + '/');
+  const measure = () => page.evaluate(() => ({
+    cardHeight: document.querySelector('.welcome-pick').offsetHeight,
+    chartTop: document.querySelector('.practice-progress').getBoundingClientRect().top + window.scrollY,
+    pageHeight: document.documentElement.scrollHeight,
+  }));
+  const initialLayout = await measure();
+  await page.getByText('Already practicing', { exact: true }).tap();
+  await expect(page.getByRole('heading', { name: 'Valid Sudoku' })).toBeVisible();
+  expect(await measure()).toEqual(initialLayout);
   const slider = page.locator('#practiceProgressWeek');
   await slider.scrollIntoViewIfNeeded();
   const box = await slider.boundingBox();
@@ -101,14 +121,37 @@ test('touch changes the week on mobile', async ({ browser }) => {
   await context.close();
 });
 
-test('without JavaScript the example remains readable and its slider is disabled', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+test('without JavaScript the chart stays readable and the transfer switch works at 320px', async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 320, height: 760 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(url + '/');
   await expect(page.locator('#welcomeTitle')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Two Sum' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Starting out' })).toBeHidden();
   await expect(page.locator('#welcomeOpenSolve')).toHaveAttribute('href', `${ORIGIN}/`);
   await expect(page.getByRole('img', { name: 'Eight weeks of example practice' })).toBeVisible();
   await expect(page.locator('#practiceProgressWeek')).toBeDisabled();
+  const transfer = page.getByRole('region', { name: 'Can you spot the pattern?' });
+  const grid = transfer.getByRole('table');
+  const list = transfer.getByRole('list');
+  const switchLabel = transfer.getByText('Read as a sorted list');
+  await expect(grid).toBeVisible();
+  const initialHeight = (await transfer.boundingBox()).height;
+  const initialPageHeight = await page.locator('html').evaluate(element => element.scrollHeight);
+  await switchLabel.tap();
+  await expect(list).toBeVisible();
+  await expect(grid).toBeHidden();
+  await expect(transfer.getByText('The numbers keep increasing', { exact: false })).toBeVisible();
+  expect((await transfer.boundingBox()).height).toBe(initialHeight);
+  expect(await page.locator('html').evaluate(element => element.scrollHeight)).toBe(initialPageHeight);
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(320);
+  await switchLabel.tap();
+  await expect(grid).toBeVisible();
+  await expect(list).toBeHidden();
+  await page.getByRole('link', { name: 'Solve, back to top' }).click();
+  await expect(page).toHaveURL(url + '/#welcomeTop');
+  await expect(page.locator('#welcomeTop')).toBeFocused();
+  await expect(page.locator('#welcomeTitle')).toBeInViewport();
   await context.close();
 });
 

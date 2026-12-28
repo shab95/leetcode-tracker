@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#226a5f" />
     <title>Solve · Coding interview practice</title>
-    <meta name="description" content="Prepare for coding interviews with one problem at a time. Practice from memory, revisit what matters, and let each attempt shape your next pick." />
+    <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=themes2" />
+    <link rel="stylesheet" href="/styles.css?v=themes3" />
     <script src="/themes.js?v=2"></script>
-    <link rel="stylesheet" href="/solve-landing.css?v=2" />
-    <script src="/solve-landing.js?v=2" defer></script>
+    <link rel="stylesheet" href="/solve-landing.css?v=4" />
+    <script src="/solve-landing.js?v=3" defer></script>
   </head>
   <body>
     <section class="auth-view session-changed-view" id="sessionChangedView" hidden>
@@ -30,39 +30,154 @@
     <main class="app-shell">
       <!-- solve-landing:begin -->
       <section class="welcome-view" id="authView" aria-labelledby="welcomeTitle" hidden>
-        <header class="welcome-header">
+        <header class="welcome-header" id="welcomeTop" tabindex="-1">
           <div class="welcome-brand">
-            <span class="brand-mark" aria-hidden="true">&#9707;</span>
+            <svg class="welcome-mark" viewBox="0 0 32 32" aria-hidden="true">
+              <defs>
+                <symbol id="welcomeBrandMark" viewBox="0 0 32 32">
+                  <rect width="32" height="32" rx="9" fill="currentColor"/>
+                  <path d="M9 11.5h14l-3.2 4.5 3.2 4.5H9l3.2-4.5L9 11.5Zm7 0v9" fill="none" stroke="var(--welcome-mark-line)" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                </symbol>
+              </defs>
+              <use href="#welcomeBrandMark"/>
+            </svg>
             <strong>Solve</strong>
-            <span class="welcome-descriptor">Interview practice</span>
           </div>
           <nav aria-label="Solve">
-            <a href="#welcomeScience">How it works <span aria-hidden="true">↓</span></a>
-            <a id="welcomeOpenSolve" href="/" hidden>Open Solve <span aria-hidden="true">↗</span></a>
+            <a href="#welcomeScience">How it works</a>
+            <a id="welcomeOpenSolve" href="/" hidden>Open Solve <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
           </nav>
         </header>
 
         <div class="welcome-hero">
-          <!-- solve-app-only:begin -->
-          <p class="welcome-access" id="welcomeInviteStatus" hidden>Private beta · Invitation only</p>
-          <!-- solve-app-only:end -->
-          <h1 id="welcomeTitle">Let’s get you <em>interview ready.</em></h1>
-          <p class="welcome-lead">Solve picks your next LeetCode problem to help you spot familiar patterns in questions you’ve never seen.</p>
-          <!-- solve-app-only:begin -->
-          <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to continue.</p>
-          <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
-          <p class="welcome-note" id="authAccountDeleted" role="status" hidden>Your account was deleted. You’re signed out on all devices.</p>
-          <!-- solve-app-only:end -->
-          <a class="primary-btn auth-link" id="welcomeSignInLink" href="/auth/google">Continue with Google <span aria-hidden="true">↗</span></a>
-          <p class="welcome-signin-policy">By continuing, you agree to the <a href="/terms">Terms</a>. Read the <a href="/privacy">Privacy</a> notice.</p>
+          <div class="welcome-hero-copy">
+            <!-- solve-app-only:begin -->
+            <p class="welcome-access" id="welcomeInviteStatus" hidden>Private beta · Invitation only</p>
+            <!-- solve-app-only:end -->
+            <p class="welcome-section-label">Coding interview practice</p>
+            <h1 id="welcomeTitle">Know what to <em>practice next.</em></h1>
+            <p class="welcome-lead">Start fresh or bring your LeetCode history. Solve picks a tough problem to revisit or a new one to try.</p>
+            <a class="welcome-signin" id="welcomeSignInLink" href="/auth/google">
+              <svg class="welcome-google-icon" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#4285f4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.8-3.5 6.1-8.7 6.1-14.9Z"/>
+                <path fill="#34a853" d="M24 44c5.5 0 10.1-1.8 13.5-4.6l-6.6-5a12.3 12.3 0 0 1-18.3-6.5H5.8v5.2A20 20 0 0 0 24 44Z"/>
+                <path fill="#fbbc05" d="M12.6 27.9a12 12 0 0 1 0-7.8v-5.2H5.8a20 20 0 0 0 0 18.2l6.8-5.2Z"/>
+                <path fill="#ea4335" d="M24 12c3 0 5.8 1 8 3.1l5.9-5.8A20 20 0 0 0 5.8 14.9l6.8 5.2C14.3 15.4 18.8 12 24 12Z"/>
+              </svg>
+              Continue with Google
+              <svg class="welcome-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-5-5 5 5-5 5"/></svg>
+            </a>
+            <!-- solve-app-only:begin -->
+            <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to continue.</p>
+            <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
+            <p class="welcome-note" id="authAccountDeleted" role="status" hidden>Your account was deleted. You’re signed out on all devices.</p>
+            <!-- solve-app-only:end -->
+          </div>
+
+          <div class="welcome-preview" data-practice-preview>
+            <div class="welcome-preview-art" aria-hidden="true">
+              <svg viewBox="0 0 600 486" preserveAspectRatio="xMidYMid slice" focusable="false">
+                <defs>
+                  <pattern id="solveMapGrid" width="25" height="25" patternUnits="userSpaceOnUse">
+                    <path d="M25 0H0V25" fill="none" stroke="#faf9e2" stroke-width=".65"/>
+                  </pattern>
+                  <filter id="solveMapGrain" x="0" y="0" width="100%" height="100%">
+                    <feTurbulence type="fractalNoise" baseFrequency=".68" numOctaves="3" stitchTiles="stitch"/>
+                    <feColorMatrix type="saturate" values="0"/>
+                  </filter>
+                </defs>
+                <path fill="#e8edb2" d="M0 0h600v486H0z"/>
+                <path fill="#a6bc70" d="M-55 27C29 61 101 45 175 6c93-49 162-23 267 18 58 23 129 30 210-16v516H-55Z"/>
+                <path fill="#68874f" d="M-55 104C25 91 89 102 185 49c87-48 172-34 250-2 85 34 151 25 217-13v490H-55Z"/>
+                <path fill="#365e43" d="M-55 161C50 113 120 145 215 80c77-52 157-49 221-11 73 43 143 24 216-15v470H-55Z"/>
+                <path fill="#214835" d="M-55 214C33 141 129 186 239 109c71-50 146-64 203-22 75 55 137 19 210-8v445H-55Z"/>
+                <path fill="#123629" d="M-55 280C39 182 149 208 264 127c63-45 127-72 188-28 67 49 139 38 200-9v434H-55Z"/>
+                <path fill="#2e5940" d="M-55 499C43 342 121 287 208 309c92 24 166 15 225-67 36-50 85-119 219-96v378H-55Z"/>
+                <path fill="#678a54" d="M-34 545C46 401 121 330 212 347c105 19 182 14 244-77 44-65 99-120 196-98v373H-34Z"/>
+                <path fill="#a7bd66" d="M18 545C93 427 150 381 225 384c111 5 194-1 253-94 43-68 103-102 174-88v343H18Z"/>
+                <path fill="#d0e57d" d="M82 545C157 456 209 420 282 420c85 0 163-29 213-106 40-61 88-82 157-88v319H82Z"/>
+                <path fill="#e8edb2" d="M247 545C313 487 429 483 498 379c45-68 90-116 154-113v279H247Z"/>
+                <path fill="#f5f3cb" d="M386 545C449 487 480 469 525 401c40-60 82-83 127-94v238H386Z"/>
+                <path fill="url(#solveMapGrid)" opacity=".44" d="M0 0h600v486H0z"/>
+                <g fill="none" stroke="#f7f4cc" stroke-width="1" opacity=".46">
+                  <path d="M-34 93C26 89 105 77 172 44c100-49 171-37 243-13 94 31 157 29 223 5"/>
+                  <path d="M-34 126C46 98 118 109 203 61c90-51 159-44 231-12 87 40 129 23 204-9"/>
+                  <path d="M-34 188C58 130 133 158 227 96c79-53 151-58 207-22 77 50 135 34 204-6"/>
+                  <path d="M-34 241C52 167 136 196 255 120c77-49 149-63 199-22 64 52 121 42 184 1"/>
+                  <path d="M-34 348C48 256 114 234 208 241c98 7 158-49 224-89 57-34 124-37 206-42"/>
+                  <path d="M-34 400C57 297 128 267 209 280c91 15 172-26 231-84 60-62 111-64 198-57"/>
+                  <path d="M-34 474C50 354 115 303 205 323c97 22 173 16 232-64 39-52 95-122 201-96"/>
+                </g>
+                <g fill="none" stroke="#173f2d" opacity=".47">
+                  <path d="M-9 528C68 409 131 358 219 366c113 10 196-4 252-87 44-64 106-113 174-87"/>
+                  <path d="M53 528C124 438 163 404 250 402c104-3 184-14 239-100 41-62 98-92 156-88"/>
+                  <path d="M154 528C226 458 285 447 340 440c74-10 127-49 163-106 35-56 81-91 142-92"/>
+                  <path d="M311 528C363 492 439 479 511 386c59-76 81-89 134-107"/>
+                </g>
+                <path d="M-10 381C80 278 169 257 236 268c103 16 161-24 212-87 38-47 111-62 163-59" fill="none" stroke="#e9f8a2" stroke-width="1.25" stroke-dasharray="3 7" stroke-linecap="round" opacity=".9"/>
+                <path fill="#edfca7" d="M65 312a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm492-185a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/>
+                <path d="M0 0h600v486H0z" filter="url(#solveMapGrain)" opacity=".19" style="mix-blend-mode:multiply"/>
+              </svg>
+            </div>
+
+            <div class="welcome-pick">
+              <div class="welcome-pick-header">
+                <p>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 6-5.5 1.2L9 17 4 4Z"/></svg>
+                  Next up
+                </p>
+                <span>Example</span>
+              </div>
+
+              <fieldset class="welcome-pick-options" hidden>
+                <legend class="welcome-visually-hidden">Example practice history</legend>
+                <label><input type="radio" name="welcomePractice" value="new" autocomplete="off" checked /><span>Starting out</span></label>
+                <label><input type="radio" name="welcomePractice" value="returning" autocomplete="off" /><span>Already practicing</span></label>
+              </fieldset>
+
+              <div class="welcome-pick-examples">
+                <div class="welcome-pick-example" data-practice-example="new">
+                  <p class="welcome-pick-meta"><span>Easy</span> First attempt</p>
+                  <h2>Two Sum</h2>
+                  <p class="welcome-pick-reason"><strong>Why this one?</strong> A short array problem is a good place to start. If it’s too easy, tell Solve to look for a harder one.</p>
+                  <a href="https://leetcode.com/problems/two-sum/">View on LeetCode <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
+                </div>
+                <div class="welcome-pick-example" data-practice-example="returning" hidden>
+                  <p class="welcome-pick-meta"><span>Medium</span> New problem</p>
+                  <h2>Valid Sudoku</h2>
+                  <p class="welcome-pick-reason"><strong>Why this one?</strong> You’ve solved several problems in this topic on LeetCode. Try a new medium to see what stuck.</p>
+                  <a href="https://leetcode.com/problems/valid-sudoku/">View on LeetCode <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg></a>
+                </div>
+              </div>
+              <span class="welcome-visually-hidden" data-practice-announcement role="status"></span>
+            </div>
+          </div>
         </div>
+
+        <section class="welcome-science" id="welcomeScience" aria-labelledby="welcomeScienceTitle">
+          <h2 id="welcomeScienceTitle">Each attempt shapes the next.</h2>
+          <dl class="welcome-learning">
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16"/></svg> Try from memory</dt>
+              <dd>Start with the LeetCode pick and see how far you get before looking for a hint.</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v15h14V5h-3M9 4h6v4H9zm0 9 2 2 4-4"/></svg> Log how it went</dt>
+              <dd>Record whether you solved it on your own and where you got stuck.</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v4c0 2 2 3 4 3h12m-5-5 5 5-5 5M3 19v-4c0-2 2-3 4-3"/></svg> Get the next pick</dt>
+              <dd>Solve uses that feedback to choose a review or a different problem.</dd>
+            </div>
+          </dl>
+        </section>
 
         <section class="practice-progress" data-practice-progress aria-labelledby="practiceProgressTitle">
           <div class="practice-progress-inner">
             <header class="practice-progress-header">
               <div>
                 <p class="practice-progress-example">An eight-week example</p>
-                <h2 id="practiceProgressTitle">Watch your range grow.</h2>
+                <h2 id="practiceProgressTitle">See what’s sticking.</h2>
               </div>
               <p>See how many different problems you’ve tried and how many you’ve solved without help.</p>
             </header>
@@ -118,31 +233,47 @@
 
         <section class="welcome-transfer" aria-labelledby="welcomeTransferTitle">
           <div>
-            <p class="welcome-section-label">From practice to the interview</p>
-            <h2 id="welcomeTransferTitle">Then try one you <em>don’t know yet.</em></h2>
+            <p class="welcome-section-label">In the interview</p>
+            <h2 id="welcomeTransferTitle">Can you spot <em>the pattern?</em></h2>
+            <div class="welcome-transfer-story">
+              <p>You’ve practiced finding a number in a sorted list. Now the interviewer gives you a grid. What carries over?</p>
+              <p>Solve gives you new problems so you can practice spotting familiar ideas on your own.</p>
+            </div>
           </div>
-          <div class="welcome-transfer-story">
-            <p>Say you needed help on <a href="https://leetcode.com/problems/binary-search/">Binary Search</a> and later solved it on your own. Solve can follow up with a different problem, like <a href="https://leetcode.com/problems/search-a-2d-matrix/">Search a 2D Matrix</a>.</p>
-            <p>The new title gives you a chance to choose an approach without a hint. If the idea doesn’t carry over yet, that attempt tells you what still needs practice.</p>
+          <div class="welcome-transfer-demo">
+            <input class="welcome-transfer-toggle welcome-visually-hidden" id="welcomeTransferRead" type="checkbox" role="switch" autocomplete="off" aria-controls="welcomeTransferViews welcomeTransferHint" />
+            <div class="welcome-transfer-prompt">
+              <p>Looking for <strong>18</strong></p>
+              <label for="welcomeTransferRead">
+                Read as a sorted list
+                <span class="welcome-transfer-track" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="welcome-transfer-views" id="welcomeTransferViews">
+              <div class="welcome-transfer-grid">
+                <table>
+                  <caption class="welcome-visually-hidden">Three rows of numbers</caption>
+                  <tbody>
+                    <tr><td>2</td><td>4</td><td>6</td></tr>
+                    <tr><td>9</td><td>13</td><td class="welcome-transfer-target">18</td></tr>
+                    <tr><td>21</td><td>23</td><td>31</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="welcome-transfer-list">
+                <ol role="list" aria-label="Numbers in sorted order">
+                  <li>2</li><li>4</li><li>6</li><li>9</li><li>13</li><li class="welcome-transfer-target">18</li><li>21</li><li>23</li><li>31</li>
+                </ol>
+              </div>
+            </div>
+            <div class="welcome-transfer-hint" id="welcomeTransferHint">
+              <p class="welcome-transfer-grid">Each row is sorted. Where does the next row start?</p>
+              <p class="welcome-transfer-list">The numbers keep increasing from one row to the next. Read across the rows and you get one sorted list. <a href="https://leetcode.com/problems/binary-search/">Binary Search</a> works for <a href="https://leetcode.com/problems/search-a-2d-matrix/">Search a 2D Matrix</a>, too.</p>
+            </div>
           </div>
         </section>
 
-        <section class="welcome-science" id="welcomeScience" aria-labelledby="welcomeScienceTitle">
-          <h2 id="welcomeScienceTitle">How the practice adds up.</h2>
-          <dl class="welcome-learning">
-            <div>
-              <dt>Recall before looking.</dt>
-              <dd>Try from memory first. An honest attempt shows which parts of an idea you can reconstruct without a hint.</dd>
-            </div>
-            <div>
-              <dt>Return after a gap.</dt>
-              <dd>Solve can bring a missed idea back sooner or leave more time before checking a solo solve.</dd>
-            </div>
-            <div>
-              <dt>Change the problem.</dt>
-              <dd>Mixing topics helps you practice choosing the technique. Your grades and notes shape when Solve suggests a review or something unfamiliar.</dd>
-            </div>
-          </dl>
+        <div class="welcome-resources">
           <details class="welcome-sources">
             <summary>Research behind these choices</summary>
             <ul>
@@ -152,21 +283,28 @@
             </ul>
             <p>These studies informed Solve’s practice design. Your own attempts show what’s sticking.</p>
           </details>
-        </section>
+          <section id="welcomeImport" aria-label="LeetCode history import" hidden>
+            <details>
+              <summary>LeetCode history import</summary>
+              <p>In desktop Chrome, scan your LeetCode Progress page with <strong>Solve – LeetCode Import</strong>, also known as <strong>DSA Tracker LeetCode Import</strong> in earlier builds. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong>, then sign in to save the scan.</p>
+              <!-- solve-app-only:begin -->
+              <p id="welcomeImportQa" hidden>This QA site uses the separate QA build, <strong>Solve – LeetCode Import (QA)</strong> or <strong>DSA Tracker LeetCode Import (QA)</strong>. The Web Store version opens the production site.</p>
+              <!-- solve-app-only:end -->
+              <a id="welcomeImportStore" href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" hidden>Open Chrome Web Store</a>
+              <!-- solve-app-only:begin -->
+              <p id="welcomeImportBeta" hidden>To get the beta extension, sign in and open the LeetCode import guide in Settings.</p>
+              <!-- solve-app-only:end -->
+              <a data-landing-guide-link href="/settings?from=leetcode-import">Open import guide in Solve</a>
+            </details>
+          </section>
+        </div>
 
-        <footer class="welcome-footer" id="welcomeImport" hidden>
-          <details>
-            <summary>LeetCode history import</summary>
-            <p>In desktop Chrome, scan your LeetCode Progress page with <strong>Solve – LeetCode Import</strong>, also known as <strong>DSA Tracker LeetCode Import</strong> in earlier builds. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong>, then sign in to save the scan.</p>
-            <!-- solve-app-only:begin -->
-            <p id="welcomeImportQa" hidden>This QA site uses the separate QA build, <strong>Solve – LeetCode Import (QA)</strong> or <strong>DSA Tracker LeetCode Import (QA)</strong>. The Web Store version opens the production site.</p>
-            <!-- solve-app-only:end -->
-            <a id="welcomeImportStore" href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" hidden>Open Chrome Web Store</a>
-            <!-- solve-app-only:begin -->
-            <p id="welcomeImportBeta" hidden>To get the beta extension, sign in and open the LeetCode import guide in Settings.</p>
-            <!-- solve-app-only:end -->
-            <a data-landing-guide-link href="/settings?from=leetcode-import">Open import guide in Solve</a>
-          </details>
+        <footer class="welcome-footer">
+          <a class="welcome-brand" href="#welcomeTop" aria-label="Solve, back to top">
+            <svg class="welcome-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#welcomeBrandMark"/></svg>
+            <strong>Solve</strong>
+          </a>
+          <p>By continuing, you agree to the <a href="/terms">Terms</a>. Read the <a href="/privacy">Privacy</a> notice.</p>
         </footer>
       </section>
       <!-- solve-landing:end -->
@@ -189,47 +327,77 @@
 
       <header class="topbar" id="appTopbar" hidden>
         <div class="brand-lockup">
-          <span class="brand-mark" aria-hidden="true">&#9707;</span>
+          <img class="brand-mark" src="/pwa-icon.svg" width="38" height="38" alt="" />
           <strong>Solve</strong>
           <span class="personal-mode-tag personal-only">Personal · Local</span>
         </div>
-        <div class="topbar-actions">
-          <nav class="app-tabs" aria-label="App sections">
-            <a href="/index.html" data-route="dashboard"><span>Practice</span></a>
-            <a href="/library" data-route="library"><span>Library</span></a>
-            <a href="/memory" data-route="diagnostics"><span>Memory</span></a>
-            <a href="/leaderboard" data-route="leaderboard" id="leaderboardNavLink" hidden><span>Leaderboard</span></a>
-            <a href="/pacts" data-route="pacts" id="pactsNavLink" hidden><span>Pacts</span><span class="nav-nudge" id="friendPulseNavBadge" hidden>0</span></a>
-            <a href="/settings" data-route="data"><span>Settings</span><span class="nav-nudge" id="settingsNotificationNudge" hidden>new</span></a>
-          </nav>
-          <div class="account-menu" id="accountMenu" hidden>
-            <span id="accountLabel"></span>
-            <button class="ghost-btn small-btn" id="logoutBtn" type="button">Logout</button>
+        <nav class="app-tabs" aria-label="App sections">
+          <a href="/index.html" data-route="dashboard">
+            <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+            <span class="nav-label">Practice</span>
+          </a>
+          <a href="/library" data-route="library">
+            <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h4v14h-4zm4 0h4v14h-4zm6.5 1 3.8-1.3 4.1 13.2-3.8 1.3z"/></svg>
+            <span class="nav-label">Library</span>
+          </a>
+          <a href="/memory" data-route="diagnostics">
+            <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1.7 7.3M4 5v5h5m3-2v4l2.6 1.6"/></svg>
+            <span class="nav-label">Memory</span>
+          </a>
+          <a href="/leaderboard" data-route="leaderboard" id="leaderboardNavLink" hidden>
+            <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4h7v5a3.5 3.5 0 0 1-7 0zm0 2H5v2a3 3 0 0 0 3.5 3m7-5H19v2a3 3 0 0 1-3.5 3M12 13v6m-3 0h6"/></svg>
+            <span class="nav-label">Leaderboard</span>
+          </a>
+          <a href="/pacts" data-route="pacts" id="pactsNavLink" hidden>
+            <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19v-2a3 3 0 0 1 3-3h5a3 3 0 0 1 3 3v2M16 5.2a3 3 0 0 1 0 5.6m2 3.4a3 3 0 0 1 2.5 2.8v2"/></svg>
+            <span class="nav-label">Pacts</span><span class="nav-nudge" id="friendPulseNavBadge" hidden>0</span>
+          </a>
+          <a href="/settings" data-route="data">
+            <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h10m4 0h2"/><circle cx="11" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+            <span class="nav-label">Settings</span><span class="nav-nudge" id="settingsNotificationNudge" hidden>new</span>
+          </a>
+        </nav>
+        <div class="shell-utilities">
+          <div class="qa-tools" id="dashboardQaTools" hidden>
+            <span class="qa-badge">QA</span>
           </div>
+          <div class="account-menu" id="accountMenu" hidden>
+            <button class="icon-btn account-shortcut" type="button" popovertarget="accountPopover">
+              <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/></svg>
+              Account
+            </button>
+            <div class="account-popover" id="accountPopover" popover>
+              <p class="account-caption">Signed in as</p>
+              <p id="accountLabel"></p>
+              <button class="ghost-btn account-logout" id="logoutBtn" type="button">
+                <svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H5v14h5m4-10 3 3-3 3m-5-3h8"/></svg>
+                Logout
+              </button>
+            </div>
+          </div>
+          <button class="icon-btn theme-shortcut" id="themeShortcut" type="button" aria-label="Switch to dark mode">
+            <svg class="shell-icon theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a8.5 8.5 0 0 1-11-11A8.5 8.5 0 1 0 20 15Z"/></svg>
+            <svg class="shell-icon theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          </button>
         </div>
       </header>
 
       <div class="app-workspace">
       <header class="workspace-heading" id="workspaceHeading" hidden>
-        <div>
+        <div class="workspace-heading-title">
           <p id="practiceDate" class="workspace-date" hidden></p>
           <h1 id="workspaceTitle" tabindex="-1">Practice</h1>
         </div>
-      <section class="status-strip" id="appStatusStrip" hidden>
-        <p class="save-status" id="saveStatus" data-status="loading" aria-live="polite">Loading saved data...</p>
-        <div class="qa-tools" id="dashboardQaTools" hidden>
-          <span class="qa-badge">QA</span>
-        </div>
-        <button class="icon-btn theme-shortcut" id="themeShortcut" type="button" aria-label="Switch to dark mode">
-          <span class="theme-moon" aria-hidden="true">&#9789;</span>
-          <span class="theme-sun" aria-hidden="true">&#9728;</span>
-        </button>
-      </section>
+        <p class="save-status" id="saveStatus" data-status="loading" aria-live="polite" aria-atomic="true">
+          <span id="saveStatusLabel">Loading saved data...</span>
+          <time id="saveStatusTime" hidden></time>
+        </p>
       </header>
 
       <section id="dashboardView" hidden>
-        <button class="text-btn first-practice-shortcut" id="firstPracticeShortcut" type="button" hidden>Practiced before? See history options <span aria-hidden="true">&#8595;</span></button>
+        <button class="text-btn first-practice-shortcut" id="firstPracticeShortcut" type="button" hidden><span>Practiced before? See history options</span> <span aria-hidden="true">&#8595;</span></button>
         <div class="practice-workspace">
+        <div class="practice-main">
         <section class="panel daily-panel" id="todayPanel" aria-label="Daily practice recommendation">
           <div class="section-head">
             <div>
@@ -377,7 +545,7 @@
                     </select>
                   </label>
                   <fieldset class="multi-select" id="practiceV2Assistance" data-placeholder="Select all that apply">
-                    <legend id="practiceV2AssistanceLabel">Assistance used</legend>
+                    <legend id="practiceV2AssistanceLabel">Assistance used <small>Required</small></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2AssistanceOptions" aria-labelledby="practiceV2AssistanceLabel practiceV2AssistanceValue">
                       <span id="practiceV2AssistanceValue">Select all that apply</span>
                     </button>
@@ -391,7 +559,7 @@
                     </div>
                   </fieldset>
                   <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Select all that apply">
-                    <legend id="practiceV2BlockerLabel">What went wrong?</legend>
+                    <legend id="practiceV2BlockerLabel">What went wrong? <small>Required</small></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2BlockerOptions" aria-labelledby="practiceV2BlockerLabel practiceV2BlockerValue">
                       <span id="practiceV2BlockerValue">Select all that apply</span>
                     </button>
@@ -544,7 +712,7 @@
               </details>
 
               <p class="practice-v2-error" id="practiceV2Error" role="alert"></p>
-              <div class="practice-v2-actions">
+              <div class="practice-v2-actions practice-reflection-actions">
                 <button class="primary-btn" id="practiceV2SaveBtn" type="submit">Save rep</button>
                 <button class="ghost-btn" id="practiceV2ErrorResetBtn" type="button" hidden>Choose fresh recommendation</button>
                 <button class="text-btn" id="practiceV2BackGradeBtn" type="button">Change grade</button>
@@ -790,6 +958,17 @@
           </div>
         </section>
 
+        <section class="panel recent-practice" id="recentPracticePanel" aria-labelledby="recentPracticeTitle">
+          <div class="practice-support-head">
+            <h2 id="recentPracticeTitle">Recent practice</h2>
+            <a href="/library" data-workspace-route="library">View Library <span aria-hidden="true">&#8594;</span></a>
+          </div>
+          <p id="recentPracticeEmpty">Your graded reps will appear here.</p>
+          <ul id="recentPracticeRows" class="recent-practice-rows" hidden></ul>
+          <button id="recentImportHistoryBtn" class="text-btn" type="button" hidden>View LeetCode history</button>
+        </section>
+        </div>
+
         <aside class="practice-support" aria-label="Practice activity and settings">
         <div class="personal-first-visit" id="personalFirstVisit" hidden>
           <p id="personalFirstVisitTip" hidden></p>
@@ -801,7 +980,7 @@
             <h2 id="firstPracticeTitle">Start with one rep</h2>
           </div>
           <p id="firstPracticeCopy">Try the suggested problem, then log how it went. That gives your next pick a starting point.</p>
-          <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden>Bring my LeetCode history <span aria-hidden="true">&#8594;</span></button>
+          <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden><span id="firstPracticeImportLabel">Bring my LeetCode history</span> <span aria-hidden="true">&#8594;</span></button>
           <button class="text-btn first-practice-tour" id="firstPracticeTourBtn" type="button" hidden>Watch how it works</button>
           <button class="text-btn first-practice-backup" id="setupImportJsonBtn" type="button" hidden>Restore a tracker backup</button>
         </section>
@@ -813,8 +992,8 @@
           <ol id="practiceWeekDays" class="practice-week" aria-label="Practice days this week"></ol>
           <p class="practice-week-total" id="habitWeek">0 of 4 practice days</p>
           <div class="habit-copy">
-            <h3 id="habitTitle">One honest attempt completes today</h3>
-            <p id="habitCopy">One real grade is enough to keep the loop alive.</p>
+            <h3 id="habitTitle">Today’s goal</h3>
+            <p id="habitCopy">Log one attempt to complete today’s goal.</p>
           </div>
 
           <div class="habit-metrics" aria-label="Practice rhythm">
@@ -847,15 +1026,7 @@
         </aside>
         </div>
 
-        <section class="panel recent-practice" id="recentPracticePanel" aria-labelledby="recentPracticeTitle">
-          <div class="practice-support-head">
-            <h2 id="recentPracticeTitle">Recent practice</h2>
-            <a href="/library" data-workspace-route="library">View Library <span aria-hidden="true">&#8594;</span></a>
-          </div>
-          <p id="recentPracticeEmpty">Your graded reps will appear here.</p>
-          <ul id="recentPracticeRows" class="recent-practice-rows" hidden></ul>
-          <button id="recentImportHistoryBtn" class="text-btn" type="button" hidden>View LeetCode history</button>
-        </section>
+
 
         <section class="panel friend-pulse-panel" id="friendPulsePanel" aria-label="Friend Pulse" hidden>
           <div class="section-head friend-pulse-head">
@@ -929,10 +1100,12 @@
                   <option value="blind75">Blind 75</option>
                   <option value="neetcode150">NeetCode 150</option>
                   <option value="due">Due reviews</option>
-                  <option value="other">Other</option>
+                  <option value="other">Other · saved problems</option>
                 </select>
               </label>
             </div>
+
+            <p class="library-scope-note" id="otherScopeNote" hidden>Saved or imported problems outside NeetCode 250.</p>
 
             <div class="divider"></div>
 
@@ -974,6 +1147,7 @@
 
             <p class="library-action-status" id="libraryActionStatus" aria-live="polite" hidden></p>
 
+            <a class="library-skip-results" href="#libraryAfterResults">Skip problem results</a>
             <div class="table-scroll">
               <table>
                 <thead id="practiceV2ProblemTableHead" hidden>
@@ -1000,6 +1174,7 @@
               </table>
             </div>
 
+            <div id="libraryAfterResults" tabindex="-1"><a class="library-back-filters" href="#searchInput">Back to search and filters</a></div>
             <div class="empty-state" id="emptyState">
               <h3 id="emptyStateTitle">No matching problems</h3>
               <p id="emptyStateCopy">No problems match the current search or filters.</p>
@@ -1252,7 +1427,7 @@
 
           <div class="empty-state leaderboard-empty" id="leaderboardEmpty" hidden>
             <h3>No leaderboard rows yet</h3>
-            <p>Opt in with a display name to join. Friends appear here after they opt in too.</p>
+            <p id="leaderboardEmptyCopy">Opt in with a display name to join. Friends appear here after they opt in too.</p>
           </div>
         </section>
 
@@ -1306,12 +1481,21 @@
               <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to see your preview.</p>
               <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
               <div class="leetcode-import-actions">
-                <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
-                <button class="ghost-btn" id="leetcodeImportLogBtn" type="button" hidden>Log recent problems</button>
-                <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
-                <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
-                <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
-                <button class="text-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
+                <div class="leetcode-import-primary-actions">
+                  <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
+                  <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
+                </div>
+                <div class="leetcode-import-optional-actions">
+                  <small id="leetcodeImportRecentHelp" hidden>You can log catalog problems you have access to from the last 14 days. We leave out anything that looks like a rep you’ve already graded.</small>
+                  <div>
+                    <button class="ghost-btn" id="leetcodeImportLogBtn" type="button" hidden>Log recent problems</button>
+                    <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
+                  </div>
+                </div>
+                <div class="leetcode-import-help-actions">
+                  <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
+                  <button class="text-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
+                </div>
               </div>
             </div>
             <div class="leetcode-import-card-art" aria-hidden="true">
@@ -1521,10 +1705,9 @@
         </div>
 
         <div class="attention-dialog-body">
-          <p class="modal-copy">Scores are diagnostic only. They sort this list by current skill evidence gaps.</p>
-
-          <div class="score-guide">
-            <h3>How scores work</h3>
+          <details class="score-guide">
+            <summary>How scores work</summary>
+            <p>Scores sort skills by current evidence gaps.</p>
             <dl>
               <div><dt>Latest attempt needs repair (red)</dt><dd>+8</dd></div>
               <div><dt>Latest attempt needed help (yellow)</dt><dd>+6</dd></div>
@@ -1532,7 +1715,7 @@
               <div><dt>Missing independent solve</dt><dd>+4</dd></div>
               <div><dt>Missing transfer proof across problems</dt><dd>+2</dd></div>
             </dl>
-          </div>
+          </details>
 
           <div class="attention-topic-list" id="attentionTopicRows"></div>
         </div>
@@ -1629,7 +1812,7 @@
             </label>
           </div>
 
-          <div class="field">
+          <div class="field" id="problemNotesField">
             <label for="notesInput">Notes / gotchas</label>
             <textarea id="notesInput" aria-describedby="problemNotesHelp" rows="4" placeholder="Pattern, mistake, key insight..."></textarea>
             <small id="problemNotesHelp">Your reference note for this problem. Notes from individual attempts are saved in History.</small>
@@ -1795,6 +1978,7 @@
           <label class="field" id="backfillFrictionField" hidden>
             <span>What took extra effort?</span>
             <select id="backfillFriction">
+              <option value="unknown">I don’t remember</option>
               <option value="none">Nothing significant</option>
               <option value="syntax-api">Syntax / API</option>
               <option value="implementation">Implementation</option>
@@ -1876,7 +2060,7 @@
         <div class="import-tour-window" data-tour-scene="install">
           <div class="leetcode-import-mini-bar">Chrome Web Store</div>
           <div class="import-tour-listing">
-            <span class="import-tour-logo">◫</span>
+            <img class="import-tour-logo" src="/pwa-icon.svg" width="38" height="38" alt="" />
             <div><strong>Solve – LeetCode Import</strong><small>Free Chrome extension</small></div>
           </div>
           <span class="import-tour-action"><b>Add to Chrome</b><b>Added ✓</b></span>
@@ -2074,7 +2258,7 @@
         <h2 id="practiceV2SkipTitle">Why choose another problem?</h2>
         <fieldset>
           <legend>Choose any that fit.</legend>
-          <div class="practice-feedback-options">
+          <div class="practice-feedback-options practice-skip-options">
             <label><input type="checkbox" name="skipReasons" value="too-easy" /> Too easy</label>
             <label><input type="checkbox" name="skipReasons" value="too-hard" /> Too hard</label>
             <label><input type="checkbox" name="skipReasons" value="repeated-topic" /> Wanted a different topic</label>

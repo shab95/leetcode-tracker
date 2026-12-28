@@ -86,8 +86,28 @@ test("a recent scan replaces the ready Easy with a new Medium and a rescan keeps
   await proof(page, "before-import");
   await openScan(page, timestamp);
   await expect(page.locator(".import-impact")).toContainText("Two Sum → Top K Frequent Elements");
+  await expect(page.locator(".import-impact")).toContainText("Latest activity by problem · 4 ungraded");
   await proof(page, "first-preview");
-  await saveAndReturn(page);
+  if (process.env.QA_PROOF_DIR) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, "mobile-first-preview.png"), animations: "disabled" });
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+  await page.getByRole("button", { name: "Save import" }).click();
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+  await expect(page.locator("#leetcodeImportRecentHelp")).toContainText("last 14 days. We leave out anything that looks like a rep you’ve already graded");
+  await expect(page.locator("#leetcodeImportPracticeLink")).toHaveClass(/primary-btn/);
+  await proof(page, "first-saved");
+  if (process.env.QA_PROOF_DIR) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, "mobile-first-saved.png"), fullPage: true, animations: "disabled" });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, "mobile-first-saved-dark.png"), fullPage: true, animations: "disabled" });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, "desktop-first-saved-dark.png"), fullPage: true, animations: "disabled" });
+    await page.emulateMedia({ colorScheme: "light" });
+  }
+  await page.getByRole("link", { name: "Go to Practice" }).click();
   await expect(page.locator("#practiceV2Difficulty")).toHaveText("Medium");
   await expect(page.locator("#practiceV2BeginBtn")).toBeVisible();
   const title = await page.locator("#practiceV2ReadyTitle").innerText();
@@ -97,6 +117,11 @@ test("a recent scan replaces the ready Easy with a new Medium and a rescan keeps
   await openScan(page, timestamp);
   await expect(page.locator("#leetcodeImportPreview")).toContainText("No new submissions in this scan.");
   await proof(page, "rescan-review");
+  if (process.env.QA_PROOF_DIR) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(process.env.QA_PROOF_DIR, "mobile-rescan-review.png"), animations: "disabled" });
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
   await saveAndReturn(page);
   await expect(page.locator("#practiceV2ReadyTitle")).toHaveText(title);
   await proof(page, "after-rescan");
@@ -398,4 +423,16 @@ test("a date-only record next to a graded rep is not offered as a missed rep", a
   await expect(review.locator('[data-import-reflect="valid-anagram"]')).toBeVisible();
   await expect(review.locator('[data-import-reflect="two-sum"]')).toHaveCount(0);
   await proof(page, "probably-graded");
+});
+
+test("a malformed JSON backup leaves hosted data intact and allows another file", async ({ page }) => {
+  const before = await readState(page);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  const message = page.waitForEvent("dialog");
+  await page.locator("#jsonImportInput").setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{invalid") });
+  const dialog = await message;
+  expect(dialog.message()).toBe("That JSON file does not look like a tracker export.");
+  await dialog.accept();
+  await expect(page.locator("#jsonImportInput")).toHaveValue("");
+  expect(await readState(page)).toEqual(before);
 });

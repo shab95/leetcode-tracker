@@ -24,12 +24,28 @@ test("public Solve landing has one sign-in and an illustrative progress graph", 
     await expect(page).toHaveTitle("Solve · Coding interview practice");
     await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/pwa-icon.svg");
     expect(await page.evaluate(async () => (await fetch('/pwa-icon.svg')).status)).toBe(200);
-    await expect(page.getByRole("heading", { name: "Let’s get you interview ready.", level: 1 })).toBeVisible();
-    await expect(page.getByText("Solve picks your next LeetCode problem", { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Know what to practice next.", level: 1 })).toBeVisible();
+    await expect(page.getByText("Start fresh or bring your LeetCode history.", { exact: false })).toBeVisible();
     await expect(page.getByText("Invitation only")).toBeHidden();
     const signIn = page.getByRole("link", { name: "Continue with Google", exact: true });
     await expect(signIn).toHaveCount(1);
     await expect(signIn).toHaveAttribute("href", "/auth/google");
+    const preview = page.locator("[data-practice-preview]");
+    await expect(preview.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
+    await expect(preview.getByRole("link", { name: "View on LeetCode" })).toHaveAttribute("href", "https://leetcode.com/problems/two-sum/");
+    const fresh = preview.getByRole("radio", { name: "Starting out" });
+    const returning = preview.getByRole("radio", { name: "Already practicing" });
+    await expect(fresh).toBeChecked();
+    await fresh.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(returning).toBeChecked();
+    await expect(returning).toBeFocused();
+    await expect(preview.getByRole("heading", { name: "Valid Sudoku", exact: true })).toBeVisible();
+    await expect(preview.getByRole("status")).toContainText("solved several problems in this topic");
+    await expect(preview.getByRole("link", { name: "View on LeetCode" })).toHaveAttribute("href", "https://leetcode.com/problems/valid-sudoku/");
+    await page.keyboard.press("ArrowLeft");
+    await expect(fresh).toBeChecked();
+    await expect(preview.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
     await expect(page.getByRole("img", { name: "Eight weeks of example practice" })).toBeVisible();
     const tried = page.locator("[data-progress-tried]");
     const solo = page.locator("[data-progress-solo]");
@@ -57,10 +73,33 @@ test("public Solve landing has one sign-in and an illustrative progress graph", 
     await slider.press("End");
     await expect(tried).toHaveText("32");
     await expect(solo).toHaveText("22");
-    await expect(page.getByRole("link", { name: "Binary Search", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Search a 2D Matrix" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveAttribute("href", "/privacy");
-    await expect(page.getByRole("link", { name: "Terms", exact: true })).toHaveAttribute("href", "/terms");
+    const transfer = page.getByRole("region", { name: "Can you spot the pattern?" });
+    const readAsList = transfer.getByRole("switch", { name: "Read as a sorted list" });
+    const grid = transfer.getByRole("table", { name: "Three rows of numbers" });
+    const list = transfer.getByRole("list", { name: "Numbers in sorted order" });
+    const binarySearch = transfer.getByRole("link", { name: "Binary Search", exact: true });
+    await expect(grid).toBeVisible();
+    await expect(list).toBeHidden();
+    await expect(binarySearch).toBeHidden();
+    const numbers = await grid.getByRole("cell").allTextContents();
+    expect(numbers).toEqual(["2", "4", "6", "9", "13", "18", "21", "23", "31"]);
+    await readAsList.press("Space");
+    await expect(readAsList).toBeChecked();
+    await expect(grid).toBeHidden();
+    await expect(list.getByRole("listitem")).toHaveText(numbers);
+    await expect(binarySearch).toHaveAttribute("href", "https://leetcode.com/problems/binary-search/");
+    await expect(transfer.getByRole("link", { name: "Search a 2D Matrix" })).toHaveAttribute("href", "https://leetcode.com/problems/search-a-2d-matrix/");
+    await readAsList.press("Space");
+    await expect(readAsList).not.toBeChecked();
+    await expect(grid).toBeVisible();
+    await expect(list).toBeHidden();
+    const landing = page.locator("#authView");
+    const footer = landing.locator(":scope > footer:last-child");
+    await expect(footer.locator("p")).toHaveText("By continuing, you agree to the Terms. Read the Privacy notice.");
+    for (const label of ["Privacy", "Terms"]) {
+      await expect(landing.getByRole("link", { name: label, exact: true })).toHaveCount(1);
+      await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `/${label.toLowerCase()}`);
+    }
     await page.getByText("LeetCode history import", { exact: true }).click();
     await expect(page.getByText("DSA Tracker LeetCode Import", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Chrome Web Store" })).toHaveAttribute("href", /hfhdijamelapjkljbfahhghnlklfmige$/);
@@ -88,17 +127,26 @@ test("narrow public landing in dark mode preserves the sign-in and preserves imp
     await expect(study).toBeHidden();
     await page.getByText("Research behind these choices", { exact: true }).click();
     await expect(study).toBeVisible();
+    const topLink = page.getByRole("link", { name: "Solve, back to top" });
+    await topLink.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${hosted.appOrigin}/settings?from=leetcode-import&auth=failed#welcomeTop`);
+    await expect(page.locator("#welcomeTop")).toBeFocused();
+    await expect(page.getByRole("link", { name: "Continue with Google" })).toBeInViewport();
   } finally {
     await hosted.close();
   }
 });
 
-test("with the graph script unavailable, its static results stay readable and the scrubber stays disabled", async ({ page, context }) => {
+test("with the landing script unavailable, the sample pick and graph remain readable", async ({ page, context }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
   try {
     await mirrorHostedOrigin(context, hosted);
     await page.route("**/solve-landing.js?*", (route) => route.abort());
     await page.goto(hosted.appOrigin);
+    await expect(page.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Starting out" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "View on LeetCode" })).toHaveAttribute("href", "https://leetcode.com/problems/two-sum/");
     await expect(page.getByRole("img", { name: "Eight weeks of example practice" })).toBeVisible();
     await expect(page.locator("[data-progress-tried]")).toHaveText("32");
     await expect(page.locator("[data-progress-solo]")).toHaveText("22");
