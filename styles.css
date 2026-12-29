@@ -8320,6 +8320,7 @@ html[data-theme="dark"] .theme-sun {
 
 .practice-support {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
   min-width: 0;
@@ -8736,6 +8737,7 @@ html[data-theme="dark"] .pick-ready #gradeResult {
 }
 
 .first-practice-import {
+  scroll-margin-block: 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -9369,6 +9371,9 @@ dialog,
     min-height: 340px;
   }
 
+  .practice-support-head { flex-wrap: wrap; }
+  .practice-support-head > span { white-space: normal; overflow-wrap: anywhere; }
+
   .practice-support .first-practice {
     gap: 8px;
     padding-block: 12px;
@@ -9417,7 +9422,10 @@ dialog,
     text-align: start;
   }
 
+  .app-tabs { flex-wrap: nowrap; }
+
   .app-tabs a {
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 3px;
     min-width: 44px;
@@ -10618,8 +10626,8 @@ html[data-theme="dark"] .multi-select-options {
   }
 
   #todayPanel .practice-v2-progress span {
-    width: 17px;
-    height: 17px;
+    width: 1.6em;
+    height: 1.6em;
     font-size: 0.67rem;
   }
 
@@ -11705,7 +11713,7 @@ html[data-theme="dark"] .velocity-readout strong { color: var(--ink); }
 .practice-main > .recent-practice { margin-top: 18px; }
 #practiceV2SkipDialog .practice-skip-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
   gap: 6px;
 }
 #practiceV2SkipDialog .practice-skip-options label {
@@ -11716,6 +11724,7 @@ html[data-theme="dark"] .velocity-readout strong { color: var(--ink); }
   border-radius: 9px;
   line-height: 1.25;
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
 #practiceV2SkipDialog .practice-skip-options label:has(input:checked) {
   border-color: var(--workspace-accent);
@@ -11752,7 +11761,14 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
   #practiceV2ReflectionForm :is(input, select, textarea, button) { scroll-margin-bottom: 90px; }
   #practiceV2SkipDialog .practice-skip-options label { min-height: 44px; }
   #todayPanel:has(#practiceV2Experience:not([hidden])) { overflow: visible; }
-  #todayPanel .practice-v2-progress { border-radius: var(--workspace-radius) var(--workspace-radius) 0 0; }
+  #practiceV2ReflectionForm, #practiceV2ReflectionForm fieldset { min-width: 0; }
+  #practiceV2ReflectionForm { grid-template-columns: minmax(0, 1fr); }
+  #practiceV2ReflectionForm > * { min-width: 0; }
+  #practiceV2ReflectionForm .practice-v2-selected-grade { box-sizing: border-box; white-space: normal; }
+  #todayPanel .practice-v2-progress {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.8rem), 1fr));
+    border-radius: var(--workspace-radius) var(--workspace-radius) 0 0;
+  }
   #todayPanel .practice-reflection-actions {
     position: sticky;
     box-sizing: border-box;
@@ -11761,6 +11777,7 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
     bottom: 0;
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     gap: 8px;
     margin: 0 calc(-1 * var(--pick-inset)) calc(-1 * var(--pick-inset));
     padding: 10px var(--pick-inset) max(10px, env(safe-area-inset-bottom));
@@ -11769,8 +11786,8 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
     background: var(--workspace-card);
     box-shadow: 0 -8px 20px #0000000d;
   }
-  #todayPanel .practice-reflection-actions .primary-btn { flex: 1; width: auto; }
-  #todayPanel .practice-reflection-actions .text-btn { flex: none; width: auto; }
+  #todayPanel .practice-reflection-actions .primary-btn { flex: 1 1 7rem; width: auto; }
+  #todayPanel .practice-reflection-actions .text-btn { flex: 1 1 7rem; width: auto; }
   #todayPanel .practice-reflection-actions .ghost-btn:not([hidden]) { flex: 1; width: auto; }
 }
 @media (max-width: 680px) and (max-height: 550px) {

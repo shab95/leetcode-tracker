@@ -72,9 +72,13 @@ test('a previous-day pick is clearly labeled and refreshed before starting', asy
 
 test('320px skip tiles have usable touch targets and selected styling', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  const steps = page.locator('.practice-v2-progress li');
+  const rows = await Promise.all((await steps.all()).map(async step => (await step.boundingBox()).y));
+  expect(new Set(rows).size).toBe(1);
   await page.getByRole('button', { name: 'Choose another', exact: true }).click();
   const labels = page.locator('#practiceV2SkipDialog .practice-skip-options label:visible');
   for (const label of await labels.all()) expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect((await labels.nth(0).boundingBox()).y).toBe((await labels.nth(1).boundingBox()).y);
   const label = page.locator('#practiceV2SkipDialog label').filter({ has: page.getByRole('checkbox', { name: 'Too easy', exact: true }) });
   const before = await label.evaluate(el => getComputedStyle(el).backgroundColor);
   await label.click();
@@ -82,3 +86,58 @@ test('320px skip tiles have usable touch targets and selected styling', async ({
   await page.getByRole('button', { name: 'Skip problem' }).click();
   await expect(page.getByRole('dialog', { name: 'Why choose another problem?' })).toBeHidden();
 });
+
+for (const font of ['system', 'wide']) {
+test(`enlarged text reflows skip choices and reflection actions on a narrow phone (${font})`, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Why choose another problem?' });
+  const options = dialog.locator('.practice-skip-options label:visible');
+  const first = await options.nth(0).boundingBox();
+  const second = await options.nth(1).boundingBox();
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+  for (const label of await options.all()) {
+    const fits = await label.evaluate(el => el.scrollWidth <= el.clientWidth + 1);
+    expect(fits).toBe(true);
+  }
+  await dialog.getByRole('checkbox', { name: 'Too easy', exact: true }).check();
+  await dialog.getByRole('button', { name: 'Skip problem' }).click();
+  await page.getByRole('button', { name: 'Begin rep', exact: true }).click();
+  await page.getByRole('button', { name: 'I finished the attempt' }).click();
+  await page.locator('[data-v2-grade="green"]').click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const steps = page.locator('.practice-v2-progress li');
+  const stepBoxes = await Promise.all((await steps.all()).map(step => step.boundingBox()));
+  expect(stepBoxes[0].y).toBe(stepBoxes[1].y);
+  expect(stepBoxes[2].y).toBe(stepBoxes[3].y);
+  expect(stepBoxes[2].y).toBeGreaterThan(stepBoxes[0].y);
+  for (const step of await steps.all()) expect(await step.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (font === 'wide') await page.locator('body *').evaluateAll(els => els.forEach(el => el.style.setProperty('font-family', 'Courier New, monospace', 'important')));
+  const note = page.locator('#practiceV2Note');
+  await note.focus();
+  const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].map(el => {
+    const rect = el.getBoundingClientRect();
+    return { tag: el.tagName, id: el.id, className: String(el.className), left: rect.left, right: rect.right };
+  }).filter(el => el.right > innerWidth + 0.5 || el.left < -0.5).slice(0, 20));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), JSON.stringify(overflow)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+  const gradeFits = await page.locator('#practiceV2SelectedGrade').evaluate(el => el.scrollWidth <= el.clientWidth + 1);
+  expect(gradeFits).toBe(true);
+  const save = page.getByRole('button', { name: 'Save rep' });
+  const change = page.getByRole('button', { name: 'Change grade' });
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(change).toBeInViewport({ ratio: 1 });
+  for (const control of [note, save, change]) {
+    const box = await control.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+  }
+  await expect(page.locator('.practice-reflection-actions')).toHaveCSS('position', 'sticky');
+  await page.setViewportSize({ width: 320, height: 500 });
+  await expect(page.locator('.practice-reflection-actions')).toHaveCSS('position', 'static');
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 1 });
+});
+
+}

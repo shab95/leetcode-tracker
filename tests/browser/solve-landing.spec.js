@@ -121,7 +121,7 @@ test("narrow public landing in dark mode preserves the sign-in and preserves imp
     await page.goto(`${hosted.appOrigin}/settings?from=leetcode-import&auth=failed`);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByRole("link", { name: "Continue with Google" })).toBeInViewport();
-    await expect(page.locator("#authFailureStatus")).toContainText("verified email");
+    await expect(page.locator("#authFailureStatus")).toHaveText("We couldn’t sign you in. Try again in a few minutes, with a Google account that has a verified email.");
     await expect(page.locator("#authLeetcodeImportHint")).toContainText("Review in DSA Tracker");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.getByRole("link", { name: "How it works" }).click();
