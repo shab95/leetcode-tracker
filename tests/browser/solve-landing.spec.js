@@ -96,12 +96,10 @@ test("public Solve landing has one sign-in and an illustrative progress graph", 
     const landing = page.locator("#authView");
     const footer = landing.locator(":scope > footer:last-child");
     await expect(footer).toBeVisible();
-    // The terms sit under the sign-in button, where people agree to them.
-    const consent = landing.locator(".welcome-consent");
-    await expect(consent).toHaveText("By continuing, you agree to the Terms. Read the Privacy notice.");
+    await expect(footer.locator("p")).toHaveText("By continuing, you agree to the Terms. Read the Privacy notice.");
     for (const label of ["Privacy", "Terms"]) {
       await expect(landing.getByRole("link", { name: label, exact: true })).toHaveCount(1);
-      await expect(consent.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `/${label.toLowerCase()}`);
+      await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `/${label.toLowerCase()}`);
     }
     await page.getByText("How LeetCode import works", { exact: true }).click();
     await expect(page.getByText("DSA Tracker LeetCode Import", { exact: true }).first()).toBeVisible();
