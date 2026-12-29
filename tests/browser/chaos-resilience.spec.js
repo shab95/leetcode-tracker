@@ -1,6 +1,5 @@
 const { test, expect } = require("@playwright/test");
 const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 let qa;
 test.beforeEach(async () => { qa = null; });
@@ -116,7 +115,7 @@ test("multi-tab concurrency protects Tab A completion from stale Tab B backfill 
     await pageA.getByRole("button", { name: "I finished the attempt" }).click();
     await pageA.locator('[data-v2-grade="green"]').click();
     await pageA.getByRole("button", { name: "Continue", exact: true }).click();
-    await chooseEfficiency(pageA, "expected");
+    await pageA.locator("#practiceV2SolutionQuality").selectOption("expected");
     await pageA.getByRole("button", { name: "Save rep" }).click();
     await expect(pageA.locator("#practiceV2CompleteTitle")).toBeVisible();
 
@@ -173,7 +172,7 @@ test("network drop at begin and mid-save preserves drafts and retries exact-once
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseEfficiency(page, "expected");
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.locator("#practiceV2Note").fill("Network drop test note");
 
   // Failure 1 (connection aborted) & Failure 2 (503) at Save rep both keep reflection intact
@@ -223,7 +222,7 @@ test("overnight midnight + Spring Forward DST sleep handles Ready staleness and 
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseEfficiency(page, "expected");
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
 
@@ -258,7 +257,7 @@ test("stale in-progress rep across reload offers immediate recovery and never pe
     await pageA.getByRole("button", { name: "I finished the attempt" }).click();
     await pageA.locator('[data-v2-grade="green"]').click();
     await pageA.getByRole("button", { name: "Continue", exact: true }).click();
-    await chooseEfficiency(pageA, "expected");
+    await pageA.locator("#practiceV2SolutionQuality").selectOption("expected");
     await pageA.locator("#practiceV2Note").fill("Keep this draft across reload so I can copy it");
 
     // Another window/tab edits another problem in Library while Tab A is mid-reflection
@@ -317,7 +316,7 @@ test("stale in-progress rep across reload offers immediate recovery and never pe
     await pageA.getByRole("button", { name: "I finished the attempt" }).click();
     await pageA.locator('[data-v2-grade="green"]').click();
     await pageA.getByRole("button", { name: "Continue", exact: true }).click();
-    await chooseEfficiency(pageA, "expected");
+    await pageA.locator("#practiceV2SolutionQuality").selectOption("expected");
     await pageA.getByRole("button", { name: "Save rep" }).click();
     await expect(pageA.locator("#practiceV2CompleteTitle")).toBeVisible();
 

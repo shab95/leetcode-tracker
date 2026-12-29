@@ -6,7 +6,6 @@ const os = require("node:os");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 const { startIsolatedQa } = require("../helpers/qa-server");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 const root = path.resolve(__dirname, "../..");
 const instanceHeader = "X-Tracker-Local-Instance";
@@ -98,7 +97,7 @@ async function startReflection(page, note) {
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseEfficiency(page, "expected");
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.locator("#practiceV2Note").fill(note);
 }
 

@@ -1,6 +1,5 @@
 const { test, expect, chooseFrom, emptyState, readState } = require("./qa-fixture");
 const { deriveV3Evidence } = require("../../recommendation-engine");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 async function openLibraryProblem(page, title) {
   await page.getByRole("link", { name: "Library", exact: true }).click();
@@ -22,7 +21,7 @@ test.describe("Practice reflection notes", () => {
       await page.getByRole("button", { name: "I finished the attempt" }).click();
       await page.locator('[data-v2-grade="green"]').click();
       await page.getByRole("button", { name: "Continue", exact: true }).click();
-      await chooseEfficiency(page, "expected");
+      await page.locator("#practiceV2SolutionQuality").selectOption("expected");
       if (note) await page.locator("#practiceV2Note").fill(note);
       await page.getByRole("button", { name: "Save rep" }).click();
       await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
@@ -251,7 +250,7 @@ test("Library shows 250 problems and attaches Practice and backfill history with
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseEfficiency(page, "expected");
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
 

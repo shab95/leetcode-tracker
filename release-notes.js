@@ -20,18 +20,13 @@ function withHostedFeatures(update, features, fallbackDescription) {
 module.exports = [
   {
     id: "2026-12-28-themes",
-    label: "Your colors, and less to fill in",
+    label: "Pick your colors",
     date: "December 28, 2026",
     updates: [
       {
         area: "Settings",
         title: "Color themes",
         description: "Solve has a cleaner look by default. In Settings, pick one of ten light and dark themes, or choose your own background, text and accent colors. The earlier green look is there as Forest.",
-      },
-      {
-        area: "Practice",
-        title: "Pick your approach, save, done",
-        description: "Reflect now starts with your approach and a note. Time, energy and pick ratings are under Add details, which stays open if you leave it open.",
       },
     ],
   },

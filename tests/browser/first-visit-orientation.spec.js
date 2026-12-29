@@ -101,30 +101,6 @@ test('one tap swaps the first Easy for something harder', async ({ browser }) =>
   } finally { await h.close(); }
 });
 
-test('reflecting asks for the approach first and remembers whether details are open', async ({ browser }) => {
-  const h = await openFresh(browser);
-  try {
-    const { page } = h;
-    const details = page.locator('#practiceV2MoreDetails');
-    await page.locator('#practiceV2BeginBtn').click();
-    await page.locator('#practiceV2FinishBtn').click();
-    await page.locator('[data-v2-grade="green"]').click();
-    await page.locator('#practiceV2ContinueGradeBtn').click();
-    await expect(details).not.toHaveAttribute('open');
-    await expect(page.locator('#practiceV2SolutionQuality')).toBeHidden();
-    await page.locator('#practiceV2SaveBtn').click();
-    await expect(page.locator('#practiceV2Error')).toHaveText('Choose the approach you used.');
-    await details.locator('summary').click();
-    await page.reload();
-    await expect(details).toHaveAttribute('open');
-    await page.locator('#practiceV2LadderPicker button').first().click();
-    await expect(page.locator('#practiceV2SolutionQuality')).toBeHidden();
-    await page.locator('#practiceV2SaveBtn').click();
-    await expect(page.locator('#practiceV2CompleteTitle')).toBeVisible();
-    await expect(page.locator('#minimumPracticePanel')).toBeVisible();
-  } finally { await h.close(); }
-});
-
 for (const topicChange of [false, true]) {
   test(`Too easy ${topicChange ? 'with topic change' : 'alone'} explains the next selection`, async ({ browser }) => {
     const h = await openFresh(browser);

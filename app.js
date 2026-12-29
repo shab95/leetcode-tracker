@@ -11,7 +11,6 @@ const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
 const SEEN_IMPORT_TOUR_KEY = "leetcode-tracker.seen-import-tour.v1";
-const REFLECT_DETAILS_OPEN_KEY = "leetcode-tracker.reflect-details-open.v1";
 const MEMORY_DETAIL_PROBLEMS = 5;
 const ACCOUNT_DELETED_NOTICE_KEY = "leetcode-tracker.account-deleted-notice.v1";
 const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
@@ -525,7 +524,6 @@ const els = {
   firstPracticeCopy: document.querySelector("#firstPracticeCopy"),
   firstPracticeImportBtn: document.querySelector("#firstPracticeImportBtn"),
   practiceV2HarderBtn: document.querySelector("#practiceV2HarderBtn"),
-  practiceV2MoreDetails: document.querySelector("#practiceV2MoreDetails"),
   memoryStarter: document.querySelector("#memoryStarter"),
   firstPracticeImportLabel: document.querySelector("#firstPracticeImportLabel"),
   importTourDialog: document.querySelector("#importTourDialog"),
@@ -1022,17 +1020,6 @@ els.practiceV2CancelBtn?.addEventListener("click", () => movePracticeV2("cancel"
 els.practiceV2GradeElapsed?.addEventListener("input", capturePracticeV2GradeElapsed);
 els.practiceV2GradeOmitTime?.addEventListener("change", setPracticeV2OmitTime);
 els.practiceV2OmitTime?.addEventListener("change", setPracticeV2OmitTime);
-if (els.practiceV2MoreDetails) {
-  // People who fill these in every time keep them open.
-  els.practiceV2MoreDetails.open = loadJson(REFLECT_DETAILS_OPEN_KEY, false) === true;
-  els.practiceV2MoreDetails.querySelector("summary").addEventListener("click", () => {
-    try {
-      localStorage.setItem(REFLECT_DETAILS_OPEN_KEY, JSON.stringify(!els.practiceV2MoreDetails.open));
-    } catch {
-      // Without browser storage they start closed next time.
-    }
-  });
-}
 els.practiceV2BackAttemptBtn?.addEventListener("click", () => movePracticeV2("back"));
 els.practiceV2ContinueGradeBtn?.addEventListener("click", continuePracticeV2Grade);
 els.practiceV2BackGradeBtn?.addEventListener("click", () => movePracticeV2("back"));
@@ -6708,8 +6695,6 @@ function renderPracticeV2Grade() {
   const effectiveMinutes = validManual ? manualNum : (autoDuration?.elapsedMinutes ?? null);
 
   if (els.practiceV2GradeOmitTime) els.practiceV2GradeOmitTime.checked = omitElapsedTime;
-  // Opting out lives with the optional details; here it only shows once it is on, so it can be undone.
-  document.querySelector("#practiceV2GradeOmitField").hidden = !omitElapsedTime;
   if (els.practiceV2GradeElapsed) {
     els.practiceV2GradeElapsed.disabled = omitElapsedTime;
     if (document.activeElement !== els.practiceV2GradeElapsed) {
@@ -6759,23 +6744,23 @@ function renderPracticeV2Grade() {
       els.practiceV2GradeTiming.dataset.timingState = over > 0 ? "over" : "within";
       if (validManual) {
         els.practiceV2GradeTiming.textContent = over > 0
-          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target`
-          : `${effectiveMinutes} min entered · within the ${timeBox} min target`;
+          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target (passive · helps you choose)`
+          : `${effectiveMinutes} min entered · within ${timeBox} min target (passive · does not affect scheduling)`;
       } else {
         els.practiceV2GradeTiming.textContent = over > 0
-          ? `Attempt time: ${effectiveMinutes} min · ${over} min over the ${timeBox} min target`
-          : `Attempt time: ${effectiveMinutes} min · within the ${timeBox} min target`;
+          ? `Attempt time: ${effectiveMinutes} min · ${over} min over ${timeBox} min target (passive · does not affect scheduling)`
+          : `Attempt time: ${effectiveMinutes} min · target time box ${timeBox} min (passive · does not affect scheduling)`;
       }
     } else if (effectiveMinutes != null) {
       els.practiceV2GradeTiming.hidden = false;
       els.practiceV2GradeTiming.dataset.timingState = "neutral";
       els.practiceV2GradeTiming.textContent = validManual
-        ? `${effectiveMinutes} min entered`
-        : `Attempt time: ${effectiveMinutes} min`;
+        ? `${effectiveMinutes} min entered (passive · does not affect scheduling)`
+        : `Attempt time: ${effectiveMinutes} min (passive · does not affect scheduling)`;
     } else if (hasTimeBox) {
       els.practiceV2GradeTiming.hidden = false;
       els.practiceV2GradeTiming.dataset.timingState = "neutral";
-      els.practiceV2GradeTiming.textContent = `Aim for ${timeBox} minutes or less.`;
+      els.practiceV2GradeTiming.textContent = `Target time box: ${timeBox} min — enter your minutes above to check your pace.`;
     } else {
       els.practiceV2GradeTiming.hidden = true;
       els.practiceV2GradeTiming.dataset.timingState = "";
@@ -6837,7 +6822,7 @@ function renderApproachLadderButtons(picker, {
     }).join("") + `
       <button type="button" class="ladder-chip" data-ladder-key="${escapeAttr(customKey)}">
         <strong>Other approach</strong>
-        <small>Something else, or not sure</small>
+        <small>Enter your time and space complexity</small>
       </button>
     `;
   }
@@ -7074,10 +7059,7 @@ function renderPracticeV2Reflection() {
   const outcomeGroup = document.getElementById("practiceV2OutcomeGroup");
   if (outcomeGroup) outcomeGroup.hidden = independent && !goalContext;
   if (els.practiceV2SolutionQualityField) {
-    // The approach cards already set the efficiency, so only ask for one no card covers.
-    const pickedCard = ad.ladderTierKey && ad.ladderTierKey !== PRACTICE_V2_WORKFLOW.CUSTOM_APPROACH_KEY;
-    const askEfficiency = !pickedCard && Boolean(ad.ladderTierKey || drafts.shared.solutionQuality);
-    els.practiceV2SolutionQualityField.hidden = grade === "red" || !askEfficiency;
+    els.practiceV2SolutionQualityField.hidden = grade === "red";
   }
   const approachGroup = document.getElementById("practiceV2ApproachGroup");
   if (approachGroup) approachGroup.hidden = grade === "red";
@@ -7153,14 +7135,10 @@ async function savePracticeV2Rep(event) {
     autoDurationSeconds: autoDuration?.durationSeconds ?? null,
   });
   if (!validation.ok) {
-    const missingApproach = validation.errors.solutionQuality && els.practiceV2SolutionQualityField.hidden;
-    if (missingApproach) validation.errors.solutionQuality = "Choose the approach you used.";
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
-    if (validation.errors.elapsedMinutes || validation.errors.pickFeedback) els.practiceV2MoreDetails.open = true;
     if (validation.errors.assistance) els.practiceV2Assistance?.querySelector("button")?.focus();
     else if (validation.errors.blocker) els.practiceV2Blocker?.querySelector("button")?.focus();
     else if (validation.errors.note) els.practiceV2Note?.focus();
-    else if (missingApproach) els.practiceV2LadderPicker.querySelector("button")?.focus();
     else if (validation.errors.solutionQuality) els.practiceV2SolutionQuality?.focus();
     else if (validation.errors.elapsedMinutes) els.practiceV2Elapsed?.focus();
     else if (validation.errors.pickFeedback) els.practiceV2PickOtherInput?.focus();

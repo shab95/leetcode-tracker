@@ -1,7 +1,6 @@
 // End-to-end v4 flows: drive the real app, move the clock forward, and check what Auto serves.
 const { test, expect, chooseFrom, emptyState } = require("./qa-fixture");
 const { loadStudyCatalog } = require("../../study-catalog.js");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 const CATALOG = loadStudyCatalog().catalog;
 const topicOf = (title) => CATALOG.find((entry) => entry.title === title)?.topic;
@@ -39,7 +38,7 @@ async function logRep(page, grade, { blocker = "", assistance = "solution", qual
     await chooseFrom(page, "#practiceV2Assistance", assistance);
     await chooseFrom(page, "#practiceV2Blocker", blocker);
   }
-  if (grade !== "red") await chooseEfficiency(page, quality);
+  if (grade !== "red") await page.locator("#practiceV2SolutionQuality").selectOption(quality);
   if (note) await page.locator("#practiceV2Note").fill(note);
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
@@ -286,7 +285,6 @@ test("rating a saved rep too hard explains the change and eases the topic's next
   await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
   const hint = page.locator("#practiceV2PickFitHint");
   await expect(hint).toBeHidden();
-  await openReflectDetails(page);
   await page.getByRole("radio", { name: "Bad pick", exact: true }).check();
   await page.locator('[data-pick-reasons="bad"] input[value="too-hard"]').check();
   await expect(hint).toHaveText("We’ll look for an easier new problem next time this topic comes up.");

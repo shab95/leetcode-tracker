@@ -1,5 +1,4 @@
 const { test, expect } = require('./qa-fixture');
-const { chooseEfficiency, openReflectDetails } = require('../helpers/reflect');
 
 test.use({ serverEnv: { FEATURE_RECOMMENDATION_V4: 'true' } });
 
@@ -10,7 +9,7 @@ test('wide Practice keeps recent activity directly beneath the rep', async ({ pa
   await page.getByRole('button', { name: 'I finished the attempt' }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await chooseEfficiency(page, 'expected');
+  await page.locator('#practiceV2SolutionQuality').selectOption('expected');
   await page.getByRole('button', { name: 'Save rep' }).click();
   await expect(page.locator('#recentPracticeRows li')).toHaveCount(1);
   const main = await page.locator('#todayPanel').boundingBox();
@@ -47,10 +46,9 @@ test('mobile reflection keeps actions reachable while preserving fields and vali
   const save = page.getByRole('button', { name: 'Save rep' });
   await expect(save).toBeInViewport();
   await save.click();
-  await expect(page.locator('#practiceV2Error')).toContainText('Choose the approach');
-  await chooseEfficiency(page, 'expected');
+  await expect(page.locator('#practiceV2Error')).toContainText('efficiency');
+  await page.locator('#practiceV2SolutionQuality').selectOption('expected');
   await page.locator('#practiceV2Note').fill('Remember the invariant');
-  await openReflectDetails(page);
   await page.locator('#practiceV2OmitTime').check();
   await page.locator('#practiceV2Note').scrollIntoViewIfNeeded();
   await expect(page.locator('#practiceV2Note')).toBeInViewport();

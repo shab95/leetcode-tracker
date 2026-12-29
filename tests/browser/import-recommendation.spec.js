@@ -3,7 +3,6 @@ const path = require("node:path");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 // Runs with production settings (QA mode off, imports and v4 on). Set IMPORT_TEST_QA=1 for QA mode.
 const test = base.extend({
@@ -223,7 +222,7 @@ test("saving a scan in the same tab keeps an active Two Sum rep gradable", async
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await chooseEfficiency(page, "expected");
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
   const saved = await readState(page);

@@ -1,6 +1,5 @@
 const { expect, test } = require("@playwright/test");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 // Releases tied to a feature flag only show where the flag is on; the default test server has them off.
 const releaseNotes = require("../../release-notes").filter((release) => !release.feature || release.feature === "leetcodeImport");
 
@@ -49,7 +48,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.getByRole("button", { name: "I finished the attempt" }).click();
     await page.locator('[data-v2-grade="green"]').click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
-    await chooseEfficiency(page, "expected");
+    await page.locator("#practiceV2SolutionQuality").selectOption("expected");
     await page.locator("#practiceV2Note").fill("Hosted first rep reflection");
     await page.getByRole("button", { name: "Save rep" }).click();
     await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();

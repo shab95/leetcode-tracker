@@ -1,5 +1,4 @@
 const { test, expect, chooseFrom, emptyState, fixedTime, readState } = require("./qa-fixture");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 function createRng(seed) {
   let a = seed >>> 0;
@@ -248,8 +247,6 @@ async function exercisePractice({ page, request, qaOrigin }) {
       await page.locator("#practiceV2ContinueGradeBtn").click();
       await expect(page.locator("#practiceV2SaveBtn")).toBeVisible();
       await assertUiInvariants(page, `${stepLabel}-reflect-${grade}`, serverErrors);
-      await openReflectDetails(page);
-      await assertUiInvariants(page, `${stepLabel}-reflect-${grade}-details`, serverErrors);
 
       if (grade !== "green") {
         await chooseFrom(page, "#practiceV2Assistance", pickOne(rng, assistances));
@@ -269,10 +266,10 @@ async function exercisePractice({ page, request, qaOrigin }) {
             await page.locator("#practiceV2ApproachTitle").fill(`Chaos approach ${step}`);
             await page.locator("#practiceV2ApproachTime").fill("O(n)");
             await page.locator("#practiceV2ApproachSpace").fill("O(1)");
-            await chooseEfficiency(page, "expected");
+            await page.locator("#practiceV2SolutionQuality").selectOption("expected");
           }
         } else {
-          await chooseEfficiency(page, pickOne(rng, ["expected", "suboptimal", "unknown"]));
+          await page.locator("#practiceV2SolutionQuality").selectOption(pickOne(rng, ["expected", "suboptimal", "unknown"]));
         }
 
         if (await page.locator("#practiceV2SaveGoalBox").isVisible() && rng() < 0.5) {

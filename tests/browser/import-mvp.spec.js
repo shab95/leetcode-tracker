@@ -4,7 +4,6 @@ const { chooseFrom } = require("./qa-fixture");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { skipImportTour } = require("../helpers/import-tour");
 const { loadStudyCatalog } = require("../../study-catalog");
-const { chooseEfficiency, openReflectDetails } = require("../helpers/reflect");
 
 // Production settings: QA mode off, LeetCode import and recommendation v4 on. Synthetic accounts only.
 const emails = ["first@example.test", "second@example.test"];
@@ -507,7 +506,7 @@ test("a rep on a problem outside the study lists survives a reload, saves, and c
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.reload();
-  await chooseEfficiency(page, "expected");
+  await page.locator("#practiceV2SolutionQuality").selectOption("expected");
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
   await proof(page, "outside-saved");
