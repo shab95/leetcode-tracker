@@ -1,7 +1,10 @@
 // The live interviewer in the Solve editor. It answers one moment at a time and keeps nothing:
 // the browser sends the problem, code and conversation with each request.
-// Prices are dollars per million tokens, from developers.openai.com/api/docs/pricing on 2026-12-28.
-const OPENAI_PRICES = {
+// Prices are dollars per million tokens, from developers.openai.com/api/docs/pricing on 2026-12-28 and
+// api-docs.deepseek.com/quick_start/pricing on 2026-12-29. DeepSeek charges half outside its peak hours,
+// so its cost is counted high rather than low.
+const PRICES = {
+  "deepseek-flash": { input: 0.3, cached: 0.006, cacheWrite: 0.3, output: 1.2 },
   "gpt-6.2-sol": { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 },
   "gpt-6.1-terra": { input: 1, cached: 0.05, cacheWrite: 1.25, output: 5 },
   "gpt-6-luna": { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 },
@@ -94,8 +97,14 @@ const jobFor = (turn) => ({ watch: WATCH, review: REVIEW }[turn.moment] || TALK)
 const isLight = (turn) => turn.moment === "watch" || (turn.difficulty === "Easy" && turn.moment !== "review");
 const modelFor = (turn, env) => (isLight(turn) ? env.INTERVIEWER_LIGHT_MODEL || DEFAULT_LIGHT_MODEL : env.INTERVIEWER_MODEL || DEFAULT_MODEL);
 
+// All three have the same Responses API.
 const usesOpenRouter = (model) => model.includes("/");
-const canUse = (model, env) => (usesOpenRouter(model) ? Boolean(env.OPENROUTER_API_KEY) : Object.hasOwn(OPENAI_PRICES, model) && Boolean(env.OPENAI_API_KEY));
+function providerOf(model, env) {
+  if (usesOpenRouter(model)) return { apiKey: env.OPENROUTER_API_KEY, baseUrl: env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1" };
+  if (model.startsWith("deepseek-")) return { apiKey: env.DEEPSEEK_API_KEY, baseUrl: env.DEEPSEEK_BASE_URL || "https://api.deepseek.com" };
+  return { apiKey: env.OPENAI_API_KEY, baseUrl: env.OPENAI_BASE_URL || "https://api.openai.com/v1" };
+}
+const canUse = (model, env) => (usesOpenRouter(model) || Object.hasOwn(PRICES, model)) && Boolean(providerOf(model, env).apiKey);
 // The interviewer is only offered when both of its models can be reached.
 const isConfigured = (env) => canUse(env.INTERVIEWER_LIGHT_MODEL || DEFAULT_LIGHT_MODEL, env) && canUse(env.INTERVIEWER_MODEL || DEFAULT_MODEL, env);
 
@@ -151,7 +160,7 @@ function buildRequest(turn, { model, effort } = {}) {
 
 function costOf(usage, model) {
   if (usesOpenRouter(model)) return usage?.cost || 0;
-  const price = OPENAI_PRICES[model];
+  const price = PRICES[model];
   const cached = usage?.input_tokens_details?.cached_tokens || 0;
   const written = usage?.input_tokens_details?.cache_write_tokens || 0;
   const fresh = Math.max(0, (usage?.input_tokens || 0) - cached - written);
@@ -162,13 +171,11 @@ function costOf(usage, model) {
 // `model` and `effort` replace the usual choice when models are compared.
 async function takeTurn(turn, { env, model = modelFor(turn, env), effort }) {
   const fail = (reason, cost = 0) => Object.assign(new Error(`Interviewer failed: ${reason}`), { reason, cost });
-  const [apiKey, baseUrl] = usesOpenRouter(model)
-    ? [env.OPENROUTER_API_KEY, env.OPENROUTER_BASE_URL || "https://openrouter.ai/api"]
-    : [env.OPENAI_API_KEY, env.OPENAI_BASE_URL || "https://api.openai.com"];
+  const { apiKey, baseUrl } = providerOf(model, env);
   let response;
   let payload;
   try {
-    response = await fetch(`${baseUrl}/v1/responses`, {
+    response = await fetch(`${baseUrl}/responses`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(buildRequest(turn, { model, effort })),
@@ -179,7 +186,7 @@ async function takeTurn(turn, { env, model = modelFor(turn, env), effort }) {
     throw fail("unreachable");
   }
   if (response.status === 401 || response.status === 403) throw fail("key");
-  // OpenRouter answers 402 without credit. OpenAI uses 429 both for "too fast" and for "no credit left".
+  // OpenRouter and DeepSeek answer 402 without credit. OpenAI uses 429 both for "too fast" and for "no credit left".
   if (response.status === 402) throw fail("credit");
   if (response.status === 429) throw fail(/quota|credit|billing/i.test(`${payload?.error?.code} ${payload?.error?.type}`) ? "credit" : "busy");
   if (!response.ok) {
@@ -192,7 +199,10 @@ async function takeTurn(turn, { env, model = modelFor(turn, env), effort }) {
   if (payload.status !== "completed" || !text) throw fail("no-answer", cost);
   try {
     const reply = JSON.parse(text);
-    if (jobFor(turn) === TALK) {
+    const job = jobFor(turn);
+    // Not every provider enforces the schema.
+    if (job.format.schema.required.some((field) => reply[field] === undefined)) throw new Error("incomplete");
+    if (job === TALK) {
       reply.say = reply.say.trim();
       reply.hint = reply.hint && Boolean(reply.say);
     }

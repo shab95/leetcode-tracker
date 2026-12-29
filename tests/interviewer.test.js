@@ -54,6 +54,24 @@ test("other providers are reached through OpenRouter, only at hosts that keep no
   }
 });
 
+test("DeepSeek uses its own key, and an answer with missing fields is not shown", async () => {
+  const deepseek = await startFakeOpenAI();
+  try {
+    const env = { DEEPSEEK_API_KEY: "deep-key", DEEPSEEK_BASE_URL: deepseek.origin, OPENAI_API_KEY: "other-key", INTERVIEWER_LIGHT_MODEL: "deepseek-flash" };
+    assert.equal(Interviewer.canUse("deepseek-flash", { OPENAI_API_KEY: "other-key" }), false);
+    const watch = Interviewer.readTurn({ ...turn, moment: "watch" });
+    const { reply, cost } = await Interviewer.takeTurn(watch, { env });
+    assert.equal(reply.doing, "Started a loop.");
+    assert.ok(Math.abs(cost - (1000 * 0.3 + 1000 * 0.006 + 100 * 1.2) / 1e6) < 1e-12);
+    assert.equal(deepseek.looks[0].key, "Bearer deep-key");
+    assert.equal(deepseek.looks[0].body.provider, undefined);
+    deepseek.note = () => ({ doing: "Started a loop." });
+    await assert.rejects(Interviewer.takeTurn(watch, { env }), { reason: "no-answer" });
+  } finally {
+    await deepseek.close();
+  }
+});
+
 test("cost counts cached input at its own price", () => {
   assert.equal(Interviewer.costOf({ input_tokens: 1_000_000, input_tokens_details: { cached_tokens: 1_000_000 }, output_tokens: 0 }, "gpt-6.2-sol"), 0.1);
   assert.equal(Interviewer.costOf({ input_tokens: 1_000_000, output_tokens: 100_000 }, "gpt-6.2-sol"), 3);
