@@ -42,7 +42,7 @@
     return Math.max(a.length, b.length) - start - end;
   }
 
-  function create({ el, button, saved, save, context, ask, rate, isActive, isPaused, onChange }) {
+  function create({ el, button, saved, save, context, ask, rate, isVisible, isPaused, onChange }) {
     const state = Array.isArray(saved?.reviews) ? saved : { steps: [], reviews: [], open: !read(OFF_KEY) };
     let started = read(CONSENT_KEY);
     let stopped = false;
@@ -51,6 +51,8 @@
     let watchedCode = null;
     let watching = false;
     let reviewing = false;
+    let pendingReviewCode = null;
+    let generation = 0;
     let lastLook = 0;
     let activeMinute = null;
     let shownStatus = "";
@@ -76,6 +78,7 @@
     section.setAttribute("aria-label", "Watcher");
 
     const listening = () => started && state.open;
+    const canRequest = () => !closed && listening() && !document.hidden && isVisible();
 
     function statusNow() {
       if (!listening()) return "off";
@@ -143,9 +146,10 @@
     async function watch(code) {
       watching = true;
       lastLook = Date.now();
+      const requestedAt = generation;
       const note = await ask({ moment: "watch", codeBefore: watchedCode, steps: state.steps, ...context(), code });
       watching = false;
-      if (closed || !listening()) return;
+      if (requestedAt !== generation || !canRequest()) return;
       if (!note.ok) {
         // The same change is read again at the next look, unless this problem won't fix itself.
         if (LASTING.has(note.reason)) explain(note.reason);
@@ -157,8 +161,10 @@
 
     // After a submission this is the code that was sent, even if it has changed since.
     async function review(code = context().code) {
-      if (reviewing || !listening()) return;
+      if (reviewing || !canRequest()) return;
       reviewing = true;
+      pendingReviewCode = null;
+      const requestedAt = generation;
       problem.hidden = true;
       draw();
       // The review reads the whole solution, so the last change doesn't need its own look.
@@ -166,6 +172,10 @@
       const reply = await ask({ moment: "review", steps: state.steps, ...context(), code });
       reviewing = false;
       if (closed) return;
+      if (requestedAt !== generation) {
+        draw();
+        return;
+      }
       if (reply.ok) {
         stopped = false;
         const { id, summary, path, well, slowed, complexity, next } = reply;
@@ -173,7 +183,7 @@
         save();
       } else explain(reply.reason);
       draw();
-      if (reply.ok) reviews.lastElementChild.scrollIntoView({ block: "start" });
+      if (reply.ok && canRequest()) reviews.lastElementChild.scrollIntoView({ block: "start" });
     }
 
     function touch() {
@@ -186,7 +196,9 @@
 
     function check() {
       drawStatus();
-      if (!listening() || stopped || document.hidden || !isActive()) return;
+      if (!canRequest()) return;
+      if (pendingReviewCode !== null) void review(pendingReviewCode);
+      if (stopped || isPaused()) return;
       const now = Date.now();
       const { code } = context();
       watchedCode ??= code;
@@ -196,6 +208,10 @@
 
     function setOpen(value) {
       state.open = value;
+      if (!value) {
+        pendingReviewCode = null;
+        generation += 1;
+      }
       write(OFF_KEY, !value);
       touch();
       save();
@@ -226,7 +242,10 @@
         touch();
         if (!listening()) return;
         addStep(context().result.slice(0, 500));
-        if (kind === "submit" && accepted) void review(code);
+        if (kind === "submit" && accepted && !reviewing) {
+          pendingReviewCode = code;
+          void review(code);
+        }
       },
       close() {
         closed = true;

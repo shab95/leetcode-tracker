@@ -2,7 +2,10 @@
 html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 
 .solve-inline { display: grid; gap: 12px; justify-items: start; margin: 16px 0; }
+.solve-inline-controls:not([hidden]) { display: grid; gap: 12px; justify-items: start; }
 .solve-notice { margin: 0; color: var(--muted); }
+.solve-save-warning { max-width: 380px; margin: 0; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; background: var(--panel-strong); color: var(--ink); }
+.solve-app .solve-save-warning { position: fixed; bottom: 12px; right: 12px; }
 
 .solve-app { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: 48px minmax(0, 1fr); background: var(--bg); color: var(--ink); font-size: 14px; }
 .solve-app [hidden],

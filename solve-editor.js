@@ -24,6 +24,8 @@
   const DROPPED_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "TEMPLATE", "NOSCRIPT", "SVG", "MATH"]);
 
   let current = null;
+  let latestOptions = null;
+  const wideScreen = window.matchMedia(WIDE_SCREEN);
 
   function el(tag, props = {}, ...children) {
     const node = Object.assign(document.createElement(tag), props);
@@ -266,7 +268,7 @@
     return bar;
   }
 
-  function createSession(options) {
+  function createSession(options, openOnConnect = true) {
     const { attemptId, slug, title, difficulty, url, startedAt, draftKey, page, container } = options;
     const session = { attemptId, options, closed: false };
     const draft = readDraft(draftKey, attemptId) || { attemptId };
@@ -277,7 +279,10 @@
     let editor = null;
     let sending = false;
     let open = false;
+    let connected = false;
+    let connecting = false;
     let needsAccess = false;
+    let loadRequested = false;
     let saveTimer = 0;
     let cases = [];
     let names = [];
@@ -290,8 +295,12 @@
     const reopen = button("primary-btn", "Open the editor");
     const allow = button("primary-btn", "Solve it here");
     const getExtension = el("a", { href: EXTENSION_URL, target: "_blank", rel: "noreferrer", textContent: "Get the Solve extension" });
-    allow.hidden = getExtension.hidden = true;
-    const inline = el("div", { className: "solve-inline" }, notice, allow, getExtension, reopen);
+    reopen.hidden = allow.hidden = getExtension.hidden = true;
+    const warningText = "Your changes couldn’t be saved in this tab. Copy your code before reloading or closing it.";
+    const inlineWarning = el("p", { className: "solve-save-warning", hidden: true, textContent: warningText });
+    inlineWarning.setAttribute("role", "alert");
+    const inlineControls = el("div", { className: "solve-inline-controls" }, notice, allow, getExtension, reopen);
+    const inline = el("div", { className: "solve-inline" }, inlineControls, inlineWarning);
     container.before(inline);
 
     const leave = button("solve-quiet", "Practice", "back", "Close the editor. Your code stays.");
@@ -344,7 +353,7 @@
     let interviewer = null;
     interviewer = options.askInterviewer ? root.SolveInterviewer.create({
       el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer, rate: options.rateReview,
-      isActive: () => !app.hidden && Boolean(editor) && timer.isRunning(), isPaused: () => !timer.isRunning(),
+      isVisible: () => isShowing() && Boolean(editor), isPaused: () => !timer.isRunning(),
       context: () => ({ slug, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
       onChange: showWatcher,
     }) : null;
@@ -355,7 +364,9 @@
     }
     watcher.hidden = !interviewer;
     panes.append(left, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
-    const app = el("div", { className: "solve-app", hidden: true }, bar, panes);
+    const saveWarning = el("p", { className: "solve-save-warning", hidden: true, textContent: warningText });
+    saveWarning.setAttribute("role", "alert");
+    const app = el("div", { className: "solve-app", hidden: true }, bar, panes, saveWarning);
     app.setAttribute("role", "region");
     app.setAttribute("aria-label", `Solving ${title}`);
     document.body.append(app);
@@ -379,28 +390,45 @@
     showWatcher();
 
     // The editor covers the page only while Practice itself would be showing.
+    function isShowing() {
+      return open && session.options.phase === "attempting" && page.getClientRects().length > 0 && wideScreen.matches;
+    }
+
     function sync() {
-      const show = open && session.options.phase === "attempting" && page.getClientRects().length > 0 && window.matchMedia(WIDE_SCREEN).matches;
+      inlineControls.hidden = !wideScreen.matches;
+      const show = isShowing();
       if (app.hidden === !show) return;
       app.hidden = !show;
       shell.inert = show;
       document.documentElement.classList.toggle("solving-in-app", show);
       lastActive = Date.now();
       if (show) (editor || leave).focus();
-      else if (session.options.phase === "attempting") reopen.focus();
+      else if (session.options.phase === "attempting" && connected && wideScreen.matches) reopen.focus();
     }
 
     function setOpen(value) {
       open = value;
-      notice.hidden = true;
-      reopen.hidden = false;
       sync();
+    }
+
+    function openEditor() {
+      if (!connected || !wideScreen.matches || session.closed || session.options.phase !== "attempting") return;
+      setOpen(true);
+      if (!loadRequested) {
+        loadRequested = true;
+        void load();
+      }
     }
 
     function saveDraft() {
       clearTimeout(saveTimer);
       if (session.closed) return;
-      try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* The code still works, it just won't survive a reload. */ }
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify(draft));
+        saveWarning.hidden = inlineWarning.hidden = true;
+      } catch {
+        saveWarning.hidden = inlineWarning.hidden = false;
+      }
     }
     function saveSoon() {
       clearTimeout(saveTimer);
@@ -440,14 +468,18 @@
     }
 
     async function connect() {
+      if (connecting || connected || session.closed) return;
+      connecting = true;
       notice.hidden = false;
       reopen.hidden = allow.hidden = getExtension.hidden = true;
       notice.textContent = "Opening the editor…";
       const hello = await ask("hello", {}, HELLO_TIMEOUT_MS);
+      connecting = false;
       if (session.closed) return;
       if (!hello.ok) {
         notice.textContent = "To solve here, you need the latest Solve extension, in Chrome on a computer. Add or update it, then reload. You can still solve this one on LeetCode.";
         getExtension.hidden = false;
+        needsAccess = false;
         return;
       }
       if (hello.allowed === false) {
@@ -457,8 +489,10 @@
         return;
       }
       needsAccess = false;
-      setOpen(true);
-      void load();
+      connected = true;
+      notice.hidden = true;
+      reopen.hidden = false;
+      if (openOnConnect) openEditor();
     }
 
     async function load() {
@@ -611,8 +645,11 @@
 
     watcher.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
     leave.addEventListener("click", () => setOpen(false));
-    allow.addEventListener("click", () => void ask("allow"));
-    reopen.addEventListener("click", () => setOpen(true));
+    allow.addEventListener("click", () => {
+      openOnConnect = true;
+      void ask("allow");
+    });
+    reopen.addEventListener("click", openEditor);
     retry.addEventListener("click", () => void load());
     run.addEventListener("click", () => void send("run"));
     submit.addEventListener("click", () => void send("submit"));
@@ -653,6 +690,12 @@
     const pageWatcher = new ResizeObserver(sync);
     pageWatcher.observe(page);
 
+    session.resize = () => {
+      if (!wideScreen.matches) {
+        openOnConnect = false;
+        setOpen(false);
+      } else sync();
+    };
     session.update = (next) => {
       session.options = next;
       saveDraft();
@@ -677,6 +720,7 @@
   }
 
   function render(options) {
+    latestOptions = options;
     const over = options.phase === "ready" || options.phase === "completed";
     if (over) {
       try { sessionStorage.removeItem(options.draftKey); } catch { /* Nothing saved to remove. */ }
@@ -686,8 +730,15 @@
       current = null;
     }
     if (current) current.update(options);
-    else if (options.phase === "attempting" && options.attemptId && options.slug && window.matchMedia(WIDE_SCREEN).matches) current = createSession(options);
+    else if (options.phase === "attempting" && options.attemptId && options.slug && wideScreen.matches) current = createSession(options);
   }
+
+  wideScreen.addEventListener("change", () => {
+    if (current) current.resize();
+    else if (wideScreen.matches && latestOptions?.phase === "attempting" && latestOptions.attemptId && latestOptions.slug) {
+      current = createSession(latestOptions, false);
+    }
+  });
 
   root.SolveEditor = Object.freeze({ render });
 })(globalThis);

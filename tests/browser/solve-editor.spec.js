@@ -263,6 +263,57 @@ test("explains sign-in and loading problems and can try again", async ({ solve: 
   await expect(runButton(page)).toBeEnabled();
 });
 
+test("warns when the draft cannot be stored and keeps it available to copy", async ({ solve: { page } }) => {
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (String(key).endsWith(".code") && !window.allowDraftSave) throw new DOMException("full", "QuotaExceededError");
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.reload();
+  await begin(page);
+  await code(page).click();
+  await page.keyboard.type("# copyable draft");
+  await expect(page.locator(".solve-app .solve-save-warning")).toBeVisible();
+  await expect(code(page)).toContainText("# copyable draft");
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
+  await expect(page.locator(".solve-inline .solve-save-warning")).toBeVisible();
+  await page.getByRole("button", { name: "Open the editor" }).click();
+  await expect(code(page)).toBeFocused();
+  await page.evaluate(() => { window.allowDraftSave = true; });
+  await page.keyboard.type(" saved");
+  await expect(page.locator(".solve-app .solve-save-warning")).toBeHidden();
+  await page.reload();
+  await expect(code(page)).toContainText("# copyable draft saved");
+});
+
+test("widening offers the editor without loading the problem or stealing focus", async ({ solve: { page, leetcode } }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  await begin(page);
+  const back = page.getByRole("button", { name: "Back to ready" });
+  await back.focus();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const reopen = page.getByRole("button", { name: "Open the editor" });
+  await expect(reopen).toBeVisible();
+  await expect(back).toBeFocused();
+  await expect(page.locator(".solve-app")).toBeHidden();
+  expect(leetcode.requests).toHaveLength(0);
+  await reopen.click();
+  await code(page).click();
+  expect(sent(leetcode, "load")).toHaveLength(1);
+  await page.keyboard.type("# retained");
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator(".solve-app")).toBeHidden();
+  await expect(reopen).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(page.locator(".solve-app")).toBeHidden();
+  await reopen.click();
+  await expect(code(page)).toContainText("# retained");
+  expect(sent(leetcode, "load")).toHaveLength(1);
+  await expect(page.locator(".solve-app")).toHaveCount(1);
+});
+
 test.describe("before leetcode.com access is given", () => {
   test.use({ accessGiven: false });
 
@@ -295,6 +346,17 @@ test.describe("before leetcode.com access is given", () => {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.locator(".solve-app")).toBeVisible();
     await expect(page.getByRole("button", { name: "Solve it here" })).toBeHidden();
+  });
+
+  test("widening does not open the Chrome permission page", async ({ solve: { page, leetcode, context } }) => {
+    await page.setViewportSize({ width: 700, height: 900 });
+    await begin(page);
+    const originalTabs = context.pages().length;
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await expect(page.getByRole("button", { name: "Solve it here" })).toBeVisible();
+    expect(context.pages()).toHaveLength(originalTabs);
+    expect(leetcode.requests).toHaveLength(0);
+    await expect(page.locator(".solve-app")).toBeHidden();
   });
 });
 
@@ -423,6 +485,44 @@ test.describe("with the watcher", () => {
     await expect(panel(page)).toBeVisible();
     await page.getByRole("button", { name: "Review now" }).click();
     await expect(panel(page).getByRole("article")).toBeVisible();
+  });
+
+  test("waits for the editor to reopen before requesting an accepted review", async ({ solve: { page, openai } }) => {
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await submitButton(page).click();
+    await page.getByRole("button", { name: "Practice", exact: true }).click();
+    await expect(page.locator(".solve-verdict")).toContainText("Accepted");
+    expect(openai.requests).toHaveLength(0);
+    await page.getByRole("button", { name: "Open the editor" }).click();
+    await expect(panel(page).getByRole("article")).toContainText("You went straight to a map.");
+    expect(openai.requests).toHaveLength(1);
+  });
+
+  test("ignores a review response from before the watcher was switched off", async ({ solve: { page, openai } }) => {
+    let unblock;
+    const hold = new Promise((resolve) => { unblock = resolve; });
+    await page.route(`${appOrigin}/api/interviewer`, async (route) => {
+      await hold;
+      await route.fallback();
+    });
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    try {
+      const request = page.waitForRequest(`${appOrigin}/api/interviewer`);
+      await submitButton(page).click();
+      await request;
+      await panel(page).getByRole("button", { name: "Close the watcher and stop watching" }).click();
+      await watcherButton(page).click();
+      const response = page.waitForResponse(`${appOrigin}/api/interviewer`);
+      unblock();
+      await response;
+      await expect(page.getByRole("button", { name: "Review now" })).toBeEnabled();
+      await expect(panel(page).getByRole("article")).toHaveCount(0);
+      expect(openai.requests).toHaveLength(1);
+    } finally {
+      unblock();
+    }
   });
 
   test("explains when it can't work, and solving goes on", async ({ solve: { page, openai } }) => {
