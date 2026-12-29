@@ -2115,7 +2115,7 @@ function renderWelcome(needsLogin) {
   els.authFailureStatus.textContent = authResult === "full"
     ? "Solve isn’t taking new accounts right now. Please check back later. If you already have an account, sign in with the Google account you used before."
     : appEnv.publicSignupEnabled
-    ? "Sign-in could not be completed. Try again with a Google account that has a verified email."
+    ? "We couldn’t sign you in. Try again in a few minutes, with a Google account that has a verified email."
     : "Sign-in could not be completed. Try again with the Google account that received your invitation.";
   const canImport = canUseLeetcodeImport();
   document.querySelector("#authLeetcodeImportHint").hidden = !canImport ||

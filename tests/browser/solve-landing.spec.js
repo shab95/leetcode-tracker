@@ -100,7 +100,7 @@ test("public Solve landing has one sign-in and an illustrative progress graph", 
       await expect(landing.getByRole("link", { name: label, exact: true })).toHaveCount(1);
       await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `/${label.toLowerCase()}`);
     }
-    await page.getByText("LeetCode history import", { exact: true }).click();
+    await page.getByText("How LeetCode import works", { exact: true }).click();
     await expect(page.getByText("DSA Tracker LeetCode Import", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Chrome Web Store" })).toHaveAttribute("href", /hfhdijamelapjkljbfahhghnlklfmige$/);
     expect(requests.some(({ url, method }) => url.origin !== hosted.appOrigin || method !== "GET" || url.pathname === "/api/state")).toBe(false);
@@ -118,7 +118,7 @@ test("narrow public landing in dark mode preserves the sign-in and preserves imp
     await page.goto(`${hosted.appOrigin}/settings?from=leetcode-import&auth=failed`);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.getByRole("link", { name: "Continue with Google" })).toBeInViewport();
-    await expect(page.locator("#authFailureStatus")).toContainText("verified email");
+    await expect(page.locator("#authFailureStatus")).toHaveText("We couldn’t sign you in. Try again in a few minutes, with a Google account that has a verified email.");
     await expect(page.locator("#authLeetcodeImportHint")).toContainText("Review in DSA Tracker");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.getByRole("link", { name: "How it works" }).click();
@@ -191,7 +191,7 @@ test("invitation-only QA retains recovery and the signed-in workspace", async ({
     expect(await page.evaluate(async () => (await fetch('/pwa-icon.svg')).status)).toBe(200);
     await expect(page.getByText("QA preview · Invitation only")).toBeVisible();
     await expect(page.locator("#authFailureStatus")).toContainText("received your invitation");
-    await page.getByText("LeetCode history import", { exact: true }).click();
+    await page.getByText("How LeetCode import works", { exact: true }).click();
     await expect(page.locator("#welcomeImportQa")).toBeVisible();
     await expect(page.locator("#welcomeImportStore")).toBeHidden();
 
