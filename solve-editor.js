@@ -10,13 +10,13 @@
   const REQUEST_TIMEOUT_MS = 100_000;
   const MAX_CASES = 8;
   const MINUTES_LIMIT = 180;
+  // The timer pauses itself after this long without typing, clicking, scrolling or moving the mouse.
+  const IDLE_MS = 5 * 60_000;
   const IS_MAC = /mac/i.test(navigator.platform);
   const ICONS = {
     back: "M15 5l-7 7 7 7", play: "M8 5v14l11-7z", pause: "M8 5v14M16 5v14", submit: "M12 16V5m0 0L7 10m5-5l5 5M5 19h14",
     reset: "M4 5v5h5M4.5 10a8 8 0 1 1-.4 4", theme: "M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z",
-    mic: "M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6 11.5a6 6 0 0 0 12 0M12 17.5V21",
-    voice: "M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11", close: "M6 6l12 12M18 6L6 18",
-    talk: "M4 5h16v11H9l-5 4z",
+    close: "M6 6l12 12M18 6L6 18", watcher: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
   };
   const STATEMENT_TAGS = new Set(["P", "DIV", "SPAN", "STRONG", "B", "EM", "I", "U", "CODE", "PRE", "UL", "OL", "LI", "SUP", "SUB",
     "BR", "HR", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "IMG", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "FONT"]);
@@ -115,7 +115,7 @@
     return "Couldn’t reach LeetCode. Try again, or solve this one on LeetCode.";
   }
 
-  // Plain text for the interviewer. Powers would otherwise read as 104 instead of 10^4.
+  // Plain text for the watcher. Powers would otherwise read as 104 instead of 10^4.
   function statementText(content) {
     const copy = content.cloneNode(true);
     copy.querySelectorAll("sup").forEach((node) => node.prepend("^"));
@@ -175,10 +175,14 @@
       state,
       elapsed,
       isRunning: () => state.since !== null,
-      toggle() {
-        state.banked = elapsed();
-        state.since = state.since === null ? Date.now() : null;
+      pause(at = Date.now()) {
+        if (state.since === null) return;
+        state.banked += Math.max(0, at - state.since);
+        state.since = null;
         state.changed = true;
+      },
+      start() {
+        state.since ??= Date.now();
       },
       reset() {
         state.banked = 0;
@@ -275,6 +279,7 @@
     let cases = [];
     let names = [];
     let lastResult = "";
+    let lastActive = Date.now();
 
     // What the normal Practice page shows while the editor is closed or unavailable.
     const notice = el("p", { className: "solve-notice" });
@@ -291,13 +296,14 @@
     clock.setAttribute("aria-label", "Solving time");
     const pause = button("solve-icon", "", "pause", "Pause timer");
     const restart = button("solve-icon", "", "reset", "Reset timer");
-    const talk = button("solve-icon", "", "talk", "Interviewer");
+    const pausedNote = el("span", { className: "solve-paused", textContent: "Paused. Type to resume." });
+    const watcher = button("solve-quiet solve-watcher", "Watcher", "watcher");
     const theme = button("solve-icon", "", "theme", "Switch light or dark");
     const finish = button("solve-finish", "Finish", "", "End the attempt and record how it went");
     const bar = el("header", { className: "solve-bar" },
       el("div", {}, leave),
       el("div", { className: "solve-bar-middle" }, run, submit),
-      el("div", { className: "solve-bar-end" }, el("div", { className: "solve-timer" }, clock, pause, restart), talk, theme, finish));
+      el("div", { className: "solve-bar-end" }, pausedNote, el("div", { className: "solve-timer" }, clock, pause, restart), watcher, theme, finish));
 
     const status = el("p", { className: "solve-status" });
     status.setAttribute("role", "status");
@@ -329,18 +335,19 @@
     work.append(codePane, splitter({ name: "code", label: "Resize code and tests", vertical: false, area: work, fallback: 62 }), testPane);
     const panes = el("div", { className: "solve-panes" });
     const left = el("div", { className: "solve-left" });
-    const interviewer = options.askInterviewer ? root.SolveInterviewer.create({
-      el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer,
-      isActive: () => !app.hidden && Boolean(editor) && timer.isRunning(),
-      context: () => ({ title, difficulty, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
-      onToggle: showInterviewer,
+    let interviewer = null;
+    interviewer = options.askInterviewer ? root.SolveInterviewer.create({
+      el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer, rate: options.rateReview,
+      isActive: () => !app.hidden && Boolean(editor) && timer.isRunning(), isPaused: () => !timer.isRunning(),
+      context: () => ({ slug, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
+      onChange: showWatcher,
     }) : null;
     left.append(statement);
     if (interviewer) {
       draft.interview = interviewer.state;
-      left.append(splitter({ name: "talk", label: "Resize description and interviewer", vertical: false, area: left, fallback: 55 }), interviewer.section);
+      left.append(splitter({ name: "watch", label: "Resize description and watcher", vertical: false, area: left, fallback: 55 }), interviewer.section);
     }
-    talk.hidden = !interviewer;
+    watcher.hidden = !interviewer;
     panes.append(left, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
     const app = el("div", { className: "solve-app", hidden: true }, bar, panes);
     app.setAttribute("role", "region");
@@ -351,11 +358,19 @@
     const plain = (text) => result.replaceChildren(el("p", { textContent: text }));
     const starter = () => problem.snippets.find((snippet) => snippet.langSlug === LANGUAGE).code;
 
-    function showInterviewer(show) {
-      left.classList.toggle("is-interview", show);
-      talk.setAttribute("aria-pressed", String(show));
+    // The panel stays small until there is a review to read.
+    function showWatcher() {
+      if (!interviewer) return;
+      const show = interviewer.isOpen();
+      const status = interviewer.status();
+      left.classList.toggle("is-watched", show);
+      left.classList.toggle("is-reviewed", show && interviewer.hasReview());
+      watcher.lastElementChild.textContent = { off: "Watcher off", stopped: "Watcher stopped", paused: "Watcher paused", watching: "Watching" }[status];
+      watcher.title = show ? "Close the watcher and stop watching" : "Open the watcher";
+      watcher.dataset.status = status;
+      watcher.setAttribute("aria-pressed", String(show));
     }
-    showInterviewer(Boolean(interviewer?.isOpen()));
+    showWatcher();
 
     // The editor covers the page only while Practice itself would be showing.
     function sync() {
@@ -364,6 +379,7 @@
       app.hidden = !show;
       shell.inert = show;
       document.documentElement.classList.toggle("solving-in-app", show);
+      lastActive = Date.now();
       if (show) (editor || leave).focus();
       else if (session.options.phase === "attempting") reopen.focus();
     }
@@ -390,7 +406,31 @@
       const two = (value) => String(value).padStart(2, "0");
       const hours = Math.floor(seconds / 3600);
       clock.textContent = `${hours ? `${hours}:` : ""}${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
-      clock.classList.toggle("is-paused", !timer.isRunning());
+      const running = timer.isRunning();
+      clock.classList.toggle("is-paused", !running);
+      pausedNote.hidden = running;
+      const label = running ? "Pause timer" : "Start timer";
+      if (pause.title === label) return;
+      pause.replaceChildren(icon(running ? "pause" : "play"));
+      pause.title = label;
+      pause.setAttribute("aria-label", label);
+      interviewer?.drawStatus();
+    }
+
+    function resume() {
+      if (timer.isRunning()) return;
+      timer.start();
+      drawTimer();
+      saveSoon();
+    }
+
+    // Time away from the page isn't solving time. It counts up to the moment the idle limit was reached.
+    function tick() {
+      if (!app.hidden && editor && timer.isRunning() && Date.now() - lastActive >= IDLE_MS) {
+        timer.pause(lastActive + IDLE_MS);
+        saveDraft();
+      }
+      drawTimer();
     }
 
     async function connect() {
@@ -436,11 +476,13 @@
         onChange(code) {
           draft.code = code;
           saveSoon();
+          resume();
           interviewer?.touch();
         },
         onRun: () => void send("run"),
         onSubmit: () => void send("submit"),
       });
+      lastActive = Date.now();
       if (!app.hidden) editor.focus();
     }
 
@@ -496,6 +538,7 @@
         plain("Write some code first.");
         return;
       }
+      resume();
       saveDraft();
       sending = true;
       run.disabled = submit.disabled = true;
@@ -552,7 +595,7 @@
       return el("div", { className: "solve-values" }, ...rows.filter(([, value]) => value).flatMap(([name, value]) => [el("span", { textContent: name }), el("pre", { textContent: value })]));
     }
 
-    talk.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
+    watcher.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
     leave.addEventListener("click", () => setOpen(false));
     reopen.addEventListener("click", () => setOpen(true));
     retry.addEventListener("click", () => void load());
@@ -561,16 +604,13 @@
     theme.addEventListener("click", () => session.options.onToggleTheme());
     finish.addEventListener("click", () => {
       saveDraft();
-      session.options.onFinish(timer.minutes(), interviewer?.state.hints || 0);
+      session.options.onFinish(timer.minutes());
     });
     // Goes through the editor, so undo brings the code back.
     resetCode.addEventListener("click", () => editor?.setCode(starter()));
     pause.addEventListener("click", () => {
-      timer.toggle();
-      const label = timer.isRunning() ? "Pause timer" : "Start timer";
-      pause.replaceChildren(icon(timer.isRunning() ? "pause" : "play"));
-      pause.title = label;
-      pause.setAttribute("aria-label", label);
+      if (timer.isRunning()) timer.pause();
+      else timer.start();
       drawTimer();
       saveDraft();
     });
@@ -579,11 +619,7 @@
       drawTimer();
       saveDraft();
     });
-    if (!timer.isRunning()) {
-      pause.replaceChildren(icon("play"));
-      pause.title = "Start timer";
-      pause.setAttribute("aria-label", "Start timer");
-    }
+    for (const type of ["keydown", "pointerdown", "pointermove", "wheel"]) app.addEventListener(type, () => { lastActive = Date.now(); }, { capture: true, passive: true });
     // The editor handles these itself when it has focus.
     app.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || (event.key !== "'" && event.key !== "Enter")) return;
@@ -592,7 +628,7 @@
     });
     window.addEventListener("pagehide", saveDraft);
     drawTimer();
-    const clockTimer = setInterval(drawTimer, 500);
+    const clockTimer = setInterval(tick, 500);
     // Also closes the editor when the app leaves Practice or shows a message in its place.
     const pageWatcher = new ResizeObserver(sync);
     pageWatcher.observe(page);

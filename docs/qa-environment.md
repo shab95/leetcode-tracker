@@ -10,6 +10,7 @@ A second Railway environment runs the same service with its own database, so ext
 | Deploys from | `codex-private-beta-cloud-sync` | `qa` |
 | `TRACKER_ENV` | unset | `qa` (Settings shows "QA cloud") |
 | `FEATURE_LEETCODE_IMPORT` | off | `true` |
+| `FEATURE_SOLVE_EDITOR`, `FEATURE_INTERVIEWER` | off | `true` (the editor and its AI watcher) |
 | Google sign-in | shared OAuth client | same client, QA callback `https://leetcode-tracker-qa.up.railway.app/auth/google/callback` |
 | `SESSION_SECRET` | production value | separate QA value |
 
@@ -24,3 +25,7 @@ The QA callback URL must be listed under **Authorized redirect URIs** on the Goo
 5. Build the Web Store package with `npm run package:extension`. That build refuses to run if any extension file points at a non-production Railway host.
 
 To point the QA build at another host: `node tools/package-leetcode-extension.js --qa https://<host>`.
+
+## The AI watcher
+
+It needs both flags above and `OPENAI_API_KEY`. Optional settings: `INTERVIEWER_MONTHLY_LIMIT_USD` (everyone together, default 10), `INTERVIEWER_ACCOUNT_MONTHLY_LIMIT_USD` (one account, default 2), and `OWNER_EMAILS` (comma separated), whose accounts can read saved reviews at `/watcher-reviews`. Turning `FEATURE_INTERVIEWER` off leaves the editor working without it.

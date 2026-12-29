@@ -129,8 +129,8 @@ const CASES = [
 ];
 
 const turnFor = ({ problem, before, after }) => {
-  const [title, difficulty, statement] = PROBLEMS[problem];
-  return { moment: "watch", title, difficulty, statement, code: after, codeBefore: before, conversation: [], steps: [], minutes: 6, result: "" };
+  const [title, , statement] = PROBLEMS[problem];
+  return { moment: "watch", slug: title.toLowerCase().replaceAll(" ", "-"), statement, code: after, codeBefore: before, steps: [], minutes: 6, result: "" };
 };
 
 // One look at one case. `silent` counts a concern where there is none, and speaking up where it should not.

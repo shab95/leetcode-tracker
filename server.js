@@ -28,6 +28,7 @@ const {
   projectActivitySessions: getActivitySessions,
 } = require("./state-v5.js");
 const Interviewer = require("./interviewer.js");
+const InterviewerReviews = require("./interviewer-reviews.js");
 const { isEmailAllowed, parseAllowedEmails, verifiedGoogleEmail } = require("./auth-policy.js");
 const { SqliteSessionStore, SESSION_LIFETIME_MS } = require("./sqlite-session-store.js");
 const { createVerifiedSnapshot } = require("./sqlite-snapshot.js");
@@ -92,7 +93,7 @@ const FEATURES = Object.freeze({
     readFeatureFlag("FEATURE_MEMORY_CHECKS"),
   // Solve inside the app. Runs and submissions go through the QA extension, so this stays off in production.
   solveEditor: readFeatureFlag("FEATURE_SOLVE_EDITOR"),
-  // The AI interviewer in the editor. It spends money, so it needs sign-in, its own flag and a key.
+  // The AI watcher in the editor. It spends money, so it needs sign-in, its own flag and a key.
   interviewer: IS_HOSTED && readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_INTERVIEWER") && Interviewer.isConfigured(process.env),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
@@ -196,9 +197,12 @@ const MIME_TYPES = {
 };
 const allowedEmails = parseAllowedEmails(process.env.ALLOWED_EMAILS);
 const RATE_LIMIT_WINDOW_MS = 60_000;
-// Following the code takes one to two light calls a minute, so this allows several long sessions. The monthly limit guards the cost.
-const INTERVIEWER_TURNS_PER_DAY = 1_500;
+// The watcher's limits. A long Hard takes about 100 looks and one review.
+const INTERVIEWER_PER_DAY = { watch: 600, review: 15 };
 const INTERVIEWER_MONTHLY_LIMIT_USD = Number(process.env.INTERVIEWER_MONTHLY_LIMIT_USD || 10);
+const INTERVIEWER_ACCOUNT_MONTHLY_LIMIT_USD = Number(process.env.INTERVIEWER_ACCOUNT_MONTHLY_LIMIT_USD || 2);
+const ownerEmails = parseAllowedEmails(process.env.OWNER_EMAILS);
+const problemsBySlug = new Map(STUDY_CATALOG.catalog.map((problem) => [problem.slug, problem]));
 const interviewerTurnsInFlight = new Set();
 const MAX_OAUTH_STARTS_PER_WINDOW = 20;
 const MAX_ACCOUNT_WRITES_PER_WINDOW = 120;
@@ -670,30 +674,34 @@ app.post("/api/friend-pulse/pacts/:id/remove", requireFeature("friendPulse"), re
 });
 
 app.post("/api/interviewer", requireFeature("interviewer"), requireAllowedUser, interviewerRequestBody, async (request, response, next) => {
-  const turn = Interviewer.readTurn(request.body);
-  if (!turn) return response.status(400).json({ error: "Invalid interviewer request" });
-  // QA only: sends the same moment to a chosen model, to compare them.
+  const turn = Interviewer.readTurn(request.body, (slug) => problemsBySlug.get(slug));
+  if (!turn) return response.status(400).json({ error: "Invalid watcher request", reason: "problem" });
+  // QA only: sends the same moment to a chosen model, to compare them. Nothing is saved, and the daily limits don't apply.
   const { model, effort } = (IS_QA && request.body.compare) || {};
   if (model && !Interviewer.canUse(String(model), process.env)) return response.status(400).json({ error: "That model is not available" });
   const userId = request.user.id;
-  const stop = (status, reason) => response.status(status).json({ error: "The interviewer is not available", reason });
+  const stop = (status, reason) => response.status(status).json({ error: "The watcher is not available", reason });
   const today = new Date().toISOString().slice(0, 10);
-  const used = db.prepare("SELECT turns FROM interviewer_usage WHERE user_id = ? AND day = ?").get(userId, today)?.turns || 0;
-  if (used >= INTERVIEWER_TURNS_PER_DAY) return stop(429, "turns");
-  const spent = db.prepare("SELECT coalesce(sum(cost_micros), 0) AS total FROM interviewer_usage WHERE day >= ?").get(`${today.slice(0, 7)}-01`).total;
-  if (!(spent < INTERVIEWER_MONTHLY_LIMIT_USD * 1_000_000)) return stop(429, "limit");
-  // Following the code must never make the user wait for an answer, so it has its own slot.
-  const slot = `${userId}:${turn.moment === "watch" ? "watch" : "talk"}`;
+  const isReview = turn.moment === "review";
+  const used = db.prepare("SELECT turns, reviews FROM interviewer_usage WHERE user_id = ? AND day = ?").get(userId, today) || { turns: 0, reviews: 0 };
+  if (!model && (isReview ? used.reviews : used.turns - used.reviews) >= INTERVIEWER_PER_DAY[turn.moment]) return stop(429, isReview ? "reviews" : "turns");
+  const spent = db.prepare("SELECT coalesce(sum(cost_micros), 0) AS everyone, coalesce(sum(cost_micros) FILTER (WHERE user_id = ?), 0) AS account FROM interviewer_usage WHERE day >= ?")
+    .get(userId, `${today.slice(0, 7)}-01`);
+  if (!(spent.everyone < INTERVIEWER_MONTHLY_LIMIT_USD * 1_000_000 && spent.account < INTERVIEWER_ACCOUNT_MONTHLY_LIMIT_USD * 1_000_000)) return stop(429, "limit");
+  // Following the code must never make the user wait for the review, so it has its own slot.
+  const slot = `${userId}:${turn.moment}`;
   if (interviewerTurnsInFlight.has(slot)) return stop(429, "busy");
   interviewerTurnsInFlight.add(slot);
   const record = (cost) => db.prepare(`
-    INSERT INTO interviewer_usage (user_id, day, turns, cost_micros) VALUES (?, ?, 1, ?)
-    ON CONFLICT(user_id, day) DO UPDATE SET turns = turns + 1, cost_micros = cost_micros + excluded.cost_micros
-  `).run(userId, today, Math.ceil(cost * 1_000_000));
+    INSERT INTO interviewer_usage (user_id, day, turns, reviews, cost_micros) VALUES (?, ?, 1, ?, ?)
+    ON CONFLICT(user_id, day) DO UPDATE SET turns = turns + 1, reviews = reviews + excluded.reviews, cost_micros = cost_micros + excluded.cost_micros
+  `).run(userId, today, isReview ? 1 : 0, Math.ceil(cost * 1_000_000));
+  const person = crypto.createHmac("sha256", process.env.SESSION_SECRET).update(`interviewer:${userId}`).digest("hex");
   try {
-    const { reply, cost } = await Interviewer.takeTurn(turn, { env: process.env, model, effort });
+    const { reply, cost } = await Interviewer.takeTurn(turn, { env: process.env, model, effort, person });
     record(cost);
-    return response.json(model ? { ...reply, cost } : reply);
+    if (model) return response.json({ ...reply, cost });
+    return response.json(isReview ? { ...reply, id: InterviewerReviews.save(db, userId, turn, reply) } : reply);
   } catch (error) {
     if (!error.reason) return next(error);
     record(error.cost);
@@ -701,6 +709,19 @@ app.post("/api/interviewer", requireFeature("interviewer"), requireAllowedUser, 
   } finally {
     interviewerTurnsInFlight.delete(slot);
   }
+});
+
+app.post("/api/interviewer/reviews/:id/useful", requireFeature("interviewer"), requireAllowedUser, controlRequestBody, (request, response) => {
+  if (typeof request.body?.useful !== "boolean") return response.status(400).json({ error: "Invalid rating" });
+  const saved = InterviewerReviews.rate(db, request.user.id, Number(request.params.id), request.body.useful);
+  return response.status(saved ? 200 : 404).json({ ok: saved });
+});
+
+// For the owner only. Everyone else gets the same answer as for a page that doesn't exist.
+app.get("/watcher-reviews", (request, response, next) => {
+  if (!IS_HOSTED || !request.isAuthenticated?.() || !request.user?.is_allowed || !isEmailAllowed(request.user.email, ownerEmails)) return next();
+  response.setHeader("Cache-Control", "private, no-store");
+  return response.type("html").send(InterviewerReviews.page(db));
 });
 
 app.get("/api/notifications/config", requireAllowedUser, (request, response) => {
@@ -1415,17 +1436,20 @@ function initDatabase(filePath) {
       FOREIGN KEY (user_id) REFERENCES users(id)
     );
 
-    -- What the interviewer cost, never what was said.
+    -- What the watcher cost.
     CREATE TABLE IF NOT EXISTS interviewer_usage (
       user_id INTEGER NOT NULL,
       day TEXT NOT NULL,
       turns INTEGER NOT NULL,
+      reviews INTEGER NOT NULL DEFAULT 0,
       cost_micros INTEGER NOT NULL,
       PRIMARY KEY (user_id, day),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
-
+    ${InterviewerReviews.TABLE}
   `);
+  InterviewerReviews.removeOld(database);
+  ensureColumn(database, "interviewer_usage", "reviews", "INTEGER NOT NULL DEFAULT 0");
   if (RECOVERY_ACTIVE) {
     try { require("./recovery-ledger.js").ensureIds(database); recoveryReady = true; }
     catch (_) { console.error("Recovery: initialization failed; backups and account deletion unavailable"); }

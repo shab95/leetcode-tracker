@@ -89,7 +89,7 @@ async function begin(page) {
 }
 const code = (page) => page.locator(".solve-code .cm-content");
 const runButton = (page) => page.locator(".solve-run", { hasText: "Run" });
-const submitButton = (page) => page.locator(".solve-submit");
+const submitButton = (page) => page.locator(".solve-bar .solve-submit");
 const result = (page) => page.getByRole("tabpanel", { name: "Test Result" });
 const sent = (leetcode, kind) => leetcode.requests.filter((request) => request.kind === kind);
 
@@ -172,24 +172,48 @@ test("keeps code, cases and layout through a reload but not into the next attemp
   await expect(code(page)).not.toContainText("# my idea");
 });
 
-test("the timer pauses and resets, and the paused time is what gets recorded", async ({ solve: { page } }) => {
+test("the timer pauses, resets and restarts when you type, and the paused time is what gets recorded", async ({ solve: { page } }) => {
   await page.clock.install({ time: Date.now() });
   await begin(page);
   await expect(code(page)).toBeVisible();
   const clock = page.getByRole("timer");
-  await page.clock.fastForward("06:00");
-  await expect(clock).toHaveText(/^06:0\d$/);
+  await page.clock.fastForward("04:00");
+  await expect(clock).toHaveText(/^04:0\d$/);
   await page.getByRole("button", { name: "Pause timer" }).click();
+  await expect(page.getByText("Paused. Type to resume.")).toBeVisible();
   await page.clock.fastForward("30:00");
-  await expect(clock).toHaveText(/^06:0\d$/);
+  await expect(clock).toHaveText(/^04:0\d$/);
   await page.reload();
-  await expect(clock).toHaveText(/^06:0\d$/);
+  await expect(clock).toHaveText(/^04:0\d$/);
+  await expect(code(page)).toBeVisible();
   await page.getByRole("button", { name: "Reset timer" }).click();
   await expect(clock).toHaveText("00:00");
-  await page.getByRole("button", { name: "Start timer" }).click();
-  await page.clock.fastForward("12:00");
+  await code(page).click();
+  await expect(page.getByRole("button", { name: "Start timer" })).toBeVisible();
+  await page.keyboard.type("x");
+  await expect(page.getByRole("button", { name: "Pause timer" })).toBeVisible();
+  await expect(page.getByText("Paused. Type to resume.")).toBeHidden();
+  await page.clock.fastForward("03:00");
   await page.getByRole("button", { name: "Finish", exact: true }).click();
-  await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue(/^12(\.1)?$/);
+  await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue(/^3(\.1)?$/);
+});
+
+test("the timer pauses itself when nothing happens, without counting the time away", async ({ solve: { page } }) => {
+  await page.clock.install({ time: Date.now() });
+  await begin(page);
+  await expect(code(page)).toBeVisible();
+  const clock = page.getByRole("timer");
+  await page.clock.fastForward("04:00");
+  await page.mouse.move(700, 400);
+  await page.mouse.move(720, 420);
+  await page.clock.fastForward("04:00");
+  await expect(page.getByRole("button", { name: "Pause timer" })).toBeVisible();
+  // A laptop asleep for two hours.
+  await page.clock.fastForward("02:00:00");
+  await expect(page.getByRole("button", { name: "Start timer" })).toBeVisible();
+  await expect(clock).toHaveText(/^09:0\d$/);
+  await runButton(page).click();
+  await expect(page.getByRole("button", { name: "Pause timer" })).toBeVisible();
 });
 
 test("shows failed runs and never sends a submission twice by itself", async ({ solve: { page, leetcode } }) => {
@@ -238,140 +262,107 @@ test("explains sign-in and loading problems and can try again", async ({ solve: 
   await expect(runButton(page)).toBeEnabled();
 });
 
-test.describe("with the interviewer", () => {
+test.describe("with the watcher", () => {
   test.use({ interviewer: true });
-  const panel = (page) => page.getByRole("region", { name: "Interviewer" });
-  const moment = (request) => /What just happened: (.*)/.exec(request.body.input[2].content)[1];
-
-  test("sends nothing before Start, then follows the code, the runs and the conversation", async ({ solve: { page, leetcode, openai } }) => {
-    await begin(page);
-    await expect(panel(page)).toContainText("go to OpenAI");
-    await runButton(page).click();
-    await expect(result(page)).toContainText("Accepted");
-    expect(openai.requests).toHaveLength(0);
-    expect(await hardToReadInAnyTheme(page, "interviewer intro")).toEqual([]);
-
-    await page.getByRole("button", { name: "Start interview" }).click();
-    await expect(panel(page)).toContainText("tell me how you’d approach it");
-    await page.getByLabel("Your thoughts").fill("I'd use a map");
-    await page.keyboard.press("Enter");
-    await expect(panel(page)).toContainText("What does your loop do?");
-    expect(openai.requests).toHaveLength(1);
-    const [, problem, now] = openai.requests[0].body.input;
-    expect(problem.content).toContain("return indices");
-    expect(now.content).toContain("Candidate: I'd use a map");
-    expect(now.content).toContain("def twoSum");
-
-    openai.reply = () => ({ say: "Look at what you store.", hint: true });
-    leetcode.verdict = () => ({ status_msg: "Accepted", correct_answer: false, total_correct: 1, total_testcases: 2, code_answer: ["[0,1]", "[0,0]"], expected_code_answer: ["[0,1]", "[1,2]"] });
-    await runButton(page).click();
-    await expect(panel(page)).toContainText("Counts as a hint");
-    expect(await hardToReadInAnyTheme(page, "interviewer")).toEqual([]);
-    expect(openai.requests[1].body.input[2].content).toContain("output [0,0], expected [1,2]");
-
-    await page.reload();
-    await expect(panel(page)).toContainText("Look at what you store.");
-    await page.getByRole("button", { name: "Finish", exact: true }).click();
-    expect(await page.evaluate(() => practiceV2Runtime.reflectionDrafts.nonIndependent.assistance)).toBe("hint");
-  });
-
-  test("speaks up when its notes say so, never while typing, and can be turned off", async ({ solve: { page, openai } }) => {
-    await page.clock.install({ time: Date.now() });
-    await begin(page);
-    await page.getByRole("button", { name: "Start interview" }).click();
-    await page.clock.runFor(4_000);
+  const panel = (page) => page.getByRole("region", { name: "Watcher" });
+  const watcherButton = (page) => page.locator(".solve-watcher");
+  async function type(page, text) {
     await code(page).click();
     await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type("seen = {}\nfor index, value in enumerate(nums): print(index, value)");
-    openai.note = () => ({ doing: "Printed each value.", approach: "hash map", concern: "Nothing is stored.", speak: true });
-    openai.reply = () => ({ say: "", hint: false });
-    await page.clock.runFor(8_000);
-    await expect.poll(() => openai.looks.length).toBe(1);
-    await expect(page.getByRole("button", { name: "Review", exact: true })).toBeEnabled();
-    expect(openai.looks[0].body.model).toBe("gpt-6-luna");
-    expect(openai.looks[0].body.input[2].content).toContain("seen = {}");
-    expect(openai.requests).toHaveLength(0);
-    await page.clock.runFor(60_000);
-    await expect.poll(() => openai.requests.length).toBe(1);
-    expect(moment(openai.requests[0])).toContain("may be worth raising");
-    expect(openai.requests[0].body.input[2].content).toContain("Printed each value. Approach: hash map. Possible problem: Nothing is stored.");
-    await expect(panel(page).locator(".solve-talk-line")).toHaveCount(1);
+    await page.keyboard.type(text);
+  }
 
-    openai.reply = () => ({ say: "What are you thinking about?", hint: false });
-    await page.clock.runFor(150_000);
-    await expect(panel(page)).toContainText("What are you thinking about?");
-    expect(moment(openai.requests[1])).toContain("has not typed or spoken");
-    await page.clock.runFor(400_000);
-    expect(openai.requests).toHaveLength(2);
-
-    await page.getByRole("button", { name: "Turn the interviewer off" }).click();
-    await expect(panel(page)).toBeHidden();
-    await runButton(page).click();
-    await page.clock.runFor(5_000);
-    await expect(result(page)).toContainText("Accepted");
-    expect(openai.requests).toHaveLength(2);
-  });
-
-  test("just watching never interrupts, then reviews how it was solved", async ({ solve: { page, openai } }) => {
+  test("sends nothing before it is turned on, then follows the code and reviews an accepted solution", async ({ solve: { page, leetcode, openai } }) => {
     await page.clock.install({ time: Date.now() });
     openai.note = () => ({ doing: "Tried nested loops.", approach: "brute force", concern: "Reuses an index.", speak: true });
     await begin(page);
-    await page.getByRole("button", { name: "Just watch" }).click();
-    await expect(panel(page)).toContainText("without interrupting");
-    await page.clock.runFor(4_000);
-    await code(page).click();
-    await page.keyboard.press("ControlOrMeta+End");
-    await page.keyboard.type("for i in range(len(nums)): print(i)");
+    await expect(panel(page)).toContainText("go to OpenAI");
+    await expect(watcherButton(page)).toHaveText("Watcher off");
+    await type(page, "for i in range(len(nums)): print(i)");
     await page.clock.runFor(12_000);
-    await expect.poll(() => openai.looks.length).toBe(1);
-    await page.clock.runFor(240_000);
-    await runButton(page).click();
+    await submitButton(page).click();
     await page.clock.runFor(5_000);
     await expect(result(page)).toContainText("Accepted");
-    expect(openai.requests).toHaveLength(0);
+    expect([openai.requests.length, openai.looks.length]).toEqual([0, 0]);
+    expect(await hardToReadInAnyTheme(page, "watcher intro")).toEqual([]);
 
-    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await expect(watcherButton(page)).toHaveText("Watching");
+    await page.clock.runFor(2_000);
+    await type(page, "\nanother = [value for value in nums]");
+    await page.clock.runFor(12_000);
+    await expect.poll(() => openai.looks.length).toBe(1);
+    await expect(page.getByRole("button", { name: "Review now" })).toBeEnabled();
+    // Its notes stay out of sight, and nothing is sent while nothing changes.
+    await expect(panel(page)).not.toContainText("nested loops");
+    await page.clock.runFor(120_000);
+    leetcode.verdict = () => ({ status_msg: "Accepted", correct_answer: false, total_correct: 1, total_testcases: 2, code_answer: ["[0,1]", "[0,0]"], expected_code_answer: ["[0,1]", "[1,2]"] });
+    await runButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(result(page)).toContainText("Wrong Answer");
+    expect([openai.requests.length, openai.looks.length]).toEqual([0, 1]);
+    expect(await hardToReadInAnyTheme(page, "watching")).toEqual([]);
+
+    leetcode.verdict = () => ({ status_msg: "Accepted", total_correct: 66, total_testcases: 66 });
+    await submitButton(page).click();
     await page.clock.runFor(5_000);
     await expect(panel(page).getByRole("article")).toContainText("You went straight to a map.");
     expect(openai.requests).toHaveLength(1);
     const { model, input } = openai.requests[0].body;
     expect(model).toBe("gpt-6.2-sol");
     expect(input[2].content).toContain("Tried nested loops.");
+    expect(input[2].content).toContain("output [0,0], expected [1,2]");
     expect(input[2].content).toMatch(/Back after \d+ minutes without typing/);
-    expect(await hardToReadInAnyTheme(page, "interviewer review")).toEqual([]);
-  });
+    expect(await hardToReadInAnyTheme(page, "watcher review")).toEqual([]);
 
-  test("turns speech into messages on this computer only", async ({ solve: { page, openai } }) => {
-    await page.addInitScript(() => {
-      window.SpeechRecognition = class {
-        static available(options) { window.speechOptions = options; return Promise.resolve("available"); }
-        start() { window.heard = this; }
-        stop() { this.onend?.(); }
-        abort() { this.onend?.(); }
-      };
-    });
+    await panel(page).getByRole("button", { name: "Yes" }).click();
+    await expect(panel(page)).toContainText("Thanks for telling us.");
+    await page.clock.runFor(1_000);
     await page.reload();
-    await begin(page);
-    await page.getByRole("button", { name: "Start interview" }).click();
-    await page.getByRole("button", { name: "Talk", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Stop talking" })).toBeVisible();
-    await page.waitForFunction(() => window.heard);
-    expect(await page.evaluate(() => [window.heard.processLocally, window.speechOptions.processLocally])).toEqual([true, true]);
-    await page.evaluate(() => {
-      const heard = Object.assign([{ transcript: "I would sort it first" }], { isFinal: true });
-      window.heard.onresult({ resultIndex: 0, results: [heard] });
-    });
-    await expect(page.getByLabel("Your thoughts")).toHaveValue("I would sort it first");
-    await expect(panel(page)).toContainText("What does your loop do?", { timeout: 8_000 });
-    expect(openai.requests[0].body.input[2].content).toContain("Candidate: I would sort it first");
+    await expect(panel(page).getByRole("article")).toContainText("Thanks for telling us.");
   });
 
-  test("explains when OpenAI has no credit", async ({ solve: { page, openai } }) => {
+  test("stops while the timer is paused or it is closed, and says so", async ({ solve: { page, openai } }) => {
+    await page.clock.install({ time: Date.now() });
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await page.clock.runFor(2_000);
+    await type(page, "seen = {} # a map of values");
+    await page.getByRole("button", { name: "Pause timer" }).click();
+    await expect(watcherButton(page)).toHaveText("Watcher paused");
+    await page.clock.runFor(60_000);
+    expect(openai.looks).toHaveLength(0);
+
+    await type(page, "\nfor value in nums: pass");
+    await expect(watcherButton(page)).toHaveText("Watching");
+    await page.clock.runFor(12_000);
+    await expect.poll(() => openai.looks.length).toBe(1);
+    await expect(page.getByRole("button", { name: "Review now" })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Close the watcher and stop watching" }).last().click();
+    await expect(panel(page)).toBeHidden();
+    await expect(watcherButton(page)).toHaveText("Watcher off");
+    await type(page, "\nprint('more code than before')");
+    await page.clock.runFor(60_000);
+    await submitButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(result(page)).toContainText("Accepted");
+    expect([openai.requests.length, openai.looks.length]).toEqual([0, 1]);
+
+    await watcherButton(page).click();
+    await expect(panel(page)).toBeVisible();
+    await page.getByRole("button", { name: "Review now" }).click();
+    await expect(panel(page).getByRole("article")).toBeVisible();
+  });
+
+  test("explains when it can't work, and solving goes on", async ({ solve: { page, openai } }) => {
     openai.failure = { status: 429, payload: { error: { code: "insufficient_quota" } } };
     await begin(page);
-    await page.getByRole("button", { name: "Start interview" }).click();
-    await page.getByRole("button", { name: "Hint" }).click();
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await submitButton(page).click();
     await expect(panel(page)).toContainText("out of credit");
+    await expect(watcherButton(page)).toHaveText("Watcher stopped");
+    await expect(result(page)).toContainText("Accepted");
   });
 });
 

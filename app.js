@@ -5851,12 +5851,12 @@ function renderSolveEditor(phase, pick) {
     page: els.dashboardView,
     container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
     askInterviewer: isFeatureEnabled("interviewer") ? askInterviewer : null,
+    rateReview: rateInterviewerReview,
     onToggleTheme: () => els.themeShortcut?.click(),
     // A paused or reset timer replaces the time measured from start to finish. It can still be changed in Reflect.
-    onFinish(minutes, hints) {
+    onFinish(minutes) {
       const drafts = practiceV2Runtime.reflectionDrafts;
       if (minutes !== null) drafts.shared.elapsedMinutes = String(minutes);
-      if (hints && !drafts.nonIndependent.assistance) drafts.nonIndependent.assistance = "hint";
       movePracticeV2("finish");
     },
   };
@@ -5866,23 +5866,28 @@ function renderSolveEditor(phase, pick) {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=5" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=6" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
-      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=2" })] : []),
-      load("script", { src: "/solve-editor.js?v=4" }),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=3" })] : []),
+      load("script", { src: "/solve-editor.js?v=5" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.
   solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
 }
 
+const postToInterviewer = (path, body) => fetch(`/api/interviewer${path}`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Tracker-Session": hostedSessionBinding },
+  body: JSON.stringify(body),
+});
+
+// A lost rating isn't worth interrupting anyone for.
+const rateInterviewerReview = (id, useful) => postToInterviewer(`/reviews/${id}/useful`, { useful }).catch(() => {});
+
 async function askInterviewer(turn) {
   try {
-    const response = await fetch("/api/interviewer", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Tracker-Session": hostedSessionBinding },
-      body: JSON.stringify(turn),
-    });
+    const response = await postToInterviewer("", turn);
     const reply = await response.json();
     if (response.ok) return { ok: true, ...reply };
     return { ok: false, reason: response.status === 401 || response.status === 409 ? "session" : reply.reason };

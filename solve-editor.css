@@ -32,8 +32,11 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-panes { display: grid; grid-template-columns: minmax(0, calc(var(--solve-statement) - 4px)) 8px minmax(0, 1fr); min-height: 0; padding: 0 8px 8px; }
 .solve-work { display: grid; grid-template-rows: minmax(0, calc(var(--solve-code) - 4px)) 8px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .solve-left { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
-.solve-left.is-interview { grid-template-rows: minmax(0, calc(var(--solve-talk) - 4px)) 8px minmax(0, 1fr); }
-.solve-left:not(.is-interview) > :not(.solve-statement) { display: none; }
+.solve-left.is-watched { grid-template-rows: minmax(0, 1fr) 0 auto; gap: 4px 0; }
+.solve-left.is-reviewed { grid-template-rows: minmax(0, calc(var(--solve-watch) - 4px)) 8px minmax(0, 1fr); gap: 0; }
+.solve-left:not(.is-watched) > :not(.solve-statement),
+.solve-left:not(.is-reviewed) > .solve-splitter { display: none; }
+.solve-left.is-watched:not(.is-reviewed) > .solve-watch { grid-row: 3; max-height: 40vh; }
 .solve-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-strong); }
 .solve-pane-head { display: flex; flex: none; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
 .solve-language { margin: 0 auto 0 12px; color: var(--muted); font-weight: 400; }
@@ -100,28 +103,26 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-stats dt { color: var(--muted); font-size: 12px; }
 .solve-stats dd { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
 
-.solve-talk .solve-pane-head > span { margin-right: auto; }
-.solve-talk .solve-pane-head .solve-icon { margin-right: 0; }
-.solve-talk-intro p { margin: 0 0 12px; line-height: 1.5; }
-.solve-talk-choices { display: flex; gap: 8px; }
+.solve-paused { color: var(--muted); font-size: 13px; }
+.solve-watch .solve-pane-head .solve-icon { margin-left: auto; margin-right: 0; }
+.solve-watch-status { margin-left: 6px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.solve-watch-status[data-status="watching"] { color: var(--accent); }
+.solve-app .solve-watcher[data-status="watching"] { color: var(--ink); }
+.solve-app .solve-watcher[data-status="watching"] svg { color: var(--accent); }
+.solve-app .solve-watcher[data-status]:not([data-status="watching"]) { background: transparent; color: var(--muted); }
+.solve-watch-intro p,
+.solve-watch-body p { margin: 0; line-height: 1.5; }
+.solve-watch-intro,
+.solve-watch-body,
+.solve-watch-reviews { display: grid; gap: 12px; justify-items: start; }
+.solve-watch-reviews { justify-self: stretch; justify-items: stretch; }
+.solve-watch-reviews:empty { display: none; }
+.solve-app .solve-watch-note a { color: var(--accent); }
+.solve-app .solve-watch-note { color: var(--muted); font-size: 13px; }
+.solve-watch-rating { display: flex; align-items: center; gap: 4px; margin-top: 14px; color: var(--muted); font-size: 13px; }
 .solve-review { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; line-height: 1.5; }
 .solve-review h2 { margin: 0 0 6px; font-size: 15px; }
 .solve-review h3 { margin: 14px 0 2px; font-size: 13px; }
 .solve-review ol { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
 .solve-review li { display: grid; grid-template-columns: 52px 1fr; }
 .solve-review li > span { color: var(--muted); font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; }
-.solve-talk-note,
-.solve-talk-thinking { color: var(--muted); font-size: 13px; }
-.solve-talk-log { display: grid; align-content: start; gap: 14px; }
-.solve-talk-log p { margin: 0; }
-.solve-talk-line > span { display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.solve-talk-line.is-interviewer > span { color: var(--accent); }
-.solve-talk-line p { line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
-.solve-talk-line small { color: var(--medium); font-size: 12px; }
-.solve-talk > .solve-problem { padding: 0 20px 8px; font-size: 13px; }
-.solve-talk-compose { flex: none; margin: 0 10px 10px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
-.solve-talk-compose:focus-within { border-color: var(--accent); }
-.solve-app .solve-talk-compose textarea { display: block; width: 100%; padding: 4px 6px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; resize: none; }
-.solve-talk-compose div { display: flex; align-items: center; gap: 4px; }
-.solve-talk-compose .solve-quiet { color: var(--muted); }
-.solve-talk-compose .solve-icon { margin-right: auto; }
