@@ -87,7 +87,8 @@ test('320px skip tiles have usable touch targets and selected styling', async ({
   await expect(page.getByRole('dialog', { name: 'Why choose another problem?' })).toBeHidden();
 });
 
-test('enlarged text reflows skip choices and reflection actions on a narrow phone', async ({ page }) => {
+for (const font of ['system', 'wide']) {
+test(`enlarged text reflows skip choices and reflection actions on a narrow phone (${font})`, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%', 'important'));
   await page.getByRole('button', { name: 'Choose another', exact: true }).click();
@@ -112,9 +113,14 @@ test('enlarged text reflows skip choices and reflection actions on a narrow phon
   expect(stepBoxes[2].y).toBe(stepBoxes[3].y);
   expect(stepBoxes[2].y).toBeGreaterThan(stepBoxes[0].y);
   for (const step of await steps.all()) expect(await step.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  if (font === 'wide') await page.locator('body *').evaluateAll(els => els.forEach(el => el.style.setProperty('font-family', 'Courier New, monospace', 'important')));
   const note = page.locator('#practiceV2Note');
   await note.focus();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+  const overflow = await page.evaluate(() => [...document.querySelectorAll('body *')].map(el => {
+    const rect = el.getBoundingClientRect();
+    return { tag: el.tagName, id: el.id, className: String(el.className), left: rect.left, right: rect.right };
+  }).filter(el => el.right > innerWidth + 0.5 || el.left < -0.5).slice(0, 20));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), JSON.stringify(overflow)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
   const gradeFits = await page.locator('#practiceV2SelectedGrade').evaluate(el => el.scrollWidth <= el.clientWidth + 1);
   expect(gradeFits).toBe(true);
   const save = page.getByRole('button', { name: 'Save rep' });
@@ -133,3 +139,5 @@ test('enlarged text reflows skip choices and reflection actions on a narrow phon
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport({ ratio: 1 });
 });
+
+}

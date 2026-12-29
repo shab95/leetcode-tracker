@@ -8320,6 +8320,7 @@ html[data-theme="dark"] .theme-sun {
 
 .practice-support {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
   min-width: 0;
@@ -9369,6 +9370,9 @@ dialog,
   #todayPanel:has(#practiceV2Experience:not([hidden])) {
     min-height: 340px;
   }
+
+  .practice-support-head { flex-wrap: wrap; }
+  .practice-support-head > span { white-space: normal; overflow-wrap: anywhere; }
 
   .practice-support .first-practice {
     gap: 8px;
