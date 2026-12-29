@@ -17,7 +17,7 @@ test("only accepts moments the editor sends, and trims what it is given", () => 
 });
 
 test("asks OpenAI not to store the request and puts the unchanging part first", () => {
-  const request = Interviewer.buildRequest(Interviewer.readTurn({ ...turn, codeBefore: "old code" }));
+  const request = Interviewer.buildRequest(Interviewer.readTurn({ ...turn, codeBefore: "old code" }), { model: "gpt-6.2-sol" });
   assert.equal(request.store, false);
   assert.match(request.input[1].content, /Two Sum/);
   assert.doesNotMatch(request.input[1].content, /class Solution/);
@@ -25,9 +25,38 @@ test("asks OpenAI not to store the request and puts the unchanging part first", 
   assert.match(request.input[2].content, /old code/);
 });
 
+test("a light model follows the code and handles Easies, and one setting changes it", () => {
+  const model = (extra, env = {}) => Interviewer.modelFor(Interviewer.readTurn({ ...turn, ...extra }), env);
+  assert.equal(model({ moment: "watch", difficulty: "Hard" }), "gpt-6-luna");
+  assert.equal(model({ difficulty: "Easy" }), "gpt-6-luna");
+  assert.equal(model({ difficulty: "Medium" }), "gpt-6.2-sol");
+  assert.equal(model({ moment: "review", difficulty: "Easy" }), "gpt-6.2-sol");
+  assert.equal(model({ moment: "watch" }, { INTERVIEWER_LIGHT_MODEL: "qwen/qwen3.8-flash" }), "qwen/qwen3.8-flash");
+  assert.equal(Interviewer.isConfigured({ OPENAI_API_KEY: "k" }), true);
+  assert.equal(Interviewer.isConfigured({ OPENAI_API_KEY: "k", INTERVIEWER_LIGHT_MODEL: "qwen/qwen3.8-flash" }), false);
+  assert.equal(Interviewer.isConfigured({ OPENAI_API_KEY: "k", INTERVIEWER_MODEL: "gpt-unknown" }), false);
+});
+
+test("other providers are reached through OpenRouter, only at hosts that keep nothing", async () => {
+  const openrouter = await startFakeOpenAI();
+  try {
+    const { reply, cost } = await Interviewer.takeTurn(Interviewer.readTurn({ ...turn, moment: "watch", codeBefore: "old code" }), {
+      env: { OPENROUTER_API_KEY: "router-key", OPENROUTER_BASE_URL: openrouter.origin, INTERVIEWER_LIGHT_MODEL: "qwen/qwen3.8-flash" },
+    });
+    assert.deepEqual([reply.doing, cost], ["Started a loop.", 0.0002]);
+    const [{ key, body }] = openrouter.looks;
+    assert.equal(key, "Bearer router-key");
+    assert.equal(body.model, "qwen/qwen3.8-flash");
+    assert.deepEqual([body.provider.data_collection, body.provider.zdr], ["deny", true]);
+    assert.match(body.input[2].content, /<code_before>\nold code/);
+  } finally {
+    await openrouter.close();
+  }
+});
+
 test("cost counts cached input at its own price", () => {
-  assert.equal(Interviewer.costOf({ input_tokens: 1_000_000, input_tokens_details: { cached_tokens: 1_000_000 }, output_tokens: 0 }), 0.1);
-  assert.equal(Interviewer.costOf({ input_tokens: 1_000_000, output_tokens: 100_000 }), 3);
+  assert.equal(Interviewer.costOf({ input_tokens: 1_000_000, input_tokens_details: { cached_tokens: 1_000_000 }, output_tokens: 0 }, "gpt-6.2-sol"), 0.1);
+  assert.equal(Interviewer.costOf({ input_tokens: 1_000_000, output_tokens: 100_000 }, "gpt-6.2-sol"), 3);
 });
 
 test("the endpoint needs an account, records cost only, and stops at its limits", async () => {
@@ -63,7 +92,7 @@ test("the endpoint needs an account, records cost only, and stops at its limits"
     const calls = openai.requests.length;
     assert.equal((await (await send(signedIn)).json()).reason, "limit");
     assert.equal(openai.requests.length, calls);
-    database.exec("UPDATE interviewer_usage SET turns = 200, cost_micros = 0");
+    database.exec("UPDATE interviewer_usage SET turns = 1500, cost_micros = 0");
     assert.equal((await (await send(signedIn)).json()).reason, "turns");
     database.close();
   } finally {

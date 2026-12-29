@@ -1,17 +1,26 @@
-// The live interviewer panel in the Solve editor. It speaks at the moments a real interviewer would
-// and stays quiet while the user types or talks. The conversation lives in this browser tab only.
+// The live interviewer panel in the Solve editor. A light model follows the code as it changes and keeps
+// notes. The notes decide when the interviewer speaks, and the review at the end is based on them, so it
+// works for someone who never says a word. Notes and conversation live in this browser tab only.
 (function initSolveInterviewer(root) {
   "use strict";
 
-  const CONSENT_KEY = "leetcode-tracker.interviewer-consent.v1";
+  const CONSENT_KEY = "leetcode-tracker.interviewer-consent.v2";
   const VOICE_KEY = "leetcode-tracker.interviewer-voice.v1";
-  const CHECK_EVERY_MS = 2_000;
-  const PAUSE_AFTER_CODE_MS = 12_000;
+  const QUIET_MODE_KEY = "leetcode-tracker.interviewer-quiet.v1";
+  const CHECK_EVERY_MS = 1_000;
+  // Look at new code when the user pauses for a moment, or now and then while they keep typing.
+  const LOOK_AFTER_PAUSE_MS = 3_000;
+  const LOOK_WHILE_TYPING_MS = 20_000;
+  const BETWEEN_LOOKS_MS = 10_000;
+  const ENOUGH_NEW_CODE = 15;
+  const LONG_GAP_MINUTES = 1.5;
+  const MOST_STEPS = 80;
+  const PAUSE_BEFORE_SPEAKING_MS = 6_000;
   const QUIET_MS = 180_000;
   const BETWEEN_COMMENTS_MS = 60_000;
   const SPOKEN_PAUSE_MS = 2_500;
-  const ENOUGH_NEW_CODE = 40;
   const OPENING = "Take a minute to read it. When you’re ready, tell me how you’d approach it.";
+  const QUIET_OPENING = "I’ll follow your code without interrupting. Ask me anything, or press Review when you’re done.";
   const LANGUAGES = ["en-US"];
 
   const read = (key) => { try { return localStorage.getItem(key) === "true"; } catch { return false; } };
@@ -41,6 +50,8 @@
 
   function create({ el, button, saved, save, context, ask, isActive, onToggle }) {
     const state = saved || { messages: [], hints: 0, open: true };
+    state.steps ||= [];
+    state.quiet ??= read(QUIET_MODE_KEY);
     let started = read(CONSENT_KEY);
     let busy = false;
     let waiting = "";
@@ -50,6 +61,11 @@
     let lastTurn = Date.now();
     let quietAsked = false;
     let codeSeen = null;
+    let watchedCode = null;
+    let watching = false;
+    let lastLook = 0;
+    let worthRaising = false;
+    let activeMinute = null;
 
     const log = el("div", { className: "solve-talk-log solve-scroll", tabIndex: 0 });
     log.setAttribute("role", "log");
@@ -62,31 +78,51 @@
     const mic = button("solve-icon", "", "mic", "Talk");
     mic.setAttribute("aria-pressed", "false");
     const hint = button("solve-quiet", "Hint", "", "Ask for a small hint. It counts as help.");
+    const reviewButton = button("solve-quiet", "Review", "", "Review how you’ve gone about this problem");
     const sendButton = button("solve-run", "Send", "", "Send (Enter)");
-    const compose = el("form", { className: "solve-talk-compose" }, input, el("div", {}, mic, hint, sendButton));
+    const compose = el("form", { className: "solve-talk-compose" }, input, el("div", {}, mic, hint, reviewButton, sendButton));
     sendButton.type = "submit";
 
     const start = button("solve-submit", "Start interview");
+    const startQuiet = button("solve-run", "Just watch");
     const intro = el("div", { className: "solve-scroll solve-talk-intro" },
-      el("p", { textContent: "Solve it like a live interview. Think out loud, and the interviewer follows your code and asks questions." }),
-      el("p", { className: "solve-talk-note", textContent: "While it’s on, the problem, your code, results and messages go to OpenAI. Solve doesn’t save them." }), start);
+      el("p", { textContent: "The interviewer follows your code as you write it. It can ask questions like a live interview, or just watch and review how you solved it." }),
+      el("p", { className: "solve-talk-note", textContent: "While it’s on, the problem, your code as it changes, results and messages go to OpenAI. Solve doesn’t save them." }),
+      el("div", { className: "solve-talk-choices" }, start, startQuiet));
 
+    const quiet = button("solve-quiet", "Quiet", "", "Keep watching, but only speak when I ask");
     const voice = button("solve-icon", "", "voice", "Read replies aloud");
     const hide = button("solve-icon", "", "close", "Turn the interviewer off");
     const section = el("section", { className: "solve-pane solve-talk" },
-      el("div", { className: "solve-pane-head" }, el("span", { textContent: "Interviewer" }), voice, hide), intro, log, problem, compose);
+      el("div", { className: "solve-pane-head" }, el("span", { textContent: "Interviewer" }), quiet, voice, hide), intro, log, problem, compose);
     section.setAttribute("aria-label", "Interviewer");
 
     const listening = () => started && state.open;
 
     function draw() {
       intro.hidden = started;
-      log.hidden = compose.hidden = voice.hidden = !started;
-      if (listening() && !state.messages.length) state.messages.push({ from: "interviewer", text: OPENING });
-      log.replaceChildren(...state.messages.map(({ from, text, hint: isHint }) => el("div", { className: `solve-talk-line is-${from}` },
+      log.hidden = compose.hidden = voice.hidden = quiet.hidden = !started;
+      quiet.setAttribute("aria-pressed", String(state.quiet));
+      reviewButton.disabled = !state.steps.length;
+      if (listening() && !state.messages.length) state.messages.push({ from: "interviewer", text: state.quiet ? QUIET_OPENING : OPENING });
+      log.replaceChildren(...state.messages.map(({ from, text, hint: isHint, review }) => (review ? drawReview(review) : el("div", { className: `solve-talk-line is-${from}` },
         el("span", { textContent: from === "you" ? "You" : "Interviewer" }), el("p", { textContent: text }),
-        ...(isHint ? [el("small", { textContent: "Counts as a hint" })] : []))), thinking);
+        ...(isHint ? [el("small", { textContent: "Counts as a hint" })] : [])))), thinking);
       log.scrollTop = log.scrollHeight;
+    }
+
+    function drawReview({ summary, path, well, slowed, next }) {
+      const part = (label, text) => (text ? [el("h3", { textContent: label }), el("p", { textContent: text })] : []);
+      return el("article", { className: "solve-review" }, el("h2", { textContent: "How you solved it" }), el("p", { textContent: summary }),
+        el("ol", {}, ...path.map(({ minute, text }) => el("li", {}, el("span", { textContent: `${minute} min` }), el("p", { textContent: text })))),
+        ...part("What went well", well), ...part("What slowed you down", slowed), ...part("Try next time", next));
+    }
+
+    function addStep(text) {
+      state.steps.push({ minute: Math.round(context().minutes), text });
+      if (state.steps.length > MOST_STEPS) state.steps.splice(0, state.steps.length - MOST_STEPS);
+      reviewButton.disabled = false;
+      save();
     }
 
     function say(from, text, isHint = false) {
@@ -94,6 +130,32 @@
       if (isHint) state.hints += 1;
       save();
       draw();
+    }
+
+    const conversation = () => state.messages.filter((message) => !message.review).slice(-40).map(({ from, text }) => ({ from, text }));
+
+    // Reads what changed since the last look. Its notes stay out of sight.
+    async function watch(code) {
+      watching = true;
+      lastLook = Date.now();
+      const { code: _, ...rest } = context();
+      const note = await ask({ moment: "watch", code, codeBefore: watchedCode, steps: state.steps, ...rest });
+      watching = false;
+      if (closed || !listening()) return;
+      if (!note.ok) {
+        // The same change is read again at the next look, unless this problem won't fix itself.
+        if (LASTING.has(note.reason)) explain(note.reason);
+        return;
+      }
+      watchedCode = code;
+      worthRaising = note.speak;
+      if (note.doing) addStep([note.doing, note.approach && `Approach: ${note.approach}.`, note.concern && `Possible problem: ${note.concern}`].filter(Boolean).join(" "));
+    }
+
+    function explain(reason) {
+      paused = LASTING.has(reason);
+      problem.textContent = PROBLEMS[reason] || "The interviewer didn’t answer. Try again.";
+      problem.hidden = false;
     }
 
     // `unprompted` turns are dropped if the user started typing or talking in the meantime.
@@ -110,18 +172,20 @@
       thinking.hidden = unprompted;
       problem.hidden = true;
       log.scrollTop = log.scrollHeight;
-      const reply = await ask({ moment, code, codeBefore: codeSeen || "", conversation: state.messages.slice(-40).map(({ from, text }) => ({ from, text })), ...rest });
+      const reply = await ask({ moment, code, codeBefore: codeSeen || "", steps: state.steps, conversation: conversation(), ...rest });
       busy = false;
       if (closed) return;
       thinking.hidden = true;
       lastTurn = Date.now();
       codeSeen = code;
       if (!reply.ok) {
-        paused = LASTING.has(reply.reason);
-        if (!unprompted || paused) {
-          problem.textContent = PROBLEMS[reply.reason] || "The interviewer didn’t answer. Send your message again.";
-          problem.hidden = false;
-        }
+        if (!unprompted || LASTING.has(reply.reason)) explain(reply.reason);
+      } else if (moment === "review") {
+        paused = false;
+        state.messages.push({ from: "interviewer", text: "", review: { summary: reply.summary, path: reply.path, well: reply.well, slowed: reply.slowed, next: reply.next } });
+        save();
+        draw();
+        log.lastElementChild.previousElementSibling.scrollIntoView({ block: "start" });
       } else if (listening() && reply.say && !(unprompted && lastActivity > askedAt)) {
         paused = false;
         say("interviewer", reply.say, reply.hint);
@@ -142,16 +206,26 @@
     }
 
     function touch() {
+      const { minutes } = context();
+      // Time without typing says where someone got stuck, and the code alone can't show it.
+      if (listening() && activeMinute !== null && minutes - activeMinute >= LONG_GAP_MINUTES) addStep(`Back after ${Math.round(minutes - activeMinute)} minutes without typing.`);
+      activeMinute = minutes;
       lastActivity = Date.now();
       quietAsked = false;
     }
 
     function check() {
-      if (!listening() || busy || paused || speech.isSpeaking() || document.hidden || !isActive()) return;
-      const idle = Date.now() - lastActivity;
+      if (!listening() || paused || document.hidden || !isActive()) return;
+      const now = Date.now();
+      const idle = now - lastActivity;
       const { code } = context();
-      if (codeSeen === null) codeSeen = code;
-      if (idle >= PAUSE_AFTER_CODE_MS && Date.now() - lastTurn >= BETWEEN_COMMENTS_MS && changedSize(codeSeen, code) >= ENOUGH_NEW_CODE) {
+      codeSeen ??= code;
+      watchedCode ??= code;
+      if (!watching && now - lastLook >= BETWEEN_LOOKS_MS && changedSize(watchedCode, code) >= ENOUGH_NEW_CODE
+        && (idle >= LOOK_AFTER_PAUSE_MS || now - lastLook >= LOOK_WHILE_TYPING_MS)) void watch(code);
+      if (state.quiet || busy || speech.isSpeaking()) return;
+      if (worthRaising && idle >= PAUSE_BEFORE_SPEAKING_MS && now - lastTurn >= BETWEEN_COMMENTS_MS) {
+        worthRaising = false;
         void turn("progress");
       } else if (idle >= QUIET_MS && !quietAsked) {
         quietAsked = true;
@@ -202,13 +276,27 @@
       onToggle(value);
     }
 
-    start.addEventListener("click", () => {
+    function setQuiet(value) {
+      state.quiet = value;
+      write(QUIET_MODE_KEY, value);
+      save();
+      draw();
+    }
+
+    function begin(quietly) {
       started = true;
       write(CONSENT_KEY, true);
       touch();
-      draw();
-      save();
+      setQuiet(quietly);
       input.focus();
+    }
+
+    start.addEventListener("click", () => begin(false));
+    startQuiet.addEventListener("click", () => begin(true));
+    quiet.addEventListener("click", () => setQuiet(!state.quiet));
+    reviewButton.addEventListener("click", () => {
+      touch();
+      void turn("review");
     });
     compose.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -242,7 +330,13 @@
       touch,
       setOpen,
       isOpen: () => state.open,
-      ranCode: (kind) => { touch(); void turn(kind); },
+      ranCode(kind, accepted) {
+        touch();
+        if (!listening()) return;
+        addStep(context().result.slice(0, 500));
+        if (!state.quiet) void turn(kind);
+        else if (kind === "submit" && accepted) void turn("review");
+      },
       close() {
         closed = true;
         clearInterval(timer);

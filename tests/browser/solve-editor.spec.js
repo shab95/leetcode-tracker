@@ -275,7 +275,7 @@ test.describe("with the interviewer", () => {
     expect(await page.evaluate(() => practiceV2Runtime.reflectionDrafts.nonIndependent.assistance)).toBe("hint");
   });
 
-  test("speaks up after a pause, never while typing, and can be turned off", async ({ solve: { page, openai } }) => {
+  test("speaks up when its notes say so, never while typing, and can be turned off", async ({ solve: { page, openai } }) => {
     await page.clock.install({ time: Date.now() });
     await begin(page);
     await page.getByRole("button", { name: "Start interview" }).click();
@@ -283,12 +283,18 @@ test.describe("with the interviewer", () => {
     await code(page).click();
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type("seen = {}\nfor index, value in enumerate(nums): print(index, value)");
-    await page.clock.runFor(8_000);
-    expect(openai.requests).toHaveLength(0);
+    openai.note = () => ({ doing: "Printed each value.", approach: "hash map", concern: "Nothing is stored.", speak: true });
     openai.reply = () => ({ say: "", hint: false });
+    await page.clock.runFor(8_000);
+    await expect.poll(() => openai.looks.length).toBe(1);
+    await expect(page.getByRole("button", { name: "Review", exact: true })).toBeEnabled();
+    expect(openai.looks[0].body.model).toBe("gpt-6-luna");
+    expect(openai.looks[0].body.input[2].content).toContain("seen = {}");
+    expect(openai.requests).toHaveLength(0);
     await page.clock.runFor(60_000);
     await expect.poll(() => openai.requests.length).toBe(1);
-    expect(moment(openai.requests[0])).toContain("paused after writing code");
+    expect(moment(openai.requests[0])).toContain("may be worth raising");
+    expect(openai.requests[0].body.input[2].content).toContain("Printed each value. Approach: hash map. Possible problem: Nothing is stored.");
     await expect(panel(page).locator(".solve-talk-line")).toHaveCount(1);
 
     openai.reply = () => ({ say: "What are you thinking about?", hint: false });
@@ -304,6 +310,35 @@ test.describe("with the interviewer", () => {
     await page.clock.runFor(5_000);
     await expect(result(page)).toContainText("Accepted");
     expect(openai.requests).toHaveLength(2);
+  });
+
+  test("just watching never interrupts, then reviews how it was solved", async ({ solve: { page, openai } }) => {
+    await page.clock.install({ time: Date.now() });
+    openai.note = () => ({ doing: "Tried nested loops.", approach: "brute force", concern: "Reuses an index.", speak: true });
+    await begin(page);
+    await page.getByRole("button", { name: "Just watch" }).click();
+    await expect(panel(page)).toContainText("without interrupting");
+    await page.clock.runFor(4_000);
+    await code(page).click();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.keyboard.type("for i in range(len(nums)): print(i)");
+    await page.clock.runFor(12_000);
+    await expect.poll(() => openai.looks.length).toBe(1);
+    await page.clock.runFor(240_000);
+    await runButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(result(page)).toContainText("Accepted");
+    expect(openai.requests).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await page.clock.runFor(5_000);
+    await expect(panel(page).getByRole("article")).toContainText("You went straight to a map.");
+    expect(openai.requests).toHaveLength(1);
+    const { model, input } = openai.requests[0].body;
+    expect(model).toBe("gpt-6.2-sol");
+    expect(input[2].content).toContain("Tried nested loops.");
+    expect(input[2].content).toMatch(/Back after \d+ minutes without typing/);
+    expect(await hardToReadInAnyTheme(page, "interviewer review")).toEqual([]);
   });
 
   test("turns speech into messages on this computer only", async ({ solve: { page, openai } }) => {

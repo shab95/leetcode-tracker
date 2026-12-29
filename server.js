@@ -93,7 +93,7 @@ const FEATURES = Object.freeze({
   // Solve inside the app. Runs and submissions go through the QA extension, so this stays off in production.
   solveEditor: readFeatureFlag("FEATURE_SOLVE_EDITOR"),
   // The AI interviewer in the editor. It spends money, so it needs sign-in, its own flag and a key.
-  interviewer: IS_HOSTED && readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_INTERVIEWER") && Boolean(process.env.OPENAI_API_KEY),
+  interviewer: IS_HOSTED && readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_INTERVIEWER") && Interviewer.isConfigured(process.env),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
   listProgress: readFeatureFlag("FEATURE_LIST_PROGRESS", true),
   recoveryLane: readFeatureFlag("FEATURE_RECOVERY_LANE"),
@@ -196,7 +196,8 @@ const MIME_TYPES = {
 };
 const allowedEmails = parseAllowedEmails(process.env.ALLOWED_EMAILS);
 const RATE_LIMIT_WINDOW_MS = 60_000;
-const INTERVIEWER_TURNS_PER_DAY = 200;
+// Following the code takes one to two light calls a minute, so this allows several long sessions. The monthly limit guards the cost.
+const INTERVIEWER_TURNS_PER_DAY = 1_500;
 const INTERVIEWER_MONTHLY_LIMIT_USD = Number(process.env.INTERVIEWER_MONTHLY_LIMIT_USD || 10);
 const interviewerTurnsInFlight = new Set();
 const MAX_OAUTH_STARTS_PER_WINDOW = 20;
@@ -671,6 +672,9 @@ app.post("/api/friend-pulse/pacts/:id/remove", requireFeature("friendPulse"), re
 app.post("/api/interviewer", requireFeature("interviewer"), requireAllowedUser, interviewerRequestBody, async (request, response, next) => {
   const turn = Interviewer.readTurn(request.body);
   if (!turn) return response.status(400).json({ error: "Invalid interviewer request" });
+  // QA only: sends the same moment to a chosen model, to compare them.
+  const { model, effort } = (IS_QA && request.body.compare) || {};
+  if (model && !Interviewer.canUse(String(model), process.env)) return response.status(400).json({ error: "That model is not available" });
   const userId = request.user.id;
   const stop = (status, reason) => response.status(status).json({ error: "The interviewer is not available", reason });
   const today = new Date().toISOString().slice(0, 10);
@@ -678,22 +682,24 @@ app.post("/api/interviewer", requireFeature("interviewer"), requireAllowedUser, 
   if (used >= INTERVIEWER_TURNS_PER_DAY) return stop(429, "turns");
   const spent = db.prepare("SELECT coalesce(sum(cost_micros), 0) AS total FROM interviewer_usage WHERE day >= ?").get(`${today.slice(0, 7)}-01`).total;
   if (!(spent < INTERVIEWER_MONTHLY_LIMIT_USD * 1_000_000)) return stop(429, "limit");
-  if (interviewerTurnsInFlight.has(userId)) return stop(429, "busy");
-  interviewerTurnsInFlight.add(userId);
+  // Following the code must never make the user wait for an answer, so it has its own slot.
+  const slot = `${userId}:${turn.moment === "watch" ? "watch" : "talk"}`;
+  if (interviewerTurnsInFlight.has(slot)) return stop(429, "busy");
+  interviewerTurnsInFlight.add(slot);
   const record = (cost) => db.prepare(`
     INSERT INTO interviewer_usage (user_id, day, turns, cost_micros) VALUES (?, ?, 1, ?)
     ON CONFLICT(user_id, day) DO UPDATE SET turns = turns + 1, cost_micros = cost_micros + excluded.cost_micros
   `).run(userId, today, Math.ceil(cost * 1_000_000));
   try {
-    const reply = await Interviewer.takeTurn(turn, { apiKey: process.env.OPENAI_API_KEY, baseUrl: process.env.OPENAI_BASE_URL || undefined });
-    record(reply.cost);
-    return response.json({ say: reply.say, hint: reply.hint });
+    const { reply, cost } = await Interviewer.takeTurn(turn, { env: process.env, model, effort });
+    record(cost);
+    return response.json(model ? { ...reply, cost } : reply);
   } catch (error) {
     if (!error.reason) return next(error);
     record(error.cost);
     return stop(502, error.reason);
   } finally {
-    interviewerTurnsInFlight.delete(userId);
+    interviewerTurnsInFlight.delete(slot);
   }
 });
 

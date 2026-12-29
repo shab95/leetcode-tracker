@@ -5866,10 +5866,10 @@ function renderSolveEditor(phase, pick) {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=4" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=5" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
-      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=1" })] : []),
-      load("script", { src: "/solve-editor.js?v=3" }),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=2" })] : []),
+      load("script", { src: "/solve-editor.js?v=4" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.

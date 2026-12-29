@@ -332,7 +332,7 @@
     const interviewer = options.askInterviewer ? root.SolveInterviewer.create({
       el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer,
       isActive: () => !app.hidden && Boolean(editor) && timer.isRunning(),
-      context: () => ({ title, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
+      context: () => ({ title, difficulty, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
       onToggle: showInterviewer,
     }) : null;
     left.append(statement);
@@ -506,9 +506,9 @@
       if (session.closed) return;
       run.disabled = submit.disabled = false;
       if (answer.ok) {
-        showResult(kind, answer, sent);
+        const accepted = showResult(kind, answer, sent);
         lastResult = summarize(kind, answer, sent);
-        interviewer?.ranCode(kind);
+        interviewer?.ranCode(kind, accepted);
       }
       else result.replaceChildren(el("p", { className: "solve-problem", textContent: explain(answer, kind) }));
     }
@@ -545,6 +545,7 @@
         nodes.push(list.list, ...items.map((item) => item.panel));
       }
       result.replaceChildren(...nodes);
+      return accepted;
     }
 
     function values(rows) {
