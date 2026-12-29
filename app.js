@@ -1336,9 +1336,7 @@ function showTheme(theme) {
   if (els.themeStatus) {
     els.themeStatus.textContent = {
       system: `Following your system setting (${kind}).`,
-      light: "Light mode selected.",
-      dark: "Dark mode selected.",
-    }[theme.mode];
+    }[theme.mode] || "";
   }
 }
 
@@ -1388,8 +1386,10 @@ function syncLeaderboardTabPreference() {
     els.leaderboardTabStatus.textContent = !canUseLeaderboard()
       ? "Leaderboard is available in hosted and QA mode."
       : showTab
-        ? "Leaderboard is visible in navigation."
-        : "Hidden from navigation. Turn on above to view rankings or edit your Leaderboard profile.";
+        ? "Your ranking choices are on the Leaderboard page."
+        : leaderboardProfile?.leaderboardOptedIn
+          ? "You’re still listed in the rankings. Show the tab to change that."
+          : "See rankings and choose whether to join them.";
   }
 }
 
@@ -2196,7 +2196,7 @@ function renderWelcome(needsLogin) {
   els.authFailureStatus.textContent = authResult === "full"
     ? "Solve isn’t taking new accounts right now. Please check back later. If you already have an account, sign in with the Google account you used before."
     : appEnv.publicSignupEnabled
-    ? "Sign-in could not be completed. Try again with a Google account that has a verified email."
+    ? "We couldn’t sign you in. Try again in a few minutes, with a Google account that has a verified email."
     : "Sign-in could not be completed. Try again with the Google account that received your invitation.";
   const canImport = canUseLeetcodeImport();
   document.querySelector("#authLeetcodeImportHint").hidden = !canImport ||
@@ -2430,7 +2430,10 @@ function renderAppRoute() {
     });
   }
   if (isLibraryRoute) renderLibrary();
-  if (isDataRoute) updateLeetcodeImportStatus();
+  if (isDataRoute) {
+    updateLeetcodeImportStatus();
+    syncLeaderboardTabPreference();
+  }
   if (isChangelogRoute && els.changelogView) renderChangelog();
   if (route === "dashboard") {
     if (!isFeatureEnabled("practiceV2")) {
@@ -2914,26 +2917,15 @@ function renderDataManagementInfo() {
   renderLeetcodePremiumSetting();
   if (els.localTrackerDownload) els.localTrackerDownload.hidden = !canDownloadLocalTracker();
   if (els.accountPrivacyCard) els.accountPrivacyCard.hidden = !canDeleteHostedAccount();
-  document.querySelector("#accountImportRemovalNote").hidden = !canUseLeetcodeImport();
   if (els.releaseNotesBtn) els.releaseNotesBtn.hidden = !appEnv.releaseNotes?.id;
-  if (appEnv.authRequired) {
-    document.querySelector("#dataStorageTitle").textContent = "Hosted storage";
-    document.querySelector("#dataStateLabel").textContent = "Practice data";
-  }
-  if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.authRequired ? (appEnv.isQa ? "QA cloud" : "Solve cloud") : appEnv.isQa ? "QA" : "Production";
+  // File locations only help people who run the server themselves.
+  document.querySelector("#serverStorageCard").hidden = Boolean(appEnv.authRequired);
+  if (els.dataEnvLabel) els.dataEnvLabel.textContent = appEnv.isQa ? "QA" : "Production";
   if (els.dataStateFile) {
-    els.dataStateFile.textContent = appEnv.authRequired
-      ? "Stored by Solve"
-      : appEnv.isQa
-        ? "data/qa-tracker-state.json"
-        : "data/tracker-state.json";
+    els.dataStateFile.textContent = appEnv.isQa ? "data/qa-tracker-state.json" : "data/tracker-state.json";
   }
   if (els.dataBackupDir) {
-    els.dataBackupDir.textContent = appEnv.authRequired
-      ? "Export from JSON backup below"
-      : appEnv.isQa
-        ? "data/qa-backups/"
-        : "data/backups/";
+    els.dataBackupDir.textContent = appEnv.isQa ? "data/qa-backups/" : "data/backups/";
   }
   renderLeetcodeImportControls();
 }
@@ -5916,8 +5908,8 @@ function renderLeetcodePremiumSetting() {
   if (els.leetcodePremiumToggle) els.leetcodePremiumToggle.checked = hasLeetcodePremium();
   if (els.leetcodePremiumStatus) {
     els.leetcodePremiumStatus.textContent = hasLeetcodePremium()
-      ? "Premium problems can be picked as new problems and show in All LeetCode."
-      : "Premium problems stay out of Practice, reviews included. Your history on them is kept.";
+      ? "Premium problems can be picked, and their reviews come back."
+      : "Practice skips Premium problems and their reviews. Your history on them is kept.";
   }
 }
 
@@ -8101,7 +8093,7 @@ function renderImportMeta() {
   }
 
   els.importMeta.hidden = false;
-  els.importMeta.textContent = `Imported ${importMeta.rowCount} rows from ${importMeta.sourceFileName} on ${formatDate(importMeta.importedAt)}. Saved to the local server file; imported solved problems count as prior attempts.`;
+  els.importMeta.textContent = `Imported ${importMeta.rowCount} rows from ${importMeta.sourceFileName} on ${formatDate(importMeta.importedAt)}. Solved problems count as earlier attempts.`;
 }
 
 function getFilteredProblems(recorded, v4Dates) {
@@ -11676,7 +11668,7 @@ function importJson(event) {
       if (isPersonalTracker() && !window.confirm("Restore this tracker backup? It will replace the data in the active local folder.")) return;
       if (
         appEnv.authRequired &&
-        !window.confirm("Importing replaces your hosted tracker state. We'll save a backup first. Continue?")
+        !window.confirm("Replace your practice data with this backup? We'll save a copy of your current data first.")
       ) {
         return;
       }
@@ -11796,6 +11788,7 @@ function updateLeetcodeImportStatus() {
   const removed = leetcodeHistoryRemoved && !pending && !saved;
   els.leetcodeImportStatus.hidden = !pending && !saved && !removed;
   els.leetcodeImportCardLibraryLink.hidden = !saved;
+  document.querySelector("#accountImportRemovalNote").hidden = !saved || Boolean(pending);
   els.leetcodeImportPracticeLink.hidden = !saved;
   els.leetcodeImportResumeHint.hidden = !isLeetcodeImportEntry() || Boolean(pending);
   const needsComputer = leetcodeImportDeviceKind() !== "chrome";

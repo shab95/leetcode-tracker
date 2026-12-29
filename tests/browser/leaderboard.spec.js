@@ -1,5 +1,17 @@
 const { test, expect } = require("./qa-fixture");
 
+test("Settings says when you are still ranked with the tab hidden", async ({ page }) => {
+  await page.route("**/api/profile", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), leaderboardOptedIn: true } });
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page.locator("#leaderboardTabStatus")).toContainText("still listed");
+  await page.locator("#leaderboardTabToggle").check();
+  await expect(page.locator("#leaderboardTabStatus")).not.toContainText("still listed");
+});
+
 test("Leaderboard views, ranking and profile visibility stay usable across layouts", async ({ page }) => {
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.locator("#leaderboardTabToggle").check();

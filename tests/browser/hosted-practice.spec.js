@@ -72,7 +72,13 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.goto(`${hosted.appOrigin}/settings`);
     const releaseButton = page.getByRole("button", { name: "What’s new", exact: true });
     await page.setViewportSize({ width: 360, height: 540 });
-    await page.getByRole("link", { name: "Changelog", exact: true }).click();
+    await releaseButton.click();
+    await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
+    await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(releaseButton).toBeFocused();
+    await releaseButton.click();
+    await releaseDialog.getByRole("link", { name: "View changelog" }).click();
     await expect(page).toHaveURL(`${hosted.appOrigin}/changelog`);
     await expect(page.getByRole("heading", { name: "Changelog", level: 1 })).toBeFocused();
     const changelog = page.locator("#changelogView");
@@ -84,11 +90,6 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(changelog.getByText(/Recovery copies may remain temporarily/)).toBeVisible();
     await page.goBack();
     await expect(changelog).toBeHidden();
-    await releaseButton.click();
-    await expect(releaseDialog.getByText(latestUpdateTitle)).toBeVisible();
-    await expect(releaseDialog.getByRole("button", { name: "Got it" })).toBeInViewport();
-    await page.keyboard.press("Escape");
-    await expect(releaseButton).toBeFocused();
 
     laterRelease = { id: "test-later-release", label: "Later release", updates: [
       { area: "Practice", title: "Newer update", description: "Only this release’s update appears here." },

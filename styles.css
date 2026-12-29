@@ -5710,13 +5710,6 @@ dialog.release-notes-dialog {
   padding-block: 12px;
 }
 
-.settings-release-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.settings-release-links a,
 .release-notes-foot a {
   text-decoration: none;
 }
@@ -11917,9 +11910,9 @@ html[data-theme="dark"] .leetcode-import-actions .ghost-btn {
 .leetcode-import-optional-actions small { color: var(--muted); font-size: 0.84rem; line-height: 1.45; font-weight: 450; }
 .leetcode-import-status { font-weight: 650 !important; color: var(--workspace-ink); }
 .leetcode-import-help-actions { border-top: 1px solid var(--workspace-line); padding-top: 8px; }
-@media (max-width: 600px) {
-  .data-panel .settings-release-links { display: flex; }
-  .data-panel .settings-release-links > * { flex: 1; }
-}
+/* Before a first import the two ways to learn about it sit side by side. */
+.leetcode-import-actions:has(#leetcodeImportGuideBtn[hidden]) { display: flex; flex-wrap: wrap; }
+.leetcode-import-actions:has(#leetcodeImportGuideBtn[hidden]) .leetcode-import-help-actions { border-top: 0; padding-top: 0; }
+.settings-whats-new { justify-self: start; margin-top: 14px; }
 
 .leetcode-import-optional-actions:has(#leetcodeImportLogBtn[hidden]):has(#leetcodeImportCardLibraryLink[hidden]) { display: none; }

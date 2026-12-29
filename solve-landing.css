@@ -260,6 +260,14 @@ html[data-theme="dark"] .welcome-view {
   stroke-linejoin: round;
 }
 
+.welcome-view .welcome-consent {
+  max-width: 52ch;
+  margin: 12px 0 0;
+  color: var(--landing-muted);
+  font-size: .87rem;
+  line-height: 1.6;
+}
+
 .welcome-view .welcome-note {
   width: fit-content;
   max-width: 52ch;

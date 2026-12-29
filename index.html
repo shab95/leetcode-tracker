@@ -8,9 +8,9 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=themes3" />
+    <link rel="stylesheet" href="/styles.css?v=settings1" />
     <script src="/themes.js?v=2"></script>
-    <link rel="stylesheet" href="/solve-landing.css?v=4" />
+    <link rel="stylesheet" href="/solve-landing.css?v=5" />
     <script src="/solve-landing.js?v=3" defer></script>
   </head>
   <body>
@@ -67,6 +67,7 @@
               Continue with Google
               <svg class="welcome-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-5-5 5 5-5 5"/></svg>
             </a>
+            <p class="welcome-consent">By continuing, you agree to the <a href="/terms">Terms</a>. Read the <a href="/privacy">Privacy</a> notice.</p>
             <!-- solve-app-only:begin -->
             <p class="welcome-note" id="authLeetcodeImportHint" hidden>Your scan is still in Chrome. After signing in, return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to continue.</p>
             <p class="welcome-note" id="authFailureStatus" role="status" hidden>Sign-in could not be completed. Try again with the Google account that received your invitation.</p>
@@ -285,8 +286,8 @@
           </details>
           <section id="welcomeImport" aria-label="LeetCode history import" hidden>
             <details>
-              <summary>LeetCode history import</summary>
-              <p>In desktop Chrome, scan your LeetCode Progress page with <strong>Solve – LeetCode Import</strong>, also known as <strong>DSA Tracker LeetCode Import</strong> in earlier builds. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong>, then sign in to save the scan.</p>
+              <summary>How LeetCode import works</summary>
+              <p>In Chrome on a computer, add our free extension and scan your LeetCode Progress page. Then sign in to check the scan and save it. The extension may still show its old name, <strong>DSA Tracker LeetCode Import</strong>.</p>
               <!-- solve-app-only:begin -->
               <p id="welcomeImportQa" hidden>This QA site uses the separate QA build, <strong>Solve – LeetCode Import (QA)</strong> or <strong>DSA Tracker LeetCode Import (QA)</strong>. The Web Store version opens the production site.</p>
               <!-- solve-app-only:end -->
@@ -304,7 +305,6 @@
             <svg class="welcome-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#welcomeBrandMark"/></svg>
             <strong>Solve</strong>
           </a>
-          <p>By continuing, you agree to the <a href="/terms">Terms</a>. Read the <a href="/privacy">Privacy</a> notice.</p>
         </footer>
       </section>
       <!-- solve-landing:end -->
@@ -395,7 +395,7 @@
       </header>
 
       <section id="dashboardView" hidden>
-        <button class="text-btn first-practice-shortcut" id="firstPracticeShortcut" type="button" hidden><span>Practiced before? See history options</span> <span aria-hidden="true">&#8595;</span></button>
+        <button class="text-btn first-practice-shortcut" id="firstPracticeShortcut" type="button" hidden><span>Used LeetCode before? Bring your history</span> <span aria-hidden="true">&#8595;</span></button>
         <div class="practice-workspace">
         <div class="practice-main">
         <section class="panel daily-panel" id="todayPanel" aria-label="Daily practice recommendation">
@@ -1457,24 +1457,13 @@
 
       <section class="data-view" id="dataManagementView" hidden>
         <section class="panel data-panel" aria-label="Data management">
-          <div class="section-head">
-            <div>
-              <h2>Tracker preferences</h2>
-              <p>Manage backups, appearance, and tracker preferences.</p>
-            </div>
-            <div class="settings-release-links">
-              <button class="ghost-btn" id="releaseNotesBtn" type="button" hidden>What’s new</button>
-              <a class="ghost-btn" href="/changelog" data-workspace-route="changelog">Changelog</a>
-            </div>
-          </div>
-
           <div class="settings-nudge" id="notificationBanner" hidden>
             <span class="nudge-dot" aria-hidden="true"></span>
             <div>
               <strong>Enable practice reminders</strong>
-              <p>Get a gentle nudge when today&rsquo;s honest rep is still open.</p>
+              <p>Get a reminder on days you haven’t practiced yet.</p>
             </div>
-            <button class="ghost-btn" id="notificationSettingsBtn" type="button">Click here</button>
+            <button class="ghost-btn" id="notificationSettingsBtn" type="button">Set it up</button>
           </div>
 
           <article class="data-card leetcode-import-card" id="leetcodeImportCard" aria-labelledby="leetcodeImportCardTitle" hidden>
@@ -1534,7 +1523,6 @@
             </article>
 
             <article class="data-card theme-card">
-              <span class="data-card-label">Appearance</span>
               <h3>Theme</h3>
               <div class="theme-options" role="radiogroup" aria-label="Theme preference">
                 <label>
@@ -1563,7 +1551,7 @@
               <small class="theme-status" id="themeStatus" role="status">Following your system setting.</small>
             </article>
 
-            <article class="data-card" data-hide-in-personal>
+            <article class="data-card" id="serverStorageCard" data-hide-in-personal>
               <span class="data-card-label">Storage</span>
               <h3 id="dataStorageTitle">Local server file</h3>
               <dl class="data-list">
@@ -1580,34 +1568,29 @@
                   <dd id="dataBackupDir">data/backups/</dd>
                 </div>
               </dl>
-              <p class="import-meta" id="importMeta" hidden></p>
-            </article>
-
-            <article class="data-card" data-hide-in-personal>
-              <span class="data-card-label">Navigation</span>
-              <h3>Leaderboard tab</h3>
-              <p class="data-card-copy">Keep the social board tucked away unless you want it in your main navigation.</p>
-              <label class="toggle-row">
-                <input id="leaderboardTabToggle" type="checkbox" />
-                <span>Show Leaderboard tab</span>
-              </label>
-              <small class="theme-status" id="leaderboardTabStatus">Hidden from navigation.</small>
             </article>
 
             <article class="data-card">
-              <span class="data-card-label">Practice</span>
               <h3>LeetCode Premium</h3>
-              <p class="data-card-copy">Turn this on if you can open premium problems. Practice then picks them as new problems and brings back their reviews.</p>
               <label class="toggle-row">
                 <input id="leetcodePremiumToggle" type="checkbox" />
                 <span>I have LeetCode Premium</span>
               </label>
-              <small class="theme-status" id="leetcodePremiumStatus">Premium problems stay out of Practice, reviews included. Your history on them is kept.</small>
+              <small class="theme-status" id="leetcodePremiumStatus">Practice skips Premium problems and their reviews. Your history on them is kept.</small>
+            </article>
+
+            <article class="data-card" data-hide-in-personal>
+              <h3>Leaderboard</h3>
+              <label class="toggle-row">
+                <input id="leaderboardTabToggle" type="checkbox" />
+                <span>Show Leaderboard tab</span>
+              </label>
+              <small class="theme-status" id="leaderboardTabStatus">See rankings and choose whether to join them.</small>
             </article>
 
             <article class="data-card">
-              <span class="data-card-label">Backup</span>
-              <h3>JSON backup</h3>
+              <h3>Backup</h3>
+              <p class="data-card-copy" data-hide-in-personal>Download a copy of your practice data. Importing a backup replaces what’s here.</p>
               <p class="data-card-copy personal-only">Export a copy of your tracker data. Restoring a tracker backup replaces the data in the active local folder.</p>
               <div class="data-actions">
                 <button class="ghost-btn" id="exportBtn" type="button">Export JSON</button>
@@ -1615,6 +1598,7 @@
                 <button class="ghost-btn personal-only" id="personalRestoreBtn" type="button">Restore backup</button>
                 <input id="jsonImportInput" class="visually-hidden" type="file" accept="application/json" />
               </div>
+              <p class="import-meta" id="importMeta" hidden></p>
             </article>
 
             <article class="data-card personal-only" aria-labelledby="personalHistoryTitle">
@@ -1631,14 +1615,13 @@
                 <a href="/terms">Terms</a>
                 <a href="mailto:shabarishnair2020@gmail.com">Contact support</a>
               </div>
-              <p class="data-card-copy">Account deletion removes your Solve account and practice data. <span id="accountImportRemovalNote" hidden>To keep the account and remove only imported LeetCode history, use the LeetCode import settings.</span></p>
+              <p class="data-card-copy">Deleting your account also deletes your practice data. <span id="accountImportRemovalNote" hidden>To remove only your imported LeetCode history, open <strong>View saved history</strong> above.</span></p>
               <button class="ghost-btn account-danger-text" id="openDeleteAccountBtn" type="button">Delete account</button>
             </article>
 
             <article class="data-card notification-card" id="notificationSettingsCard">
-              <span class="data-card-label">Phone Reminder</span>
-              <h3>Daily practice nudge</h3>
-              <p class="data-card-copy">Install the hosted tracker on your phone, then enable a daily reminder. It only sends if today&rsquo;s honest rep is still open.</p>
+              <h3>Daily reminder</h3>
+              <p class="data-card-copy">Get a reminder on your phone if you haven’t practiced that day. Add Solve to your Home Screen first.</p>
               <div class="notification-controls" id="notificationControls" hidden>
                 <label class="notification-time">
                   <span>Reminder time</span>
@@ -1651,8 +1634,8 @@
               <small class="notification-status" id="notificationStatus">Phone reminders need the hosted app.</small>
               <details class="install-hint" open>
                 <summary>Add to phone Home Screen</summary>
-                <p>iPhone: open the hosted tracker in Safari, tap Share, choose Add to Home Screen, then launch it from the new icon before enabling reminders.</p>
-                <p>Android: open the hosted tracker in Chrome, tap the menu, choose Add to Home screen, then launch it from the new icon.</p>
+                <p>iPhone: open Solve in Safari, tap Share, choose Add to Home Screen, then launch it from the new icon before enabling reminders.</p>
+                <p>Android: open Solve in Chrome, tap the menu, choose Add to Home screen, then launch it from the new icon.</p>
               </details>
             </article>
 
@@ -1664,6 +1647,7 @@
               </div>
             </article>
           </div>
+          <button class="text-btn settings-whats-new" id="releaseNotesBtn" type="button" hidden>What’s new</button>
           <details class="local-tracker-download" id="localTrackerDownload" hidden>
             <summary>Run on your own computer</summary>
             <p>Requires Node.js 22.13 or newer. Unzip the download and follow <code>START-HERE.txt</code>.</p>
@@ -2160,7 +2144,7 @@
                 </div>
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">2</span> Scan your practice</h3>
-                  <p>Sign in on LeetCode and open Progress. In Chrome’s <strong>Extensions</strong> menu, pick <strong>Solve – LeetCode Import</strong> or <strong>DSA Tracker LeetCode Import</strong>. Choose <strong>Scan my history</strong> and keep the Progress tab open until the scan finishes.</p>
+                  <p>Sign in on LeetCode and open Progress. In Chrome’s <strong>Extensions</strong> menu, pick <strong>Solve – LeetCode Import</strong>. It may still show its old name, <strong>DSA Tracker LeetCode Import</strong>. Choose <strong>Scan my history</strong> and keep the Progress tab open until the scan finishes.</p>
                   <a href="https://leetcode.com/progress/" target="_blank" rel="noreferrer">Open LeetCode Progress <span aria-hidden="true">↗</span></a>
                 </div>
               </li>
@@ -2174,10 +2158,9 @@
                 </div>
                 <div class="leetcode-import-step-copy">
                   <h3><span aria-hidden="true">3</span> Review and save</h3>
-                  <p>In the extension, choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong>. Check the preview, then choose <strong>Save import</strong>.</p>
+                  <p>In the extension, choose <strong>Review in Solve</strong> (or <strong>Review in DSA Tracker</strong>). Check the preview, then choose <strong>Save import</strong>.</p>
                   <details><summary>If you’re asked to sign in</summary><p>Sign in with Google, then return to LeetCode Progress. Reopen the extension and choose its review action again to reopen your scan.</p></details>
                   <p>Choose <strong>Go to Practice</strong> for your next pick. Only reps you log here count toward grades and reviews.</p>
-                  <p>In the Library, find problems outside the study lists under <strong>Study list → Other</strong>. On smaller screens, open <strong>More filters</strong> first.</p>
                 </div>
               </li>
             </ol>
@@ -2261,7 +2244,7 @@
       <form id="practiceV2SkipForm" method="dialog">
         <h2 id="practiceV2SkipTitle">Why choose another problem?</h2>
         <fieldset>
-          <legend>Choose any that fit.</legend>
+          <legend>Choose at least one.</legend>
           <div class="practice-feedback-options practice-skip-options">
             <label><input type="checkbox" name="skipReasons" value="too-easy" /> Too easy</label>
             <label><input type="checkbox" name="skipReasons" value="too-hard" /> Too hard</label>

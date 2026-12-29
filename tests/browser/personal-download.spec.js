@@ -28,7 +28,7 @@ test("the local download stays absent from hosted Settings by default", async ({
     await mirrorHostedOrigin(context, hosted);
     await setSession(context, hosted);
     await page.goto(`${hosted.appOrigin}/settings`);
-    await expect(page.getByRole("heading", { name: "Tracker preferences" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect(page.getByText("Run on your own computer", { exact: true })).toBeHidden();
     await expect(page.getByRole("button", { name: "How to import" })).toBeVisible();
   } finally {
