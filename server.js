@@ -91,7 +91,7 @@ const FEATURES = Object.freeze({
   // Brings back old imported solves that were never graded, at most 1 in 10 reps. Needs the import and v4.
   memoryChecks: IS_HOSTED && readFeatureFlag("FEATURE_LEETCODE_IMPORT") && readFeatureFlag("FEATURE_RECOMMENDATION_V4") &&
     readFeatureFlag("FEATURE_MEMORY_CHECKS"),
-  // Solve inside the app. Runs and submissions go through the QA extension, so this stays off in production.
+  // Solve inside the app. Runs and submissions need extension 0.5.0 or newer, so this stays off in production until the store has it.
   solveEditor: readFeatureFlag("FEATURE_SOLVE_EDITOR"),
   // The AI watcher in the editor. It spends money, so it needs sign-in, its own flag and a key.
   interviewer: IS_HOSTED && readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_INTERVIEWER") && Interviewer.isConfigured(process.env),

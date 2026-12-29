@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Solve – LeetCode Import",
-  "version": "0.4.10",
-  "description": "Bring your LeetCode practice history into Solve.",
+  "version": "0.5.0",
+  "description": "Bring your LeetCode practice history into Solve, and solve LeetCode problems there.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -13,6 +13,7 @@
   "host_permissions": [
     "https://leetcode-tracker-production-4cb5.up.railway.app/*"
   ],
+  "optional_host_permissions": ["https://leetcode.com/*"],
   "action": {
     "default_title": "Bring your LeetCode history",
     "default_popup": "popup.html",
@@ -29,7 +30,7 @@
       "matches": [
         "https://leetcode-tracker-production-4cb5.up.railway.app/*"
       ],
-      "js": ["capture-storage.js", "tracker-bridge.js"],
+      "js": ["capture-storage.js", "tracker-bridge.js", "solve-bridge.js"],
       "run_at": "document_idle"
     }
   ]

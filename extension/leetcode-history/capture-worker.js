@@ -1,4 +1,4 @@
-importScripts("capture-storage.js", "progress-page.js", "session-history.js", "submission-api.js");
+importScripts("capture-storage.js", "progress-page.js", "session-history.js", "submission-api.js", "solve-worker.js");
 
 const MAX_PAGES = 100;
 const PAGE_WAIT_MS = 8_000;

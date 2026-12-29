@@ -6,6 +6,7 @@
   const LAYOUT_KEY = "leetcode-tracker.solve-editor-layout.v1";
   const LANGUAGE = "python3";
   const WIDE_SCREEN = "(min-width: 900px)";
+  const EXTENSION_URL = "https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige";
   const HELLO_TIMEOUT_MS = 1_500;
   const REQUEST_TIMEOUT_MS = 100_000;
   const MAX_CASES = 8;
@@ -106,6 +107,7 @@
     if (result.reason === "premium") return "This problem needs LeetCode Premium, and the LeetCode account in this browser doesn’t have it.";
     if (result.reason === "signed-out" || result.status === 401 || result.status === 403) return "LeetCode turned this down. Open leetcode.com, check that you’re signed in, then try again.";
     if (result.status === 429) return "LeetCode says that was too many requests. Wait a few seconds, then try again.";
+    if (result.reason === "no-access") return "Chrome no longer lets the Solve extension use leetcode.com. Reload this page to turn it back on.";
     if (result.reason === "busy") return "Another run is still going. Wait for it to finish.";
     if (result.reason === "extension") return "The extension was updated or turned off. Reload this page and try again.";
     if (action === "submit" && (result.reason === "no-result" || result.reason === "leetcode-tab" || result.status === 0)) {
@@ -275,6 +277,7 @@
     let editor = null;
     let sending = false;
     let open = false;
+    let needsAccess = false;
     let saveTimer = 0;
     let cases = [];
     let names = [];
@@ -285,7 +288,10 @@
     const notice = el("p", { className: "solve-notice" });
     notice.setAttribute("role", "status");
     const reopen = button("primary-btn", "Open the editor");
-    const inline = el("div", { className: "solve-inline" }, notice, reopen);
+    const allow = button("primary-btn", "Solve it here");
+    const getExtension = el("a", { href: EXTENSION_URL, target: "_blank", rel: "noreferrer", textContent: "Get the Solve extension" });
+    allow.hidden = getExtension.hidden = true;
+    const inline = el("div", { className: "solve-inline" }, notice, allow, getExtension, reopen);
     container.before(inline);
 
     const leave = button("solve-quiet", "Practice", "back", "Close the editor. Your code stays.");
@@ -435,14 +441,22 @@
 
     async function connect() {
       notice.hidden = false;
-      reopen.hidden = true;
+      reopen.hidden = allow.hidden = getExtension.hidden = true;
       notice.textContent = "Opening the editor…";
       const hello = await ask("hello", {}, HELLO_TIMEOUT_MS);
       if (session.closed) return;
       if (!hello.ok) {
-        notice.textContent = "To solve here, use Chrome with the Solve QA extension on, then reload. You can still solve this one on LeetCode.";
+        notice.textContent = "To solve here, you need the latest Solve extension, in Chrome on a computer. Add or update it, then reload. You can still solve this one on LeetCode.";
+        getExtension.hidden = false;
         return;
       }
+      if (hello.allowed === false) {
+        notice.textContent = "You can solve this here and submit it to your LeetCode account. The extension needs your permission first.";
+        allow.hidden = false;
+        needsAccess = true;
+        return;
+      }
+      needsAccess = false;
       setOpen(true);
       void load();
     }
@@ -597,6 +611,7 @@
 
     watcher.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
     leave.addEventListener("click", () => setOpen(false));
+    allow.addEventListener("click", () => void ask("allow"));
     reopen.addEventListener("click", () => setOpen(true));
     retry.addEventListener("click", () => void load());
     run.addEventListener("click", () => void send("run"));
@@ -627,6 +642,11 @@
       void send(event.key === "Enter" ? "submit" : "run");
     });
     window.addEventListener("pagehide", saveDraft);
+    // Permission is given in another tab, so look again on the way back.
+    const lookAgain = () => {
+      if (needsAccess && document.visibilityState === "visible") void connect();
+    };
+    document.addEventListener("visibilitychange", lookAgain);
     drawTimer();
     const clockTimer = setInterval(tick, 500);
     // Also closes the editor when the app leaves Practice or shows a message in its place.
@@ -644,6 +664,7 @@
       clearInterval(clockTimer);
       pageWatcher.disconnect();
       window.removeEventListener("pagehide", saveDraft);
+      document.removeEventListener("visibilitychange", lookAgain);
       open = false;
       sync();
       interviewer?.close();

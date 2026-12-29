@@ -17,14 +17,15 @@ const statement = `<p>Given <code>nums</code>, return <strong>indices</strong>.<
 const test = plain.extend({
   features: [{ FEATURE_SOLVE_EDITOR: "true" }, { option: true }],
   interviewer: [false, { option: true }],
-  solve: async ({ features, interviewer }, use) => {
+  accessGiven: [true, { option: true }],
+  solve: async ({ features, interviewer, accessGiven }, use) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), "solve-editor-"));
     const openai = interviewer ? await startFakeOpenAI() : null;
     const qa = interviewer
       ? await startIsolatedHosted({ appOrigin, extraEnv: { ...features, FEATURE_INTERVIEWER: "true", OPENAI_API_KEY: "synthetic-key", OPENAI_BASE_URL: openai.origin } })
       : await startIsolatedQa(emptyState, { env: features });
     const extension = path.join(folder, "extension");
-    execFileSync(process.execPath, [path.join(root, "tools/package-leetcode-extension.js"), "--qa", appOrigin, "--out", extension], { cwd: root });
+    execFileSync(process.execPath, [path.join(root, "tools/package-leetcode-extension.js"), "--qa", appOrigin, "--out", extension, ...(accessGiven ? ["--leetcode-access-given"] : [])], { cwd: root });
     const context = await chromium.launchPersistentContext(path.join(folder, "profile"), {
       channel: "chromium", headless: true, viewport: { width: 1440, height: 1000 }, serviceWorkers: "allow",
       args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
@@ -260,6 +261,43 @@ test("explains sign-in and loading problems and can try again", async ({ solve: 
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".solve-status")).toContainText("not signed in to LeetCode");
   await expect(runButton(page)).toBeEnabled();
+});
+
+test.describe("before leetcode.com access is given", () => {
+  test.use({ accessGiven: false });
+
+  test("asks for permission in the extension first, then opens the editor", async ({ solve: { page, leetcode, context } }) => {
+    await begin(page);
+    await expect(page.locator(".solve-notice")).toContainText("needs your permission first");
+    await expect(page.locator(".solve-app")).toBeHidden();
+    const open = async () => (await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Solve it here" }).click()]))[0];
+
+    const access = await open();
+    await expect(access.getByRole("heading")).toHaveText("Solve LeetCode problems in Solve");
+    expect(await access.evaluate(() => chrome.permissions.contains({ origins: ["https://leetcode.com/*"] }))).toBe(false);
+    // Chrome's own prompt can't be answered here, so its answer is pretended.
+    await access.evaluate(() => { chrome.permissions.request = async () => false; });
+    await access.getByRole("button", { name: "Continue" }).click();
+    await expect(access.getByRole("status")).toContainText("nothing changed");
+    await Promise.all([access.waitForEvent("close"), access.getByRole("button", { name: "Not now" }).click()]);
+    expect(leetcode.requests).toHaveLength(0);
+
+    const [worker] = context.serviceWorkers();
+    await worker.evaluate(() => { chrome.permissions.contains = async () => true; });
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.locator(".solve-app")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Solve it here" })).toBeHidden();
+  });
+});
+
+test("says where to get the extension when it isn't there", async ({ solve: { page } }) => {
+  await page.addInitScript(() => window.addEventListener("message", (event) => {
+    if (event.data?.source === "solve-app") event.stopImmediatePropagation();
+  }, true));
+  await page.reload();
+  await begin(page);
+  await expect(page.locator(".solve-notice")).toContainText("latest Solve extension");
+  await expect(page.getByRole("link", { name: "Get the Solve extension" })).toHaveAttribute("href", /chromewebstore/);
 });
 
 test.describe("with the watcher", () => {
