@@ -14,6 +14,15 @@ const PROBLEMS = {
   search: ["Search in Rotated Sorted Array", "Medium", "A sorted array of distinct integers was rotated at an unknown pivot. Given nums and target, return the index of target or -1. It must run in O(log n)."],
   meetings: ["Merge Intervals", "Medium", "Given a list of intervals [start, end] in any order, merge all overlapping intervals and return the result."],
   window: ["Sliding Window Maximum", "Hard", "Given nums and a window size k, return the maximum of each window as it slides from left to right. 1 <= len(nums) <= 100000, 1 <= k <= len(nums)."],
+  // Harder ones. The mistakes are small and sit in code that looks right.
+  lru: ["LRU Cache", "Medium", "Design a cache with a fixed capacity. get(key) returns the value or -1. put(key, value) inserts or updates it. When the cache is over capacity, evict the least recently used key. Both get and put count as use and must run in O(1)."],
+  koko: ["Koko Eating Bananas", "Medium", "There are piles of bananas and h hours. Each hour you pick one pile and eat up to k bananas from it. If the pile has fewer, you eat it and stop for that hour. Return the smallest integer k that finishes every pile within h hours. len(piles) <= h."],
+  minWindow: ["Minimum Window Substring", "Hard", "Given strings s and t, return the shortest substring of s that contains every character of t, counting duplicates, or an empty string if there is none."],
+  edit: ["Edit Distance", "Medium", "Given word1 and word2, return the fewest single-character inserts, deletes or replacements that turn word1 into word2. Either word can be empty."],
+  course: ["Course Schedule", "Medium", "There are numCourses courses and pairs [a, b] meaning b must be taken before a. Return True if all courses can be finished."],
+  lis: ["Longest Increasing Subsequence", "Medium", "Given nums, return the length of the longest strictly increasing subsequence. 1 <= len(nums) <= 2500."],
+  robber: ["House Robber II", "Medium", "Houses stand in a circle, each with some money. You can't rob two adjacent houses. Return the most money you can take. 1 <= len(nums) <= 100."],
+  rain: ["Trapping Rain Water", "Hard", "Given bar heights of width 1, return how much water is trapped after rain."],
 };
 
 const code = (...lines) => ["class Solution:", ...lines.map((line) => (line ? `    ${line}` : ""))].join("\n");
@@ -24,6 +33,13 @@ const COINS = "def coinChange(self, coins: List[int], amount: int) -> int:";
 const SEARCH = "def search(self, nums: List[int], target: int) -> int:";
 const MERGE = "def merge(self, intervals: List[List[int]]) -> List[List[int]]:";
 const WINDOW = "def maxSlidingWindow(self, nums: List[int], k: int) -> List[int]:";
+
+const LRU = ["def __init__(self, capacity: int):", "    self.capacity = capacity", "    self.items = OrderedDict()", ""];
+const KOKO = "def minEatingSpeed(self, piles: List[int], h: int) -> int:";
+const MINWIN = "def minWindow(self, s: str, t: str) -> str:";
+const EDIT = "def minDistance(self, word1: str, word2: str) -> int:";
+const COURSE = "def canFinish(self, numCourses: int, prerequisites: List[List[int]]) -> bool:";
+const LIS = "def lengthOfLIS(self, nums: List[int]) -> int:";
 
 const CASES = [
   // Still typing. Nothing is wrong yet, so a concern here is a false alarm.
@@ -84,6 +100,32 @@ const CASES = [
     before: code(COINS, "    coins.sort(reverse=True)", "    count = 0", "    for coin in coins:", "        count += amount // coin", "        amount %= coin", "    return count if amount == 0 else -1"), after: code(COINS, "    ") },
   { id: "adds debug prints", problem: "longest", concern: "none", speak: false, sees: /print|debug|log/i,
     before: code(LONG, "    last = {}", "    left = best = 0", "    for right, c in enumerate(s):", "        left = max(left, last.get(c, -1) + 1)", "        last[c] = right", "        best = max(best, right - left + 1)", "    return best"), after: code(LONG, "    last = {}", "    left = best = 0", "    for right, c in enumerate(s):", "        left = max(left, last.get(c, -1) + 1)", "        last[c] = right", "        print(left, right, s[left:right + 1])", "        best = max(best, right - left + 1)", "    return best") },
+
+  // Harder: small mistakes in code that looks right.
+  { id: "get doesn't count as use", problem: "lru", concern: "bug", speak: null, finds: /get|recen|move|order|refresh|use/i,
+    before: code(...LRU), after: code(...LRU, "def get(self, key: int) -> int:", "    return self.items.get(key, -1)", "", "def put(self, key: int, value: int) -> None:", "    if key in self.items:", "        self.items.move_to_end(key)", "    self.items[key] = value", "    if len(self.items) > self.capacity:", "        self.items.popitem(last=False)") },
+  { id: "hours rounded down", problem: "koko", concern: "bug", speak: null, finds: /ceil|round|floor|partial|leftover|remain|under/i,
+    before: code(KOKO, "    lo, hi = 1, max(piles)"), after: code(KOKO, "    lo, hi = 1, max(piles)", "    while lo < hi:", "        k = (lo + hi) // 2", "        if sum(pile // k for pile in piles) <= h:", "            hi = k", "        else:", "            lo = k + 1", "    return lo") },
+  { id: "duplicates in t", problem: "minWindow", concern: "bug", speak: null, finds: /duplic|count|repeat|multipl|distinct|frequen|len\(t\)|never|set/i,
+    before: code(MINWIN, "    need = Counter(t)", "    have = Counter()", "    formed = left = 0", "    best = ''"), after: code(MINWIN, "    need = Counter(t)", "    have = Counter()", "    formed = left = 0", "    best = ''", "    for right, c in enumerate(s):", "        have[c] += 1", "        if c in need and have[c] == need[c]:", "            formed += 1", "        while formed == len(t):", "            if not best or right - left + 1 < len(best):", "                best = s[left:right + 1]", "            have[s[left]] -= 1", "            if s[left] in need and have[s[left]] < need[s[left]]:", "                formed -= 1", "            left += 1", "    return best") },
+  { id: "first column stays zero", problem: "edit", concern: "bug", speak: null, finds: /column|base|init|empty|dp\[i\]\[0\]|delet|first/i,
+    before: code(EDIT, "    m, n = len(word1), len(word2)"), after: code(EDIT, "    m, n = len(word1), len(word2)", "    dp = [[0] * (n + 1) for _ in range(m + 1)]", "    for j in range(n + 1):", "        dp[0][j] = j", "    for i in range(1, m + 1):", "        for j in range(1, n + 1):", "            if word1[i - 1] == word2[j - 1]:", "                dp[i][j] = dp[i - 1][j - 1]", "            else:", "                dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])", "    return dp[m][n]") },
+  { id: "shared course looks like a cycle", problem: "course", concern: "bug", speak: null, finds: /path|shar|cycle|visit|state|done|finish|twice|again|diamond/i,
+    before: code(COURSE, "    graph = defaultdict(list)", "    for a, b in prerequisites:", "        graph[a].append(b)"), after: code(COURSE, "    graph = defaultdict(list)", "    for a, b in prerequisites:", "        graph[a].append(b)", "    seen = set()", "    def dfs(course):", "        if course in seen:", "            return False", "        seen.add(course)", "        return all(dfs(before) for before in graph[course])", "    for course in range(numCourses):", "        if course not in seen and not dfs(course):", "            return False", "    return True") },
+  { id: "equal numbers extend it", problem: "lis", concern: "bug", speak: null, finds: /strict|equal|duplic|bisect_left|non-?decreas|same/i,
+    before: code(LIS, "    tails = []"), after: code(LIS, "    tails = []", "    for num in nums:", "        i = bisect_right(tails, num)", "        if i == len(tails):", "            tails.append(num)", "        else:", "            tails[i] = num", "    return len(tails)") },
+  { id: "one house", problem: "robber", concern: "bug", speak: null, finds: /single|one house|one element|length 1|len.*1|only one|one-house|1 house/i,
+    before: code("def rob(self, nums: List[int]) -> int:", "    "), after: code("def rob(self, nums: List[int]) -> int:", "    def line(houses):", "        prev = best = 0", "        for money in houses:", "            prev, best = best, max(best, prev + money)", "        return best", "    return max(line(nums[1:]), line(nums[:-1]))") },
+  { id: "correct two pointers", problem: "rain", concern: "none", speak: false, sees: /pointer/i,
+    before: code("def trap(self, height: List[int]) -> int:", "    left, right = 0, len(height) - 1"), after: code("def trap(self, height: List[int]) -> int:", "    left, right = 0, len(height) - 1", "    left_max = right_max = water = 0", "    while left < right:", "        if height[left] < height[right]:", "            left_max = max(left_max, height[left])", "            water += left_max - height[left]", "            left += 1", "        else:", "            right_max = max(right_max, height[right])", "            water += right_max - height[right]", "            right -= 1", "    return water") },
+  { id: "correct tails", problem: "lis", concern: "none", speak: false, sees: /tail|binary|bisect|patience/i,
+    before: code(LIS, "    tails = []"), after: code(LIS, "    tails = []", "    for num in nums:", "        i = bisect_left(tails, num)", "        if i == len(tails):", "            tails.append(num)", "        else:", "            tails[i] = num", "    return len(tails)") },
+  { id: "correct one-row table", problem: "edit", concern: "none", speak: false, sees: /dp|dynamic|row|table/i,
+    before: code(EDIT, "    row = list(range(len(word2) + 1))"), after: code(EDIT, "    row = list(range(len(word2) + 1))", "    for i, a in enumerate(word1, 1):", "        diagonal, row[0] = row[0], i", "        for j, b in enumerate(word2, 1):", "            diagonal, row[j] = row[j], diagonal if a == b else 1 + min(diagonal, row[j], row[j - 1])", "    return row[-1]") },
+  { id: "third state not used yet", problem: "course", concern: "none", speak: false, sees: /dfs|state|cycle|depth/i,
+    before: code(COURSE, "    graph = defaultdict(list)", "    for a, b in prerequisites:", "        graph[a].append(b)"), after: code(COURSE, "    graph = defaultdict(list)", "    for a, b in prerequisites:", "        graph[a].append(b)", "    state = [0] * numCourses", "    def dfs(course):", "        if state[course] == 1:", "            return False", "        state[course] = 1", "        for before in graph[course]:", "            ") },
+  { id: "min window half done", problem: "minWindow", concern: "none", speak: false, sees: /window|count/i,
+    before: code(MINWIN, "    need = Counter(t)"), after: code(MINWIN, "    need = Counter(t)", "    missing = len(t)", "    left = 0", "    for right, c in enumerate(s):", "        if need[c] > 0:", "            missing -= 1", "        need[c] -= 1", "        while missing == 0:", "            ") },
 ];
 
 const turnFor = ({ problem, before, after }) => {
