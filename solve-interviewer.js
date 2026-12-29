@@ -122,7 +122,7 @@
       }
       return el("article", { className: "solve-review" }, el("h2", { textContent: "How you solved it" }), el("p", { textContent: review.summary }),
         el("ol", {}, ...review.path.map(({ minute, text }) => el("li", {}, el("span", { textContent: `${minute} min` }), el("p", { textContent: text })))),
-        ...part("What went well", review.well), ...part("What slowed you down", review.slowed), ...part("Try next time", review.next), rating);
+        ...part("What went well", review.well), ...part("What slowed you down", review.slowed), ...part("Time and space", review.complexity), ...part("Try next time", review.next), rating);
     }
 
     function addStep(text) {
@@ -155,21 +155,21 @@
       if (note.doing) addStep([note.doing, note.approach && `Approach: ${note.approach}.`, note.concern && `Possible problem: ${note.concern}`].filter(Boolean).join(" "));
     }
 
-    async function review() {
+    // After a submission this is the code that was sent, even if it has changed since.
+    async function review(code = context().code) {
       if (reviewing || !listening()) return;
       reviewing = true;
       problem.hidden = true;
       draw();
-      const now = context();
       // The review reads the whole solution, so the last change doesn't need its own look.
-      watchedCode = now.code;
-      const reply = await ask({ moment: "review", steps: state.steps, ...now });
+      watchedCode = code;
+      const reply = await ask({ moment: "review", steps: state.steps, ...context(), code });
       reviewing = false;
       if (closed) return;
       if (reply.ok) {
         stopped = false;
-        const { id, summary, path, well, slowed, next } = reply;
-        state.reviews.push({ id, summary, path, well, slowed, next });
+        const { id, summary, path, well, slowed, complexity, next } = reply;
+        state.reviews.push({ id, summary, path, well, slowed, complexity, next });
         save();
       } else explain(reply.reason);
       draw();
@@ -222,11 +222,11 @@
       status: statusNow,
       isOpen: () => state.open,
       hasReview: () => state.reviews.length > 0,
-      ranCode(kind, accepted) {
+      ranCode(kind, accepted, code) {
         touch();
         if (!listening()) return;
         addStep(context().result.slice(0, 500));
-        if (kind === "submit" && accepted) void review();
+        if (kind === "submit" && accepted) void review(code);
       },
       close() {
         closed = true;

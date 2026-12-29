@@ -37,6 +37,7 @@ const REVIEWING = `You are a senior engineer who watched someone solve a coding 
 - path: the two to five moments that shaped the attempt, in order, each with its minute: the first idea, a change of direction, getting stuck, the fix that worked.
 - well: one thing they did well as a problem solver, tied to something they actually did.
 - slowed: what cost them the most time or caused the errors. If nothing did, say so.
+- complexity: the time and space complexity of code_now exactly as written, not of the best known solution, in one line of at most 20 words, such as "O(n log n) time and O(n) extra space, where n is the length of nums." Work it out from the code: count sorting, slicing, copying, "in" on a list, joining strings and recursion depth. Extra space leaves out the input and the returned answer. Say what each letter means. Empty if the code is unfinished.
 - next: one concrete habit to try on the next problem, not advice about this one.
 
 Write to them as "you", in short plain sentences. Be honest and specific, never flattering. Do not guess at feelings or at anything the notes and code don't show. If there is too little to judge, say that instead of inventing it. If they have not solved it yet, don't give the solution away.
@@ -58,7 +59,7 @@ const REVIEW = {
   format: schema("review", {
     summary: string,
     path: { type: "array", items: { type: "object", additionalProperties: false, required: ["minute", "text"], properties: { minute: { type: "integer" }, text: string } } },
-    well: string, slowed: string, next: string,
+    well: string, slowed: string, complexity: string, next: string,
   }),
 };
 const jobFor = (turn) => (turn.moment === "watch" ? WATCH : REVIEW);
@@ -100,7 +101,7 @@ const clip = (value, limit = 600) => (typeof value === "string" ? value.trim().s
 function shorten(moment, reply) {
   if (moment === "watch") return { doing: clip(reply.doing, 200), approach: clip(reply.approach, 100), concern: clip(reply.concern, 250), speak: reply.speak === true };
   return {
-    summary: clip(reply.summary), well: clip(reply.well), slowed: clip(reply.slowed), next: clip(reply.next),
+    summary: clip(reply.summary), well: clip(reply.well), slowed: clip(reply.slowed), complexity: clip(reply.complexity, 250), next: clip(reply.next),
     path: reply.path.slice(0, 5).map(({ minute, text }) => ({ minute: Math.max(0, Math.round(Number(minute) || 0)), text: clip(text, 300) })),
   };
 }

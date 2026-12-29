@@ -45,7 +45,7 @@ test("a reply is cut to the length of a note or a review", async () => {
     const env = { OPENAI_API_KEY: "k", OPENAI_BASE_URL: openai.origin };
     openai.note = () => ({ doing: "x".repeat(9_000), approach: "", concern: "", speak: false });
     assert.equal((await Interviewer.takeTurn(readTurn(turn), { env })).reply.doing.length, 200);
-    openai.review = () => ({ summary: "x".repeat(9_000), path: Array(40).fill({ minute: 1, text: "y".repeat(9_000) }), well: "", slowed: "", next: "" });
+    openai.review = () => ({ summary: "x".repeat(9_000), path: Array(40).fill({ minute: 1, text: "y".repeat(9_000) }), well: "", slowed: "", complexity: "O(n) time", next: "" });
     const { reply } = await Interviewer.takeTurn(readTurn({ ...turn, moment: "review" }), { env });
     assert.deepEqual([reply.summary.length, reply.path.length, reply.path[0].text.length], [600, 5, 300]);
   } finally {
@@ -161,7 +161,7 @@ test("saves a review without code, lets only its user rate it, and shows it to t
     const user = await signIn(hosted, { id: 1 });
     const owner = await signIn(hosted, { id: 2, email: "owner@example.test" });
     database.exec("INSERT INTO interviewer_reviews (user_id, slug, minutes, solved, notes_json, review_json, created_at) VALUES (1, 'old', 1, 1, '[]', '{}', '2020-01-01')");
-    openai.review = () => ({ summary: "<script>alert(1)</script>", path: [{ minute: 1, text: "You wrote the loop." }], well: "", slowed: "", next: "" });
+    openai.review = () => ({ summary: "<script>alert(1)</script>", path: [{ minute: 1, text: "You wrote the loop." }], well: "", slowed: "", complexity: "O(n) time", next: "" });
     const review = await (await user.send({ ...turn, moment: "review", code: "secret_code()", minutes: 6, result: "Submission: Accepted, 5 of 5 passed",
       steps: [{ minute: 2, text: "Used a map." }, { minute: 3, text: "Run: Wrong Answer, 1 of 2 passed\nInput secret_input" }] })).json();
     const rows = database.prepare("SELECT * FROM interviewer_reviews").all();
@@ -176,6 +176,7 @@ test("saves a review without code, lets only its user rate it, and shows it to t
     const page = await (await owner.open("/watcher-reviews")).text();
     assert.match(page, /Reviews: 1\. People: 1\. Rated useful: 1/);
     assert.match(page, /Run: Wrong Answer, 1 of 2 passed/);
+    assert.match(page, /Complexity:<\/strong> O\(n\) time/);
     assert.doesNotMatch(page, /<script>|invited@example/);
 
     assert.equal((await user.remove()).status, 200);

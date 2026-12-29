@@ -376,6 +376,7 @@ test.describe("with the watcher", () => {
     await submitButton(page).click();
     await page.clock.runFor(5_000);
     await expect(panel(page).getByRole("article")).toContainText("You went straight to a map.");
+    await expect(panel(page)).toContainText("O(n) time and O(n) extra space.");
     expect(openai.requests).toHaveLength(1);
     const { model, input } = openai.requests[0].body;
     expect(model).toBe("gpt-6.2-sol");

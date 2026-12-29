@@ -44,7 +44,7 @@ function page(db) {
     const review = JSON.parse(row.review_json);
     const rating = row.useful === null ? "Not rated" : row.useful ? "Useful" : "Not useful";
     return `<h2>${escape(row.slug)}</h2><p class="note">${escape(row.created_at.slice(0, 16).replace("T", " "))} UTC · Person ${escape(row.user_id)} · ${escape(row.minutes)} min · ${row.solved ? "Accepted" : "Not accepted"} · ${rating}</p>
-<p>${escape(review.summary)}</p>${steps(review.path)}<p><strong>Went well:</strong> ${escape(review.well)}</p><p><strong>Slowed down:</strong> ${escape(review.slowed)}</p><p><strong>Next time:</strong> ${escape(review.next)}</p>
+<p>${escape(review.summary)}</p>${steps(review.path)}<p><strong>Went well:</strong> ${escape(review.well)}</p><p><strong>Slowed down:</strong> ${escape(review.slowed)}</p>${review.complexity ? `<p><strong>Complexity:</strong> ${escape(review.complexity)}</p>` : ""}<p><strong>Next time:</strong> ${escape(review.next)}</p>
 <details><summary>Notes it was based on</summary>${steps(JSON.parse(row.notes_json))}</details>`;
   }).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Watcher reviews · Solve</title><link rel="stylesheet" href="/policy.css"></head><body><main class="wrap"><h1>Watcher reviews</h1>

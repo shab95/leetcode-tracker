@@ -565,7 +565,7 @@
       if (answer.ok) {
         const accepted = showResult(kind, answer, sent);
         lastResult = summarize(kind, answer, sent);
-        interviewer?.ranCode(kind, accepted);
+        interviewer?.ranCode(kind, accepted, code);
       }
       else result.replaceChildren(el("p", { className: "solve-problem", textContent: explain(answer, kind) }));
     }
