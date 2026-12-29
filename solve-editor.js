@@ -23,6 +23,8 @@
   const DROPPED_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "TEMPLATE", "NOSCRIPT", "SVG", "MATH"]);
 
   let current = null;
+  let latestOptions = null;
+  const wideScreen = window.matchMedia(WIDE_SCREEN);
 
   function el(tag, props = {}, ...children) {
     const node = Object.assign(document.createElement(tag), props);
@@ -260,7 +262,7 @@
     return bar;
   }
 
-  function createSession(options) {
+  function createSession(options, openOnConnect = true) {
     const { attemptId, slug, title, difficulty, url, startedAt, draftKey, page, container } = options;
     const session = { attemptId, options, closed: false };
     const draft = readDraft(draftKey, attemptId) || { attemptId };
@@ -270,6 +272,8 @@
     let problem = null;
     let editor = null;
     let sending = false;
+    let connected = false;
+    let loadRequested = false;
     let open = false;
     let saveTimer = 0;
     let cases = [];
@@ -280,7 +284,10 @@
     const notice = el("p", { className: "solve-notice" });
     notice.setAttribute("role", "status");
     const reopen = button("primary-btn", "Open the editor");
-    const inline = el("div", { className: "solve-inline" }, notice, reopen);
+    const warningText = "Your changes couldn’t be saved in this tab. Copy your code before reloading or closing it.";
+    const inlineWarning = el("p", { className: "solve-save-warning", hidden: true, textContent: warningText });
+    inlineWarning.setAttribute("role", "alert");
+    const inline = el("div", { className: "solve-inline" }, notice, reopen, inlineWarning);
     container.before(inline);
 
     const leave = button("solve-quiet", "Practice", "back", "Close the editor. Your code stays.");
@@ -331,7 +338,8 @@
     const left = el("div", { className: "solve-left" });
     const interviewer = options.askInterviewer ? root.SolveInterviewer.create({
       el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer,
-      isActive: () => !app.hidden && Boolean(editor) && timer.isRunning(),
+      isVisible: isShowing,
+      isActive: () => Boolean(editor) && timer.isRunning(),
       context: () => ({ title, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
       onToggle: showInterviewer,
     }) : null;
@@ -342,7 +350,9 @@
     }
     talk.hidden = !interviewer;
     panes.append(left, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
-    const app = el("div", { className: "solve-app", hidden: true }, bar, panes);
+    const saveWarning = el("p", { className: "solve-save-warning", hidden: true, textContent: warningText });
+    saveWarning.setAttribute("role", "alert");
+    const app = el("div", { className: "solve-app", hidden: true }, bar, panes, saveWarning);
     app.setAttribute("role", "region");
     app.setAttribute("aria-label", `Solving ${title}`);
     document.body.append(app);
@@ -358,27 +368,44 @@
     showInterviewer(Boolean(interviewer?.isOpen()));
 
     // The editor covers the page only while Practice itself would be showing.
+    function isShowing() {
+      return open && session.options.phase === "attempting" && page.getClientRects().length > 0 && wideScreen.matches;
+    }
+
     function sync() {
-      const show = open && session.options.phase === "attempting" && page.getClientRects().length > 0 && window.matchMedia(WIDE_SCREEN).matches;
+      reopen.hidden = !connected || !wideScreen.matches;
+      const show = isShowing();
       if (app.hidden === !show) return;
       app.hidden = !show;
+      if (!show && !session.closed) interviewer?.suspend();
       shell.inert = show;
       document.documentElement.classList.toggle("solving-in-app", show);
       if (show) (editor || leave).focus();
-      else if (session.options.phase === "attempting") reopen.focus();
+      else if (session.options.phase === "attempting" && wideScreen.matches) reopen.focus();
     }
 
     function setOpen(value) {
       open = value;
-      notice.hidden = true;
-      reopen.hidden = false;
       sync();
+    }
+
+    function openEditor() {
+      setOpen(true);
+      if (!loadRequested) {
+        loadRequested = true;
+        void load();
+      }
     }
 
     function saveDraft() {
       clearTimeout(saveTimer);
       if (session.closed) return;
-      try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { /* The code still works, it just won't survive a reload. */ }
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify(draft));
+        saveWarning.hidden = inlineWarning.hidden = true;
+      } catch {
+        saveWarning.hidden = inlineWarning.hidden = false;
+      }
     }
     function saveSoon() {
       clearTimeout(saveTimer);
@@ -403,8 +430,10 @@
         notice.textContent = "To solve here, use Chrome with the Solve QA extension on, then reload. You can still solve this one on LeetCode.";
         return;
       }
-      setOpen(true);
-      void load();
+      connected = true;
+      notice.hidden = true;
+      if (openOnConnect && wideScreen.matches) openEditor();
+      else sync();
     }
 
     async function load() {
@@ -553,7 +582,7 @@
 
     talk.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
     leave.addEventListener("click", () => setOpen(false));
-    reopen.addEventListener("click", () => setOpen(true));
+    reopen.addEventListener("click", openEditor);
     retry.addEventListener("click", () => void load());
     run.addEventListener("click", () => void send("run"));
     submit.addEventListener("click", () => void send("submit"));
@@ -589,13 +618,24 @@
       event.preventDefault();
       void send(event.key === "Enter" ? "submit" : "run");
     });
-    window.addEventListener("pagehide", saveDraft);
+    const onVisibilityChange = () => { if (document.hidden) interviewer?.suspend(); };
+    const onPageHide = () => {
+      interviewer?.suspend();
+      saveDraft();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
     drawTimer();
     const clockTimer = setInterval(drawTimer, 500);
     // Also closes the editor when the app leaves Practice or shows a message in its place.
     const pageWatcher = new ResizeObserver(sync);
     pageWatcher.observe(page);
 
+    session.hideForNarrow = () => {
+      openOnConnect = false;
+      setOpen(false);
+    };
+    session.refreshLayout = sync;
     session.update = (next) => {
       session.options = next;
       saveDraft();
@@ -606,7 +646,8 @@
       clearTimeout(saveTimer);
       clearInterval(clockTimer);
       pageWatcher.disconnect();
-      window.removeEventListener("pagehide", saveDraft);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
       open = false;
       sync();
       interviewer?.close();
@@ -619,6 +660,7 @@
   }
 
   function render(options) {
+    latestOptions = options;
     const over = options.phase === "ready" || options.phase === "completed";
     if (over) {
       try { sessionStorage.removeItem(options.draftKey); } catch { /* Nothing saved to remove. */ }
@@ -628,8 +670,18 @@
       current = null;
     }
     if (current) current.update(options);
-    else if (options.phase === "attempting" && options.attemptId && options.slug && window.matchMedia(WIDE_SCREEN).matches) current = createSession(options);
+    else if (options.phase === "attempting" && options.attemptId && options.slug && wideScreen.matches) current = createSession(options);
   }
+
+  wideScreen.addEventListener("change", (event) => {
+    if (!event.matches) {
+      current?.hideForNarrow();
+    } else if (current) {
+      current.refreshLayout();
+    } else if (latestOptions?.phase === "attempting" && latestOptions.attemptId && latestOptions.slug) {
+      current = createSession(latestOptions, false);
+    }
+  });
 
   root.SolveEditor = Object.freeze({ render });
 })(globalThis);

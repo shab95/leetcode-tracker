@@ -246,6 +246,8 @@ test.describe("with the interviewer", () => {
   test("sends nothing before Start, then follows the code, the runs and the conversation", async ({ solve: { page, leetcode, openai } }) => {
     await begin(page);
     await expect(panel(page)).toContainText("go to OpenAI");
+    await expect(panel(page)).toContainText("transcribes speech on this device");
+    await expect(panel(page)).toContainText("including across reloads");
     await runButton(page).click();
     await expect(result(page)).toContainText("Accepted");
     expect(openai.requests).toHaveLength(0);
@@ -265,7 +267,7 @@ test.describe("with the interviewer", () => {
     openai.reply = () => ({ say: "Look at what you store.", hint: true });
     leetcode.verdict = () => ({ status_msg: "Accepted", correct_answer: false, total_correct: 1, total_testcases: 2, code_answer: ["[0,1]", "[0,0]"], expected_code_answer: ["[0,1]", "[1,2]"] });
     await runButton(page).click();
-    await expect(panel(page)).toContainText("Counts as a hint");
+    await expect(panel(page)).toContainText("If this hint helped, mark it when you reflect.");
     expect(await hardToReadInAnyTheme(page, "interviewer")).toEqual([]);
     expect(openai.requests[1].body.input[2].content).toContain("output [0,0], expected [1,2]");
 
@@ -348,5 +350,231 @@ test.describe("with the feature off", () => {
     await expect(page.locator(".solve-app, .solve-inline")).toHaveCount(0);
     expect(await page.evaluate(() => [...document.scripts].filter((script) => /solve-(editor|codemirror)\.js/.test(script.src)).length)).toBe(0);
     expect(leetcode.requests).toEqual([]);
+  });
+});
+
+test.describe("microphone privacy", () => {
+  test.use({ interviewer: true });
+  test("cancels pending setup on off, and permits an explicit retry", async ({ solve: { page, openai } }) => {
+    await page.addInitScript(() => {
+      window.SpeechRecognition = class {
+        static available() { return new Promise((resolve) => { window.resolveSpeech = resolve; }); }
+        start() { window.recognizer = this; }
+        abort() { window.aborted = true; this.onend?.(); }
+      };
+    });
+    await page.reload();
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Cancel microphone setup" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel microphone setup" }).click();
+    await page.evaluate(() => window.resolveSpeech("available"));
+    expect(await page.evaluate(() => window.recognizer)).toBeUndefined();
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.getByRole("button", { name: "Turn the interviewer off" }).click();
+    await page.evaluate(() => window.resolveSpeech("available"));
+    expect(await page.evaluate(() => window.recognizer)).toBeUndefined();
+    await page.getByRole("button", { name: "Interviewer", exact: true }).click();
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.evaluate(() => window.resolveSpeech("available"));
+    await page.waitForFunction(() => window.recognizer);
+    expect(openai.requests).toHaveLength(0);
+  });
+  test("stops on leave and ignores late speech; visibility and explicit stop also stop it", async ({ solve: { page, openai } }) => {
+    await page.addInitScript(() => {
+      window.SpeechRecognition = class {
+        static available() { return Promise.resolve("available"); }
+        start() { window.recognizer = this; window.starts = (window.starts || 0) + 1; }
+        abort() { window.aborts = (window.aborts || 0) + 1; this.onend?.(); }
+      };
+      window.hear = (transcript) => {
+        const result = Object.assign([{ transcript }], { isFinal: true });
+        window.recognizer.onresult({ resultIndex: 0, results: [result] });
+      };
+    });
+    await page.reload();
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    const input = page.getByLabel("Your thoughts");
+    await input.fill("typed before recording");
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.waitForFunction(() => window.starts === 1);
+    await page.evaluate(() => window.hear("unsent speech"));
+    await expect(input).toHaveValue("unsent speech");
+    await page.getByRole("button", { name: "Practice", exact: true }).click();
+    expect(await page.evaluate(() => window.aborts)).toBe(1);
+    await page.evaluate(() => window.hear("late speech"));
+    await page.waitForTimeout(2_600);
+    expect(openai.requests).toHaveLength(0);
+    await page.getByRole("button", { name: /Open.*editor/i }).click();
+    await expect(input).toHaveValue("typed before recording");
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.waitForFunction(() => window.starts === 2);
+    await page.getByRole("button", { name: "Stop talking" }).click();
+    await page.evaluate(() => window.hear("late speech"));
+    expect(await page.evaluate(() => window.aborts)).toBe(2);
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.waitForFunction(() => window.starts === 3);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.hear("late speech");
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(await page.evaluate(() => window.aborts)).toBe(3);
+    await page.waitForTimeout(2_600);
+    expect(openai.requests).toHaveLength(0);
+    expect(await page.evaluate(() => window.starts)).toBe(3);
+    await expect(input).toHaveValue("typed before recording");
+    await input.press("Enter");
+    await expect.poll(() => openai.requests.length).toBe(1);
+    expect(openai.requests[0].body.input[2].content).toContain("Candidate: typed before recording");
+  });
+
+  test("reads replies only after opt-in and clears speech when the rep ends", async ({ solve: { page, openai } }) => {
+    await page.addInitScript(() => {
+      window.readReplies = [];
+      window.synthesisCancels = 0;
+      window.SpeechSynthesisUtterance = class {
+        constructor(text) { this.text = text; }
+      };
+      Object.defineProperty(window, "speechSynthesis", {
+        value: {
+          speak(utterance) { window.readReplies.push(utterance); },
+          cancel() { window.synthesisCancels += 1; },
+        },
+      });
+    });
+    await page.reload();
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    const input = page.getByLabel("Your thoughts");
+    const voice = page.getByRole("button", { name: "Read replies aloud" });
+    await input.fill("first approach");
+    await input.press("Enter");
+    await expect(page.getByRole("log", { name: "Conversation" })).toContainText("What does your loop do?");
+    await expect(voice).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => window.readReplies)).toHaveLength(0);
+    await voice.click();
+    openai.reply = () => ({ say: "Walk me through the next case.", hint: false });
+    await input.fill("another approach");
+    await input.press("Enter");
+    await expect.poll(() => page.evaluate(() => window.readReplies.map(({ text }) => text))).toEqual(["Walk me through the next case."]);
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect(page.getByRole("radio", { name: /Solved independently/ })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.synthesisCancels)).toBe(1);
+    await page.getByRole("button", { name: "Back to attempt" }).click();
+    await page.evaluate(() => window.readReplies[0].onend());
+    await expect(page.getByRole("button", { name: "Talk", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Practice", exact: true }).click();
+    await page.getByRole("button", { name: "Back to ready" }).click();
+    await begin(page);
+    await expect(page.locator(".solve-app")).toHaveCount(1);
+    await expect(page.getByRole("log", { name: "Conversation" })).not.toContainText("another approach");
+    expect(await page.evaluate(() => window.synthesisCancels)).toBe(1);
+  });
+});
+
+test.describe("pending speech setup on page exit", () => {
+  test.use({ interviewer: true });
+  test("pagehide invalidates a delayed install", async ({ solve: { page, openai } }) => {
+    await page.addInitScript(() => {
+      window.SpeechRecognition = class {
+        static available() { return Promise.resolve("downloadable"); }
+        static install() { return new Promise((resolve) => { window.finishInstall = resolve; }); }
+        start() { window.startedAfterExit = true; }
+        abort() {}
+      };
+    });
+    await page.reload();
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.waitForFunction(() => window.finishInstall);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      window.finishInstall(true);
+    });
+    expect(await page.evaluate(() => window.startedAfterExit)).toBeUndefined();
+    expect(openai.requests).toHaveLength(0);
+  });
+});
+
+test("shows a warning until an unsaved draft can be stored", async ({ solve: { page } }) => {
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (String(key).endsWith(".code") && !window.allowDraftSave) throw new DOMException("full", "QuotaExceededError");
+      return original.call(this, key, value);
+    };
+  });
+  await page.reload();
+  await begin(page);
+  await expect(code(page)).toBeVisible();
+  await code(page).click();
+  await page.keyboard.type("# copyable draft");
+  await expect(page.locator(".solve-app .solve-save-warning")).toBeVisible();
+  await expect(code(page)).toContainText("# copyable draft");
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
+  await expect(page.locator(".solve-inline .solve-save-warning")).toBeVisible();
+  await page.getByRole("button", { name: "Open the editor" }).click();
+  await expect(code(page)).toBeFocused();
+  await page.evaluate(() => { window.allowDraftSave = true; });
+  await page.keyboard.type(" saved");
+  await expect(page.locator(".solve-app .solve-save-warning")).toBeHidden();
+  await page.reload();
+  await expect(code(page)).toContainText("# copyable draft saved");
+});
+
+test("offers the editor after widening without opening or stealing focus", async ({ solve: { page, leetcode } }) => {
+  await page.setViewportSize({ width: 700, height: 900 });
+  await begin(page);
+  await page.getByRole("button", { name: "Back to ready" }).focus();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const reopen = page.getByRole("button", { name: "Open the editor" });
+  await expect(reopen).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to ready" })).toBeFocused();
+  await expect(page.locator(".solve-app")).toBeHidden();
+  expect(leetcode.requests).toHaveLength(0);
+  await reopen.click();
+  await expect(code(page)).toBeVisible();
+  expect(sent(leetcode, "load")).toHaveLength(1);
+  await code(page).click();
+  await page.keyboard.type("# retained");
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.locator(".solve-app")).toBeHidden();
+  await expect(reopen).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(page.locator(".solve-app")).toBeHidden();
+  await reopen.click();
+  await expect(code(page)).toContainText("# retained");
+  expect(sent(leetcode, "load")).toHaveLength(1);
+});
+
+test.describe("resize with interviewer", () => {
+  test.use({ interviewer: true });
+  test("stops speech and never restarts it on widening", async ({ solve: { page } }) => {
+    await page.addInitScript(() => {
+      window.starts = 0;
+      window.aborts = 0;
+      window.SpeechRecognition = class {
+        static available() { return Promise.resolve("available"); }
+        start() { window.starts += 1; }
+        abort() { window.aborts += 1; }
+      };
+    });
+    await page.reload();
+    await begin(page);
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByRole("button", { name: "Talk", exact: true }).click();
+    await page.waitForFunction(() => window.starts === 1);
+    await page.setViewportSize({ width: 700, height: 900 });
+    await expect.poll(() => page.evaluate(() => window.aborts)).toBe(1);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await expect(page.locator(".solve-app")).toBeHidden();
+    await page.getByRole("button", { name: "Open the editor" }).click();
+    expect(await page.evaluate(() => window.starts)).toBe(1);
   });
 });

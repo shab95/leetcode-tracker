@@ -117,3 +117,6 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-app .solve-talk-compose textarea { display: block; width: 100%; padding: 4px 6px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; resize: none; }
 .solve-talk-compose div { display: flex; align-items: center; gap: 4px; }
 .solve-talk-compose .solve-quiet { margin-left: auto; color: var(--muted); }
+
+.solve-save-warning { max-width: 380px; margin: 0; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; background: var(--panel-strong); color: var(--ink); }
+.solve-app .solve-save-warning { position: fixed; bottom: 12px; right: 12px; }

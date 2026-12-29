@@ -1,5 +1,5 @@
 // The live interviewer panel in the Solve editor. It speaks at the moments a real interviewer would
-// and stays quiet while the user types or talks. The conversation lives in this browser tab only.
+// and stays quiet while the user types or talks. The browser keeps the draft in this tab during the rep.
 (function initSolveInterviewer(root) {
   "use strict";
 
@@ -39,17 +39,20 @@
     return Math.max(a.length, b.length) - start - end;
   }
 
-  function create({ el, button, saved, save, context, ask, isActive, onToggle }) {
+  function create({ el, button, saved, save, context, ask, isActive, isVisible, onToggle }) {
     const state = saved || { messages: [], hints: 0, open: true };
     let started = read(CONSENT_KEY);
     let busy = false;
     let waiting = "";
+    let turnGeneration = 0;
     let paused = false;
     let closed = false;
     let lastActivity = Date.now();
     let lastTurn = Date.now();
     let quietAsked = false;
     let codeSeen = null;
+    let speechDraft = null;
+    let spokenReply = null;
 
     const log = el("div", { className: "solve-talk-log solve-scroll", tabIndex: 0 });
     log.setAttribute("role", "log");
@@ -57,11 +60,13 @@
     const thinking = el("p", { className: "solve-talk-thinking", textContent: "Thinking…", hidden: true });
     const problem = el("p", { className: "solve-problem", hidden: true });
     problem.setAttribute("role", "status");
+    const microphoneStatus = el("p", { className: "solve-problem", hidden: true });
+    microphoneStatus.setAttribute("role", "status");
     const input = el("textarea", { rows: 2, placeholder: "Think out loud…", maxLength: 2000 });
     input.setAttribute("aria-label", "Your thoughts");
     const mic = button("solve-icon", "", "mic", "Talk");
     mic.setAttribute("aria-pressed", "false");
-    const hint = button("solve-quiet", "Hint", "", "Ask for a small hint. It counts as help.");
+    const hint = button("solve-quiet", "Hint", "", "Ask for a small hint");
     const sendButton = button("solve-run", "Send", "", "Send (Enter)");
     const compose = el("form", { className: "solve-talk-compose" }, input, el("div", {}, mic, hint, sendButton));
     sendButton.type = "submit";
@@ -69,15 +74,16 @@
     const start = button("solve-submit", "Start interview");
     const intro = el("div", { className: "solve-scroll solve-talk-intro" },
       el("p", { textContent: "Solve it like a live interview. Think out loud, and the interviewer follows your code and asks questions." }),
-      el("p", { className: "solve-talk-note", textContent: "While it’s on, the problem, your code, results and messages go to OpenAI. Solve doesn’t save them." }), start);
+      el("p", { className: "solve-talk-note", textContent: "While the interviewer is on, the problem, your code, results and messages go to OpenAI. If you use the mic, Chrome transcribes speech on this device and the interviewer receives the text. This tab stores your code and conversation during the rep, including across reloads." }), start);
 
     const voice = button("solve-icon", "", "voice", "Read replies aloud");
     const hide = button("solve-icon", "", "close", "Turn the interviewer off");
     const section = el("section", { className: "solve-pane solve-talk" },
-      el("div", { className: "solve-pane-head" }, el("span", { textContent: "Interviewer" }), voice, hide), intro, log, problem, compose);
+      el("div", { className: "solve-pane-head" }, el("span", { textContent: "Interviewer" }), voice, hide), intro, log, problem, microphoneStatus, compose);
     section.setAttribute("aria-label", "Interviewer");
 
     const listening = () => started && state.open;
+    const canInterview = () => !closed && listening() && !document.hidden && isVisible();
 
     function draw() {
       intro.hidden = started;
@@ -85,7 +91,7 @@
       if (listening() && !state.messages.length) state.messages.push({ from: "interviewer", text: OPENING });
       log.replaceChildren(...state.messages.map(({ from, text, hint: isHint }) => el("div", { className: `solve-talk-line is-${from}` },
         el("span", { textContent: from === "you" ? "You" : "Interviewer" }), el("p", { textContent: text }),
-        ...(isHint ? [el("small", { textContent: "Counts as a hint" })] : []))), thinking);
+        ...(isHint ? [el("small", { textContent: "If this hint helped, mark it when you reflect." })] : []))), thinking);
       log.scrollTop = log.scrollHeight;
     }
 
@@ -98,7 +104,7 @@
 
     // `unprompted` turns are dropped if the user started typing or talking in the meantime.
     async function turn(moment) {
-      if (closed || !listening()) return;
+      if (!canInterview()) return;
       if (busy) {
         waiting = moment;
         return;
@@ -106,26 +112,28 @@
       const unprompted = moment === "progress" || moment === "quiet";
       const { code, ...rest } = context();
       const askedAt = Date.now();
+      const generation = turnGeneration;
       busy = true;
       thinking.hidden = unprompted;
       problem.hidden = true;
       log.scrollTop = log.scrollHeight;
       const reply = await ask({ moment, code, codeBefore: codeSeen || "", conversation: state.messages.slice(-40).map(({ from, text }) => ({ from, text })), ...rest });
       busy = false;
-      if (closed) return;
       thinking.hidden = true;
-      lastTurn = Date.now();
-      codeSeen = code;
-      if (!reply.ok) {
-        paused = LASTING.has(reply.reason);
-        if (!unprompted || paused) {
-          problem.textContent = PROBLEMS[reply.reason] || "The interviewer didn’t answer. Send your message again.";
-          problem.hidden = false;
+      if (generation === turnGeneration && canInterview()) {
+        lastTurn = Date.now();
+        codeSeen = code;
+        if (!reply.ok) {
+          paused = LASTING.has(reply.reason);
+          if (!unprompted || paused) {
+            problem.textContent = PROBLEMS[reply.reason] || "The interviewer didn’t answer. Send your message again.";
+            problem.hidden = false;
+          }
+        } else if (reply.say && !(unprompted && lastActivity > askedAt)) {
+          paused = false;
+          say("interviewer", reply.say, reply.hint);
+          speak(reply.say);
         }
-      } else if (listening() && reply.say && !(unprompted && lastActivity > askedAt)) {
-        paused = false;
-        say("interviewer", reply.say, reply.hint);
-        speak(reply.say);
       }
       const next = waiting;
       waiting = "";
@@ -134,8 +142,12 @@
 
     function sendMessage() {
       const text = input.value.trim();
-      if (!text) return;
+      if (!text || !canInterview()) return;
+      const typed = speechDraft?.text === input.value ? speechDraft.typed : "";
       input.value = "";
+      speechDraft = null;
+      speech.discard();
+      input.value = typed;
       touch();
       say("you", text);
       void turn("message");
@@ -147,7 +159,7 @@
     }
 
     function check() {
-      if (!listening() || busy || paused || speech.isSpeaking() || document.hidden || !isActive()) return;
+      if (!canInterview() || busy || paused || speech.isSpeaking() || !isActive()) return;
       const idle = Date.now() - lastActivity;
       const { code } = context();
       if (codeSeen === null) codeSeen = code;
@@ -164,26 +176,56 @@
       if (!read(VOICE_KEY) || !root.speechSynthesis) return;
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = LANGUAGES[0];
+      spokenReply = utterance;
       speech.hold();
-      utterance.onend = utterance.onerror = () => speech.release();
+      utterance.onend = utterance.onerror = () => {
+        if (spokenReply !== utterance) return;
+        spokenReply = null;
+        speech.release();
+      };
       root.speechSynthesis.speak(utterance);
     }
 
     const speech = createSpeech({
+      canListen: canInterview,
       onText(text, settled) {
+        if (!speechDraft || input.value !== speechDraft.text) {
+          speechDraft = { typed: input.value, text };
+        }
+        speechDraft.text = text;
         input.value = text;
         touch();
         if (settled) sendMessage();
       },
-      onChange(on, message = "") {
+      onDiscard() {
+        if (speechDraft && input.value === speechDraft.text) input.value = speechDraft.typed;
+        speechDraft = null;
+      },
+      onChange(mode, message = "") {
+        const on = mode === "listening";
         mic.setAttribute("aria-pressed", String(on));
-        mic.title = on ? "Stop talking" : "Talk";
+        mic.title = on ? "Stop talking" : mode === "pending" ? "Cancel microphone setup" : "Talk";
         mic.setAttribute("aria-label", mic.title);
         input.placeholder = on ? "Listening…" : "Think out loud…";
-        problem.textContent = message;
-        problem.hidden = !message;
+        microphoneStatus.textContent = message;
+        microphoneStatus.hidden = !message;
       },
     });
+
+    function stopSpeaking() {
+      if (!spokenReply) return;
+      spokenReply = null;
+      root.speechSynthesis?.cancel();
+      speech.release();
+    }
+
+    function suspend() {
+      turnGeneration += 1;
+      waiting = "";
+      thinking.hidden = true;
+      speech.stop();
+      stopSpeaking();
+    }
 
     function drawVoice() {
       const on = read(VOICE_KEY);
@@ -192,10 +234,7 @@
 
     function setOpen(value) {
       state.open = value;
-      if (!value) {
-        speech.stop();
-        root.speechSynthesis?.cancel();
-      }
+      if (!value) suspend();
       touch();
       save();
       draw();
@@ -221,14 +260,17 @@
       sendMessage();
     });
     hint.addEventListener("click", () => {
+      if (!canInterview()) return;
       touch();
       say("you", "Can I get a hint?");
       void turn("hint");
     });
-    mic.addEventListener("click", () => void speech.toggle());
+    mic.addEventListener("click", () => {
+      if (canInterview()) void speech.toggle();
+    });
     voice.addEventListener("click", () => {
       write(VOICE_KEY, !read(VOICE_KEY));
-      if (!read(VOICE_KEY)) root.speechSynthesis?.cancel();
+      if (!read(VOICE_KEY)) stopSpeaking();
       drawVoice();
     });
     hide.addEventListener("click", () => setOpen(false));
@@ -242,38 +284,50 @@
       touch,
       setOpen,
       isOpen: () => state.open,
+      suspend,
       ranCode: (kind) => { touch(); void turn(kind); },
       close() {
         closed = true;
         clearInterval(timer);
-        speech.stop();
-        root.speechSynthesis?.cancel();
+        suspend();
       },
     };
   }
 
   // Speech becomes text on this computer. Chrome's other mode sends the audio to a server, so it is never used.
-  function createSpeech({ onText, onChange }) {
+  function createSpeech({ canListen, onText, onDiscard, onChange }) {
     const Recognition = root.SpeechRecognition || root.webkitSpeechRecognition;
     let recognition = null;
     let wanted = false;
+    let pending = false;
+    let generation = 0;
     let held = false;
     let finished = "";
     let pauseTimer = 0;
+    let restartTimer = 0;
 
     const settle = () => {
       clearTimeout(pauseTimer);
       const text = finished.trim();
       finished = "";
-      if (text) onText(text, true);
+      if (text && wanted && canListen()) onText(text, true);
     };
 
     function listen() {
-      if (!wanted || held || recognition) return;
+      if (!wanted || held || recognition || !canListen()) return;
+      try {
+        startRecognition();
+      } catch {
+        stop("Chrome couldn’t start speech. You can try again or type instead.");
+      }
+    }
+
+    function startRecognition() {
       const current = new Recognition();
       recognition = current;
       Object.assign(current, { lang: LANGUAGES[0], continuous: true, interimResults: true, processLocally: true });
       current.onresult = (event) => {
+        if (recognition !== current || held || !canListen()) return;
         let unsettled = "";
         for (let index = event.resultIndex; index < event.results.length; index += 1) {
           const result = event.results[index];
@@ -285,53 +339,81 @@
         if (!unsettled) pauseTimer = setTimeout(settle, SPOKEN_PAUSE_MS);
       };
       current.onerror = ({ error }) => {
-        if (error === "no-speech" || error === "aborted" || !wanted) return;
+        if (recognition !== current || error === "no-speech" || error === "aborted") return;
         stop(error === "not-allowed" || error === "audio-capture" ? "Allow the microphone for this site in Chrome, then try again." : "Speech stopped working. You can type instead.");
       };
       // Chrome ends a session by itself after a while, so start the next one.
       current.onend = () => {
-        if (recognition === current) recognition = null;
-        setTimeout(listen, 250);
+        if (recognition !== current) return;
+        recognition = null;
+        restartTimer = setTimeout(listen, 250);
       };
       current.start();
     }
 
     function stop(message = "") {
-      const was = wanted;
+      const was = wanted || pending;
       wanted = false;
-      recognition?.stop();
-      settle();
-      if (was || message) onChange(false, message);
+      pending = false;
+      generation += 1;
+      const current = recognition;
+      recognition = null;
+      clearTimeout(restartTimer);
+      discard();
+      if (was || message) onChange("off", message);
+      try { current?.abort(); } catch { /* Chrome already ended this recognition session. */ }
+    }
+
+    function discard() {
+      clearTimeout(pauseTimer);
+      finished = "";
+      onDiscard();
     }
 
     async function toggle() {
-      if (wanted) {
+      if (wanted || pending) {
         stop();
         return;
       }
+      pending = true;
+      const started = ++generation;
+      onChange("pending", "Setting up speech in Chrome…");
       const options = { langs: LANGUAGES, processLocally: true };
       try {
         const status = Recognition?.available ? await Recognition.available(options) : "unavailable";
+        if (started !== generation) return;
+        if (!canListen()) {
+          stop();
+          return;
+        }
         if (status === "unavailable") {
-          onChange(false, "This version of Chrome can’t turn speech into text on your computer. You can type instead.");
+          stop("This version of Chrome can’t turn speech into text on your computer. You can type instead.");
           return;
         }
         if (status !== "available") {
-          onChange(false, "Downloading speech for Chrome. This happens once.");
+          onChange("pending", "Downloading speech for Chrome. This happens once.");
           if (!(await Recognition.install(options))) throw new Error("not installed");
+          if (started !== generation) return;
         }
       } catch {
-        onChange(false, "Chrome couldn’t set up speech. You can type instead.");
+        if (started !== generation) return;
+        stop("Chrome couldn’t set up speech. You can type instead.");
         return;
       }
+      if (!canListen()) {
+        stop();
+        return;
+      }
+      pending = false;
       wanted = true;
-      onChange(true);
+      onChange("listening");
       listen();
     }
 
     return {
       toggle,
       stop,
+      discard,
       isSpeaking: () => held,
       hold() {
         held = true;
