@@ -21,7 +21,7 @@ In accounts where the editor is on, you can write, run and submit your solution 
 
 - The extension loads the problem from LeetCode. **Run** and **Submit** send your code to LeetCode from the account you’re signed in to in the same browser. Submissions show up in that account.
 - Nothing is run or submitted until you ask. One press sends one submission.
-- To turn it off, open Chrome’s settings for the extension and remove its access to leetcode.com. The history import works without it.
+- To turn it off, click the extension and choose **Turn off**. That removes its access to leetcode.com. **Turn on** is in the same place. The history import works either way.
 
 ## What gets saved?
 

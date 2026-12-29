@@ -34,8 +34,9 @@
 
       main { padding: 18px; gap: 14px; }
       header { gap: 6px; }
-      h1, p { margin: 0; }
+      h1, h2, p { margin: 0; }
       h1 { font-size: 1.3rem; letter-spacing: -0.028em; line-height: 1.2; }
+      h2 { font-size: 0.95rem; }
       p { color: var(--muted); font-size: 0.86rem; line-height: 1.5; }
       a { color: var(--accent); }
       button, summary { cursor: pointer; }
@@ -61,6 +62,9 @@
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       button:disabled { cursor: default; opacity: 0.6; }
       .status { border-radius: 10px; background: var(--status); padding: 10px 12px; color: var(--ink); }
+      .solving { border-top: 1px solid var(--line); padding-top: 14px; gap: 6px; }
+      .solving div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .solving .action { width: auto; min-height: 34px; padding: 4px 14px; font-size: 0.86rem; }
       details { border-top: 1px solid var(--line); padding-top: 10px; }
       details > :not(summary) { margin-top: 8px; }
       summary, footer { color: var(--muted); font-size: 0.82rem; }
@@ -86,6 +90,14 @@
       <section id="reviewActions" aria-label="Review your scan" hidden>
         <button class="action primary" id="openTrackerLink" type="button" disabled>Review in Solve</button>
         <p>Sign in with Google on the tracker if it asks. You’ll see what we found and choose whether to save it.</p>
+      </section>
+
+      <section class="solving" aria-labelledby="solvingTitle">
+        <div>
+          <h2 id="solvingTitle">Solve problems in Solve</h2>
+          <button class="action" id="solvingBtn" type="button" hidden></button>
+        </div>
+        <p id="solvingText" role="status"></p>
       </section>
 
       <details>

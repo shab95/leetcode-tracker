@@ -282,12 +282,43 @@ test.describe("before leetcode.com access is given", () => {
     await Promise.all([access.waitForEvent("close"), access.getByRole("button", { name: "Not now" }).click()]);
     expect(leetcode.requests).toHaveLength(0);
 
+    // The extension's popup says it's off, and leads to the same page.
     const [worker] = context.serviceWorkers();
+    const popup = await context.newPage();
+    await popup.goto(new URL("popup.html", worker.url()).href);
+    await expect(popup.locator("#solvingText")).toContainText("Off.");
+    const [again] = await Promise.all([context.waitForEvent("page"), popup.getByRole("button", { name: "Turn on solving in Solve" }).click()]);
+    await expect(again.getByRole("heading")).toHaveText("Solve LeetCode problems in Solve");
+    await again.close();
+    await page.bringToFront();
     await worker.evaluate(() => { chrome.permissions.contains = async () => true; });
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.locator(".solve-app")).toBeVisible();
     await expect(page.getByRole("button", { name: "Solve it here" })).toBeHidden();
   });
+});
+
+test("the extension's popup turns solving off, and the editor says so", async ({ solve: { page, leetcode, context } }) => {
+  await begin(page);
+  await expect(runButton(page)).toBeEnabled();
+  const [worker] = context.serviceWorkers();
+  const popup = await context.newPage();
+  await popup.goto(new URL("popup.html", worker.url()).href);
+  await expect(popup.locator("#solvingText")).toContainText("On.");
+  // This build can't give the permission back, so Chrome's answers are pretended.
+  await popup.evaluate(() => {
+    let on = true;
+    chrome.permissions.contains = async () => on;
+    chrome.permissions.remove = async ({ origins }) => { on = origins[0] !== "https://leetcode.com/*"; return true; };
+  });
+  await popup.getByRole("button", { name: "Turn off solving in Solve" }).click();
+  await expect(popup.locator("#solvingText")).toContainText("Importing your history still works");
+  await expect(popup.getByRole("button", { name: "Turn on solving in Solve" })).toBeVisible();
+  await worker.evaluate(() => { chrome.permissions.contains = async () => false; });
+  await page.bringToFront();
+  await runButton(page).click();
+  await expect(result(page)).toContainText("turned off in the Solve extension");
+  expect(sent(leetcode, "run")).toHaveLength(0);
 });
 
 test("says where to get the extension when it isn't there", async ({ solve: { page } }) => {

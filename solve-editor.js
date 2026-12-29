@@ -107,7 +107,7 @@
     if (result.reason === "premium") return "This problem needs LeetCode Premium, and the LeetCode account in this browser doesn’t have it.";
     if (result.reason === "signed-out" || result.status === 401 || result.status === 403) return "LeetCode turned this down. Open leetcode.com, check that you’re signed in, then try again.";
     if (result.status === 429) return "LeetCode says that was too many requests. Wait a few seconds, then try again.";
-    if (result.reason === "no-access") return "Chrome no longer lets the Solve extension use leetcode.com. Reload this page to turn it back on.";
+    if (result.reason === "no-access") return "Solving here is turned off in the Solve extension. Reload this page to turn it back on.";
     if (result.reason === "busy") return "Another run is still going. Wait for it to finish.";
     if (result.reason === "extension") return "The extension was updated or turned off. Reload this page and try again.";
     if (action === "submit" && (result.reason === "no-result" || result.reason === "leetcode-tab" || result.status === 0)) {

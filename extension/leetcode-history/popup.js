@@ -108,6 +108,34 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// Solving needs leetcode.com, and importing doesn't. Turning it off gives that permission back.
+const SOLVING_ACCESS = { origins: ["https://leetcode.com/*"] };
+const solvingBtn = document.querySelector("#solvingBtn");
+const solvingText = document.querySelector("#solvingText");
+
+async function showSolving() {
+  const on = await chrome.permissions.contains(SOLVING_ACCESS);
+  solvingBtn.hidden = false;
+  solvingBtn.textContent = on ? "Turn off" : "Turn on";
+  solvingBtn.setAttribute("aria-label", `${solvingBtn.textContent} solving in Solve`);
+  solvingText.textContent = on
+    ? "On. Solve can load problems and send the code you run or submit to LeetCode."
+    : "Off. The extension can’t run or submit code. Importing your history still works.";
+  return on;
+}
+
+solvingBtn.addEventListener("click", async () => {
+  if (await chrome.permissions.contains(SOLVING_ACCESS)) {
+    await chrome.permissions.remove(SOLVING_ACCESS).catch(() => {});
+    if (await showSolving()) solvingText.textContent = "Chrome couldn’t turn this off. Try again.";
+    return;
+  }
+  const { id } = await activeTab();
+  await chrome.tabs.create({ url: chrome.runtime.getURL("solve-access.html"), ...(id ? { openerTabId: id } : {}) });
+  window.close();
+});
+void showSolving().catch(() => {});
+
 void (async () => {
   const { url } = await activeTab();
   const onProgress = isProgressPage(url);
