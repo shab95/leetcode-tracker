@@ -97,3 +97,23 @@ test("Leaderboard and Memory filters fit phone panels at the default and enlarge
     }
   }
 });
+
+test("narrow navigation stays in one row with wide, enlarged text", async ({ page }) => {
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator("#leaderboardTabToggle").check();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.locator(".app-tabs a").evaluateAll(links => links.forEach(link => { link.style.fontFamily = "Courier New, monospace"; link.style.fontSize = "1.095rem"; }));
+  const links = page.getByRole("navigation", { name: "App sections" }).getByRole("link");
+  const boxes = await links.evaluateAll(elements => elements.map(element => {
+    const rect = element.getBoundingClientRect();
+    return { top: rect.top, left: rect.left, right: rect.right, width: rect.width, height: rect.height, viewport: document.documentElement.clientWidth };
+  }));
+  expect(new Set(boxes.map(box => box.top)).size).toBe(1);
+  for (const box of boxes) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(box.viewport);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  for (const link of await links.all()) { await link.focus(); await expect(link).toBeInViewport({ ratio: 1 }); }
+});
