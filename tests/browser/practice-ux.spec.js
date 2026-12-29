@@ -64,6 +64,9 @@ test('a previous-day pick is clearly labeled and refreshed before starting', asy
 
 test('320px skip tiles have usable touch targets and selected styling', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  const steps = page.locator('.practice-v2-progress li');
+  const rows = await Promise.all((await steps.all()).map(async step => (await step.boundingBox()).y));
+  expect(new Set(rows).size).toBe(1);
   await page.getByRole('button', { name: 'Choose another', exact: true }).click();
   const labels = page.locator('#practiceV2SkipDialog .practice-skip-options label:visible');
   for (const label of await labels.all()) expect((await label.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -95,8 +98,17 @@ test('enlarged text reflows skip choices and reflection actions on a narrow phon
   await page.getByRole('button', { name: 'I finished the attempt' }).click();
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const steps = page.locator('.practice-v2-progress li');
+  const stepBoxes = await Promise.all((await steps.all()).map(step => step.boundingBox()));
+  expect(stepBoxes[0].y).toBe(stepBoxes[1].y);
+  expect(stepBoxes[2].y).toBe(stepBoxes[3].y);
+  expect(stepBoxes[2].y).toBeGreaterThan(stepBoxes[0].y);
+  for (const step of await steps.all()) expect(await step.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const note = page.locator('#practiceV2Note');
   await note.focus();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.clientWidth));
+  const gradeFits = await page.locator('#practiceV2SelectedGrade').evaluate(el => el.scrollWidth <= el.clientWidth + 1);
+  expect(gradeFits).toBe(true);
   const save = page.getByRole('button', { name: 'Save rep' });
   const change = page.getByRole('button', { name: 'Change grade' });
   await expect(note).toBeInViewport({ ratio: 1 });

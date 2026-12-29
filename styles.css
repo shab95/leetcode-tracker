@@ -10305,8 +10305,8 @@ html[data-theme="dark"] .multi-select-options {
   }
 
   #todayPanel .practice-v2-progress span {
-    width: 17px;
-    height: 17px;
+    width: 1.6em;
+    height: 1.6em;
     font-size: 0.67rem;
   }
 
@@ -11447,7 +11447,11 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
   #practiceV2ReflectionForm, #practiceV2ReflectionForm fieldset { min-width: 0; }
   #practiceV2ReflectionForm { grid-template-columns: minmax(0, 1fr); }
   #practiceV2ReflectionForm > * { min-width: 0; }
-  #todayPanel .practice-v2-progress { border-radius: var(--workspace-radius) var(--workspace-radius) 0 0; }
+  #practiceV2ReflectionForm .practice-v2-selected-grade { box-sizing: border-box; white-space: normal; }
+  #todayPanel .practice-v2-progress {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.8rem), 1fr));
+    border-radius: var(--workspace-radius) var(--workspace-radius) 0 0;
+  }
   #todayPanel .practice-reflection-actions {
     position: sticky;
     box-sizing: border-box;
