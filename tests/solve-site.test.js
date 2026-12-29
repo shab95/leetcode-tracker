@@ -26,11 +26,9 @@ test('public page uses the shared landing and fixed production routes', () => {
   assert.match(html, /id="welcomeImportStore"(?![^>]*\shidden)/);
   const footer = html.match(/<footer class="welcome-footer">([\s\S]*?)<\/footer>\s*<\/section>\s*<\/main>/)?.[1];
   assert.ok(footer);
-  const consent = html.match(/<p class="welcome-consent">([\s\S]*?)<\/p>/)?.[1];
-  assert.ok(consent);
   for (const policy of ['/terms', '/privacy']) {
     const href = `href="${ORIGIN}${policy}"`;
-    assert.ok(consent.includes(href));
+    assert.ok(footer.includes(href));
     assert.equal(html.split(href).length, 2);
   }
   assert.doesNotMatch(html, /welcomeImportQa|welcomeImportBeta|authFailureStatus|authAccountDeleted|Private beta|QA site|service-worker|manifest\.webmanifest|app\.js/);

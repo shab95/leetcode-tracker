@@ -45,9 +45,13 @@ for (const [name, viewport, colorScheme] of [['desktop', { width: 1440, height: 
     await page.keyboard.press('ArrowRight');
     await expect(preview.getByRole('heading', { name: 'Valid Sudoku' })).toBeInViewport();
     await expect(preview.getByRole('link', { name: 'View on LeetCode' })).toHaveAttribute('href', 'https://leetcode.com/problems/valid-sudoku/');
-    const consent = page.locator('.welcome-consent');
-    await expect(consent.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', `${ORIGIN}/terms`);
-    await expect(consent.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', `${ORIGIN}/privacy`);
+    const landing = page.locator('#authView');
+    const footer = landing.locator(':scope > footer:last-child');
+    await expect(footer.locator('p')).toHaveText('By continuing, you agree to the Terms. Read the Privacy notice.');
+    for (const label of ['Terms', 'Privacy']) {
+      await expect(landing.getByRole('link', { name: label, exact: true })).toHaveCount(1);
+      await expect(footer.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', `${ORIGIN}/${label.toLowerCase()}`);
+    }
     const slider = page.getByRole('slider', { name: 'Week of practice' });
     await expect(slider).toBeEnabled();
     await expect(slider).toHaveValue('8');
