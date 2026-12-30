@@ -36,7 +36,7 @@ async function readState(request, qaOrigin) {
 // Picks answers in a dropdown, such as #practiceV2Assistance, by their saved values. One with a single answer closes by itself.
 async function chooseFrom(page, id, ...values) {
   const group = page.locator(id);
-  await group.getByRole("button").click();
+  await group.locator(".multi-select-button").click();
   for (const value of values) await group.locator(`input[value="${value}"]`).check();
   if (await group.locator(".multi-select-options").isVisible()) await page.keyboard.press("Escape");
   await expect(group.locator(".multi-select-options")).toBeHidden();

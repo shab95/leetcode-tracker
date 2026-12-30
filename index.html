@@ -8,7 +8,7 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=main-problem" />
+    <link rel="stylesheet" href="/styles.css?v=problem-examples" />
     <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=3"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=8" />
@@ -475,13 +475,13 @@ answer = 4</pre>
                       <span id="practiceV2BlockerValue">Choose the main one</span>
                     </button>
                     <div class="multi-select-options" id="practiceV2BlockerOptions" popover>
-                      <p>If one problem caused another, pick the cause.</p>
-                      <label><input type="radio" name="practiceV2Blocker" value="no-start" /> <span>Finding an approach was hard</span></label>
-                      <label><input type="radio" name="practiceV2Blocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label>
-                      <label><input type="radio" name="practiceV2Blocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label>
-                      <label><input type="radio" name="practiceV2Blocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label>
-                      <label><input type="radio" name="practiceV2Blocker" value="time" /> <span>No real mistakes, it just took too long</span></label>
-                      <label><input type="radio" name="practiceV2Blocker" value="other" /> <span>Something else, like misreading the problem (describe it in the note)</span></label>
+                      <p>Think of the whole solve, however long it took. If one problem caused another, pick the cause.</p>
+                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="no-start" /> <span>Finding an approach was hard</span></label><button class="term-tip" type="button" data-term="problemApproach"></button></div>
+                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label><button class="term-tip" type="button" data-term="problemWrong"></button></div>
+                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label><button class="term-tip" type="button" data-term="problemSteps"></button></div>
+                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label><button class="term-tip" type="button" data-term="problemCode"></button></div>
+                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="time" /> <span>I was never stuck, just slow throughout</span></label><button class="term-tip" type="button" data-term="problemSlow"></button></div>
+                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="other" /> <span>Something else, like misreading the problem (describe it in the note)</span></label><button class="term-tip" type="button" data-term="problemOther"></button></div>
                     </div>
                   </fieldset>
                 </div>
@@ -721,7 +721,7 @@ answer = 4</pre>
                     <option value="wrong-approach">My approach was wrong or not efficient enough</option>
                     <option value="plan-steps">I had the right idea, but working out the exact steps was hard</option>
                     <option value="implementation">I knew the steps, but getting the code right was hard</option>
-                    <option value="time">No real mistakes, it just took too long</option>
+                    <option value="time">I was never stuck, just slow throughout</option>
                     <option value="other">Something else, like misreading the problem (describe it in the note)</option>
                   </select>
                 </label>
@@ -1813,14 +1813,14 @@ answer = 4</pre>
               <span id="backfillBlockerValue">I don't remember</span>
             </button>
             <div class="multi-select-options" id="backfillBlockerOptions" popover>
-              <p>If one problem caused another, pick the cause.</p>
+              <p>Think of the whole solve, however long it took. If one problem caused another, pick the cause.</p>
               <label><input type="radio" name="backfillBlocker" value="unknown" /> <span>I don't remember</span></label>
-              <label><input type="radio" name="backfillBlocker" value="no-start" /> <span>Finding an approach was hard</span></label>
-              <label><input type="radio" name="backfillBlocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label>
-              <label><input type="radio" name="backfillBlocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label>
-              <label><input type="radio" name="backfillBlocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label>
-              <label><input type="radio" name="backfillBlocker" value="time" /> <span>No real mistakes, it just took too long</span></label>
-              <label><input type="radio" name="backfillBlocker" value="other" /> <span>Something else, like misreading the problem</span></label>
+              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="no-start" /> <span>Finding an approach was hard</span></label><button class="term-tip" type="button" data-term="problemApproach"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label><button class="term-tip" type="button" data-term="problemWrong"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label><button class="term-tip" type="button" data-term="problemSteps"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label><button class="term-tip" type="button" data-term="problemCode"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="time" /> <span>I was never stuck, just slow throughout</span></label><button class="term-tip" type="button" data-term="problemSlow"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="other" /> <span>Something else, like misreading the problem</span></label><button class="term-tip" type="button" data-term="problemOther"></button></div>
             </div>
           </fieldset>
 
@@ -2148,6 +2148,6 @@ answer = 4</pre>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
     <script src="/new-user.js?v=2"></script>
-    <script src="/app.js?v=main-problem"></script>
+    <script src="/app.js?v=problem-examples"></script>
   </body>
 </html>

@@ -10548,8 +10548,13 @@ function setUpMultiSelect(group) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) {
       event.preventDefault();
-      inputs[(inputs.indexOf(event.target) + step + inputs.length) % inputs.length].focus();
-    } else if (event.key === "Enter") {
+      const current = event.target.closest(".choice-row")?.querySelector("input") || event.target;
+      inputs[(inputs.indexOf(current) + step + inputs.length) % inputs.length].focus();
+    } else if (event.key === "Tab" && !event.shiftKey && event.target.type === "radio" && event.target.closest(".choice-row")) {
+      // Tab goes to the answer's example first.
+      event.preventDefault();
+      event.target.closest(".choice-row").querySelector(".term-tip").focus();
+    } else if (event.key === "Enter" && !event.target.matches(".term-tip")) {
       // Enter in a checkbox or radio button would submit the form.
       event.preventDefault();
       close();
@@ -13225,6 +13230,13 @@ const TERMS = {
   transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
   efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
   studyList: ["Study list progress", "How many problems on each list you’ve tried. Independent: you solved it cleanly on your own. Developing: you tried it in the period shown, but not cleanly on your own."],
+  // Examples for "What was the main problem?". The first four use the same problem, so they show the difference.
+  problemApproach: ["Finding an approach was hard", "Example, merging overlapping ranges: you didn’t think of sorting them first, or only saw it after a long time or a hint."],
+  problemWrong: ["My approach was wrong or not efficient enough", "Example, merging overlapping ranges: you compared every pair, which was too slow. Or you used a method that gives wrong answers and had to change it."],
+  problemSteps: ["I had the right idea, but working out the exact steps was hard", "Example, merging overlapping ranges: you knew to sort first, but had to work out how to tell when two overlap, or where the merged range should end."],
+  problemCode: ["I knew the steps, but getting the code right was hard", "Example, merging overlapping ranges: you could say every correct step before coding, but the code did something else, like using the wrong index or skipping the last range."],
+  problemSlow: ["I was never stuck, just slow throughout", "You had no real mistakes, but every part was a little slow and you went past the target time. If one part took most of the time, pick the answer for that part."],
+  problemOther: ["Something else", "You misread the question, forgot syntax, were interrupted, or spent extra time cleaning up code that already worked. Write what happened in the note."],
   evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help or struggled a lot. Needs repair: you couldn’t solve it."],
 };
 
@@ -13274,6 +13286,13 @@ const TERMS = {
     if (!box.width || box.bottom <= 0 || box.top >= window.innerHeight) return hide();
     const { offsetWidth: width, offsetHeight: height } = tip;
     const edge = document.documentElement.clientWidth - 12;
+    // Beside a list of answers, so it doesn't cover the others.
+    const list = owner.closest(".multi-select-options")?.getBoundingClientRect();
+    if (list && list.right + 8 + width <= edge) {
+      tip.style.left = `${list.right + 8}px`;
+      tip.style.top = `${Math.max(12, Math.min(box.top + box.height / 2 - height / 2, window.innerHeight - 12 - height))}px`;
+      return;
+    }
     tip.style.left = `${Math.max(12, Math.min(box.left + box.width / 2 - width / 2, edge - width))}px`;
     tip.style.top = `${box.top - height - 8 >= 8 ? box.top - height - 8 : box.bottom + 8}px`;
   }

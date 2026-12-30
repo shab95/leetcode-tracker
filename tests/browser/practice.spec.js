@@ -307,6 +307,37 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   }]);
 });
 
+test("each main problem has an example that opens by hover and keyboard without choosing or closing", async ({ page }) => {
+  await reflect(page, "yellow");
+  const group = page.locator("#practiceV2Blocker");
+  const options = group.locator(".multi-select-options");
+  const tip = page.locator("#termTip");
+  await group.locator(".multi-select-button").click();
+  await expect(options.locator(".term-tip")).toHaveCount(6);
+  await options.locator(".term-tip").nth(2).hover();
+  await expect(tip).toContainText("how to tell when two overlap");
+  await options.locator(".term-tip").nth(3).click();
+  await expect(tip).toContainText("before coding");
+  await expect(options).toBeVisible();
+  await expect(options.locator("input:checked")).toHaveCount(0);
+  // Escape closes the example first, then the answers.
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+  await expect(options).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+
+  await group.locator(".multi-select-button").press("ArrowDown");
+  await expect(options.locator('input[value="no-start"]')).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(tip).toContainText("sorting them first");
+  await page.keyboard.press("ArrowDown");
+  await expect(options.locator('input[value="wrong-approach"]')).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(options).toBeHidden();
+  await expect(group.locator(".multi-select-button")).toHaveText("My approach was wrong or not efficient enough");
+});
+
 test("a rep can record several kinds of help and one main problem", async ({ page, request, qaOrigin }) => {
   await reflect(page, "red");
   const help = page.locator("#practiceV2Assistance");

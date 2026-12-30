@@ -597,8 +597,8 @@ test.describe("with the watcher", () => {
     await expect(blocker.locator("[data-ai-mark]")).toBeVisible();
     await expect(blocker.locator('input[value="implementation"]')).toBeChecked();
     expect(await hardToReadInAnyTheme(page, "suggested answers")).toEqual([]);
-    await blocker.getByRole("button").click();
-    await blocker.getByRole("radio", { name: "No real mistakes, it just took too long" }).check();
+    await blocker.locator(".multi-select-button").click();
+    await blocker.getByRole("radio", { name: "I was never stuck, just slow throughout" }).check();
     await expect(blocker.locator("[data-ai-mark]")).toBeHidden();
   });
 

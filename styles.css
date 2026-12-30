@@ -9809,6 +9809,15 @@ html[data-theme="dark"] .multi-select-options {
   color: var(--workspace-accent);
 }
 
+.choice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-end: 10px;
+}
+
+.choice-row label { flex: 1; min-width: 0; }
+
 .multi-select-options p {
   margin: 0;
   padding: 6px 9px;
