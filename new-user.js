@@ -117,12 +117,15 @@
       dismiss();
     });
     // Chrome closes a dialog on repeated Escape whatever "cancel" says, so stop the key itself.
-    dialog.addEventListener("keydown", (event) => {
+    // Listen on the page: while saving, the button is disabled and the dialog no longer has the focus.
+    const onEscape = (event) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       dismiss();
-    });
+    };
+    document.addEventListener("keydown", onEscape);
     dialog.addEventListener("close", () => {
+      document.removeEventListener("keydown", onEscape);
       dialog.remove();
       options.onclose(saved ? answers : null, { finished, failed });
     });
