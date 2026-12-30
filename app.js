@@ -4044,7 +4044,9 @@ function renderMinimumPractice() {
   const habit = buildMinimumPracticeState(activity);
   const hasPracticePick = hasActionablePracticePick();
   els.habitToday.textContent = habit.todayComplete ? "Complete" : "Open";
-  els.habitWeek.textContent = `${habit.weekPracticeDays} of ${WEEKLY_PRACTICE_TARGET} practice days`;
+  els.habitWeek.textContent = habit.weekPracticeDays > WEEKLY_PRACTICE_TARGET
+    ? `${habit.weekPracticeDays} practice days, goal met`
+    : `${habit.weekPracticeDays} of ${WEEKLY_PRACTICE_TARGET} practice days`;
   const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "short" });
   if (els.practiceWeekDays) {
     els.practiceWeekDays.innerHTML = habit.weekDays.map(({ date, complete, today }) => `
@@ -5874,7 +5876,7 @@ function renderSolveEditor(phase, pick) {
     solveEditorAssets = Promise.all([
       load("link", { rel: "stylesheet", href: "/solve-editor.css?v=7" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
-      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=5" })] : []),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=6" })] : []),
       load("script", { src: "/solve-editor.js?v=8" }),
     ]);
   }

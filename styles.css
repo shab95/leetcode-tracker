@@ -9790,6 +9790,9 @@ html[data-theme="dark"] #todayPanel .practice-v2-progress .complete span {
   align-items: center;
   margin-bottom: 0;
 }
+@media (max-width: 560px) {
+  #todayPanel .practice-v2-reflection-head { align-items: flex-start; }
+}
 
 .practice-v2-selected-grade {
   display: inline-flex;
@@ -11719,7 +11722,7 @@ html[data-theme="dark"] .velocity-readout strong { color: var(--ink); }
 .practice-main > .recent-practice { margin-top: 18px; }
 #practiceV2SkipDialog .practice-skip-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(6.25rem, 40%)), 1fr));
   gap: 6px;
 }
 #practiceV2SkipDialog .practice-skip-options label {
@@ -11730,7 +11733,7 @@ html[data-theme="dark"] .velocity-readout strong { color: var(--ink); }
   border-radius: 9px;
   line-height: 1.25;
   cursor: pointer;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 #practiceV2SkipDialog .practice-skip-options label:has(input:checked) {
   border-color: var(--workspace-accent);

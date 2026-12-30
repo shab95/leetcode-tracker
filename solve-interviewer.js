@@ -67,7 +67,7 @@
     const routingNote = providers.includes("OpenRouter") ? " OpenRouter forwards requests to a model provider." : "";
     const intro = el("div", { className: "solve-watch-intro" },
       el("p", { textContent: "The watcher quietly follows your code, then reviews how you solved it. It never interrupts or gives hints." }),
-      el("p", { className: "solve-watch-note" }, `While it’s on, the problem, your code as it changes and your test results go to ${providers.join(" and ")}.${routingNote} During the beta, Solve keeps reviews and notes in its hosted database for the operator to assess. Entries older than 90 days are removed on server startup or the next saved review, so they may remain longer. Notes or reviews may include code excerpts. Your editor draft stays in this browser tab. `, privacy),
+      el("p", { className: "solve-watch-note" }, `While it’s on, the problem, your code as it changes and your test results go to ${providers.join(" and ")}.${routingNote} Solve keeps its notes and reviews, which may include code excerpts, for about 90 days, and the person who runs Solve can read them. `, privacy),
       start);
     const waiting = el("p", { className: "solve-watch-note" });
     const reviews = el("div", { className: "solve-watch-reviews" });
