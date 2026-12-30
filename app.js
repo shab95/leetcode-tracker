@@ -13032,7 +13032,7 @@ const TERMS = {
   independentSkill: ["Independent skill", "You solved at least one problem in this topic cleanly on your own in the last 30 days."],
   transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
   efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
-  developing: ["Developing", "You tried it in the period shown, but didn’t solve it cleanly on your own in that time."],
+  studyList: ["Study list progress", "How many problems on each list you’ve tried. Independent: you solved it cleanly on your own. Developing: you tried it in the period shown, but not cleanly on your own."],
   evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help or struggled a lot. Needs repair: you couldn’t solve it."],
 };
 

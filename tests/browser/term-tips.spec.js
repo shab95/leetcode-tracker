@@ -47,7 +47,7 @@ test("tabbing to an explanation further down the page keeps it open", async ({ p
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 700 } });
   test("a tap opens and closes the explanation inside the screen", async ({ page }) => {
-    for (const term of ["Graded rep", "Independent", "Newly independent", "Transfer", "Developing"]) {
+    for (const term of ["Graded rep", "Independent", "Newly independent", "Transfer", "Study list progress"]) {
       await about(page, term).tap();
       await expect(tip(page)).toBeVisible();
       const box = await tip(page).boundingBox();
