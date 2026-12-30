@@ -5822,7 +5822,7 @@ function renderSolveEditor(phase, pick) {
     solveEditorAssets = Promise.all([
       load("link", { rel: "stylesheet", href: "/solve-editor.css?v=8" }),
       load("script", { src: "/solve-debugger.js?v=1" }),
-      load("script", { src: "/solve-codemirror.js?v=3" }),
+      load("script", { src: "/solve-codemirror.js?v=4" }),
       ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=7" })] : []),
       load("script", { src: "/solve-editor.js?v=9" }),
     ]);
