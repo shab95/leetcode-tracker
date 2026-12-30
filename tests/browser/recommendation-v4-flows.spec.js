@@ -29,8 +29,12 @@ async function goToDay(page, days) {
   return currentPick(page);
 }
 
-async function logRep(page, grade, { blocker = "", assistance = "solution", quality = "expected", note = "" } = {}) {
+async function logRep(page, grade, answers) {
   await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await finishRep(page, grade, answers);
+}
+
+async function finishRep(page, grade, { blocker = "", assistance = "solution", quality = "expected", note = "" } = {}) {
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator(`[data-v2-grade="${grade}"]`).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -67,6 +71,40 @@ test("code bug: the same problem the next day, then a check-in 2 months after th
   expect(between).not.toBe(first);
   await logRep(page, "green");
   expect(await goToDay(page, 61)).toBe(first);
+});
+
+test("a first try has no earlier tries to list on the Done screen", async ({ page }) => {
+  await currentPick(page);
+  await logRep(page, "green");
+  await expect(page.locator("#practiceV2PastSolves")).toBeHidden();
+});
+
+test("the Done screen lists the last 3 tries at this problem, newest first, without the one just saved", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: "implementation" });
+  expect(await goToDay(page, 1)).toBe(first);
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  // Older tries, as if this problem had been practiced for months.
+  const older = [["2026-08-01", "red", 20], ["2026-08-20", "yellow", 31], ["2026-09-01", "imported", 0], ["2026-09-20", "green", 18]]
+    .map(([date, grade, durationMinutes], index) => ({ id: `older-${index}`, date, grade, durationMinutes, assistance: grade === "green" ? "none" : "hint" }));
+  await page.route("**/api/state", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    const problem = (body.state || body).problems.find((item) => item.title === first);
+    if (!problem.reviewHistory.some((entry) => entry.id === "older-0")) problem.reviewHistory.unshift(...older);
+    return route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await finishRep(page, "green");
+  const past = page.locator("#practiceV2PastSolvesList li");
+  await expect(past).toHaveCount(3);
+  await expect(past.nth(0)).toContainText("Dec 5");
+  await expect(past.nth(0)).toContainText("Could not solve");
+  await expect(past.nth(1)).toContainText("Sep 20");
+  await expect(past.nth(1)).toContainText("18 min");
+  await expect(past.nth(2)).toContainText("Aug 20");
+  await expect(past.nth(2)).toContainText("31 min");
 });
 
 test("yellow keeps its solved label and gives a review window without promising a pick", async ({ page }) => {

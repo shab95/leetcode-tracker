@@ -734,6 +734,10 @@
                 <div><small id="practiceV2CompleteReviewLabel">Exact-title review</small><strong id="practiceV2CompleteReview"></strong></div>
                 <div id="practiceV2CompleteGoalRow" hidden><small>Approach goal</small><strong id="practiceV2CompleteGoal"></strong></div>
               </div>
+              <section class="past-solves" id="practiceV2PastSolves" aria-labelledby="practiceV2PastSolvesTitle" hidden>
+                <h4 id="practiceV2PastSolvesTitle">Your last solves</h4>
+                <ol id="practiceV2PastSolvesList"></ol>
+              </section>
               <div class="practice-v2-actions">
                 <button class="primary-btn" id="practiceV2NextBtn" type="button">Do another rep</button>
                 <button class="text-btn" id="practiceV2UndoBtn" type="button">Undo this rep</button>
@@ -1134,11 +1138,14 @@
 
             <div class="table-header">
               <div>
-                <h2>Problems</h2>
+                <h2 class="workspace-sr-only">Problems</h2>
                 <p id="resultCount">0 problems</p>
               </div>
               <div class="library-header-actions">
-                <button class="ghost-btn" id="emptyLibraryImportBtn" type="button" hidden>Import LeetCode history</button>
+                <button class="primary-btn library-import-btn" id="emptyLibraryImportBtn" type="button" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>
+                  Import LeetCode history
+                </button>
                 <select id="sortSelect" aria-label="Sort problems">
                   <option value="due">Due first</option>
                   <option value="dueDesc">Due last</option>
@@ -1157,7 +1164,7 @@
                 <thead id="practiceV2ProblemTableHead" hidden>
                   <tr>
                     <th data-sort-column="title"><button class="sort-header" type="button" data-table-sort="title">Problem</button></th>
-                    <th>Evidence</th>
+                    <th><span class="term-heading">Evidence <button class="term-tip" type="button" data-term="evidence"></button></span></th>
                     <th data-sort-column="nextReview"><button class="sort-header" type="button" data-table-sort="nextReview">Exact-title review</button></th>
                     <th aria-label="Actions"></th>
                   </tr>
@@ -1199,8 +1206,8 @@
             </div>
           </div>
           <dl class="memory-activity-totals" id="memoryActivityTotals">
-            <div><dt>Graded reps</dt><dd id="memoryActivityRepCount">0</dd></div>
-            <div><dt>Independent</dt><dd id="memoryActivityIndependent">0</dd></div>
+            <div><dt>Graded reps <button class="term-tip" type="button" data-term="rep"></button></dt><dd id="memoryActivityRepCount">0</dd></div>
+            <div><dt>Independent <button class="term-tip" type="button" data-term="independent"></button></dt><dd id="memoryActivityIndependent">0</dd></div>
             <div><dt>Days practiced</dt><dd id="memoryActivityDayCount">0</dd></div>
           </dl>
           <div class="memory-activity-plot" id="memoryActivityPlot" hidden>
@@ -1214,25 +1221,16 @@
         <p class="panel memory-starter" id="memoryStarter" hidden></p>
         <section class="panel memory-activity memory-velocity" data-memory-later aria-labelledby="velocityTitle">
           <div class="memory-activity-head">
-            <div><h2 id="velocityTitle">Velocity</h2><p id="velocityPeriod"></p></div>
+            <div><div class="term-heading"><h2 id="velocityTitle">Velocity</h2><button class="term-tip" type="button" data-term="velocity"></button></div><p id="velocityPeriod"></p></div>
           </div>
           <p class="memory-activity-empty" id="velocityEmpty">Your weekly pace will appear here once you grade a rep.</p>
           <div id="velocityContent" hidden>
             <dl class="memory-activity-totals">
               <div><dt>New problems</dt><dd id="velocityNewPace">0</dd></div>
-              <div><dt>Newly independent</dt><dd id="velocityIndependentPace">0</dd></div>
-              <div><dt>Reviews</dt><dd id="velocityReviewPace">0</dd></div>
+              <div><dt>Newly independent <button class="term-tip" type="button" data-term="newlyIndependent"></button></dt><dd id="velocityIndependentPace">0</dd></div>
+              <div><dt>Reviews <button class="term-tip" type="button" data-term="review"></button></dt><dd id="velocityReviewPace">0</dd></div>
             </dl>
             <div class="velocity-charts">
-              <div>
-                <h3>Each week</h3>
-                <div class="memory-activity-plot">
-                  <div class="memory-activity-axis" aria-hidden="true"><span id="velocityPeak"></span><span id="velocityMidpoint"></span><span>0</span></div>
-                  <div class="memory-activity-bars" id="velocityBars" role="group" aria-label="Reps by week. Use left and right arrow keys to move between weeks."></div>
-                </div>
-                <div class="memory-activity-labels" id="velocityLabels" aria-hidden="true"></div>
-                <p class="velocity-readout" id="velocityDetail" aria-live="polite"></p>
-              </div>
               <div>
                 <h3>Total problems</h3>
                 <div class="velocity-chart" id="velocityChart"></div>
@@ -1250,7 +1248,16 @@
               </div>
             </div>
             <details class="velocity-about">
-              <summary>How this is estimated</summary>
+              <summary>Week by week, and how this is estimated</summary>
+              <div class="velocity-weeks">
+                <h3>Each week</h3>
+                <div class="memory-activity-plot">
+                  <div class="memory-activity-axis" aria-hidden="true"><span id="velocityPeak"></span><span id="velocityMidpoint"></span><span>0</span></div>
+                  <div class="memory-activity-bars" id="velocityBars" role="group" aria-label="Reps by week. Use left and right arrow keys to move between weeks."></div>
+                </div>
+                <div class="memory-activity-labels" id="velocityLabels" aria-hidden="true"></div>
+                <p class="velocity-readout" id="velocityDetail" aria-live="polite"></p>
+              </div>
               <p id="velocityAbout"></p>
               <table id="velocityTable"></table>
             </details>
@@ -1259,39 +1266,34 @@
         <div class="memory-overview" data-memory-later>
           <section class="panel memory-evidence" aria-labelledby="memoryEvidenceTitle">
             <div class="memory-section-head">
-              <h2 id="memoryEvidenceTitle">Skill evidence</h2>
+              <h2 id="memoryEvidenceTitle">Skills</h2>
               <span>Last 30 days</span>
             </div>
             <div class="evidence-meters" id="evidenceChart">
               <div class="evidence-meter">
-                <div><h3>Checked</h3><strong id="checkedSkillCount">0/0</strong></div>
-                <progress class="evidence-checked" aria-label="Skills checked" max="1" value="0"></progress>
-                <small>Practiced with a recorded grade</small>
+                <div><div class="term-heading"><h3>Practiced</h3><button class="term-tip" type="button" data-term="practicedSkill"></button></div><strong id="checkedSkillCount">0/0</strong></div>
+                <progress class="evidence-checked" aria-label="Skills practiced" max="1" value="0"></progress>
               </div>
               <div class="evidence-meter">
-                <div><h3>Independent</h3><strong id="independentSkillCount">0/0</strong></div>
+                <div><div class="term-heading"><h3>Independent</h3><button class="term-tip" type="button" data-term="independentSkill"></button></div><strong id="independentSkillCount">0/0</strong></div>
                 <progress class="evidence-independent-meter" aria-label="Skills solved independently" max="1" value="0"></progress>
-                <small>Solved without meaningful help</small>
               </div>
               <div class="evidence-meter">
-                <div><h3>Transfer</h3><strong id="transferSkillCount">0/0</strong></div>
+                <div><div class="term-heading"><h3>Transfer</h3><button class="term-tip" type="button" data-term="transfer"></button></div><strong id="transferSkillCount">0/0</strong></div>
                 <progress class="evidence-transfer" aria-label="Skills transferred across problems" max="1" value="0"></progress>
-                <small>Applied independently on different problems</small>
               </div>
             </div>
-            <details class="memory-gaps">
-              <summary>Gaps to full transfer <strong id="evidenceGapCount">0 skill areas</strong></summary>
-              <p id="evidenceGapCopy">Complete a graded rep to begin measuring readiness.</p>
-              <div class="metric-row"><span>Awaiting a fresh check</span><strong id="uncheckedSkillCount">0</strong></div>
-              <div class="metric-row"><span>Checked, need independence</span><strong id="independentGapCount">0</strong></div>
-              <div class="metric-row"><span>Independent, need transfer</span><strong id="transferGapCount">0</strong></div>
-            </details>
+            <div class="memory-depth">
+              <div class="term-heading"><h3>Efficient solutions</h3><button class="term-tip" type="button" data-term="efficient"></button></div>
+              <strong id="approachDepthCount">0/0</strong>
+              <p id="approachDepthCopy" hidden></p>
+            </div>
           </section>
 
           <section class="panel memory-priorities" aria-labelledby="memoryPrioritiesTitle">
             <div class="memory-section-head">
-              <h2 id="memoryPrioritiesTitle">Priority skills</h2>
-              <button class="ghost-btn small-btn" id="viewAllTopicsBtn" type="button">View all</button>
+              <h2 id="memoryPrioritiesTitle">Work on next</h2>
+              <button class="text-btn" id="viewAllTopicsBtn" type="button">View all</button>
             </div>
             <div class="attention-list" id="attentionTopics"></div>
           </section>
@@ -1307,26 +1309,6 @@
           </div>
           <div class="list-progress-grid" id="listProgressCards"></div>
         </section>
-
-        <div class="memory-overview memory-secondary" data-memory-later>
-          <section class="panel memory-depth" aria-labelledby="memoryDepthTitle">
-            <div class="memory-section-head">
-              <h2 id="memoryDepthTitle">Approach depth</h2>
-              <span>All time</span>
-            </div>
-            <strong id="approachDepthCount" class="memory-depth-number">0/0</strong>
-            <p id="approachDepthCopy">Solve a problem to track expected efficiency</p>
-          </section>
-
-          <details class="panel memory-coverage">
-            <summary>All-time graded coverage</summary>
-            <dl>
-              <div><dt>Blind 75</dt><dd id="blindAttempted">0/75</dd></div>
-              <div><dt>NeetCode 150</dt><dd id="neetcodeAttempted">0/150</dd></div>
-              <div><dt>NeetCode 250</dt><dd id="neetcode250Attempted">0/250</dd></div>
-            </dl>
-          </details>
-        </div>
       </section>
 
       <section class="pacts-view" id="pactsView" hidden>
@@ -1632,7 +1614,7 @@
                 <button class="ghost-btn" id="disableNotificationsBtn" type="button" hidden>Disable</button>
               </div>
               <small class="notification-status" id="notificationStatus">Phone reminders need the hosted app.</small>
-              <details class="install-hint" open>
+              <details class="install-hint">
                 <summary>Add to phone Home Screen</summary>
                 <p>iPhone: open Solve in Safari, tap Share, choose Add to Home Screen, then launch it from the new icon before enabling reminders.</p>
                 <p>Android: open Solve in Chrome, tap the menu, choose Add to Home screen, then launch it from the new icon.</p>
@@ -1689,7 +1671,7 @@
       <form method="dialog">
         <div class="modal-head">
           <h2 id="attentionDialogTitle">All Priority Skills</h2>
-          <button class="icon-btn" id="closeAttentionDialogBtn" type="button" aria-label="Close">x</button>
+          <button class="icon-btn" id="closeAttentionDialogBtn" type="button" aria-label="Close"><svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
         </div>
 
         <div class="attention-dialog-body">
@@ -1721,7 +1703,7 @@
             <p id="dialogTitle">Add Problem</p>
             <h2 id="dialogProblemName" hidden></h2>
           </div>
-          <button class="icon-btn" id="closeDialogBtn" type="button" aria-label="Close">x</button>
+          <button class="icon-btn" id="closeDialogBtn" type="button" aria-label="Close"><svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
         </div>
         <p class="dialog-status" id="problemDialogStatus" aria-live="polite" hidden></p>
 
@@ -1743,7 +1725,7 @@
             <div class="mastery-blockers" id="masteryBlockers"></div>
           </section>
 
-          <p class="problem-catalog-lock" id="problemCatalogLock" hidden>Title, link, difficulty, and topic come from the study catalog.</p>
+          <p class="problem-catalog-lock" id="problemCatalogLock" hidden></p>
           <label class="field">
             <span>Title</span>
             <input id="titleInput" list="catalogProblemList" required placeholder="Two Sum" />

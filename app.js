@@ -170,7 +170,6 @@ const els = {
   backfillCancelBtn: document.querySelector("#backfillCancelBtn"),
   closeBackfillDialogBtn: document.querySelector("#closeBackfillDialogBtn"),
   backfillHelp: document.querySelector("#backfillHelp"),
-  blindAttempted: document.querySelector("#blindAttempted"),
   listProgressPanel: document.querySelector("#listProgressPanel"),
   listProgressCards: document.querySelector("#listProgressCards"),
   listProgressPeriod: document.querySelector("#listProgressPeriod"),
@@ -179,11 +178,6 @@ const els = {
   transferSkillCount: document.querySelector("#transferSkillCount"),
   attentionTopics: document.querySelector("#attentionTopics"),
   attentionTopicRows: document.querySelector("#attentionTopicRows"),
-  evidenceGapCount: document.querySelector("#evidenceGapCount"),
-  evidenceGapCopy: document.querySelector("#evidenceGapCopy"),
-  uncheckedSkillCount: document.querySelector("#uncheckedSkillCount"),
-  independentGapCount: document.querySelector("#independentGapCount"),
-  transferGapCount: document.querySelector("#transferGapCount"),
   cancelBtn: document.querySelector("#cancelBtn"),
   cancelLeetcodeImportBtn: document.querySelector("#cancelLeetcodeImportBtn"),
   closeDialogBtn: document.querySelector("#closeDialogBtn"),
@@ -318,8 +312,6 @@ const els = {
   newCard: document.querySelector("#newCard"),
   newMeta: document.querySelector("#newMeta"),
   newAttemptState: document.querySelector("#newAttemptState"),
-  neetcodeAttempted: document.querySelector("#neetcodeAttempted"),
-  neetcode250Attempted: document.querySelector("#neetcode250Attempted"),
   newSourceSelect: document.querySelector("#newSourceSelect"),
   newOpenLink: document.querySelector("#newOpenLink"),
   newStartAttemptBtn: document.querySelector("#newStartAttemptBtn"),
@@ -3368,7 +3360,6 @@ function render() {
   updateLeetcodeImportStatus();
   renderNotificationControls();
   renderLeetcodePremiumSetting();
-  renderStats();
   renderDailyPicks();
   renderMinimumPractice();
   renderFriendPulse();
@@ -3989,24 +3980,6 @@ function sortArrow(direction) {
   return direction === "asc" ? " ↑" : " ↓";
 }
 
-function renderStats() {
-  const blindAttempted = BLIND_75.filter((planProblem) => {
-    const row = findProblemByPlan(planProblem);
-    return row && hasProperGradeHistory(row);
-  }).length;
-  const neetcodeAttempted = NEETCODE_150.filter((planProblem) => {
-    const row = findProblemByPlan(planProblem);
-    return row && hasProperGradeHistory(row);
-  }).length;
-  const neetcode250Attempted = NEETCODE_250.filter((planProblem) => {
-    const row = findProblemByPlan(planProblem);
-    return row && hasProperGradeHistory(row);
-  }).length;
-  els.blindAttempted.textContent = `${blindAttempted}/${BLIND_75.length}`;
-  els.neetcodeAttempted.textContent = `${neetcodeAttempted}/${NEETCODE_150.length}`;
-  if (els.neetcode250Attempted) els.neetcode250Attempted.textContent = `${neetcode250Attempted}/${NEETCODE_250.length}`;
-}
-
 function buildMemoryEvidenceModel() {
   const now = new Date();
   const evidence = PRACTICE_V2_ENGINE?.deriveEvidence
@@ -4367,15 +4340,6 @@ function renderMemoryHealth() {
   renderStudyListProgress();
   renderMemoryStarter();
   const evidence = buildMemoryEvidenceModel();
-  const remaining = Math.max(0, evidence.skillCount - evidence.transferCount);
-
-  els.evidenceGapCount.textContent = `${remaining} ${remaining === 1 ? "skill area" : "skill areas"}`;
-  els.evidenceGapCopy.textContent = remaining === 0
-    ? "Every tracked skill area has recent, independent, transfer-supported evidence."
-    : "The adaptive plan uses these gaps to choose the next useful rep.";
-  els.uncheckedSkillCount.textContent = evidence.uncheckedCount;
-  els.independentGapCount.textContent = evidence.independentGapCount;
-  els.transferGapCount.textContent = evidence.transferGapCount;
   renderApproachDepthCard();
 
   renderAttentionTopics(evidence);
@@ -4452,8 +4416,8 @@ function renderStudyListProgress() {
   ];
   lists.push({ label: "Beyond NeetCode 250", summary: summarize(otherProblems), other: true });
   const copy = allTime
-    ? { measured: "graded", qualifier: "", unmeasured: "never graded" }
-    : { measured: "graded in the last 30 days", qualifier: "recent ", unmeasured: "no current grade" };
+    ? { qualifier: "" }
+    : { qualifier: "recent " };
 
   const formatCount = (count) => count.toLocaleString("en-US");
   // Out of thousands, a few problems would be under a pixel wide.
@@ -4475,8 +4439,6 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
-              ${other ? "<p>Full catalog beyond NeetCode 250, plus saved custom problems.</p>" : ""}
-              <p><strong>${summary.measured}</strong> of ${formatCount(summary.total)} ${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${formatCount(summary.total)}</strong>
           </div>
@@ -4486,8 +4448,7 @@ function renderStudyListProgress() {
           </div>
           <div class="list-progress-legend">
             <span><i class="legend-swatch independent" aria-hidden="true"></i><strong>${summary.independent}</strong> independent</span>
-            <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing</span>
-            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${formatCount(summary.unmeasured)}</strong> ${copy.unmeasured}</span>
+            <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing${lists[0].label === label ? ` <button class="term-tip" type="button" data-term="developing" aria-label="What does “Developing” mean?"></button>` : ""}</span>
           </div>
         </article>
       `;
@@ -4510,13 +4471,17 @@ function renderAttentionTopics(evidence = buildMemoryEvidenceModel()) {
         <button class="memory-priority-row" type="button" data-topic-filter="${escapeAttr(topic.topic)}">
           <span>
             <strong>${escapeHtml(topic.topic)}</strong>
-            <small>${escapeHtml(topic.reasons.join(" · "))}</small>
+            <small>${escapeHtml(sentence(topic.reasons))}</small>
           </span>
-          <span class="attention-level ${attentionLevelClass(topic)}">${attentionLevel(topic)}</span>
           <span aria-hidden="true">&#8594;</span>
         </button>
     `)
     .join("");
+}
+
+function sentence(parts) {
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function openAttentionDialog() {
@@ -4627,10 +4592,6 @@ function attentionLevel(topic) {
   if (topic.score >= 11) return "High";
   if (topic.score >= 6) return "Medium";
   return "Low";
-}
-
-function attentionLevelClass(topic) {
-  return `attention-${attentionLevel(topic).toLowerCase()}`;
 }
 
 function renderEvidenceChart(evidence = buildMemoryEvidenceModel()) {
@@ -7298,8 +7259,8 @@ function renderPracticeV2Completion() {
     els.practiceV2CompleteSummary.textContent = v4Copy.summary;
     els.practiceV2CompleteEvidence.textContent = v4Copy.next;
   }
-  // The line above already says a retired Easy won't come back.
-  els.practiceV2CompleteReview.parentElement.hidden = Boolean(v4Copy && dates[completion.problemId]?.retired);
+  // The line above already gives the date, or says a retired Easy won't come back.
+  els.practiceV2CompleteReview.parentElement.hidden = Boolean(v4Copy);
   els.practiceV2CompleteReview.textContent = review
     ? (dates?.[completion.problemId]?.retired ? "No routine review scheduled." : [review.label, review.detail].filter(Boolean).join(" · "))
     : completion.nextReview
@@ -7320,7 +7281,29 @@ function renderPracticeV2Completion() {
     els.practiceV2CompleteGoalRow.hidden = !goalSummary;
     els.practiceV2CompleteGoal.textContent = goalSummary;
   }
+  renderPastSolves(completion);
+}
 
+// Earlier graded attempts at the problem you just finished, newest first. The rep being saved is left out.
+function renderPastSolves(completion) {
+  const section = document.querySelector("#practiceV2PastSolves");
+  const problem = problems.find((item) => item.id === completion.problemId);
+  const currentId = practiceV2Runtime.undoReceipt?.historyEntryId;
+  const graded = (problem?.reviewHistory || [])
+    .filter((entry) => isProperGrade(entry.grade) && isHistoryEntryAtOrBeforeNow(entry))
+    .sort(compareHistoryEntriesNewestFirst);
+  const past = (graded.some((entry) => entry.id === currentId) ? graded.filter((entry) => entry.id !== currentId) : graded.slice(1)).slice(0, 3);
+  section.hidden = past.length === 0;
+  document.querySelector("#practiceV2PastSolvesTitle").textContent = past.length === 1 ? "Last time" : `Your last ${past.length} tries`;
+  document.querySelector("#practiceV2PastSolvesList").innerHTML = past.map((entry) => {
+    const minutes = Number(entry.durationMinutes);
+    const key = entry.grade === "red" ? "repair" : isIndependentHistoryEntry(entry) ? "independent" : "assisted";
+    return `<li>
+      <time datetime="${escapeAttr(entry.date)}">${escapeHtml(formatDate(entry.date))}</time>
+      <span class="evidence-badge evidence-${key}">${escapeHtml(historyGradeLabel(entry.grade))}</span>
+      <span class="past-solve-time">${minutes > 0 ? `${minutes} min` : ""}</span>
+    </li>`;
+  }).join("");
 }
 
 function getNextPracticeV2Rep() {
@@ -7825,7 +7808,7 @@ function renderPracticeV2LibraryRow(problem, dates) {
     ? `<strong class="library-problem-title${activeAttempt ? " is-locked" : ""}">${escapeHtml(problem.title)}</strong>`
     : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
   const topic = activeAttempt ? "Topic hidden during active rep" : problem.topic || "General";
-  const memberships = renderMembershipBadges(problem);
+  const memberships = renderMembershipBadges(problem, { smallestListOnly: true });
   const approaches = !activeAttempt && Array.isArray(problem.approaches) ? problem.approaches : [];
   const activeGoal = !activeAttempt
     ? (practiceGoals || []).filter((goal) => goal.problemId === problem.id && goal.status === "active")
@@ -7920,7 +7903,7 @@ function getProblemEvidenceSummary(problem) {
       : {
           key: "unseen",
           label: "Unseen",
-          detail: "No trusted attempt yet.",
+          detail: "Not tried yet.",
           stale: false,
         };
   }
@@ -8044,11 +8027,13 @@ function latestActiveFamiliarityEntry(problem) {
   }).at(-1) || null;
 }
 
-function renderMembershipBadges(problem) {
+// The lists nest (Blind 75 is part of NeetCode 150, which is part of 250), so a row only needs the smallest one.
+function renderMembershipBadges(problem, { smallestListOnly = false } = {}) {
   const memberships = effectiveMemberships(problem);
   const premium = BUILT_IN_CATALOG.match?.(problem)?.premium ? `<span class="mini-pill">Premium</span>` : "";
   return Object.values(STUDY_LISTS)
     .filter((list) => memberships.includes(list.membership))
+    .slice(0, smallestListOnly ? 1 : undefined)
     .map((list) => `<span class="mini-pill">${escapeHtml(list.label)}</span>`)
     .join("") + premium;
 }
@@ -11147,6 +11132,14 @@ function renderProblemDialogTerminology(problem) {
   const isV2 = isFeatureEnabled("practiceV2");
   const isCatalogProblem = Boolean(problem && BUILT_IN_CATALOG.match?.(problem));
   els.problemCatalogLock.hidden = !isCatalogProblem;
+  document.querySelector("#problemTabPanel").classList.toggle("is-catalog-problem", isCatalogProblem);
+  if (isCatalogProblem) {
+    const url = safeUrl(problem.url);
+    els.problemCatalogLock.innerHTML = `
+      <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
+      <span>${escapeHtml(problem.topic || "General")}</span>
+      ${url ? `<a href="${escapeAttr(url)}" target="_blank" rel="noreferrer">${escapeHtml(problemLinkLabel(url))} <span aria-hidden="true">&#8599;</span></a>` : ""}`;
+  }
   const problemPanel = document.querySelector("#problemTabPanel");
   const notesField = document.querySelector("#problemNotesField");
   if (problemPanel && notesField) problemPanel.insertBefore(notesField, isCatalogProblem ? els.problemCatalogLock : null);
@@ -12442,7 +12435,7 @@ function renderImportedLeetcodeLibraryRow(problem) {
   const titles = `<div class="library-problem-main">
     <button class="library-problem-title" type="button" data-imported-history="${escapeAttr(entry.slug)}">${escapeHtml(problem.title)}</button>
     <p class="library-problem-meta">${escapeHtml(problem.difficulty)} · ${escapeHtml(problem.topic)}</p>
-    <div class="library-memberships">${renderMembershipBadges(problem) || '<span class="mini-pill">Other</span>'}</div>
+    <div class="library-memberships">${renderMembershipBadges(problem, { smallestListOnly: true }) || '<span class="mini-pill">Other</span>'}</div>
   </div>`;
   const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
     <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
@@ -12998,3 +12991,98 @@ function escapeHtml(value) {
 function escapeAttr(value) {
   return escapeHtml(value).replaceAll("`", "&#096;");
 }
+
+
+// Short explanations of Solve's own words. A button with data-term shows one on hover, focus, tap or click.
+const TERMS = {
+  rep: ["Graded rep", "One try at a problem that you rated when you finished."],
+  independent: ["Independent", "You solved it yourself, without a hint, a solution or anyone’s help."],
+  velocity: ["Velocity", "How many problems you get through in a week, averaged over the last 4 weeks."],
+  newlyIndependent: ["Newly independent", "Problems you solved without help for the first time."],
+  review: ["Review", "Solving a problem again after a break, to check that it stuck."],
+  practicedSkill: ["Practiced skill", "You rated at least one problem in this topic in the last 30 days."],
+  independentSkill: ["Independent skill", "You solved at least one problem in this topic without help in the last 30 days."],
+  transfer: ["Transfer", "You solved different problems in this topic without help, including one picked to test it. That shows you know the idea, not just one answer."],
+  efficient: ["Efficient solutions", "Problems you solved with the time and space complexity an interviewer would expect."],
+  developing: ["Developing", "You tried it, but haven’t solved it without help yet."],
+  evidence: ["Evidence", "How your latest rated try went. Independent means no help, Assisted means you needed some, and Needs repair means you couldn’t solve it."],
+};
+
+(function setUpTermTips() {
+  const tip = document.createElement("div");
+  tip.id = "termTip";
+  tip.className = "term-tip-card";
+  tip.setAttribute("role", "tooltip");
+  tip.setAttribute("popover", "manual");
+  document.body.append(tip);
+  let owner = null;
+  let pinned = false;
+  let timer = 0;
+
+  document.querySelectorAll(".term-tip").forEach((button) => {
+    button.setAttribute("aria-label", `What does “${TERMS[button.dataset.term][0]}” mean?`);
+  });
+
+  function hide() {
+    clearTimeout(timer);
+    owner?.removeAttribute("aria-describedby");
+    owner = null;
+    pinned = false;
+    if (tip.matches(":popover-open")) tip.hidePopover();
+  }
+  function show(button) {
+    clearTimeout(timer);
+    if (owner === button) return;
+    hide();
+    const term = TERMS[button.dataset.term];
+    if (!term) return;
+    owner = button;
+    tip.textContent = term[1];
+    button.setAttribute("aria-describedby", tip.id);
+    // An open dialog hides everything outside it from screen readers, so the tip lives next to its button.
+    (button.closest("dialog") || document.body).append(tip);
+    tip.showPopover();
+    const box = button.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = tip;
+    const edge = document.documentElement.clientWidth - 12;
+    tip.style.left = `${Math.max(12, Math.min(box.left + box.width / 2 - width / 2, edge - width))}px`;
+    tip.style.top = `${box.top - height - 8 >= 8 ? box.top - height - 8 : box.bottom + 8}px`;
+  }
+  const button = (event) => event.target.closest?.(".term-tip");
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    if (button(event)) show(button(event));
+    else if (event.target === tip) clearTimeout(timer);
+    else if (owner && !pinned) {
+      clearTimeout(timer);
+      timer = setTimeout(hide, 150);
+    }
+  });
+  document.addEventListener("focusin", (event) => {
+    if (button(event)?.matches(":focus-visible")) show(button(event));
+    else if (owner && event.target !== owner) hide();
+  });
+  document.addEventListener("focusout", (event) => { if (button(event) === owner && !pinned) hide(); });
+  document.addEventListener("click", (event) => {
+    const clicked = button(event);
+    if (!clicked) {
+      if (owner && event.target !== tip) hide();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (owner === clicked && pinned) hide();
+    else {
+      show(clicked);
+      pinned = true;
+    }
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !owner) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hide();
+  }, true);
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+})();

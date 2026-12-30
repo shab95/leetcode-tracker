@@ -310,7 +310,7 @@ test.describe("Diagnostics, imports, responsive layout, and conflict handling", 
 
   test("Memory priority skills filter Library, mobile layout avoids overflow, and dark theme persists", async ({ page }) => {
     await page.getByRole("link", { name: "Memory", exact: true }).click();
-    await expect(page.getByRole("progressbar", { name: "Skills checked" })).toHaveAttribute("aria-valuetext", /\d+ of \d+ skills/);
+    await expect(page.getByRole("progressbar", { name: "Skills practiced" })).toHaveAttribute("aria-valuetext", /\d+ of \d+ skills/);
     await page.locator('#attentionTopics [data-topic-filter="Arrays and Hashing"]').click();
     await expect(page.locator("#topicFilter")).toHaveValue("Arrays and Hashing");
     await page.getByRole("link", { name: "Memory", exact: true }).click();
