@@ -218,6 +218,45 @@ test("the timer pauses, resets and restarts when you type, and the paused time i
   await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue(/^3(\.1)?$/);
 });
 
+test("the timer stops when LeetCode accepts, and typing afterwards doesn't start it", async ({ solve: { page, leetcode } }) => {
+  await installEditorClock(page);
+  const accept = leetcode.verdict;
+  leetcode.verdict = (kind) => (kind === "submit" ? { status_msg: "Wrong Answer", total_correct: 1, total_testcases: 66 } : accept(kind));
+  await begin(page);
+  await expect(code(page)).toBeVisible();
+  const clock = page.getByRole("timer");
+  await code(page).click();
+  await page.keyboard.type("return [0, 1]");
+  await page.clock.fastForward("04:00");
+  await submitButton(page).click();
+  await page.clock.runFor(3_000);
+  await expect(page.getByText("Wrong Answer")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pause timer" })).toBeVisible();
+  leetcode.verdict = accept;
+  await runButton(page).click();
+  await page.clock.runFor(3_000);
+  await expect(page.locator(".solve-verdict")).toContainText("Accepted");
+  await expect(page.getByRole("button", { name: "Pause timer" })).toBeVisible();
+  await submitButton(page).click();
+  await page.clock.runFor(3_000);
+  await expect(page.getByText("Accepted. Timer stopped.")).toBeVisible();
+  const stoppedAt = await clock.textContent();
+  await page.clock.fastForward("04:00");
+  await code(page).click();
+  await page.keyboard.type(" # more");
+  await runButton(page).click();
+  await page.clock.runFor(3_000);
+  await page.reload();
+  await expect(page.getByText("Accepted. Timer stopped.")).toBeVisible();
+  await expect(clock).toHaveText(stoppedAt);
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await expect(page.getByText("Accepted. Timer stopped.")).toBeHidden();
+  await page.getByRole("button", { name: "Pause timer" }).click();
+  await expect(page.getByText("Paused. Type to resume.")).toBeVisible();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue(/^4(\.\d)?$/);
+});
+
 test("the timer pauses itself when nothing happens, without counting the time away", async ({ solve: { page } }) => {
   await installEditorClock(page);
   await begin(page);
@@ -473,6 +512,8 @@ test.describe("with the watcher", () => {
     expect([openai.requests.length, openai.looks.length]).toEqual([0, 0]);
     expect(await hardToReadInAnyTheme(page, "watcher intro")).toEqual([]);
 
+    // The accepted solution stopped the timer. Carrying on starts both again.
+    await page.getByRole("button", { name: "Start timer" }).click();
     await page.getByRole("button", { name: "Turn on" }).click();
     await expect(watcherButton(page)).toHaveText("Watching");
     await page.clock.runFor(2_000);
@@ -520,15 +561,46 @@ test.describe("with the watcher", () => {
     await page.clock.runFor(5_000);
     await expect(panel(page).getByRole("article")).toBeVisible();
     await page.getByRole("button", { name: "Finish", exact: true }).click();
-    await expect(page.locator("#practiceV2WatcherGrade")).toHaveText("The watcher picked “Solved independently”. Your first submission was accepted. Change it if that’s wrong.");
+    await expect(page.locator("#practiceV2WatcherGrade")).toHaveText("The AI watcher picked “Solved independently”. Your first submission was accepted. It’s only a suggestion, so change it if that’s wrong.");
     await expect(page.getByRole("radio", { name: /Solved independently/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: /Solved independently/ })).toContainText("AI suggestion");
     await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The watcher filled in approach efficiency, your note, and minor friction. Check before you save.");
+    const mark = (name) => page.locator(`[data-ai-mark="${name}"]`);
+    await expect(mark("note")).toBeVisible();
+    await expect(mark("trouble")).toBeHidden();
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency, your note, and minor friction. Change anything that’s wrong before you save.");
     await expect(page.locator("#practiceV2Note")).toHaveValue("Look up the partner before storing the number.");
     await expect(page.locator("#practiceV2SolutionQuality")).toHaveValue("expected");
     await page.locator("#practiceV2Note").fill("My own words");
     await page.locator("#practiceV2Note").blur();
-    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The watcher filled in approach efficiency and minor friction. Check before you save.");
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency and minor friction. Change anything that’s wrong before you save.");
+    await expect(mark("note")).toBeHidden();
+    await expect(mark("efficiency")).toBeVisible();
+  });
+
+  test("a long solve suggests that it took too long, and the mark goes when the user changes it", async ({ solve: { page, openai } }) => {
+    await installEditorClock(page);
+    openai.review = () => ({ summary: "Debugging took a while.", path: [], well: "", slowed: "", complexity: "", next: "",
+      suggestion: { result: "friction", why: "The code took several fixes.", efficiency: "optimal", trouble: ["implementation"], slip: "none", note: "Reverse in three parts." } });
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    for (let part = 0; part < 12; part += 1) {
+      await type(page, `return [0, ${part}]`);
+      await page.clock.fastForward("04:00");
+    }
+    await submitButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(panel(page).getByRole("article")).toBeVisible();
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    const blocker = page.locator("#practiceV2Blocker");
+    await expect(blocker.locator("[data-ai-mark]")).toBeVisible();
+    await expect(blocker.locator("input:checked")).toHaveCount(2);
+    await expect(blocker.locator('input[value="time"]')).toBeChecked();
+    expect(await hardToReadInAnyTheme(page, "suggested answers")).toEqual([]);
+    await blocker.getByRole("button").click();
+    await blocker.getByRole("checkbox", { name: "Took too long or ran out of time" }).uncheck();
+    await expect(blocker.locator("[data-ai-mark]")).toBeHidden();
   });
 
   test("Finish without a review asks for one, and an answer chosen meanwhile stays", async ({ solve: { page, openai } }) => {

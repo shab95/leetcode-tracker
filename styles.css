@@ -9257,6 +9257,20 @@ html[data-theme="dark"] #todayPanel .practice-v2-progress .complete span {
   white-space: nowrap;
 }
 
+.ai-mark {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ai-mark[hidden] { display: none; }
+
 .practice-v2-grades button[data-v2-grade="green"] .practice-v2-grade-target[data-pace-match="true"] {
   border-color: color-mix(in srgb, var(--workspace-accent) 40%, transparent);
   background: var(--workspace-hover);

@@ -420,7 +420,7 @@
 
   // Drafts the grade and reflection from the watcher's review. It fills only what is blank or what an earlier
   // suggestion filled and the user hasn't touched (`filled` lists those), so it never replaces an answer the user gave. Nothing is saved until they confirm it.
-  function applyWatcherSuggestion(runtime, suggestion) {
+  function applyWatcherSuggestion(runtime, suggestion, { overTarget = false } = {}) {
     const current = normalizeRuntime(runtime, { recoverInterruptedSave: false });
     const before = current.watcherSuggestion;
     const next = {
@@ -431,6 +431,9 @@
       slip: String(suggestion?.slip || "none"),
       note: String(suggestion?.note || ""),
     };
+    // A long solve counts as trouble too. It stays out when the approach was the problem, because that is
+    // why it took long, and v4MissRoute() would follow up on the time instead.
+    if (overTarget && ["yellow", "green"].includes(next.grade) && next.trouble.every((name) => name === "implementation")) next.trouble.push("time");
     if (before && Object.keys(next).every((key) => String(before[key]) === String(next[key]))) return current;
     const { shared, independent, nonIndependent } = current.reflectionDrafts;
     const filled = [];
@@ -467,17 +470,17 @@
     if (suggestion) suggestion.filled = suggestion.filled.filter((name) => name !== field);
   }
 
-  // What on the Reflect step still holds the watcher's words, so the page can say so.
+  // The answers that still hold the watcher's words, so the page can mark them.
   function filledByWatcher(runtime) {
     const suggestion = runtime?.watcherSuggestion;
     if (!suggestion) return [];
     const grade = runtime.provisionalGrade;
     const has = (field) => suggestion.filled.includes(field);
     return [
-      grade !== "green" && has("trouble") && "what went wrong",
-      grade !== "red" && has("efficiency") && "approach efficiency",
-      has("note") && "your note",
-      grade === "green" && has("slip") && "minor friction",
+      grade !== "green" && has("trouble") && "trouble",
+      grade !== "red" && has("efficiency") && "efficiency",
+      has("note") && "note",
+      grade === "green" && has("slip") && "slip",
     ].filter(Boolean);
   }
 

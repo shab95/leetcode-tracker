@@ -8,7 +8,7 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=settings7" />
+    <link rel="stylesheet" href="/styles.css?v=ai-marks" />
     <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=3"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=8" />
@@ -396,6 +396,7 @@ answer = 4</pre>
                 <button type="button" data-v2-grade="red" role="radio" aria-checked="false">
                   <span class="practice-v2-grade-head">
                     <strong>Could not solve</strong>
+                    <span class="ai-mark" data-ai-mark="grade-red" hidden>AI suggestion</span>
                   </span>
                   <span>No working solution, the core approach never came together, or you needed the full answer.</span>
                   <small>Next: record the main blocker and any help used.</small>
@@ -403,6 +404,7 @@ answer = 4</pre>
                 <button type="button" data-v2-grade="yellow" role="radio" aria-checked="false">
                   <span class="practice-v2-grade-head">
                     <strong>Solved with help or heavy friction</strong>
+                    <span class="ai-mark" data-ai-mark="grade-yellow" hidden>AI suggestion</span>
                     <span class="practice-v2-grade-target" id="practiceV2YellowTimeHint" hidden></span>
                   </span>
                   <span>Meaningful hint or help, major debugging, or substantial strategy or implementation friction.</span>
@@ -411,6 +413,7 @@ answer = 4</pre>
                 <button type="button" data-v2-grade="green" role="radio" aria-checked="false">
                   <span class="practice-v2-grade-head">
                     <strong>Solved independently</strong>
+                    <span class="ai-mark" data-ai-mark="grade-green" hidden>AI suggestion</span>
                     <span class="practice-v2-grade-target" id="practiceV2GreenTimeHint" hidden></span>
                   </span>
                   <span>Working code and key edge cases solved from scratch without meaningful help.</span>
@@ -467,7 +470,7 @@ answer = 4</pre>
                     </div>
                   </fieldset>
                   <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Select all that apply">
-                    <legend id="practiceV2BlockerLabel">What went wrong? <small>Required</small></legend>
+                    <legend id="practiceV2BlockerLabel">What went wrong? <small>Required</small> <span class="ai-mark" data-ai-mark="trouble" hidden>AI suggestion</span></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2BlockerOptions" aria-labelledby="practiceV2BlockerLabel practiceV2BlockerValue">
                       <span id="practiceV2BlockerValue">Select all that apply</span>
                     </button>
@@ -476,7 +479,7 @@ answer = 4</pre>
                       <label><input type="checkbox" value="wrong-approach" /> <span>Had an approach, but it was wrong or too slow</span></label>
                       <label><input type="checkbox" value="missing-trick" /> <span>Needed a trick I didn’t know</span></label>
                       <label><input type="checkbox" value="implementation" /> <span>Knew the approach, couldn’t get the code working</span></label>
-                      <label><input type="checkbox" value="time" /> <span>Ran out of time</span></label>
+                      <label><input type="checkbox" value="time" /> <span>Took too long or ran out of time</span></label>
                       <label><input type="checkbox" value="other" /> <span>Other (describe it in the note)</span></label>
                     </div>
                   </fieldset>
@@ -488,7 +491,7 @@ answer = 4</pre>
                 <div class="ladder-picker" id="practiceV2LadderPicker"></div>
                 <div class="practice-v2-fields">
                   <label class="practice-v2-solution-quality" id="practiceV2SolutionQualityField">
-                    <span>Approach efficiency <small>Required · auto-filled when you pick an approach, or set manually</small></span>
+                    <span>Approach efficiency <small>Required · auto-filled when you pick an approach, or set manually</small> <span class="ai-mark" data-ai-mark="efficiency" hidden>AI suggestion</span></span>
                     <select id="practiceV2SolutionQuality">
                       <option value="">Choose one</option>
                       <option value="expected">Interview-optimal or valid alternative complexity</option>
@@ -529,12 +532,12 @@ answer = 4</pre>
                 <span class="reflect-group-label">Optional notes &amp; context</span>
                 <div class="practice-v2-fields">
                   <label class="practice-v2-note">
-                    <span>Note for future you <small id="practiceV2NoteRequirement">Optional</small></span>
+                    <span>Note for future you <small id="practiceV2NoteRequirement">Optional</small> <span class="ai-mark" data-ai-mark="note" hidden>AI suggestion</span></span>
                     <textarea id="practiceV2Note" rows="2" placeholder="One invariant, mistake, or edge case worth remembering"></textarea>
                   </label>
                   <div class="practice-v2-optional-grid">
                     <label id="practiceV2FrictionField" hidden>
-                      <span>Minor friction <small>Optional</small></span>
+                      <span>Minor friction <small>Optional</small> <span class="ai-mark" data-ai-mark="slip" hidden>AI suggestion</span></span>
                       <select id="practiceV2Friction">
                         <option value="none">None</option>
                         <option value="optimization">Optimization / efficiency</option>
@@ -717,7 +720,7 @@ answer = 4</pre>
                     <option value="wrong-approach">Had an approach, but it was wrong or too slow</option>
                     <option value="missing-trick">Needed a trick I didn’t know</option>
                     <option value="implementation">Knew the approach, couldn’t get the code working</option>
-                    <option value="time">Ran out of time</option>
+                    <option value="time">Took too long or ran out of time</option>
                     <option value="other">Other (describe it in the note)</option>
                   </select>
                 </label>
@@ -1814,7 +1817,7 @@ answer = 4</pre>
               <label><input type="checkbox" value="wrong-approach" /> <span>Approach was wrong or too slow</span></label>
               <label><input type="checkbox" value="missing-trick" /> <span>Needed a trick I didn’t know</span></label>
               <label><input type="checkbox" value="implementation" /> <span>Couldn’t get the code working</span></label>
-              <label><input type="checkbox" value="time" /> <span>Ran out of time</span></label>
+              <label><input type="checkbox" value="time" /> <span>Took too long or ran out of time</span></label>
               <label><input type="checkbox" value="other" /> <span>Other</span></label>
             </div>
           </fieldset>
@@ -2143,6 +2146,6 @@ answer = 4</pre>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
     <script src="/new-user.js?v=2"></script>
-    <script src="/app.js?v=solve-12"></script>
+    <script src="/app.js?v=solve-13"></script>
   </body>
 </html>

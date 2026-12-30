@@ -5860,7 +5860,7 @@ function renderSolveEditor(phase, pick) {
       load("script", { src: "/solve-debugger.js?v=1" }),
       load("script", { src: "/solve-codemirror.js?v=4" }),
       ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=7" })] : []),
-      load("script", { src: "/solve-editor.js?v=11" }),
+      load("script", { src: "/solve-editor.js?v=12" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.
@@ -5873,11 +5873,21 @@ function receiveWatcherSuggestion(attemptId, suggestion) {
   watcherSuggestionPendingFor = suggestion === "waiting" ? attemptId : "";
   if (!["grading", "reflecting"].includes(practiceV2Runtime.phase)) return;
   if (suggestion && suggestion !== "waiting") {
-    practiceV2Runtime = PRACTICE_V2_WORKFLOW.applyWatcherSuggestion(practiceV2Runtime, suggestion);
+    practiceV2Runtime = PRACTICE_V2_WORKFLOW.applyWatcherSuggestion(practiceV2Runtime, suggestion, { overTarget: isPracticeV2OverTarget() });
     persistPracticeV2Runtime();
   }
   if (practiceV2Runtime.phase === "grading") renderPracticeV2Grade();
   else renderPracticeV2Reflection();
+}
+
+const WATCHER_FIELD_NAMES = { trouble: "what went wrong", efficiency: "approach efficiency", note: "your note", slip: "minor friction" };
+
+// Marks each answer that is still the watcher's, until the user picks their own.
+function markWatcherAnswers() {
+  const filled = PRACTICE_V2_WORKFLOW.filledByWatcher(practiceV2Runtime);
+  if (practiceV2Runtime.watcherSuggestion?.filled.includes("grade")) filled.push(`grade-${practiceV2Runtime.provisionalGrade}`);
+  document.querySelectorAll("[data-ai-mark]").forEach((mark) => { mark.hidden = !filled.includes(mark.dataset.aiMark); });
+  return filled.filter((name) => WATCHER_FIELD_NAMES[name]).map((name) => WATCHER_FIELD_NAMES[name]);
 }
 
 const isWatcherSuggestionPending = () => Boolean(watcherSuggestionPendingFor) && watcherSuggestionPendingFor === practiceV2Runtime?.attemptId;
@@ -6666,6 +6676,14 @@ function gradingTargetMinutesForRecommendation() {
     : { Easy: 20, Medium: 30, Hard: 45 }[normalized];
 }
 
+function isPracticeV2OverTarget() {
+  const { shared } = practiceV2Runtime.reflectionDrafts;
+  if (shared.omitElapsedTime) return false;
+  const minutes = Number(shared.elapsedMinutes) ||
+    PRACTICE_V2_WORKFLOW.computeAutoAttemptDuration(practiceV2Runtime.startedAt, practiceV2Runtime.attemptEndedAt).elapsedMinutes;
+  return minutes > gradingTargetMinutesForRecommendation();
+}
+
 function capturePracticeV2GradeElapsed() {
   if (practiceV2Runtime?.phase !== "grading" || !els.practiceV2GradeElapsed ||
       practiceV2Runtime.reflectionDrafts.shared.omitElapsedTime) return;
@@ -6694,9 +6712,10 @@ function renderPracticeV2Grade() {
     button.setAttribute("aria-checked", String(selected));
     button.classList.toggle("selected", selected);
   });
+  if (practiceV2Runtime) markWatcherAnswers();
   const suggested = practiceV2Runtime?.watcherSuggestion;
-  renderWatcherNote(els.practiceV2WatcherGrade, isWatcherSuggestionPending() ? "The watcher is writing its suggestion. You can also choose now."
-    : suggested?.grade ? `The watcher ${suggested.filled.includes("grade") ? "picked" : "suggested"} “${practiceGradeLabel(suggested.grade)}”. ${suggested.why}${suggested.filled.includes("grade") ? " Change it if that’s wrong." : ""}` : "");
+  renderWatcherNote(els.practiceV2WatcherGrade, isWatcherSuggestionPending() ? "The AI watcher is writing its suggestion. You can also choose now."
+    : suggested?.grade ? `The AI watcher ${suggested.filled.includes("grade") ? "picked" : "suggested"} “${practiceGradeLabel(suggested.grade)}”. ${suggested.why}${suggested.filled.includes("grade") ? " It’s only a suggestion, so change it if that’s wrong." : ""}` : "");
   const omitElapsedTime = Boolean(practiceV2Runtime?.reflectionDrafts?.shared?.omitElapsedTime);
   const autoDuration = omitElapsedTime ? null : PRACTICE_V2_WORKFLOW?.computeAutoAttemptDuration?.(
     practiceV2Runtime?.startedAt,
@@ -6990,9 +7009,9 @@ function renderPracticeV2Reflection() {
   const drafts = practiceV2Runtime.reflectionDrafts;
   const ad = practiceV2Runtime.approachDraft || {};
   const goalContext = practiceV2Runtime.recommendation?.private?.goalContext || null;
-  const filled = PRACTICE_V2_WORKFLOW.filledByWatcher(practiceV2Runtime);
-  renderWatcherNote(els.practiceV2WatcherReflection, isWatcherSuggestionPending() ? "The watcher is still writing its suggestion. It only fills in what you leave blank."
-    : filled.length ? `The watcher filled in ${new Intl.ListFormat("en").format(filled)}. Check before you save.` : "");
+  const filled = markWatcherAnswers();
+  renderWatcherNote(els.practiceV2WatcherReflection, isWatcherSuggestionPending() ? "The AI watcher is still writing its suggestion. It only fills in what you leave blank."
+    : filled.length ? `The AI watcher suggested ${new Intl.ListFormat("en").format(filled)}. Change anything that’s wrong before you save.` : "");
   if (els.practiceV2SelectedGrade) {
     els.practiceV2SelectedGrade.textContent = practiceGradeLabel(grade);
     els.practiceV2SelectedGrade.dataset.grade = grade;
@@ -10550,7 +10569,7 @@ function blockerLabel(value) {
     implementation: "Couldn’t get the code working",
     "syntax-api": "Syntax/API blocker",
     "edge-cases": "Edge-case blocker",
-    time: "Ran out of time",
+    time: "Took too long or ran out of time",
     "time-management": "Time-management blocker",
     explanation: "Explanation blocker",
     none: "No blocker",

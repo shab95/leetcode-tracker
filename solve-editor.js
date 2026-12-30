@@ -204,8 +204,16 @@
       },
       start() {
         state.since ??= Date.now();
+        state.accepted = false;
       },
+      // LeetCode accepted the solution, so solving is over. Only the Start button continues from here.
+      accept() {
+        this.pause();
+        state.accepted = true;
+      },
+      isAccepted: () => Boolean(state.accepted),
       reset() {
+        state.accepted = false;
         state.banked = 0;
         if (state.since !== null) state.since = Date.now();
         state.changed = true;
@@ -344,7 +352,7 @@
     clock.setAttribute("aria-label", "Solving time");
     const pause = button("solve-icon", "", "pause", "Pause timer");
     const restart = button("solve-icon", "", "reset", "Reset timer");
-    const pausedNote = el("span", { className: "solve-paused", textContent: "Paused. Type to resume." });
+    const pausedNote = el("span", { className: "solve-paused" });
     const watcher = button("solve-quiet solve-watcher", "Watcher", "watcher");
     const theme = button("solve-icon", "", "theme", "Switch light or dark");
     const finish = button("solve-finish", "Finish", "", "End the attempt and record how it went");
@@ -487,6 +495,7 @@
       const running = timer.isRunning();
       clock.classList.toggle("is-paused", !running);
       pausedNote.hidden = running;
+      pausedNote.textContent = timer.isAccepted() ? "Accepted. Timer stopped." : "Paused. Type to resume.";
       const label = running ? "Pause timer" : "Start timer";
       if (pause.title === label) return;
       pause.replaceChildren(icon(running ? "pause" : "play"));
@@ -496,7 +505,7 @@
     }
 
     function resume() {
-      if (timer.isRunning()) return;
+      if (timer.isRunning() || timer.isAccepted()) return;
       timer.start();
       drawTimer();
       saveSoon();
@@ -668,6 +677,11 @@
       run.disabled = submit.disabled = false;
       if (answer.ok) {
         const accepted = showResult(kind, answer, sent);
+        if (kind === "submit" && accepted) {
+          timer.accept();
+          drawTimer();
+          saveDraft();
+        }
         lastResult = summarize(kind, answer, sent);
         interviewer?.ranCode(kind, accepted, code);
       }

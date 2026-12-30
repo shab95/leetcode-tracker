@@ -877,7 +877,15 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   assert.equal(filled.reflectionDrafts.shared.solutionQuality, "expected");
   assert.equal(filled.reflectionDrafts.nonIndependent.blocker, "implementation");
   assert.equal(filled.reflectionDrafts.nonIndependent.assistance, "", "only the user knows whether they had help");
-  assert.deepEqual(workflow.filledByWatcher(filled), ["what went wrong", "approach efficiency", "your note"]);
+  assert.deepEqual(workflow.filledByWatcher(filled), ["trouble", "efficiency", "note"]);
+
+  // Running past the target is trouble too, unless the approach was the reason.
+  const blockersWhenLate = (change) => workflow.applyWatcherSuggestion(grading, { ...suggestion, ...change }, { overTarget: true }).reflectionDrafts.nonIndependent;
+  assert.deepEqual(blockersWhenLate({}).blockerTypes, ["implementation", "time"]);
+  assert.equal(blockersWhenLate({}).blocker, "implementation");
+  assert.equal(blockersWhenLate({ grade: "green", trouble: [] }).blocker, "time", "ready if the user picks heavy friction instead");
+  assert.equal(blockersWhenLate({ trouble: ["wrong-approach"] }).blocker, "wrong-approach");
+  assert.equal(blockersWhenLate({ grade: "red", trouble: [] }).blocker, "");
 
   const own = workflow.createRuntime({ phase: "grading", provisionalGrade: "green", reflectionDrafts: { shared: { note: "Mine", solutionQuality: "suboptimal" }, nonIndependent: { blocker: "time" } } });
   const kept = workflow.applyWatcherSuggestion(own, suggestion);
