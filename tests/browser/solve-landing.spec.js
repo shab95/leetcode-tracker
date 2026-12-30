@@ -7,11 +7,12 @@ async function mirrorHostedOrigin(context, hosted) {
     const url = new URL(route.request().url());
     requests.push({ url, method: route.request().method() });
     if (url.origin !== hosted.appOrigin) return route.abort();
-    return route.fulfill({ response: await route.fetch({
+    const response = await route.fetch({
       url: hosted.origin + url.pathname + url.search,
       headers: { ...await route.request().allHeaders(), "x-forwarded-proto": "https" },
       maxRedirects: 0,
-    }) });
+    }).catch(() => null); // The server can close while the page is still asking for something.
+    return response ? route.fulfill({ response }) : route.abort();
   });
   return requests;
 }
