@@ -867,3 +867,34 @@ test("reconcileRuntimeRevision and cancel never leave a Ready rep trapped with s
   assert.equal(cancelled.runtime.staleRevision, false);
   assert.equal(cancelled.runtime.recommendation, null);
 });
+
+test("the watcher's suggestion fills blanks, never replaces an answer, and is gone at the next rep", () => {
+  const suggestion = { grade: "yellow", why: "Three failed submissions.", efficiency: "expected", trouble: ["implementation"], slip: "none", note: "Sort first." };
+  const grading = workflow.createRuntime({ phase: "grading", attemptId: "a" });
+  const filled = workflow.applyWatcherSuggestion(grading, suggestion);
+  assert.equal(filled.provisionalGrade, "yellow");
+  assert.equal(filled.reflectionDrafts.shared.note, "Sort first.");
+  assert.equal(filled.reflectionDrafts.shared.solutionQuality, "expected");
+  assert.equal(filled.reflectionDrafts.nonIndependent.blocker, "implementation");
+  assert.equal(filled.reflectionDrafts.nonIndependent.assistance, "", "only the user knows whether they had help");
+  assert.deepEqual(workflow.filledByWatcher(filled), ["what went wrong", "approach efficiency", "your note"]);
+
+  const own = workflow.createRuntime({ phase: "grading", provisionalGrade: "green", reflectionDrafts: { shared: { note: "Mine", solutionQuality: "suboptimal" }, nonIndependent: { blocker: "time" } } });
+  const kept = workflow.applyWatcherSuggestion(own, suggestion);
+  assert.deepEqual([kept.provisionalGrade, kept.reflectionDrafts.shared.note, kept.reflectionDrafts.shared.solutionQuality, kept.reflectionDrafts.nonIndependent.blocker], ["green", "Mine", "suboptimal", "time"]);
+  assert.deepEqual(workflow.filledByWatcher(kept), []);
+
+  // A cleared note stays cleared, and a newer review replaces only what the earlier one wrote.
+  const touched = structuredClone(filled);
+  workflow.answeredByUser(touched, "grade");
+  const cleared = { ...filled, reflectionDrafts: { ...filled.reflectionDrafts, shared: { ...filled.reflectionDrafts.shared, note: "" } } };
+  assert.equal(workflow.applyWatcherSuggestion(cleared, suggestion).reflectionDrafts.shared.note, "");
+  const newer = workflow.applyWatcherSuggestion({ ...touched, provisionalGrade: "red" }, { ...suggestion, grade: "green", trouble: [], slip: "edge-cases", note: "Newer." });
+  assert.deepEqual([newer.provisionalGrade, newer.reflectionDrafts.shared.note, newer.reflectionDrafts.nonIndependent.blocker, newer.reflectionDrafts.independent.friction], ["red", "Newer.", "", "edge-cases"]);
+  // Choosing what was suggested still makes it the user's own answer.
+  const agreed = workflow.applyWatcherSuggestion(workflow.createRuntime({ phase: "grading", provisionalGrade: "yellow" }), suggestion);
+  assert.equal(workflow.applyWatcherSuggestion(agreed, { ...suggestion, grade: "red" }).provisionalGrade, "yellow");
+  assert.equal(workflow.transition({ ...filled, phase: "ready" }, "begin").runtime.watcherSuggestion, null);
+  // Later in Reflect the grade is already chosen.
+  assert.equal(workflow.applyWatcherSuggestion({ ...own, phase: "reflecting", provisionalGrade: "red" }, suggestion).provisionalGrade, "red");
+});

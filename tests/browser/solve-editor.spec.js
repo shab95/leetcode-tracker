@@ -470,6 +470,82 @@ test.describe("with the watcher", () => {
     await expect(panel(page).getByRole("article")).toContainText("Thanks for telling us.");
   });
 
+  test("Finish drafts the grade and reflection from the review, and the user confirms", async ({ solve: { page } }) => {
+    await installEditorClock(page);
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await type(page, "return [0, 1]");
+    await page.clock.runFor(1_000);
+    await submitButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(panel(page).getByRole("article")).toBeVisible();
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect(page.locator("#practiceV2WatcherGrade")).toHaveText("The watcher picked “Solved independently”. Your first submission was accepted. Change it if that’s wrong.");
+    await expect(page.getByRole("radio", { name: /Solved independently/ })).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The watcher filled in approach efficiency, your note, and minor friction. Check before you save.");
+    await expect(page.locator("#practiceV2Note")).toHaveValue("Look up the partner before storing the number.");
+    await expect(page.locator("#practiceV2SolutionQuality")).toHaveValue("expected");
+    await page.locator("#practiceV2Note").fill("My own words");
+    await page.locator("#practiceV2Note").blur();
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The watcher filled in approach efficiency and minor friction. Check before you save.");
+  });
+
+  test("Finish without a review asks for one, and an answer chosen meanwhile stays", async ({ solve: { page, openai } }) => {
+    await installEditorClock(page);
+    openai.review = () => ({ summary: "You got stuck.", path: [], well: "", slowed: "", complexity: "", next: "",
+      suggestion: { result: "unsolved", why: "Nothing was accepted.", efficiency: "", trouble: ["no-start"], slip: "none", note: "" } });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/interviewer", async (route) => {
+      if (route.request().postDataJSON().moment === "review") await held;
+      await route.fallback();
+    });
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    await page.clock.runFor(2_000);
+    await type(page, "for number in nums: print(number)");
+    await page.clock.runFor(12_000);
+    await expect(page.getByRole("button", { name: "Review now" })).toBeEnabled();
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect(page.locator("#practiceV2WatcherGrade")).toContainText("writing its suggestion");
+    await page.getByRole("radio", { name: /heavy friction/ }).click();
+    release();
+    await expect(page.locator("#practiceV2WatcherGrade")).toContainText("suggested “Could not solve”. Nothing was accepted.");
+    await expect(page.getByRole("radio", { name: /heavy friction/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("the watcher panel can be resized before and after a review", async ({ solve: { page } }) => {
+    await installEditorClock(page);
+    await begin(page);
+    await page.getByRole("button", { name: "Turn on" }).click();
+    const bar = page.getByRole("separator", { name: "Resize description and watcher" });
+    const height = async () => (await panel(page).boundingBox()).height;
+    const drag = async (by) => {
+      const box = await bar.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + 4);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + 4 + by, { steps: 4 });
+      await page.mouse.up();
+    };
+    const first = await height();
+    await drag(-200);
+    expect(Math.abs(await height() - first - 200)).toBeLessThan(6);
+    await bar.dblclick();
+    expect(Math.abs(await height() - first)).toBeLessThan(2);
+    await bar.focus();
+    await page.keyboard.press("ArrowUp");
+    expect(await height()).toBeGreaterThan(first);
+    await type(page, "return [0, 1]");
+    await page.clock.runFor(1_000);
+    await submitButton(page).click();
+    await page.clock.runFor(5_000);
+    await expect(panel(page).getByRole("article")).toBeVisible();
+    const reviewed = await height();
+    await drag(150);
+    expect(Math.abs(reviewed - await height() - 150)).toBeLessThan(6);
+  });
+
   test("stops while the timer is paused or it is closed, and says so", async ({ solve: { page, openai } }) => {
     await installEditorClock(page);
     await begin(page);
@@ -639,4 +715,91 @@ test.describe("watcher consent", () => {
       await expect(turnOn).toBeVisible();
     });
   });
+});
+
+const twoSum = "seen = {}\nfor i, n in enumerate(nums):\nprint(n)\nif target - n in seen:\nreturn [seen[target - n], i]\n\bseen[n] = i";
+async function typeTwoSum(page) {
+  await code(page).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  for (const line of twoSum.split("\n")) {
+    if (line.startsWith("\b")) await page.keyboard.press("Backspace");
+    await page.keyboard.type(line.replace("\b", ""));
+    await page.keyboard.press("Enter");
+  }
+}
+
+test("goes straight to the editor when the extension is ready", async ({ solve: { page } }) => {
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("leetcode-tracker.solve-editor-ready.v1"))).toBe("true");
+  await page.evaluate(() => {
+    window.frames = [];
+    const look = () => {
+      const page = document.querySelector('[data-v2-state="attempting"]');
+      const editor = document.querySelector(".solve-app");
+      if (page.getClientRects().length && (!editor || editor.hidden)) window.framesOfPage = (window.framesOfPage || 0) + 1;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await begin(page);
+  await expect(page.locator(".solve-content")).toContainText("return indices");
+  expect(await page.evaluate(() => window.framesOfPage || 0)).toBe(0);
+});
+
+// Hosted, because the debugger may only load files from the address the server knows.
+test.describe("debugger", () => {
+  test.use({ interviewer: true });
+  test("steps through the code on the selected case", async ({ solve: { page, leetcode } }) => {
+    test.slow();
+    await begin(page);
+    await typeTwoSum(page);
+    await page.getByRole("tab", { name: "Case 2" }).click();
+    await page.getByRole("button", { name: "Debug", exact: true }).click();
+    const panel = page.getByRole("tabpanel", { name: "Debugger" });
+    await expect(panel).toContainText("About to run line 3 in twoSum", { timeout: 60_000 });
+    await expect(panel).toContainText("Case 2");
+    await expect(page.locator(".cm-stepLine")).toHaveText(/seen = \{\}/);
+    await page.getByRole("button", { name: "Step forward" }).click();
+    await expect(panel.locator(".is-changed")).toHaveText("seen{}");
+    await expect(page.locator(".cm-stepLine")).toHaveText(/for i, n/);
+    await panel.getByRole("slider", { name: "Step" }).press("End");
+    await expect(panel).toContainText("Finished. Your code returned [1, 2].");
+    await expect(panel).toContainText("Printed so far");
+    await page.getByRole("button", { name: "Step back" }).click();
+    await expect(panel).not.toContainText("Finished.");
+    expect(sent(leetcode, "run")).toHaveLength(0);
+    await code(page).click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText("class Solution:\n    def twoSum(self, nums, target):\n        return nums[5]\n");
+    await expect(panel).toContainText("Your code changed.");
+    // Typing while it works keeps the typing and drops the outdated run.
+    await page.getByRole("button", { name: "Debug", exact: true }).click();
+    await code(page).click();
+    await page.keyboard.type(" ");
+    await expect(panel).toContainText("Your code changed.");
+    await page.waitForTimeout(500);
+    await expect(panel.getByRole("slider")).toHaveCount(0);
+    await expect(page.locator(".cm-stepLine")).toHaveCount(0);
+    await page.getByRole("button", { name: "Debug", exact: true }).click();
+    await panel.getByRole("slider", { name: "Step" }).press("End");
+    await expect(panel).toContainText("IndexError: list index out of range (line 3)");
+    await code(page).click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText("class Solution:\n    def twoSum(self, nums, target):\n        while True: sum(range(10**9))\n");
+    await page.getByRole("button", { name: "Debug", exact: true }).click();
+    await expect(panel).toContainText("still running after 10 seconds", { timeout: 20_000 });
+  });
+});
+
+test("adds a failed submission to the test cases", async ({ solve: { page, leetcode } }) => {
+  leetcode.verdict = () => ({ status_msg: "Wrong Answer", total_correct: 3, total_testcases: 66, last_testcase: "[3,3]\n6", code_output: "[]", expected_output: "[0,1]" });
+  await begin(page);
+  await typeTwoSum(page);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByRole("button", { name: "Add to test cases" }).click();
+  await expect(page.getByRole("tab", { name: "Case 3" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("textbox", { name: "nums" })).toHaveValue("[3,3]");
+  await expect(page.getByRole("textbox", { name: "target" })).toHaveValue("6");
+  await page.getByRole("tab", { name: "Test Result" }).click();
+  await page.getByRole("button", { name: "Add to test cases" }).click();
+  await expect(page.getByRole("tab", { name: /^Case/ })).toHaveCount(3);
 });

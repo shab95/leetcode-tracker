@@ -3,6 +3,8 @@
 (function initSolveEditor(root) {
   "use strict";
 
+  // Whether the extension answered last time. If it did, the editor opens without waiting for it.
+  const READY_KEY = "leetcode-tracker.solve-editor-ready.v1";
   const LAYOUT_KEY = "leetcode-tracker.solve-editor-layout.v1";
   const LANGUAGE = "python3";
   const WIDE_SCREEN = "(min-width: 900px)";
@@ -15,7 +17,7 @@
   const IDLE_MS = 5 * 60_000;
   const IS_MAC = /mac/i.test(navigator.platform);
   const ICONS = {
-    back: "M15 5l-7 7 7 7", play: "M8 5v14l11-7z", pause: "M8 5v14M16 5v14", submit: "M12 16V5m0 0L7 10m5-5l5 5M5 19h14",
+    back: "M15 5l-7 7 7 7", forward: "M9 5l7 7-7 7", debug: "M5 5v14M10 12h9m0 0l-4-4m4 4l-4 4", play: "M8 5v14l11-7z", pause: "M8 5v14M16 5v14", submit: "M12 16V5m0 0L7 10m5-5l5 5M5 19h14",
     reset: "M4 5v5h5M4.5 10a8 8 0 1 1-.4 4", theme: "M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z",
     close: "M6 6l12 12M18 6L6 18", watcher: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
   };
@@ -25,6 +27,7 @@
 
   let current = null;
   let latestOptions = null;
+  let askedAhead = false;
   const wideScreen = window.matchMedia(WIDE_SCREEN);
 
   function el(tag, props = {}, ...children) {
@@ -102,6 +105,16 @@
       window.addEventListener("message", receive);
       window.postMessage({ source: "solve-app", type: "SOLVE_EDITOR_REQUEST", id, action, payload }, window.location.origin);
     });
+  }
+
+  async function askHello() {
+    const hello = await ask("hello", {}, HELLO_TIMEOUT_MS);
+    try { localStorage.setItem(READY_KEY, String(hello.ok && hello.allowed !== false)); } catch { /* It waits for the answer next time. */ }
+    return hello;
+  }
+
+  function extensionWasReady() {
+    try { return localStorage.getItem(READY_KEY) === "true"; } catch { return false; }
   }
 
   function explain(result, action = "load") {
@@ -230,6 +243,7 @@
   }
 
   // A bar between two panes. Drag it, or focus it and use the arrow keys.
+  // Without a `fallback`, the panes keep their natural size until the bar is moved.
   function splitter({ name, label, vertical, area, fallback }) {
     const bar = el("div", { className: `solve-splitter ${vertical ? "is-vertical" : "is-horizontal"}`, tabIndex: 0 });
     bar.setAttribute("role", "separator");
@@ -238,8 +252,14 @@
     bar.setAttribute("aria-valuemin", "20");
     bar.setAttribute("aria-valuemax", "80");
     let size = fallback;
+    const measured = () => {
+      const [box, own] = [area.getBoundingClientRect(), bar.getBoundingClientRect()];
+      return ((own.top + own.height / 2 - box.top) / box.height) * 100;
+    };
     const set = (percent) => {
-      size = Math.min(80, Math.max(20, percent));
+      size = percent ? Math.min(80, Math.max(20, percent)) : null;
+      area.classList.toggle(`has-${name}-size`, Boolean(size));
+      if (!size) return area.style.removeProperty(`--solve-${name}`);
       area.style.setProperty(`--solve-${name}`, `${size}%`);
       bar.setAttribute("aria-valuenow", String(Math.round(size)));
     };
@@ -262,7 +282,7 @@
       const step = (vertical ? { ArrowLeft: -2, ArrowRight: 2 } : { ArrowUp: -2, ArrowDown: 2 })[event.key];
       if (!step) return;
       event.preventDefault();
-      set(size + step);
+      set((size ?? measured()) + step);
       save();
     });
     return bar;
@@ -282,6 +302,8 @@
     let connected = false;
     let connecting = false;
     let needsAccess = false;
+    let currentCase = () => 0;
+    let drawKeep = () => {};
     let loadRequested = false;
     let saveTimer = 0;
     let cases = [];
@@ -305,7 +327,10 @@
 
     const leave = button("solve-quiet", "Practice", "back", "Close the editor. Your code stays.");
     const run = button("solve-run", "Run", "play", `Run the test cases (${shortcut("'")})`);
+    const debug = button("solve-quiet", "Debug", "debug", "Go through your code line by line on the selected test case");
+    run.disabled = debug.disabled = true;
     const submit = button("solve-submit", "Submit", "submit", `Submit to LeetCode (${shortcut("Enter")})`);
+    submit.disabled = true;
     const clock = el("span", { className: "solve-clock" });
     clock.setAttribute("role", "timer");
     clock.setAttribute("aria-label", "Solving time");
@@ -317,7 +342,7 @@
     const finish = button("solve-finish", "Finish", "", "End the attempt and record how it went");
     const bar = el("header", { className: "solve-bar" },
       el("div", {}, leave),
-      el("div", { className: "solve-bar-middle" }, run, submit),
+      el("div", { className: "solve-bar-middle" }, debug, run, submit),
       el("div", { className: "solve-bar-end" }, pausedNote, el("div", { className: "solve-timer" }, clock, pause, restart), watcher, theme, finish));
 
     const status = el("p", { className: "solve-status" });
@@ -341,9 +366,11 @@
     const caseArea = el("div", { className: "solve-scroll" });
     const result = el("div", { className: "solve-scroll" });
     result.setAttribute("aria-live", "polite");
-    const tests = tabs("Tests", [{ name: "cases", label: "Testcase", panel: caseArea }, { name: "result", label: "Test Result", panel: result }]);
+    const stepper = root.SolveDebugger.create({ el, button, showLine: (line) => editor?.showLine(line) });
+    const tests = tabs("Tests", [{ name: "cases", label: "Testcase", panel: caseArea }, { name: "result", label: "Test Result", panel: result },
+      { name: "debug", label: "Debugger", panel: stepper.panel }]);
     tests.list.classList.add("solve-pane-head");
-    const testPane = el("section", { className: "solve-pane" }, tests.list, caseArea, result);
+    const testPane = el("section", { className: "solve-pane" }, tests.list, caseArea, result, stepper.panel);
     testPane.setAttribute("aria-label", "Tests");
 
     const work = el("div", { className: "solve-work" });
@@ -355,13 +382,17 @@
       el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer, providers: options.interviewerProviders,
       consentScope: options.watcherConsentScope, rate: options.rateReview,
       isVisible: () => isShowing() && Boolean(editor), isPaused: () => !timer.isRunning(),
-      context: () => ({ slug, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
+      context: () => ({ slug, statement: statementText(content), code: editor?.getCode() ?? draft.code ?? "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
       onChange: showWatcher,
+      onSuggestion: (suggestion) => session.options.onSuggestion(suggestion),
     }) : null;
     left.append(statement);
     if (interviewer) {
       draft.interview = interviewer.state;
-      left.append(splitter({ name: "watch", label: "Resize description and watcher", vertical: false, area: left, fallback: 34 }), interviewer.section);
+      // A review needs more room than the panel before it, so each has its own size.
+      const resize = (name, fallback) => splitter({ name, label: "Resize description and watcher", vertical: false, area: left, fallback });
+      left.append(resize("quiet", null), resize("watch", 34), interviewer.section);
+      left.children[1].classList.add("solve-splitter-quiet");
     }
     watcher.hidden = !interviewer;
     panes.append(left, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);
@@ -471,12 +502,18 @@
     async function connect() {
       if (connecting || connected || session.closed) return;
       connecting = true;
+      if (openOnConnect && extensionWasReady()) {
+        status.textContent = "Loading the problem from LeetCode…";
+        retry.hidden = true;
+        setOpen(true);
+      }
       notice.hidden = false;
       reopen.hidden = allow.hidden = getExtension.hidden = true;
       notice.textContent = "Opening the editor…";
-      const hello = await ask("hello", {}, HELLO_TIMEOUT_MS);
+      const hello = await askHello();
       connecting = false;
       if (session.closed) return;
+      if (!hello.ok || hello.allowed === false) setOpen(false);
       if (!hello.ok) {
         notice.textContent = "To solve here, you need the latest Solve extension, in Chrome on a computer. Add or update it, then reload. You can still solve this one on LeetCode.";
         getExtension.hidden = false;
@@ -500,7 +537,7 @@
       retry.hidden = true;
       status.hidden = false;
       status.textContent = "Loading the problem from LeetCode…";
-      run.disabled = submit.disabled = resetCode.disabled = true;
+      run.disabled = debug.disabled = submit.disabled = resetCode.disabled = true;
       let loaded = await ask("load", { slug });
       if (session.closed) return;
       if (loaded.ok && !loaded.snippets.some((snippet) => snippet.langSlug === LANGUAGE)) loaded = { ok: false, reason: "no-python" };
@@ -513,7 +550,7 @@
       status.textContent = "You’re not signed in to LeetCode in this browser. Sign in there before you run or submit.";
       status.hidden = problem.signedIn;
       content.replaceChildren(cleanStatement(problem.content));
-      run.disabled = submit.disabled = resetCode.disabled = false;
+      run.disabled = debug.disabled = submit.disabled = resetCode.disabled = false;
       names = parameterNames(starter());
       cases = Array.isArray(draft.cases) && draft.cases.length ? draft.cases : exampleCases();
       drawCases();
@@ -526,6 +563,7 @@
           draft.code = code;
           saveSoon();
           resume();
+          stepper.codeChanged();
           interviewer?.touch();
         },
         onRun: () => void send("run"),
@@ -554,6 +592,7 @@
         })),
       }));
       const list = tabs("Test cases", items);
+      currentCase = () => Math.max(0, items.findIndex((item) => !item.panel.hidden));
       if (items.length) list.select(Math.min(selected, items.length - 1));
       const add = button("solve-add", "+", "", "Add a test case");
       add.setAttribute("aria-label", "Add a test case");
@@ -577,10 +616,30 @@
       draft.cases = cases;
       saveSoon();
       drawCases(selected);
+      drawKeep();
+    }
+
+    function startDebugger() {
+      if (!editor) return;
+      tests.select("debug");
+      resume();
+      const at = currentCase();
+      void stepper.start({ code: editor.getCode(), starter: starter(), lines: cases[at] || [], label: `Case ${at + 1}` });
+    }
+
+    // Copies the input of a failed submission into the test cases, or goes to it if it is already there.
+    function addFailedCase(lines) {
+      const same = cases.findIndex((values) => values.join("\n") === lines.join("\n"));
+      if (same < 0 && cases.length >= MAX_CASES) return;
+      if (same < 0) cases.push([...lines]);
+      changeCases(same < 0 ? cases.length - 1 : same);
+      tests.select("cases");
+      caseArea.querySelector(".solve-case-bar [aria-selected=true]").focus();
     }
 
     async function send(kind) {
       if (sending || !editor) return;
+      stepper.hideLine();
       tests.select("result");
       const code = editor.getCode();
       if (!code.trim()) {
@@ -619,6 +678,18 @@
           el("p", { textContent: "Saved in your LeetCode history. Click Finish to record how it went." }));
         } else if (answer.failedInput || answer.failedExpected) {
           nodes.push(values([["Input", answer.failedInput], ["Output", answer.failedOutput], ["Expected", answer.failedExpected]]));
+          const lines = answer.failedInput.split("\n");
+          // Some errors give the input in another form, which can't be used as a test case.
+          if (answer.failedInput && lines.length === cases[0]?.length) {
+            const keep = button("solve-run", "Add to test cases");
+            drawKeep = () => {
+              keep.disabled = cases.length >= MAX_CASES;
+              keep.title = keep.disabled ? `You can have ${MAX_CASES} test cases. Remove one to add this.` : "";
+            };
+            drawKeep();
+            keep.addEventListener("click", () => addFailedCase(lines));
+            nodes[0].append(keep);
+          }
         }
       } else {
         const shown = sent.slice(0, Math.max(answer.answers.length, answer.expectedAnswers.length));
@@ -645,7 +716,10 @@
     }
 
     watcher.addEventListener("click", () => interviewer.setOpen(!interviewer.isOpen()));
-    leave.addEventListener("click", () => setOpen(false));
+    leave.addEventListener("click", () => {
+      openOnConnect = false;
+      setOpen(false);
+    });
     allow.addEventListener("click", () => {
       openOnConnect = true;
       void ask("allow");
@@ -653,6 +727,7 @@
     reopen.addEventListener("click", openEditor);
     retry.addEventListener("click", () => void load());
     run.addEventListener("click", () => void send("run"));
+    debug.addEventListener("click", startDebugger);
     submit.addEventListener("click", () => void send("submit"));
     theme.addEventListener("click", () => session.options.onToggleTheme());
     finish.addEventListener("click", () => {
@@ -698,7 +773,9 @@
       } else sync();
     };
     session.update = (next) => {
+      const finished = session.options.phase === "attempting" && next.phase === "grading";
       session.options = next;
+      if (finished && interviewer) next.onSuggestion(interviewer.finish());
       saveDraft();
       sync();
     };
@@ -712,6 +789,7 @@
       open = false;
       sync();
       interviewer?.close();
+      stepper.close();
       editor?.destroy();
       app.remove();
       inline.remove();
@@ -729,6 +807,11 @@
     if (current && (over || current.attemptId !== options.attemptId)) {
       current.close();
       current = null;
+    }
+    // Asks ahead of time, so Begin rep can go straight to the editor.
+    if (options.phase === "ready" && wideScreen.matches && !askedAhead) {
+      askedAhead = true;
+      void askHello();
     }
     if (current) current.update(options);
     else if (options.phase === "attempting" && options.attemptId && options.slug && wideScreen.matches) current = createSession(options);

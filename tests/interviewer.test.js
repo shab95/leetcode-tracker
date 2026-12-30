@@ -53,7 +53,7 @@ test("a reply is cut to the length of a note or a review", async () => {
     const env = { OPENAI_API_KEY: "k", OPENAI_BASE_URL: openai.origin };
     openai.note = () => ({ doing: "x".repeat(9_000), approach: "", concern: "", speak: false });
     assert.equal((await Interviewer.takeTurn(readTurn(turn), { env })).reply.doing.length, 200);
-    openai.review = () => ({ summary: "x".repeat(9_000), path: Array(40).fill({ minute: 1, text: "y".repeat(9_000) }), well: "", slowed: "", complexity: "O(n) time", next: "" });
+    openai.review = () => ({ summary: "x".repeat(9_000), path: Array(40).fill({ minute: 1, text: "y".repeat(9_000) }), well: "", slowed: "", complexity: "O(n) time", next: "", suggestion: {} });
     const { reply } = await Interviewer.takeTurn(readTurn({ ...turn, moment: "review" }), { env });
     assert.deepEqual([reply.summary.length, reply.path.length, reply.path[0].text.length], [600, 5, 300]);
   } finally {
@@ -218,7 +218,7 @@ test("saves a review without code, lets only its user rate it, and shows it to t
     const user = await signIn(hosted, { id: 1 });
     const owner = await signIn(hosted, { id: 2, email: "owner@example.test" });
     database.exec("INSERT INTO interviewer_reviews (user_id, slug, minutes, solved, notes_json, review_json, created_at) VALUES (1, 'old', 1, 1, '[]', '{}', '2020-01-01')");
-    openai.review = () => ({ summary: "<script>alert(1)</script>", path: [{ minute: 1, text: "You wrote the loop." }], well: "", slowed: "", complexity: "O(n) time", next: "" });
+    openai.review = () => ({ summary: "<script>alert(1)</script>", path: [{ minute: 1, text: "You wrote the loop." }], well: "", slowed: "", complexity: "O(n) time", next: "", suggestion: {} });
     const review = await (await user.send({ ...turn, moment: "review", code: "secret_code()", minutes: 6, result: "Submission: Accepted, 5 of 5 passed",
       steps: [{ minute: 2, text: "Used a map." }, { minute: 3, text: "Run: Wrong Answer, 1 of 2 passed\nInput secret_input" }] })).json();
     const rows = database.prepare("SELECT * FROM interviewer_reviews").all();
@@ -249,5 +249,24 @@ test("without a key the feature is off", async () => {
     assert.equal((await (await fetch(`${hosted.origin}/api/env`)).json()).features.interviewer, false);
   } finally {
     await hosted.close();
+  }
+});
+
+test("a suggested grade never disagrees with LeetCode's verdict", async () => {
+  const openai = await startFakeOpenAI();
+  try {
+    const env = { OPENAI_API_KEY: "k", OPENAI_BASE_URL: openai.origin };
+    const suggest = async (result, extra = {}) => {
+      openai.review = () => ({ summary: "s", path: [], well: "", slowed: "", complexity: "", next: "", suggestion: { result, why: "Because.", efficiency: "expected", trouble: ["implementation", "made-up"], slip: "edge-cases", note: "Check empty." } });
+      return (await Interviewer.takeTurn(readTurn({ ...turn, moment: "review", ...extra }), { env })).reply.suggestion;
+    };
+    const solved = { result: "Run: Accepted", steps: [{ minute: 3, text: "Submission: Accepted, 5 of 5 passed" }] };
+    assert.deepEqual(await suggest("alone", solved), { grade: "green", why: "Because.", efficiency: "expected", trouble: [], slip: "edge-cases", note: "Check empty." });
+    assert.deepEqual(await suggest("friction", solved), { grade: "yellow", why: "Because.", efficiency: "expected", trouble: ["implementation"], slip: "none", note: "Check empty." });
+    assert.deepEqual(await suggest("alone"), { grade: "", why: "", efficiency: "", trouble: [], slip: "none", note: "Check empty." });
+    assert.equal((await suggest("unsolved")).grade, "red");
+    assert.equal((await suggest("unsolved", solved)).grade, "");
+  } finally {
+    await openai.close();
   }
 });

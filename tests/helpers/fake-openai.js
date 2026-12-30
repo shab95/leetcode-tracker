@@ -2,7 +2,8 @@ const http = require("node:http");
 const { once } = require("node:events");
 
 const NOTE = { doing: "Started a loop.", approach: "hash map", concern: "", speak: false };
-const REVIEW = { summary: "You went straight to a map.", path: [{ minute: 1, text: "You wrote the loop." }], well: "You tested early.", slowed: "Nothing did.", complexity: "O(n) time and O(n) extra space.", next: "Say the invariant first." };
+const REVIEW = { summary: "You went straight to a map.", path: [{ minute: 1, text: "You wrote the loop." }], well: "You tested early.", slowed: "Nothing did.", complexity: "O(n) time and O(n) extra space.", next: "Say the invariant first.",
+  suggestion: { result: "alone", why: "Your first submission was accepted.", efficiency: "expected", trouble: [], slip: "syntax-api", note: "Look up the partner before storing the number." } };
 
 // Answers /v1/responses like OpenAI does and records what it was sent. `requests` are the interviewer's turns, `looks` its silent notes.
 async function startFakeOpenAI() {
