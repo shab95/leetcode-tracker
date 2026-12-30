@@ -154,7 +154,7 @@ test("a private tracker starts with one rep and keeps grades and manual backups 
     await expect(page.getByRole("heading", { name: "Privacy & account" })).toBeHidden();
     await expect(page.getByText("Run on your own computer", { exact: true })).toBeHidden();
     await expect(page.locator("#personalProfileLocation")).toHaveText("$DSA_TRACKER_HOME");
-    await expect(page.getByRole("button", { name: "How to import" })).toBeHidden();
+    await expect(page.locator("#leetcodeImportCard")).toBeHidden();
     await expect(page.getByRole("heading", { name: "Daily reminder" })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Leaderboard", exact: true })).toBeHidden();
     await expect(page.getByRole("link", { name: "Leaderboard" })).toBeHidden();

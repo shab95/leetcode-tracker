@@ -30,7 +30,7 @@ test("the local download stays absent from hosted Settings by default", async ({
     await page.goto(`${hosted.appOrigin}/settings`);
     await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
     await expect(page.getByText("Run on your own computer", { exact: true })).toBeHidden();
-    await expect(page.getByRole("button", { name: "How to import" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Watch how it works" })).toBeVisible();
   } finally {
     await hosted.close();
   }
@@ -53,7 +53,7 @@ test("eligible hosted users can download the separate tracker when the operator 
     await setSession(context, hosted);
     await page.reload();
     await expect(downloadSummary).toBeVisible();
-    await expect(page.getByRole("button", { name: "How to import" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Watch how it works" })).toBeVisible();
     await downloadSummary.click();
     await expect(page.getByText(/Requires Node.js 22.13 or newer/)).toBeVisible();
     await expect(page.getByText(/never syncs with your hosted account/)).toBeVisible();
