@@ -131,6 +131,7 @@
       recommendationDate: "",
       staleRevision: false,
       provisionalGrade: "",
+      watcherAnswered: [],
       reflectionDrafts: {
         shared: {
           elapsedMinutes: "",
@@ -187,6 +188,7 @@
       familiarOverrideProblemId: String(value.familiarOverrideProblemId || ""),
       actionNotice: String(value.actionNotice || ""),
       provisionalGrade: GRADES.includes(value.provisionalGrade) ? value.provisionalGrade : "",
+      watcherAnswered: ["grade", "note", "efficiency", "slip", "trouble"].filter((field) => Array.isArray(value.watcherAnswered) && value.watcherAnswered.includes(field)),
       reflectionDrafts: normalizeDrafts(value.reflectionDrafts),
     });
   }
@@ -408,6 +410,7 @@
           reflectionDrafts: freshAttempt.reflectionDrafts,
           approachDraft: freshAttempt.approachDraft,
           watcherSuggestion: null,
+          watcherAnswered: [],
           staleRevision: false,
         } : {}),
       },
@@ -432,7 +435,7 @@
     const { shared, independent, nonIndependent } = current.reflectionDrafts;
     const filled = [];
     const fill = (field, value, blank, suggested) => {
-      if (value !== blank && !before?.filled.includes(field)) return false;
+      if (current.watcherAnswered.includes(field) || (value !== blank && !before?.filled.includes(field))) return false;
       if (suggested !== blank) filled.push(field);
       return true;
     };
@@ -458,6 +461,8 @@
 
   // The user answered this one, even if they chose what was suggested.
   function answeredByUser(runtime, field) {
+    if (!["grade", "note", "efficiency", "slip", "trouble"].includes(field)) return;
+    runtime.watcherAnswered = [...new Set([...(runtime.watcherAnswered || []), field])];
     const suggestion = runtime.watcherSuggestion;
     if (suggestion) suggestion.filled = suggestion.filled.filter((name) => name !== field);
   }

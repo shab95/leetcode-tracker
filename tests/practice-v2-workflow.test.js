@@ -898,3 +898,31 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   // Later in Reflect the grade is already chosen.
   assert.equal(workflow.applyWatcherSuggestion({ ...own, phase: "reflecting", provisionalGrade: "red" }, suggestion).provisionalGrade, "red");
 });
+
+test("late watcher suggestions respect explicit answers including defaults across resume and retries", () => {
+  const proposal = { grade: "green", efficiency: "expected", slip: "syntax-api", note: "AI note", trouble: ["implementation"] };
+  let runtime = workflow.createRuntime({ phase: "reflecting", attemptId: "a", provisionalGrade: "green" });
+  // These are real UI input events: choose a slip then none, and type then clear a note.
+  runtime.reflectionDrafts.independent.friction = "syntax-api";
+  workflow.answeredByUser(runtime, "slip");
+  runtime.reflectionDrafts.independent.friction = "none";
+  workflow.answeredByUser(runtime, "slip");
+  runtime.reflectionDrafts.shared.note = "mine";
+  workflow.answeredByUser(runtime, "note");
+  runtime.reflectionDrafts.shared.note = "";
+  workflow.answeredByUser(runtime, "note");
+  runtime = workflow.normalizeRuntime(JSON.parse(JSON.stringify(runtime)));
+  runtime = workflow.applyWatcherSuggestion(runtime, proposal);
+  assert.equal(runtime.reflectionDrafts.independent.friction, "none");
+  assert.equal(runtime.reflectionDrafts.shared.note, "");
+  assert.equal(runtime.reflectionDrafts.shared.solutionQuality, "expected", "untouched field can still be drafted");
+  assert.equal(runtime.provisionalGrade, "green");
+  runtime = workflow.transition(runtime, "save").runtime;
+  runtime = workflow.transition(runtime, "failed").runtime;
+  runtime = workflow.applyWatcherSuggestion(runtime, { ...proposal, slip: "edge-cases", note: "new" });
+  assert.equal(runtime.reflectionDrafts.independent.friction, "none");
+  assert.equal(runtime.reflectionDrafts.shared.note, "");
+  const next = workflow.transition({ ...runtime, phase: "ready" }, "begin").runtime;
+  assert.deepEqual(next.watcherAnswered, []);
+  assert.equal(workflow.applyWatcherSuggestion({ ...next, phase: "reflecting" }, proposal).reflectionDrafts.independent.friction, "syntax-api");
+});
