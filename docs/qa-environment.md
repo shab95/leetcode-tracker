@@ -25,7 +25,7 @@ The QA callback URL must be listed under **Authorized redirect URIs** on the Goo
 4. Sign in on the QA tracker, scan on LeetCode Progress with the QA extension, and review and save the import on QA.
 5. Build the Web Store package with `npm run package:extension`. That build refuses to run if any extension file points at a non-production Railway host.
 
-The editor asks for leetcode.com access the first time you choose **Solve it here**, the same way the Web Store version does.
+The editor asks for leetcode.com access the first time you choose **Turn it on** under the problem, the same way the Web Store version does.
 
 To point the QA build at another host: `node tools/package-leetcode-extension.js --qa https://<host>`.
 

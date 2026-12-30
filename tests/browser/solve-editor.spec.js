@@ -338,9 +338,9 @@ test.describe("before leetcode.com access is given", () => {
 
   test("asks for permission in the extension first, then opens the editor", async ({ solve: { page, leetcode, context } }) => {
     await begin(page);
-    await expect(page.locator(".solve-notice")).toContainText("needs your permission first");
+    await expect(page.locator(".solve-notice")).toContainText("is off in your Solve extension");
     await expect(page.locator(".solve-app")).toBeHidden();
-    const open = async () => (await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Solve it here" }).click()]))[0];
+    const open = async () => (await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Turn it on" }).click()]))[0];
 
     const access = await open();
     await expect(access.getByRole("heading")).toHaveText("Solve LeetCode problems in Solve");
@@ -364,7 +364,7 @@ test.describe("before leetcode.com access is given", () => {
     await worker.evaluate(() => { chrome.permissions.contains = async () => true; });
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.locator(".solve-app")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Solve it here" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Turn it on" })).toBeHidden();
   });
 
   test("widening does not open the Chrome permission page", async ({ solve: { page, leetcode, context } }) => {
@@ -372,7 +372,7 @@ test.describe("before leetcode.com access is given", () => {
     await begin(page);
     const originalTabs = context.pages().length;
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await expect(page.getByRole("button", { name: "Solve it here" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn it on" })).toBeVisible();
     expect(context.pages()).toHaveLength(originalTabs);
     expect(leetcode.requests).toHaveLength(0);
     await expect(page.locator(".solve-app")).toBeHidden();
@@ -402,14 +402,51 @@ test("the extension's popup turns solving off, and the editor says so", async ({
   expect(sent(leetcode, "run")).toHaveLength(0);
 });
 
+test("the editor opens only while solving is on in the extension", async ({ solve: { page, leetcode, context } }) => {
+  const [worker] = context.serviceWorkers();
+  const allow = (on) => worker.evaluate((value) => { chrome.permissions.contains = async () => value; }, on);
+  const editor = page.locator(".solve-app");
+  const reopen = page.getByRole("button", { name: "Open the editor" });
+  const turnOn = page.getByRole("button", { name: "Turn it on" });
+  const onLeetcode = page.locator("#practiceV2OpenLink");
+  await begin(page);
+  await expect(runButton(page)).toBeEnabled();
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
+  await expect(reopen).toBeFocused();
+  await expect(onLeetcode).toHaveClass(/ghost-btn/);
+
+  // Turned off after the page asked: the button checks again instead of opening an editor that can't submit.
+  await allow(false);
+  await reopen.click();
+  await expect(turnOn).toBeVisible();
+  await expect(reopen).toBeHidden();
+  await expect(editor).toBeHidden();
+
+  await page.reload();
+  await expect(turnOn).toBeVisible();
+  await expect(editor).toBeHidden();
+  await expect(onLeetcode).toBeVisible();
+  await expect(page.getByRole("button", { name: "I finished the attempt" })).toBeVisible();
+  expect(sent(leetcode, "load")).toHaveLength(1);
+
+  await allow(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(editor).toBeVisible();
+  await expect(page.locator(".solve-content")).toContainText("return indices");
+});
+
 test("says where to get the extension when it isn't there", async ({ solve: { page } }) => {
   await page.addInitScript(() => window.addEventListener("message", (event) => {
     if (event.data?.source === "solve-app") event.stopImmediatePropagation();
   }, true));
   await page.reload();
   await begin(page);
-  await expect(page.locator(".solve-notice")).toContainText("latest Solve extension");
-  await expect(page.getByRole("link", { name: "Get the Solve extension" })).toHaveAttribute("href", /chromewebstore/);
+  await expect(page.locator(".solve-notice")).toContainText("Add or update the extension");
+  await expect(page.getByRole("link", { name: "Get the extension" })).toHaveAttribute("href", /chromewebstore/);
+  await expect(page.locator("#practiceV2OpenLink")).toHaveClass(/primary-btn/);
+  await expect(page.locator(".solve-app")).toBeHidden();
+  await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Reload page" }).click()]);
+  await expect(page.locator('[data-v2-state="attempting"]')).toBeVisible();
 });
 
 test.describe("with the watcher", () => {
@@ -732,7 +769,9 @@ async function typeTwoSum(page) {
 }
 
 test("goes straight to the editor when the extension is ready", async ({ solve: { page } }) => {
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("leetcode-tracker.solve-editor-ready.v1"))).toBe("true");
+  // The extension answers while the pick is still on the page.
+  await page.waitForFunction(() => window.SolveEditor);
+  await page.waitForTimeout(1000);
   await page.evaluate(() => {
     window.frames = [];
     const look = () => {

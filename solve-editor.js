@@ -3,8 +3,6 @@
 (function initSolveEditor(root) {
   "use strict";
 
-  // Whether the extension answered last time. If it did, the editor opens without waiting for it.
-  const READY_KEY = "leetcode-tracker.solve-editor-ready.v1";
   const LAYOUT_KEY = "leetcode-tracker.solve-editor-layout.v1";
   const LANGUAGE = "python3";
   const WIDE_SCREEN = "(min-width: 900px)";
@@ -19,6 +17,7 @@
   const ICONS = {
     back: "M15 5l-7 7 7 7", forward: "M9 5l7 7-7 7", debug: "M5 5v14M10 12h9m0 0l-4-4m4 4l-4 4", play: "M8 5v14l11-7z", pause: "M8 5v14M16 5v14", submit: "M12 16V5m0 0L7 10m5-5l5 5M5 19h14",
     reset: "M4 5v5h5M4.5 10a8 8 0 1 1-.4 4", theme: "M20 14a8 8 0 1 1-10-10 7 7 0 0 0 10 10z",
+    code: "M8 7l-5 5 5 5M16 7l5 5-5 5", puzzle: "M9 5a2 2 0 1 1 4 0v2h4a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h3z",
     close: "M6 6l12 12M18 6L6 18", watcher: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
   };
   const STATEMENT_TAGS = new Set(["P", "DIV", "SPAN", "STRONG", "B", "EM", "I", "U", "CODE", "PRE", "UL", "OL", "LI", "SUP", "SUB",
@@ -27,7 +26,8 @@
 
   let current = null;
   let latestOptions = null;
-  let askedAhead = false;
+  // The extension's last answer on this page. Begin rep goes straight to the editor only after a yes.
+  let extensionReady = null;
   const wideScreen = window.matchMedia(WIDE_SCREEN);
 
   function el(tag, props = {}, ...children) {
@@ -109,20 +109,24 @@
 
   async function askHello() {
     const hello = await ask("hello", {}, HELLO_TIMEOUT_MS);
-    try { localStorage.setItem(READY_KEY, String(hello.ok && hello.allowed !== false)); } catch { /* It waits for the answer next time. */ }
+    extensionReady = hello.ok && hello.allowed !== false;
     return hello;
   }
 
-  function extensionWasReady() {
-    try { return localStorage.getItem(READY_KEY) === "true"; } catch { return false; }
-  }
+  // What Practice offers for each answer from the extension.
+  const OFFERS = {
+    ready: { icon: "code", title: "Solve it here", text: "Your code runs on LeetCode, and submissions count there." },
+    off: { icon: "puzzle", title: "Turn on solving here", text: "This is off in your Solve extension. Turn it on to write, run and submit your code without leaving this page." },
+    missing: { icon: "puzzle", title: "Solve it here with the Solve extension", text: "Add or update the extension in Chrome on a computer, then reload this page. You can also solve this one on LeetCode." },
+    stale: { icon: "puzzle", title: "The Solve extension changed", text: "It was updated or turned off while this page was open. Reload the page to connect to it again." },
+  };
 
   function explain(result, action = "load") {
     if (result.reason === "no-python") return "This problem has no Python version on LeetCode, so it can’t be solved here yet.";
     if (result.reason === "premium") return "This problem needs LeetCode Premium, and the LeetCode account in this browser doesn’t have it.";
     if (result.reason === "signed-out" || result.status === 401 || result.status === 403) return "LeetCode turned this down. Open leetcode.com, check that you’re signed in, then try again.";
     if (result.status === 429) return "LeetCode says that was too many requests. Wait a few seconds, then try again.";
-    if (result.reason === "no-access") return "Solving here is turned off in the Solve extension. Reload this page to turn it back on.";
+    if (result.reason === "no-access") return "Solving here is turned off in the Solve extension. Turn it back on there, then try again.";
     if (result.reason === "busy") return "Another run is still going. Wait for it to finish.";
     if (result.reason === "extension") return "The extension was updated or turned off. Reload this page and try again.";
     if (action === "submit" && (result.reason === "no-result" || result.reason === "leetcode-tab" || result.status === 0)) {
@@ -301,7 +305,7 @@
     let open = false;
     let connected = false;
     let connecting = false;
-    let needsAccess = false;
+    let offer = "";
     let currentCase = () => 0;
     let drawKeep = () => {};
     let loadRequested = false;
@@ -312,16 +316,20 @@
     let lastActive = Date.now();
 
     // What the normal Practice page shows while the editor is closed or unavailable.
-    const notice = el("p", { className: "solve-notice" });
-    notice.setAttribute("role", "status");
+    const offerIcon = el("span", { className: "solve-offer-icon" });
+    const offerTitle = el("strong");
+    const offerText = el("p", { className: "solve-notice" });
+    const offerWords = el("div", { className: "solve-offer-words" }, offerTitle, offerText);
+    offerWords.setAttribute("role", "status");
     const reopen = button("primary-btn", "Open the editor");
-    const allow = button("primary-btn", "Solve it here");
-    const getExtension = el("a", { href: EXTENSION_URL, target: "_blank", rel: "noreferrer", textContent: "Get the Solve extension" });
-    reopen.hidden = allow.hidden = getExtension.hidden = true;
+    const allow = button("primary-btn", "Turn it on");
+    const getExtension = el("a", { className: "ghost-btn", href: EXTENSION_URL, target: "_blank", rel: "noreferrer", textContent: "Get the extension" });
+    const reload = button("ghost-btn", "Reload page", "reset");
+    const leetcodeLink = container.querySelector(".primary-btn");
     const warningText = "Your changes couldn’t be saved in this tab. Copy your code before reloading or closing it.";
     const inlineWarning = el("p", { className: "solve-save-warning", hidden: true, textContent: warningText });
     inlineWarning.setAttribute("role", "alert");
-    const inlineControls = el("div", { className: "solve-inline-controls" }, notice, allow, getExtension, reopen);
+    const inlineControls = el("div", { className: "solve-offer" }, offerIcon, offerWords, el("div", { className: "solve-offer-actions" }, reopen, allow, getExtension, reload));
     const inline = el("div", { className: "solve-inline" }, inlineControls, inlineWarning);
     container.before(inline);
 
@@ -427,7 +435,11 @@
     }
 
     function sync() {
-      inlineControls.hidden = !wideScreen.matches;
+      inlineControls.hidden = !wideScreen.matches || !offer;
+      // Only one button on the page is the main one. Without the editor, that is LeetCode.
+      const editorFirst = !inlineControls.hidden && !session.closed && (offer === "ready" || offer === "off");
+      leetcodeLink?.classList.toggle("primary-btn", !editorFirst);
+      leetcodeLink?.classList.toggle("ghost-btn", editorFirst);
       const show = isShowing();
       if (app.hidden === !show) return;
       app.hidden = !show;
@@ -435,7 +447,7 @@
       document.documentElement.classList.toggle("solving-in-app", show);
       lastActive = Date.now();
       if (show) (editor || leave).focus();
-      else if (session.options.phase === "attempting" && connected && wideScreen.matches) reopen.focus();
+      else if (session.options.phase === "attempting" && wideScreen.matches) inlineControls.querySelector(".solve-offer-actions > :not([hidden])")?.focus();
     }
 
     function setOpen(value) {
@@ -499,38 +511,36 @@
       drawTimer();
     }
 
+    function drawOffer(next) {
+      if (offer === next) return;
+      offer = next;
+      const { icon: name, title, text } = OFFERS[next];
+      offerIcon.replaceChildren(icon(name));
+      offerTitle.textContent = title;
+      offerText.textContent = text;
+      reopen.hidden = next !== "ready";
+      allow.hidden = next !== "off";
+      getExtension.hidden = next !== "missing";
+      reload.hidden = next !== "missing" && next !== "stale";
+    }
+
+    // The editor opens only after the extension says it can reach LeetCode, because Run and Submit need it.
     async function connect() {
-      if (connecting || connected || session.closed) return;
+      if (connecting || session.closed) return;
       connecting = true;
-      if (openOnConnect && extensionWasReady()) {
+      if (openOnConnect && extensionReady && !loadRequested) {
         status.textContent = "Loading the problem from LeetCode…";
         retry.hidden = true;
         setOpen(true);
       }
-      notice.hidden = false;
-      reopen.hidden = allow.hidden = getExtension.hidden = true;
-      notice.textContent = "Opening the editor…";
       const hello = await askHello();
       connecting = false;
       if (session.closed) return;
-      if (!hello.ok || hello.allowed === false) setOpen(false);
-      if (!hello.ok) {
-        notice.textContent = "To solve here, you need the latest Solve extension, in Chrome on a computer. Add or update it, then reload. You can still solve this one on LeetCode.";
-        getExtension.hidden = false;
-        needsAccess = false;
-        return;
-      }
-      if (hello.allowed === false) {
-        notice.textContent = "You can solve this here and submit it to your LeetCode account. The extension needs your permission first.";
-        allow.hidden = false;
-        needsAccess = true;
-        return;
-      }
-      needsAccess = false;
-      connected = true;
-      notice.hidden = true;
-      reopen.hidden = false;
-      if (openOnConnect) openEditor();
+      connected = hello.ok && hello.allowed !== false;
+      drawOffer(connected ? "ready" : hello.ok ? "off" : hello.reason === "extension" ? "stale" : "missing");
+      sync();
+      if (connected && openOnConnect) openEditor();
+      else setOpen(false);
     }
 
     async function load() {
@@ -724,7 +734,12 @@
       openOnConnect = true;
       void ask("allow");
     });
-    reopen.addEventListener("click", openEditor);
+    // Asks again, because the extension may have been turned off since.
+    reopen.addEventListener("click", () => {
+      openOnConnect = true;
+      void connect();
+    });
+    reload.addEventListener("click", () => window.location.reload());
     retry.addEventListener("click", () => void load());
     run.addEventListener("click", () => void send("run"));
     debug.addEventListener("click", startDebugger);
@@ -755,17 +770,16 @@
       void send(event.key === "Enter" ? "submit" : "run");
     });
     window.addEventListener("pagehide", saveDraft);
-    // Permission is given in another tab, so look again on the way back.
-    const lookAgain = () => {
-      if (needsAccess && document.visibilityState === "visible") void connect();
-    };
-    document.addEventListener("visibilitychange", lookAgain);
     drawTimer();
     const clockTimer = setInterval(tick, 500);
     // Also closes the editor when the app leaves Practice or shows a message in its place.
     const pageWatcher = new ResizeObserver(sync);
     pageWatcher.observe(page);
 
+    // Never closes an editor someone is working in. Run and Submit explain what's wrong there.
+    session.lookAgain = () => {
+      if (!open && session.options.phase === "attempting") void connect();
+    };
     session.resize = () => {
       if (!wideScreen.matches) {
         openOnConnect = false;
@@ -785,7 +799,6 @@
       clearInterval(clockTimer);
       pageWatcher.disconnect();
       window.removeEventListener("pagehide", saveDraft);
-      document.removeEventListener("visibilitychange", lookAgain);
       open = false;
       sync();
       interviewer?.close();
@@ -809,10 +822,7 @@
       current = null;
     }
     // Asks ahead of time, so Begin rep can go straight to the editor.
-    if (options.phase === "ready" && wideScreen.matches && !askedAhead) {
-      askedAhead = true;
-      void askHello();
-    }
+    if (options.phase === "ready" && wideScreen.matches && extensionReady === null) void askHello();
     if (current) current.update(options);
     else if (options.phase === "attempting" && options.attemptId && options.slug && wideScreen.matches) current = createSession(options, options.openAtOnce);
   }
@@ -823,6 +833,15 @@
       current = createSession(latestOptions, false);
     }
   });
+
+  // The extension is turned on or off in another tab or in its popup, so ask again on the way back.
+  function lookAgain() {
+    if (document.visibilityState !== "visible" || !wideScreen.matches) return;
+    if (current) current.lookAgain();
+    else if (latestOptions?.phase === "ready") void askHello();
+  }
+  document.addEventListener("visibilitychange", lookAgain);
+  window.addEventListener("focus", lookAgain);
 
   root.SolveEditor = Object.freeze({ render });
 })(globalThis);
