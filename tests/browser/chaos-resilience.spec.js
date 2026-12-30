@@ -53,6 +53,8 @@ test("messy legacy JSON backup heals invalid dates, NaN counts, unsafe URLs, and
     sessions: [],
   };
 
+  // The app turns an import away while the first save of a new tracker is still running.
+  await expect(page.locator("#saveStatus")).toContainText("Saved");
   await page.locator("#jsonImportInput").setInputFiles({
     name: "dirty-backup.json",
     mimeType: "application/json",
