@@ -171,7 +171,6 @@ const els = {
   backfillCancelBtn: document.querySelector("#backfillCancelBtn"),
   closeBackfillDialogBtn: document.querySelector("#closeBackfillDialogBtn"),
   backfillHelp: document.querySelector("#backfillHelp"),
-  blindAttempted: document.querySelector("#blindAttempted"),
   listProgressPanel: document.querySelector("#listProgressPanel"),
   listProgressCards: document.querySelector("#listProgressCards"),
   listProgressPeriod: document.querySelector("#listProgressPeriod"),
@@ -180,11 +179,6 @@ const els = {
   transferSkillCount: document.querySelector("#transferSkillCount"),
   attentionTopics: document.querySelector("#attentionTopics"),
   attentionTopicRows: document.querySelector("#attentionTopicRows"),
-  evidenceGapCount: document.querySelector("#evidenceGapCount"),
-  evidenceGapCopy: document.querySelector("#evidenceGapCopy"),
-  uncheckedSkillCount: document.querySelector("#uncheckedSkillCount"),
-  independentGapCount: document.querySelector("#independentGapCount"),
-  transferGapCount: document.querySelector("#transferGapCount"),
   cancelBtn: document.querySelector("#cancelBtn"),
   cancelLeetcodeImportBtn: document.querySelector("#cancelLeetcodeImportBtn"),
   closeDialogBtn: document.querySelector("#closeDialogBtn"),
@@ -319,8 +313,6 @@ const els = {
   newCard: document.querySelector("#newCard"),
   newMeta: document.querySelector("#newMeta"),
   newAttemptState: document.querySelector("#newAttemptState"),
-  neetcodeAttempted: document.querySelector("#neetcodeAttempted"),
-  neetcode250Attempted: document.querySelector("#neetcode250Attempted"),
   newSourceSelect: document.querySelector("#newSourceSelect"),
   newOpenLink: document.querySelector("#newOpenLink"),
   newStartAttemptBtn: document.querySelector("#newStartAttemptBtn"),
@@ -328,8 +320,6 @@ const els = {
   notInvitedCopy: document.querySelector("#notInvitedCopy"),
   notInvitedView: document.querySelector("#notInvitedView"),
   notificationControls: document.querySelector("#notificationControls"),
-  notificationBanner: document.querySelector("#notificationBanner"),
-  notificationSettingsBtn: document.querySelector("#notificationSettingsBtn"),
   notificationSettingsCard: document.querySelector("#notificationSettingsCard"),
   notificationStatus: document.querySelector("#notificationStatus"),
   notificationTimeInput: document.querySelector("#notificationTimeInput"),
@@ -443,7 +433,6 @@ const els = {
   toggleFiltersBtn: document.querySelector("#toggleFiltersBtn"),
   secondaryFiltersRow: document.querySelector("#secondaryFiltersRow"),
   approachDepthCount: document.querySelector("#approachDepthCount"),
-  approachDepthCopy: document.querySelector("#approachDepthCopy"),
   problemApproachesList: document.querySelector("#problemApproachesList"),
   problemGoalsList: document.querySelector("#problemGoalsList"),
   problemLadderList: document.querySelector("#problemLadderList"),
@@ -476,7 +465,6 @@ const els = {
   reviewStartAttemptBtn: document.querySelector("#reviewStartAttemptBtn"),
   reviewSummaryStats: document.querySelector("#reviewSummaryStats"),
   reviewSummary: document.querySelector("#reviewSummary"),
-  reviewSummaryHint: document.querySelector("#reviewSummaryHint"),
   reviewSummaryLabel: document.querySelector("#reviewSummaryLabel"),
   reviewTitle: document.querySelector("#reviewTitle"),
   memoryActivityPeriod: document.querySelector("#memoryActivityPeriod"),
@@ -672,7 +660,7 @@ let leaderboardSort = {
 };
 let memoryActivityDays = 30; // 7, 30, or "all"
 let velocityModel = null;
-let listProgressRange = "recent"; // "recent" (evidence window) or "all"
+let listProgressRange = "all"; // "recent" (evidence window) or "all"
 const LIST_PROGRESS_ALL_TIME_DAYS = 36500;
 let notificationConfig = { available: false, configured: false, vapidPublicKey: "", settings: null, reason: "" };
 let currentPushSubscription = null;
@@ -855,7 +843,6 @@ els.historyList.addEventListener("click", (event) => {
 });
 els.habitActionBtn?.addEventListener("click", startMinimumPractice);
 els.jsonImportInput.addEventListener("change", importJson);
-els.notificationSettingsBtn?.addEventListener("click", openNotificationSettings);
 els.leaderboardHead?.addEventListener("click", (event) => {
   const infoButton = event.target.closest(".leaderboard-info-btn");
   if (infoButton) {
@@ -1395,7 +1382,7 @@ function syncLeaderboardTabPreference() {
       : showTab
         ? "Your ranking choices are on the Leaderboard page."
         : leaderboardProfile?.leaderboardOptedIn
-          ? "You’re still listed in the rankings. Show the tab to change that."
+          ? "This only hides the tab. You’re still listed in the rankings. Turn it on to leave them."
           : "See rankings and choose whether to join them.";
   }
 }
@@ -2413,6 +2400,7 @@ function renderAppRoute() {
   if (els.leaderboardView) els.leaderboardView.hidden = !isLeaderboardRoute;
   if (els.pactsView) els.pactsView.hidden = !isPactsRoute;
   els.dataManagementView.hidden = !isDataRoute;
+  if (isDataRoute) markReminderNudgeSeen();
   if (els.changelogView) els.changelogView.hidden = !isChangelogRoute;
   if (isLeaderboardRoute || isPactsRoute) {
     const loaders = [loadLeaderboardData()];
@@ -3128,16 +3116,12 @@ async function loadNotificationConfig() {
 function renderNotificationControls() {
   if (!canUsePhoneReminders()) {
     if (els.notificationSettingsCard) els.notificationSettingsCard.hidden = true;
-    if (els.notificationBanner) els.notificationBanner.hidden = true;
     if (els.settingsNotificationNudge) els.settingsNotificationNudge.hidden = true;
     return;
   }
 
   if (els.notificationSettingsCard) els.notificationSettingsCard.hidden = false;
-  if (els.settingsNotificationNudge) {
-    els.settingsNotificationNudge.hidden = notificationBannerRecentlySeen();
-  }
-  if (!els.notificationControls || !els.notificationSettingsBtn) return;
+  if (!els.notificationControls) return;
 
   const browserSupported = supportsPushNotifications();
   const canUseNotifications = Boolean(appEnv.authRequired && notificationConfig.available);
@@ -3157,9 +3141,6 @@ function renderNotificationControls() {
   els.disableNotificationsBtn.disabled = notificationMutationInFlight;
   els.testNotificationBtn.disabled = cannotConfigure || notificationMutationInFlight;
   els.notificationTimeInput.disabled = cannotConfigure || notificationMutationInFlight;
-  if (els.notificationBanner) {
-    els.notificationBanner.hidden = enabled || notificationBannerRecentlySeen();
-  }
   if (els.settingsNotificationNudge) {
     els.settingsNotificationNudge.hidden = enabled || notificationBannerRecentlySeen();
   }
@@ -3183,15 +3164,13 @@ function supportsPushNotifications() {
   return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
-function openNotificationSettings() {
-  if (!canUsePhoneReminders()) return;
-  localStorage.setItem(notificationBannerStorageKey(), new Date().toISOString());
-  if (els.notificationBanner) els.notificationBanner.hidden = true;
-  navigateToRoute("data");
-  window.requestAnimationFrame(() => {
-    els.notificationSettingsCard?.scrollIntoView({ behavior: "smooth", block: "start" });
-    els.notificationTimeInput?.focus({ preventScroll: true });
-  });
+// Opening Settings is enough to have seen the reminder option, so the "new" mark goes away.
+function markReminderNudgeSeen() {
+  if (!els.settingsNotificationNudge || els.settingsNotificationNudge.hidden) return;
+  els.settingsNotificationNudge.hidden = true;
+  try {
+    localStorage.setItem(notificationBannerStorageKey(), new Date().toISOString());
+  } catch { /* Without storage the mark just comes back next time. */ }
 }
 
 function notificationBannerRecentlySeen() {
@@ -3376,7 +3355,6 @@ function render() {
   updateLeetcodeImportStatus();
   renderNotificationControls();
   renderLeetcodePremiumSetting();
-  renderStats();
   renderDailyPicks();
   renderMinimumPractice();
   renderFriendPulse();
@@ -3397,7 +3375,7 @@ function renderLibraryTerminology() {
   if (els.practiceV2ProblemTableHead) els.practiceV2ProblemTableHead.hidden = !usesAdaptivePractice;
   if (els.legacyProblemTableHead) els.legacyProblemTableHead.hidden = usesAdaptivePractice;
   if (els.stageReference) els.stageReference.hidden = usesAdaptivePractice;
-  if (els.statusFilterLabel) els.statusFilterLabel.textContent = usesAdaptivePractice ? "Evidence" : "Status";
+  if (els.statusFilterLabel) els.statusFilterLabel.textContent = usesAdaptivePractice ? "Latest result" : "Status";
   if (els.listFilterLabel) els.listFilterLabel.textContent = usesAdaptivePractice ? "Study list" : "List";
   if (els.searchInput) {
     els.searchInput.placeholder = usesAdaptivePractice ? "Problem or topic..." : "Problem, topic, note...";
@@ -3412,7 +3390,7 @@ function renderLibraryTerminology() {
 
   if (usesAdaptivePractice) {
     els.statusFilter.innerHTML = `
-      <option value="all">All evidence</option>
+      <option value="all">All results</option>
       <option value="unseen">Unseen</option>
       <option value="unverified">Assessment pending</option>
       <option value="repair">Needs repair</option>
@@ -3997,24 +3975,6 @@ function sortArrow(direction) {
   return direction === "asc" ? " ↑" : " ↓";
 }
 
-function renderStats() {
-  const blindAttempted = BLIND_75.filter((planProblem) => {
-    const row = findProblemByPlan(planProblem);
-    return row && hasProperGradeHistory(row);
-  }).length;
-  const neetcodeAttempted = NEETCODE_150.filter((planProblem) => {
-    const row = findProblemByPlan(planProblem);
-    return row && hasProperGradeHistory(row);
-  }).length;
-  const neetcode250Attempted = NEETCODE_250.filter((planProblem) => {
-    const row = findProblemByPlan(planProblem);
-    return row && hasProperGradeHistory(row);
-  }).length;
-  els.blindAttempted.textContent = `${blindAttempted}/${BLIND_75.length}`;
-  els.neetcodeAttempted.textContent = `${neetcodeAttempted}/${NEETCODE_150.length}`;
-  if (els.neetcode250Attempted) els.neetcode250Attempted.textContent = `${neetcode250Attempted}/${NEETCODE_250.length}`;
-}
-
 function buildMemoryEvidenceModel() {
   const now = new Date();
   const evidence = PRACTICE_V2_ENGINE?.deriveEvidence
@@ -4038,9 +3998,6 @@ function buildMemoryEvidenceModel() {
     checkedCount,
     independentCount,
     transferCount,
-    uncheckedCount: skillCount - checkedCount,
-    independentGapCount: skills.filter((skill) => skill.checked && !skill.independent).length,
-    transferGapCount: skills.filter((skill) => skill.independent && !skill.transferSupported).length,
   };
 }
 
@@ -4379,15 +4336,6 @@ function renderMemoryHealth() {
   renderStudyListProgress();
   renderMemoryStarter();
   const evidence = buildMemoryEvidenceModel();
-  const remaining = Math.max(0, evidence.skillCount - evidence.transferCount);
-
-  els.evidenceGapCount.textContent = `${remaining} ${remaining === 1 ? "skill area" : "skill areas"}`;
-  els.evidenceGapCopy.textContent = remaining === 0
-    ? "Every tracked skill area has recent, independent, transfer-supported evidence."
-    : "The adaptive plan uses these gaps to choose the next useful rep.";
-  els.uncheckedSkillCount.textContent = evidence.uncheckedCount;
-  els.independentGapCount.textContent = evidence.independentGapCount;
-  els.transferGapCount.textContent = evidence.transferGapCount;
   renderApproachDepthCard();
 
   renderAttentionTopics(evidence);
@@ -4410,22 +4358,16 @@ function renderApproachDepthCard() {
   const solvedProblems = problems.filter((problem) =>
     (problem.reviewHistory || []).some((entry) => ["green", "yellow"].includes(entry.grade))
   );
-  const optimalOrStretch = solvedProblems.filter((problem) =>
-    (problem.reviewHistory || []).some((entry) =>
-      ["green", "yellow"].includes(entry.grade) && (
-        entry.solutionQuality === "expected" ||
-        (!entry.solutionQuality && ["interview-alternative", "interview-optimal", "stretch"].includes(entry.approachTier))
-      )
-    )
-  ).length;
-  const activeGoals = (practiceGoals || []).filter((g) => g.status === "active").length;
-  els.approachDepthCount.textContent = `${optimalOrStretch}/${solvedProblems.length}`;
-  if (els.approachDepthCopy) {
-    const goals = activeGoals ? ` · ${activeGoals} active recall ${activeGoals === 1 ? "goal" : "goals"}` : "";
-    els.approachDepthCopy.textContent = solvedProblems.length === 0
-      ? `Solve a problem to track expected efficiency${goals}`
-      : `Solved problems with expected efficiency recorded${goals}`;
-  }
+  const solvedEntries = (problem) => problem.reviewHistory.filter((entry) => ["green", "yellow"].includes(entry.grade));
+  // Solves where efficiency was left blank or unsure say nothing about how good the code was.
+  const recorded = solvedProblems.filter((problem) => solvedEntries(problem).some((entry) =>
+    entry.solutionQuality ? !["unknown", "not-applicable"].includes(entry.solutionQuality) : entry.approachTier
+  ));
+  const efficient = recorded.filter((problem) => solvedEntries(problem).some((entry) =>
+    entry.solutionQuality === "expected" ||
+    (!entry.solutionQuality && ["interview-alternative", "interview-optimal", "stretch"].includes(entry.approachTier))
+  ));
+  els.approachDepthCount.textContent = solvedProblems.length && !recorded.length ? "Not recorded yet" : `${efficient.length}/${recorded.length}`;
 }
 
 function renderStudyListProgress() {
@@ -4464,8 +4406,8 @@ function renderStudyListProgress() {
   ];
   lists.push({ label: "Beyond NeetCode 250", summary: summarize(otherProblems), other: true });
   const copy = allTime
-    ? { measured: "graded", qualifier: "", unmeasured: "never graded" }
-    : { measured: "graded in the last 30 days", qualifier: "recent ", unmeasured: "no current grade" };
+    ? { qualifier: "" }
+    : { qualifier: "recent " };
 
   const formatCount = (count) => count.toLocaleString("en-US");
   // Out of thousands, a few problems would be under a pixel wide.
@@ -4487,8 +4429,6 @@ function renderStudyListProgress() {
           <div class="list-progress-head">
             <div>
               <h3>${escapeHtml(label)}</h3>
-              ${other ? "<p>Full catalog beyond NeetCode 250, plus saved custom problems.</p>" : ""}
-              <p><strong>${summary.measured}</strong> of ${formatCount(summary.total)} ${copy.measured}</p>
             </div>
             <strong class="list-progress-ratio">${summary.measured}/${formatCount(summary.total)}</strong>
           </div>
@@ -4499,7 +4439,6 @@ function renderStudyListProgress() {
           <div class="list-progress-legend">
             <span><i class="legend-swatch independent" aria-hidden="true"></i><strong>${summary.independent}</strong> independent</span>
             <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing</span>
-            <span><i class="legend-swatch unmeasured" aria-hidden="true"></i><strong>${formatCount(summary.unmeasured)}</strong> ${copy.unmeasured}</span>
           </div>
         </article>
       `;
@@ -4509,7 +4448,7 @@ function renderStudyListProgress() {
 
 function renderAttentionTopics(evidence = buildMemoryEvidenceModel()) {
   const allTopics = buildAttentionTopics(evidence);
-  const topics = allTopics.slice(0, 4);
+  const topics = allTopics.slice(0, 3);
   els.viewAllTopicsBtn.disabled = allTopics.length === 0;
 
   if (topics.length === 0) {
@@ -4522,13 +4461,17 @@ function renderAttentionTopics(evidence = buildMemoryEvidenceModel()) {
         <button class="memory-priority-row" type="button" data-topic-filter="${escapeAttr(topic.topic)}">
           <span>
             <strong>${escapeHtml(topic.topic)}</strong>
-            <small>${escapeHtml(topic.reasons.join(" · "))}</small>
+            <small>${escapeHtml(sentence(topic.reasons))}</small>
           </span>
-          <span class="attention-level ${attentionLevelClass(topic)}">${attentionLevel(topic)}</span>
           <span aria-hidden="true">&#8594;</span>
         </button>
     `)
     .join("");
+}
+
+function sentence(parts) {
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function openAttentionDialog() {
@@ -4622,16 +4565,16 @@ function buildAttentionTopics(evidence = buildMemoryEvidenceModel()) {
     })
     .filter((topic) => topic.score > 0)
     .map((topic) => ({ ...topic, reasons: buildAttentionReasons(topic) }))
-    .sort((a, b) => b.score - a.score || a.topic.localeCompare(b.topic));
+    .sort((a, b) => b.score - a.score || b.hasHistoricalEvidence - a.hasHistoricalEvidence || a.topic.localeCompare(b.topic));
 }
 
 function buildAttentionReasons(topic) {
   const reasons = [];
-  if (topic.latestRed) reasons.push("latest result needs repair");
-  if (topic.latestYellow) reasons.push("latest result needed help");
-  if (!topic.checked) reasons.push(topic.hasHistoricalEvidence ? "evidence is older than 30 days" : "not graded yet");
-  if (!topic.independent && (topic.checked || topic.hasHistoricalEvidence)) reasons.push("no recent solve on your own");
-  if (topic.independent && !topic.transferSupported) reasons.push("not tried on a different problem yet");
+  if (topic.latestRed) reasons.push("couldn’t solve the last one");
+  if (topic.latestYellow) reasons.push("the last one needed help or was a struggle");
+  if (!topic.checked) reasons.push(topic.hasHistoricalEvidence ? "not practiced in the last 30 days" : "not started");
+  if (!topic.independent && (topic.checked || topic.hasHistoricalEvidence)) reasons.push("no recent clean solve on your own");
+  if (topic.independent && !topic.transferSupported) reasons.push("transfer not tested yet");
   return reasons.length ? reasons : ["evidence is current"];
 }
 
@@ -4639,10 +4582,6 @@ function attentionLevel(topic) {
   if (topic.score >= 11) return "High";
   if (topic.score >= 6) return "Medium";
   return "Low";
-}
-
-function attentionLevelClass(topic) {
-  return `attention-${attentionLevel(topic).toLowerCase()}`;
 }
 
 function renderEvidenceChart(evidence = buildMemoryEvidenceModel()) {
@@ -4900,7 +4839,7 @@ function velocityMilestones(model) {
   if (next) {
     items.push({
       kind: "tried", target: model.tried + next.total - next.measured,
-      label: `Finish ${next.label}`, done: next.measured, total: next.total,
+      label: `Try all of ${next.label}`, done: next.measured, total: next.total,
     });
   }
   return items.map((item) => ({ ...item, days: velocityDaysTo(model, item.kind, item.target) }));
@@ -4962,7 +4901,7 @@ function renderVelocity() {
         <small>${item.total - item.done} to go</small>
       </div>`).join("");
   }
-  els.velocityAbout.textContent = "New is the first time you grade a problem here. Independent is the first time you solve it without help. Dates assume you keep your current pace, and a study list's date assumes every new problem comes from it.";
+  els.velocityAbout.textContent = "New is the first time you grade a problem here. Independent is the first time you solve it cleanly on your own. Dates assume you keep your current pace, and a study list's date assumes every new problem comes from it.";
   els.velocityTable.innerHTML = '<tr><th scope="col">Date</th><th scope="col">Practiced</th><th scope="col">Independent</th></tr>'
     + model.points.map((point) => `<tr><th scope="row">${escapeHtml(formatPlanDate(toIsoDate(point.date)))}${point.projected ? " (estimate)" : ""}</th><td>${Math.floor(point.tried)}</td><td>${point.independent === null ? "–" : Math.floor(point.independent)}</td></tr>`).join("");
   drawVelocityChart();
@@ -7353,8 +7292,8 @@ function renderPracticeV2Completion() {
     els.practiceV2CompleteSummary.textContent = v4Copy.summary;
     els.practiceV2CompleteEvidence.textContent = v4Copy.next;
   }
-  // The line above already says a retired Easy won't come back.
-  els.practiceV2CompleteReview.parentElement.hidden = Boolean(v4Copy && dates[completion.problemId]?.retired);
+  // The line above already gives the date, or says a retired Easy won't come back.
+  els.practiceV2CompleteReview.parentElement.hidden = Boolean(v4Copy && dates[completion.problemId]?.dueDate);
   els.practiceV2CompleteReview.textContent = review
     ? (dates?.[completion.problemId]?.retired ? "No routine review scheduled." : [review.label, review.detail].filter(Boolean).join(" · "))
     : completion.nextReview
@@ -7375,7 +7314,33 @@ function renderPracticeV2Completion() {
     els.practiceV2CompleteGoalRow.hidden = !goalSummary;
     els.practiceV2CompleteGoal.textContent = goalSummary;
   }
+  renderPastSolves(completion);
+}
 
+// Earlier graded attempts at the problem you just finished, newest first. The rep being saved is left out.
+function renderPastSolves(completion) {
+  const section = document.querySelector("#practiceV2PastSolves");
+  const problem = problems.find((item) => item.id === completion.problemId);
+  const graded = (problem?.reviewHistory || [])
+    .filter((entry) => isProperGrade(entry.grade) && isHistoryEntryAtOrBeforeNow(entry))
+    .sort(compareHistoryEntriesNewestFirst);
+  // Only tries from before this rep: another device may have undone it, or added a newer one.
+  const current = graded.findIndex((entry) => entry.id === practiceV2Runtime.undoReceipt?.historyEntryId);
+  const past = graded.slice(current + 1, current + 4);
+  section.hidden = past.length === 0;
+  document.querySelector("#practiceV2PastSolvesTitle").textContent = past.length === 1 ? "Last time" : `Your last ${past.length} tries`;
+  document.querySelector("#practiceV2PastSolvesList").innerHTML = past.map((entry) => {
+    const minutes = Number(entry.durationMinutes || entry.elapsedMinutes);
+    const independent = isIndependentHistoryEntry(entry);
+    const key = entry.grade === "red" ? "repair" : independent ? "independent" : "assisted";
+    const label = entry.grade === "green" && !independent ? "Solved with help" : historyGradeLabel(entry.grade);
+    const otherYear = String(entry.date).slice(0, 4) !== String(new Date().getFullYear());
+    return `<li>
+      <time datetime="${escapeAttr(entry.date)}">${escapeHtml(formatDate(entry.date, { includeYear: otherYear }))}</time>
+      <span class="evidence-badge evidence-${key}">${escapeHtml(label)}</span>
+      <span class="past-solve-time">${minutes > 0 ? `${minutes} min` : ""}</span>
+    </li>`;
+  }).join("");
 }
 
 function getNextPracticeV2Rep() {
@@ -7880,7 +7845,7 @@ function renderPracticeV2LibraryRow(problem, dates) {
     ? `<strong class="library-problem-title${activeAttempt ? " is-locked" : ""}">${escapeHtml(problem.title)}</strong>`
     : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
   const topic = activeAttempt ? "Topic hidden during active rep" : problem.topic || "General";
-  const memberships = renderMembershipBadges(problem);
+  const memberships = renderMembershipBadges(problem, { smallestListOnly: true });
   const approaches = !activeAttempt && Array.isArray(problem.approaches) ? problem.approaches : [];
   const activeGoal = !activeAttempt
     ? (practiceGoals || []).filter((goal) => goal.problemId === problem.id && goal.status === "active")
@@ -7913,15 +7878,16 @@ function renderPracticeV2LibraryRow(problem, dates) {
           <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
           <span aria-hidden="true">&middot;</span>
           <span>${escapeHtml(topic)}</span>
+          ${memberships}
         </p>
-        ${memberships || extraBadges || problem.leetcodeImported ? `<div class="library-memberships">${memberships}${extraBadges}${renderLeetcodeHistoryBadge(problem.leetcodeImported)}</div>` : ""}
+        ${extraBadges || problem.leetcodeImported ? `<div class="library-memberships">${extraBadges}${renderLeetcodeHistoryBadge(problem.leetcodeImported)}</div>` : ""}
       </div>
     </td>
     <td class="library-evidence-cell">
       <div class="library-evidence">
         <span class="evidence-badge evidence-${escapeAttr(evidence.key)}">${escapeHtml(evidence.label)}</span>
         ${evidence.stale && !isFeatureEnabled("recommendationV4") ? `<span class="evidence-modifier">Stale</span>` : ""}
-        <small>${escapeHtml(evidence.detail)}</small>
+        ${evidence.detail ? `<small>${escapeHtml(evidence.detail)}</small>` : ""}
       </div>
     </td>
     <td class="library-review-cell">
@@ -7975,7 +7941,7 @@ function getProblemEvidenceSummary(problem) {
       : {
           key: "unseen",
           label: "Unseen",
-          detail: "No trusted attempt yet.",
+          detail: "",
           stale: false,
         };
   }
@@ -7992,7 +7958,7 @@ function getProblemEvidenceSummary(problem) {
   const state = byGrade[latestGrade.grade] || byGrade.yellow;
   return {
     ...state,
-    detail: date ? `Last checked ${formatDate(date)}` : "Latest honest result recorded",
+    detail: date ? `Last tried ${formatDate(date)}` : "Latest honest result recorded",
     stale: Boolean(date && ageDays > PRACTICE_V2_EVIDENCE_WINDOW_DAYS),
   };
 }
@@ -8099,11 +8065,13 @@ function latestActiveFamiliarityEntry(problem) {
   }).at(-1) || null;
 }
 
-function renderMembershipBadges(problem) {
+// The lists nest (Blind 75 is part of NeetCode 150, which is part of 250), so a row only needs the smallest one.
+function renderMembershipBadges(problem, { smallestListOnly = false } = {}) {
   const memberships = effectiveMemberships(problem);
-  const premium = BUILT_IN_CATALOG.match?.(problem)?.premium ? `<span class="mini-pill">Premium</span>` : "";
+  const premium = BUILT_IN_CATALOG.match?.(problem)?.premium ? `<span class="mini-pill premium-pill">Premium</span>` : "";
   return Object.values(STUDY_LISTS)
     .filter((list) => memberships.includes(list.membership))
+    .slice(0, smallestListOnly ? 1 : undefined)
     .map((list) => `<span class="mini-pill">${escapeHtml(list.label)}</span>`)
     .join("") + premium;
 }
@@ -8274,7 +8242,7 @@ function v4ReviewSummary(problem, dates = currentV4DueDates()) {
     const late = getDaysOverdue(entry.dueDate);
     return { label: "Due for review", detail: late > 0 ? `Since ${formatDate(entry.dueDate)}` : "Today" };
   }
-  return { label: "Scheduled", detail: `Eligible from ${formatDate(entry.dueDate)}` };
+  return { label: "Scheduled", detail: `From ${formatDate(entry.dueDate)}` };
 }
 
 // Done screen wording for v4: what was saved and when this problem returns, by its v4 lane.
@@ -8310,7 +8278,7 @@ function v4CompletionCopy(completion, entry) {
   else if (entry.lane === "goal") next = `Your approach goal for this problem is due ${timing}.`;
   else if (entry.lane === "long") next = `Eligible for a check-in from ${timing}. Your next pick depends on what else is due.`;
   else if (entry.lane === "drill" || entry.lane === "stubborn") {
-    next = `Eligible for review from ${timing}. Solve it cleanly at least a week after your last red or yellow to move to longer check-ins.`;
+    next = `Eligible for review from ${timing}. Solve it cleanly a week or more after your last struggle and reviews get further apart.`;
   } else next = `Eligible for review from ${timing}. You may see a related problem first.`;
   return { title, summary, next };
 }
@@ -11202,6 +11170,14 @@ function renderProblemDialogTerminology(problem) {
   const isV2 = isFeatureEnabled("practiceV2");
   const isCatalogProblem = Boolean(problem && BUILT_IN_CATALOG.match?.(problem));
   els.problemCatalogLock.hidden = !isCatalogProblem;
+  document.querySelector("#problemTabPanel").classList.toggle("is-catalog-problem", isCatalogProblem);
+  if (isCatalogProblem) {
+    const url = safeUrl(problem.url);
+    els.problemCatalogLock.innerHTML = `
+      <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
+      <span>${escapeHtml(problem.topic || "General")}</span>
+      ${url ? `<a href="${escapeAttr(url)}" target="_blank" rel="noreferrer">${escapeHtml(problemLinkLabel(url))} <span aria-hidden="true">&#8599;</span></a>` : ""}`;
+  }
   const problemPanel = document.querySelector("#problemTabPanel");
   const notesField = document.querySelector("#problemNotesField");
   if (problemPanel && notesField) problemPanel.insertBefore(notesField, isCatalogProblem ? els.problemCatalogLock : null);
@@ -11214,7 +11190,6 @@ function renderProblemDialogTerminology(problem) {
     els.reviewSummary.classList.toggle("evidence-summary", isV2);
   }
   if (els.reviewSummaryLabel) els.reviewSummaryLabel.textContent = isV2 ? "Progress" : "Review Summary";
-  if (els.reviewSummaryHint) els.reviewSummaryHint.textContent = "Read-only";
   for (const [field, control] of [
     [els.statusField, els.statusInput],
     [els.completionField, els.completionInput],
@@ -11262,7 +11237,7 @@ function renderPracticeV2ProblemEvidence(problem) {
       : "No honest result";
   const stats = [
     ["Status", `${evidence.label}${evidence.stale && !usesV4 ? " · last checked over 30 days ago" : ""}`],
-    ["Last checked", latest?.date ? formatDate(latest.date) : "Not yet"],
+    ["Last tried", latest?.date ? formatDate(latest.date) : "Not yet"],
     ["Latest result", latestOutcome],
     ["Approach efficiency", latest && latest.grade !== "red" ? solutionQualityLabel(latest.solutionQuality) || "Not recorded" : "Not applicable"],
     ["Help / friction", support],
@@ -11289,10 +11264,10 @@ function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   } else {
     if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Practice this problem again");
     if (latest.grade === "red") next.push("Repair the main blocker");
-    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Try solving without help");
+    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Solve it cleanly on your own");
     if (latest.solutionQuality === "suboptimal") next.push("Improve time or auxiliary space");
     if (latest.solutionQuality === "unknown") next.push("Check your approach efficiency");
-    if (skill?.independent && !skill.transferSupported) next.push("Solve a different problem in this skill independently");
+    if (skill?.independent && !skill.transferSupported) next.push(`Solve a ${skill.label} problem that Practice picks to test transfer`);
   }
 
   if (next.length === 0 && skill?.transferSupported) {
@@ -12651,8 +12626,12 @@ function renderImportedLeetcodeLibraryRow(problem) {
   const entry = problem.leetcodeImported;
   const titles = `<div class="library-problem-main">
     <button class="library-problem-title" type="button" data-imported-history="${escapeAttr(entry.slug)}">${escapeHtml(problem.title)}</button>
-    <p class="library-problem-meta">${escapeHtml(problem.difficulty)} · ${escapeHtml(problem.topic)}</p>
-    <div class="library-memberships">${renderMembershipBadges(problem) || '<span class="mini-pill">Other</span>'}</div>
+    <p class="library-problem-meta">
+      <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
+      <span aria-hidden="true">&middot;</span>
+      <span>${escapeHtml(problem.topic)}</span>
+      ${renderMembershipBadges(problem, { smallestListOnly: true }) || '<span class="mini-pill">Other</span>'}
+    </p>
   </div>`;
   const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
     <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
@@ -13208,3 +13187,108 @@ function escapeHtml(value) {
 function escapeAttr(value) {
   return escapeHtml(value).replaceAll("`", "&#096;");
 }
+
+
+// Short explanations of Solve's own words. A button with data-term shows one on hover, focus, tap or click.
+const TERMS = {
+  rep: ["Graded rep", "One try at a problem that you rated when you finished."],
+  independent: ["Independent", "You solved it cleanly on your own, with no help and no big struggle."],
+  velocity: ["Velocity", "How many problems you get through in a week, averaged over the last 4 weeks."],
+  newlyIndependent: ["Newly independent", "Problems you solved cleanly on your own for the first time."],
+  review: ["Review", "Any rated try at a problem you’ve already tried before."],
+  practicedSkill: ["Practiced skill", "You rated at least one problem in this topic in the last 30 days."],
+  independentSkill: ["Independent skill", "You solved at least one problem in this topic cleanly on your own in the last 30 days."],
+  transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
+  efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
+  studyList: ["Study list progress", "How many problems on each list you’ve tried. Independent: you solved it cleanly on your own. Developing: you tried it in the period shown, but not cleanly on your own."],
+  evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help or struggled a lot. Needs repair: you couldn’t solve it."],
+};
+
+(function setUpTermTips() {
+  const tip = document.createElement("div");
+  tip.id = "termTip";
+  tip.className = "term-tip-card";
+  tip.setAttribute("role", "tooltip");
+  // Browsers without popovers show the same card as a plain fixed element.
+  const popover = typeof tip.showPopover === "function";
+  if (popover) tip.setAttribute("popover", "manual");
+  else tip.hidden = true;
+  document.body.append(tip);
+  let owner = null;
+  let pinned = false;
+  let timer = 0;
+
+  document.querySelectorAll(".term-tip").forEach((button) => {
+    button.setAttribute("aria-label", `What does “${TERMS[button.dataset.term][0]}” mean?`);
+  });
+
+  function hide() {
+    clearTimeout(timer);
+    owner?.removeAttribute("aria-describedby");
+    owner = null;
+    pinned = false;
+    if (!popover) tip.hidden = true;
+    else if (tip.matches(":popover-open")) tip.hidePopover();
+  }
+  function show(button) {
+    clearTimeout(timer);
+    if (owner === button) return;
+    hide();
+    const term = TERMS[button.dataset.term];
+    if (!term) return;
+    owner = button;
+    tip.textContent = term[1];
+    button.setAttribute("aria-describedby", tip.id);
+    // An open dialog hides everything outside it from screen readers, so the tip lives next to its button.
+    (button.closest("dialog") || document.body).append(tip);
+    if (popover) tip.showPopover();
+    else tip.hidden = false;
+    place();
+  }
+  function place() {
+    const box = owner.getBoundingClientRect();
+    if (!box.width || box.bottom <= 0 || box.top >= window.innerHeight) return hide();
+    const { offsetWidth: width, offsetHeight: height } = tip;
+    const edge = document.documentElement.clientWidth - 12;
+    tip.style.left = `${Math.max(12, Math.min(box.left + box.width / 2 - width / 2, edge - width))}px`;
+    tip.style.top = `${box.top - height - 8 >= 8 ? box.top - height - 8 : box.bottom + 8}px`;
+  }
+  const button = (event) => event.target.closest?.(".term-tip");
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    if (button(event)) show(button(event));
+    else if (event.target === tip) clearTimeout(timer);
+    else if (owner && !pinned) {
+      clearTimeout(timer);
+      timer = setTimeout(hide, 150);
+    }
+  });
+  document.addEventListener("focusin", (event) => {
+    if (button(event)?.matches(":focus-visible")) show(button(event));
+    else if (owner && event.target !== owner) hide();
+  });
+  document.addEventListener("focusout", (event) => { if (button(event) === owner && !pinned) hide(); });
+  document.addEventListener("click", (event) => {
+    const clicked = button(event);
+    if (!clicked) {
+      if (owner && event.target !== tip) hide();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (owner === clicked && pinned) hide();
+    else {
+      show(clicked);
+      pinned = true;
+    }
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !owner) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hide();
+  }, true);
+  // Tabbing to a button can scroll it into view, so the tip follows it instead of closing.
+  window.addEventListener("scroll", () => { if (owner) place(); }, true);
+  window.addEventListener("resize", hide);
+})();

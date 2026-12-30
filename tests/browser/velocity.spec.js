@@ -45,6 +45,8 @@ test.describe("steady practice", () => {
     const weeks = panel.locator("[data-velocity-week]");
     await expect(weeks).toHaveCount(12);
     await expect(weeks.last()).toHaveAttribute("data-counts", "0,2");
+    await expect(weeks.last()).toBeHidden();
+    await panel.getByText("Week by week, and how this is estimated").click();
     await weeks.last().press("ArrowLeft");
     await expect(panel.locator("#velocityDetail")).toContainText("1 new");
 
