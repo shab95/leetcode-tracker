@@ -544,7 +544,6 @@ const els = {
   testNotificationBtn: document.querySelector("#testNotificationBtn"),
   themeStatus: document.querySelector("#themeStatus"),
   paletteGroups: document.querySelector("#paletteGroups"),
-  customColorNote: document.querySelector("#customColorNote"),
   disableNotificationsBtn: document.querySelector("#disableNotificationsBtn"),
   undoGradeBtn: document.querySelector("#undoGradeBtn"),
   urlInput: document.querySelector("#urlInput"),
@@ -560,7 +559,6 @@ const dialogTabPanels = document.querySelectorAll("[data-dialog-panel]");
 const tableSortButtons = document.querySelectorAll("[data-table-sort]");
 const tableSortHeaders = document.querySelectorAll("[data-sort-column]");
 const themeModeInputs = document.querySelectorAll("input[name='themeMode']");
-const customColorInputs = document.querySelectorAll("[data-custom-color]");
 
 let problems = [];
 let importMeta = null;
@@ -1195,11 +1193,6 @@ themeModeInputs.forEach((input) => {
     if (input.checked) saveTheme({ ...loadTheme(), mode: input.value });
   });
 });
-customColorInputs.forEach((input) => {
-  // Preview while the picker is open; save when it closes.
-  input.addEventListener("input", () => Themes.apply(customThemeFromPickers()));
-  input.addEventListener("change", () => saveTheme(customThemeFromPickers()));
-});
 els.leetcodePremiumToggle?.addEventListener("change", () => {
   setLeetcodePremium(Boolean(els.leetcodePremiumToggle.checked));
 });
@@ -1247,12 +1240,43 @@ function choosePalette(kind, palette) {
   saveTheme({ ...theme, [kind]: palette, mode: kind === Themes.kindShown(theme) ? theme.mode : kind });
 }
 
-function customThemeFromPickers() {
-  const colors = Object.fromEntries([...customColorInputs].map((input) => [input.dataset.customColor, input.value]));
-  const kind = Themes.kindOf(colors.bg);
+// Your own colors belong to light or dark mode. Editing the mode that isn't on screen leaves the screen alone.
+function themeWithOwnColors(kind) {
+  const colors = Object.fromEntries([...ownColorInputs(kind)].map((input) => [input.dataset.customColor, input.value]));
   const theme = loadTheme();
-  const mode = kind === Themes.kindShown(theme) ? theme.mode : kind;
-  return { ...theme, mode, [kind]: "custom", custom: { ...theme.custom, [kind]: colors } };
+  return { ...theme, [kind]: "custom", custom: { ...theme.custom, [kind]: colors } };
+}
+
+function ownColorInputs(kind) {
+  return els.paletteGroups?.querySelectorAll(`[data-own-colors="${kind}"] input`) || [];
+}
+
+function renderOwnColors(kind) {
+  const fields = document.createElement("div");
+  fields.className = "custom-color-fields";
+  fields.dataset.ownColors = kind;
+  fields.setAttribute("role", "group");
+  fields.setAttribute("aria-label", `Your own ${kind} colors`);
+  const title = document.createElement("span");
+  title.textContent = "Your own";
+  fields.append(title, ...[["bg", "Background"], ["ink", "Text"], ["accent", "Accent"]].map(([color, name]) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "color";
+    input.dataset.customColor = color;
+    // Preview while the picker is open; save when it closes.
+    input.addEventListener("input", () => showTheme(themeWithOwnColors(kind)));
+    input.addEventListener("change", () => saveTheme(themeWithOwnColors(kind)));
+    const text = document.createElement("span");
+    text.textContent = name;
+    label.append(input, text);
+    return label;
+  }));
+  const note = document.createElement("small");
+  note.className = "theme-status";
+  note.dataset.ownColorsNote = kind;
+  note.setAttribute("role", "status");
+  return [fields, note];
 }
 
 function renderPalettes() {
@@ -1264,7 +1288,7 @@ function renderPalettes() {
     heading.id = `${kind}PaletteHeading`;
     heading.textContent = kind === "light" ? "Light theme" : "Dark theme";
     group.setAttribute("aria-labelledby", heading.id);
-    group.append(heading, ...[...Themes.PALETTES[kind], ["custom", "Your colors"]].map(([id, name]) => {
+    group.append(heading, ...[...Themes.PALETTES[kind], ["custom", "Yours"]].map(([id, name]) => {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "radio";
@@ -1280,7 +1304,10 @@ function renderPalettes() {
       label.append(input, preview, text);
       return label;
     }));
-    return group;
+    const set = document.createElement("div");
+    set.className = "palette-set";
+    set.append(group, ...renderOwnColors(kind));
+    return set;
   }));
 }
 
@@ -1304,15 +1331,15 @@ function showTheme(theme) {
       const label = input.closest("label");
       label.hidden = !theme.custom[slot];
       if (!theme.custom[slot]) return;
-      const colors = Themes.customColors(theme.custom[slot]);
+      const colors = Themes.customColors(slot, theme.custom[slot]);
       const preview = label.querySelector("i").style;
       preview.setProperty("--bg", colors.bg);
       preview.setProperty("--card", colors.bg);
       preview.setProperty("--ink", colors.ink);
-      preview.setProperty("--accent", colors.accent);
+      preview.setProperty("--accent-fill", colors.accentFill);
     });
+    showOwnColors(theme, slot);
   }
-  showCustomColors(theme, kind, page);
 
   if (els.themeStatus) {
     els.themeStatus.textContent = {
@@ -1321,19 +1348,24 @@ function showTheme(theme) {
   }
 }
 
-// The pickers start from the theme on screen.
-function showCustomColors(theme, kind, page) {
-  const custom = theme[kind] === "custom" ? theme.custom[kind] : null;
-  customColorInputs.forEach((input) => {
+// The pickers hold your own colors, or start from the theme chosen for that mode.
+function showOwnColors(theme, kind) {
+  const own = theme.custom[kind];
+  const swatch = els.paletteGroups?.querySelector(`[data-swatch="${theme[kind]}"]`);
+  ownColorInputs(kind).forEach((input) => {
     const name = input.dataset.customColor;
-    input.value = custom?.[name] || page.getPropertyValue(`--${name}`).trim() || Themes.CUSTOM_START[kind][name];
+    input.value = own?.[name] || getComputedStyle(swatch).getPropertyValue(`--${name}`).trim();
   });
-  if (!els.customColorNote) return;
-  const shown = custom && Themes.customColors(custom);
-  const changed = shown ? [["ink", "text"], ["accent", "accent"]].filter(([name]) => shown[name] !== custom[name].toLowerCase()).map(([, word]) => word) : [];
-  els.customColorNote.textContent = changed.length
-    ? `Your ${changed.join(" and ")} color is shown a little ${kind === "dark" ? "lighter" : "darker"} so it stays readable.`
-    : "";
+  const note = els.paletteGroups?.querySelector(`[data-own-colors-note="${kind}"]`);
+  if (!note) return;
+  const shown = own && theme[kind] === "custom" ? Themes.customColors(kind, own) : null;
+  const shifted = (name) => shown && shown[name] !== own[name].toLowerCase();
+  const stronger = kind === "dark" ? "lighter" : "darker";
+  note.textContent = [
+    shifted("bg") ? `Your background is shown ${kind === "dark" ? "darker" : "lighter"} to suit ${kind} mode.` : "",
+    shifted("ink") ? `Your text color is shown ${stronger} so it stays readable.` : "",
+    shifted("accent") ? `Links use a ${stronger} shade of your accent so they stay readable.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 function loadLeaderboardTabPreference() {
@@ -5820,7 +5852,7 @@ function renderSolveEditor(phase, pick) {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=9" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=own-colors" }),
       load("script", { src: "/solve-debugger.js?v=1" }),
       load("script", { src: "/solve-codemirror.js?v=4" }),
       ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=7" })] : []),

@@ -35,7 +35,7 @@ module.exports = [
       {
         area: "Settings",
         title: "Color themes",
-        description: "Solve has a cleaner look by default. In Settings, pick one of ten light and dark themes, or choose your own background, text and accent colors. The earlier green look is there as Forest.",
+        description: "Solve has a cleaner look by default. In Settings, pick one of ten light and dark themes, or choose your own background, text and accent colors for each mode. The earlier green look is there as Forest.",
       },
     ],
   },

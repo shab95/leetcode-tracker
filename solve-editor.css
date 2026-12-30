@@ -35,8 +35,8 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-app .solve-run,
 .solve-app .solve-finish { background: var(--panel-strong); box-shadow: inset 0 0 0 1px var(--line); }
 .solve-app .solve-submit,
-.solve-app .solve-finish.is-next { background: var(--accent); color: var(--accent-ink, var(--panel-strong)); }
-.solve-app :is(.solve-submit, .solve-finish.is-next):hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.solve-app .solve-finish.is-next { background: var(--accent-fill); color: var(--accent-ink, var(--panel-strong)); }
+.solve-app :is(.solve-submit, .solve-finish.is-next):hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.08); }
 .solve-app button[aria-pressed="true"] { background: var(--tint-accent); color: var(--accent); }
 .solve-app .solve-icon { width: 32px; padding: 0; color: var(--muted); }
 .solve-timer { gap: 0; }
@@ -67,7 +67,7 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-splitter.is-vertical::after { width: 2px; height: 24px; }
 .solve-splitter.is-horizontal::after { width: 24px; height: 2px; }
 .solve-splitter:hover::after,
-.solve-splitter:active::after { background: var(--accent); }
+.solve-splitter:active::after { background: var(--accent-fill); }
 
 .solve-statement h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
 .solve-facts { display: flex; align-items: center; gap: 12px; margin: 12px 0 20px; }

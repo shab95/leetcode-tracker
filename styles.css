@@ -285,15 +285,13 @@ html[data-theme="dark"][data-palette="forest-dark"],
   --code-comment: #92a398;
 }
 
-/* Your own colors: themes.js sets --bg, --ink, --muted, --accent and --accent-ink on <html>. */
+/* Your own colors: themes.js sets --bg, --ink, --muted and the --accent colors on <html>. */
 html[data-palette="custom"] {
   --sidebar: color-mix(in srgb, var(--card) 60%, var(--bg));
   --card: color-mix(in srgb, white 55%, var(--bg));
   --surface-subtle: color-mix(in srgb, var(--ink) 4%, var(--card));
   --hover: color-mix(in srgb, var(--ink) 8%, var(--card));
   --line: color-mix(in srgb, var(--ink) 16%, var(--card));
-  --accent-fill: var(--accent);
-  --accent-fill-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
 }
 
 html[data-theme="dark"][data-palette="custom"] {
@@ -452,7 +450,7 @@ h3 {
 .primary-btn {
   gap: 8px;
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   box-shadow: none;
 }
@@ -1038,7 +1036,7 @@ h3 {
 }
 
 .legend-swatch.independent {
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .legend-swatch.developing {
@@ -1188,7 +1186,7 @@ h3 {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .stage-chart-row {
@@ -1726,7 +1724,7 @@ h3 {
 }
 
 .leaderboard-tab.is-active {
-  background: linear-gradient(180deg, var(--accent), var(--accent));
+  background: var(--accent-fill);
   color: var(--accent-ink);
   box-shadow: 0 10px 22px color-mix(in srgb, var(--accent) 18%, transparent);
 }
@@ -2608,7 +2606,7 @@ h3 {
 
 .theme-options input:checked + span {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   box-shadow: none;
 }
@@ -2711,30 +2709,27 @@ h3 {
   outline-offset: 3px;
 }
 
-.custom-colors summary {
-  color: var(--accent-dark);
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .custom-color-fields {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
-  margin: 12px 0 8px;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .custom-color-fields label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--text-md);
+  color: var(--workspace-ink);
   cursor: pointer;
 }
 
 .custom-color-fields input {
-  width: 40px;
-  height: 32px;
+  width: 36px;
+  height: 28px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--card);
@@ -4093,7 +4088,7 @@ td {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .review-due {
@@ -4180,7 +4175,7 @@ td {
 
 .cold-practice-btn {
   border-color: color-mix(in srgb, var(--accent) 24%, transparent);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 
@@ -4831,7 +4826,7 @@ form {
 .practice-v2-progress li.active span,
 .practice-v2-progress li.complete span {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 
@@ -10387,7 +10382,7 @@ html[data-theme="dark"] .memory-activity-bars button:is(:hover, [aria-pressed="t
   flex: none;
 }
 
-.memory-activity-grade-0 { background: var(--accent); }
+.memory-activity-grade-0 { background: var(--accent-fill); }
 .memory-activity-grade-1 { background: color-mix(in srgb, var(--accent) 55%, var(--card)); }
 .memory-activity-grade-2 { background: #dc7e57; }
 .memory-activity-zero { height: 3px; background: color-mix(in srgb, var(--muted) 32%, var(--card)); }
@@ -11701,11 +11696,11 @@ html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-o
 .data-view .theme-card .theme-status { color: var(--muted); font-size: var(--text-sm); }
 .data-view .theme-card .palette-groups { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 14px; }
 .palette-group { grid-template-columns: repeat(auto-fill, minmax(56px, 72px)); }
+.custom-color-fields > span { flex: 0 0 auto; }
 .palette-group label { font-size: var(--text-xs); font-weight: 500; }
 .palette-group h4 { font-weight: 500; }
-.data-view .theme-card .custom-colors { margin-top: 14px; }
-.data-view :is(.custom-colors, .install-hint) summary { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
-.data-view :is(.custom-colors, .install-hint) summary:hover { color: var(--workspace-ink); }
+.data-view .install-hint summary { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.data-view .install-hint summary:hover { color: var(--workspace-ink); }
 .data-view .account-policy-links a { font-size: var(--text-md); font-weight: 500; text-decoration: none; }
 .data-view .account-policy-links a:hover { text-decoration: underline; }
 
@@ -11739,10 +11734,10 @@ html[data-theme="dark"] .library-problem-meta .mini-pill { min-height: 0; paddin
 #listProgressPanel .list-progress-head h3 { margin: 0; font-size: var(--text-md); font-weight: 500; }
 #listProgressPanel .list-progress-ratio { color: var(--workspace-ink); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
 #listProgressPanel .list-progress-track { height: 6px; margin: 0; border: 0; border-radius: 3px; background: var(--workspace-hover); }
-#listProgressPanel .list-progress-independent { background: var(--accent); }
+#listProgressPanel .list-progress-independent { background: var(--accent-fill); }
 #listProgressPanel .list-progress-developing { background: color-mix(in srgb, var(--accent) 45%, var(--card)); }
 #listProgressPanel .list-progress-legend { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
-#listProgressPanel .legend-swatch.independent { background: var(--accent); }
+#listProgressPanel .legend-swatch.independent { background: var(--accent-fill); }
 #listProgressPanel .legend-swatch.developing { background: color-mix(in srgb, var(--accent) 45%, var(--card)); }
 #diagnosticsView .memory-priority-row { padding-inline: 0; }
 @media (max-width: 760px) {
@@ -11777,12 +11772,15 @@ html[data-theme="dark"] .library-problem-meta .mini-pill { min-height: 0; paddin
 #problemDialog .evidence-summary .mastery-blockers > div > * { color: var(--workspace-ink); font-size: var(--text-md); font-weight: 500; }
 .data-view .data-grid > .setting-switch > .theme-status:not(h3) { margin-top: 2px; }
 .data-view .data-grid > .theme-card > .palette-groups:not(h3) { margin-top: 18px; }
-.data-view .data-grid > .theme-card > .custom-colors:not(h3) { margin-top: 16px; }
 @media (max-width: 680px) {
   .data-view .data-grid > .data-card:not(.setting-switch) > h3 + * { margin-top: 8px; }
 }
 @media (max-width: 560px) {
-  .palette-group { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .palette-group { grid-template-columns: repeat(auto-fill, minmax(max(17%, 3.5rem), 1fr)); }
+  .palette-group:has([value="custom"]):not(:has(label[hidden])) { grid-template-columns: repeat(auto-fill, minmax(max(30%, 3.6rem), 1fr)); }
+  .theme-card .theme-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.25rem), 1fr)); }
+  .custom-color-fields { gap: 8px 12px; }
+  .custom-color-fields > span { flex-basis: 100%; }
   .library-v2 .controls { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
   .library-v2 .controls > .field:first-child, .library-v2 .controls > .controls-secondary { grid-column: 1 / -1; }
   .library-v2 .controls > .controls-toggle-btn { min-height: 44px; }

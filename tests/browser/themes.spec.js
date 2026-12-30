@@ -73,30 +73,47 @@ test("a theme applies at once, survives a reload and switches between light and 
   await expect(html).toHaveAttribute("data-palette", "solarized-light");
 });
 
-test("your own colors decide light or dark, stay readable and can be left again", async ({ page }) => {
+test("light and dark mode each keep your own colors, editable from either one", async ({ page }) => {
   const html = page.locator("html");
   const color = (name) => html.evaluate((element, property) => getComputedStyle(element).getPropertyValue(property).trim(), name);
+  const own = (kind) => page.getByRole("group", { name: `Your own ${kind} colors` });
+  const note = (kind) => page.locator(`[data-own-colors-note="${kind}"]`);
   await page.getByRole("link", { name: "Settings", exact: true }).click();
-  await expect(page.getByRole("radio", { name: "Your colors" })).toHaveCount(0);
-  await page.getByText("Pick your own colors").click();
-  await page.getByLabel("Accent", { exact: true }).fill("#ff66aa");
+  await expect(page.getByRole("radio", { name: "Yours" })).toHaveCount(0);
+  await expect(own("light").getByLabel("Background")).toHaveValue("#f7f7f8");
+  await expect(own("dark").getByLabel("Background")).toHaveValue("#161616");
+
+  // Dark colors can be set while light mode is on screen, which stays as it was.
+  await own("dark").getByLabel("Background").fill("#10131f");
+  await own("dark").getByLabel("Accent").fill("#ff66aa");
+  await expect(html).toHaveAttribute("data-palette", "clean");
+  await expect(html).toHaveAttribute("data-theme-preference", "system");
+  await expect(page.getByRole("radiogroup", { name: "Dark theme" }).getByRole("radio", { name: "Yours" })).toBeChecked();
+
+  await own("light").getByLabel("Accent").fill("#ff66aa");
   await expect(html).toHaveAttribute("data-palette", "custom");
   await expect(html).toHaveAttribute("data-theme", "light");
-  await expect(page.locator("#customColorNote")).toContainText("accent color is shown a little darker");
-  await expect(page.getByLabel("Accent", { exact: true })).toHaveValue("#ff66aa");
+  await expect(note("light")).toHaveText("Links use a darker shade of your accent so they stay readable.");
+  await expect(own("light").getByLabel("Accent")).toHaveValue("#ff66aa");
 
-  await page.getByLabel("Background", { exact: true }).fill("#10131f");
-  await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator("#customColorNote")).toContainText("text color is shown a little lighter");
-  expect(await color("--bg")).toBe("#10131f");
-  expect(await color("--accent")).toBe("#ff66aa");
+  // A dark background can't work in light mode, so it is lightened and light mode stays light.
+  await own("light").getByLabel("Background").fill("#10131f");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(note("light")).toContainText("Your background is shown lighter to suit light mode.");
+  await own("light").getByLabel("Background").fill("#fff4e0");
+
   await page.reload();
-  await expect(html).toHaveAttribute("data-palette", "custom");
+  expect(await color("--bg")).toBe("#fff4e0");
+  await page.locator("#themeShortcut").click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
   expect(await color("--bg")).toBe("#10131f");
+  expect(await color("--accent-fill")).toBe("#ff66aa");
 
+  // A ready-made theme leaves your colors saved.
   await page.getByRole("radiogroup", { name: "Dark theme" }).getByText("Charcoal").click();
   expect(await color("--bg")).toBe("#161616");
-  await page.getByRole("radiogroup", { name: "Dark theme" }).getByText("Your colors").click();
+  await expect(own("dark").getByLabel("Background")).toHaveValue("#10131f");
+  await page.getByRole("radiogroup", { name: "Dark theme" }).getByText("Yours").click();
   expect(await color("--bg")).toBe("#10131f");
 });
 
