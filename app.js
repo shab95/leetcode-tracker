@@ -5815,6 +5815,8 @@ function renderSolveEditor(phase, pick) {
     url: safeUrl(pick?.url) || "",
     startedAt: practiceV2Runtime.startedAt || "",
     draftKey: solveEditorStorageKey(),
+    // Read now, because the window can be widened while the editor's files load.
+    openAtOnce: window.matchMedia("(min-width: 900px)").matches,
     page: els.dashboardView,
     container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
     askInterviewer: isFeatureEnabled("interviewer") && providers?.length ? (turn) => askInterviewer(turn, providers) : null,
@@ -5841,7 +5843,7 @@ function renderSolveEditor(phase, pick) {
       load("script", { src: "/solve-debugger.js?v=1" }),
       load("script", { src: "/solve-codemirror.js?v=4" }),
       ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=7" })] : []),
-      load("script", { src: "/solve-editor.js?v=9" }),
+      load("script", { src: "/solve-editor.js?v=10" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.

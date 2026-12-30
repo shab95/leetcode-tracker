@@ -814,7 +814,7 @@
       void askHello();
     }
     if (current) current.update(options);
-    else if (options.phase === "attempting" && options.attemptId && options.slug && wideScreen.matches) current = createSession(options);
+    else if (options.phase === "attempting" && options.attemptId && options.slug && wideScreen.matches) current = createSession(options, options.openAtOnce);
   }
 
   wideScreen.addEventListener("change", () => {
