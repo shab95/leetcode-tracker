@@ -62,7 +62,7 @@ async function startIsolatedQa(seedState = emptyState, { env = {} } = {}) {
     const extension = "extension/leetcode-history";
     await mkdir(path.join(checkout, extension), { recursive: true });
     await Promise.all([
-      copyAppFiles(root, checkout, [".js", ".html", ".css", ".svg", ".webmanifest"]),
+      copyAppFiles(root, checkout, [".js", ".html", ".css", ".svg", ".webmanifest", ".woff2"]),
       copyAppFiles(path.join(root, "data"), data, [".js"]),
       copyFile(path.join(root, extension, "session-history.js"), path.join(checkout, extension, "session-history.js")),
       symlink(path.join(root, "node_modules"), path.join(checkout, "node_modules"), "junction"),

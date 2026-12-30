@@ -917,7 +917,7 @@ document.querySelector("#importTourStartBtn")?.addEventListener("click", () => {
 document.querySelector("#firstPracticeShortcut")?.addEventListener("click", () => {
   els.firstPracticeSetup.focus();
 });
-document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
+for (const link of document.querySelectorAll("[data-landing-signin]")) link.addEventListener("click", () => {
   if (!canUseLeetcodeImport() || !isLeetcodeImportEntry()) return;
   try {
     sessionStorage.setItem(LEETCODE_IMPORT_SIGN_IN_KEY, "pending");
@@ -2097,6 +2097,10 @@ function renderAuthState(sessionInfo) {
 }
 
 function renderWelcome(needsLogin) {
+  // The landing page promises submitting from Solve only where the released extension can do it.
+  const submits = isFeatureEnabled("extensionSubmitCopy");
+  els.authView.querySelectorAll("[data-with-submit]").forEach((item) => { item.hidden = !submits; });
+  els.authView.querySelectorAll("[data-without-submit]").forEach((item) => { item.hidden = submits; });
   els.authView.hidden = !needsLogin;
   if (!needsLogin) return;
   try {

@@ -43,7 +43,7 @@ test("eligible hosted users can download the separate tracker when the operator 
     const settings = `${hosted.appOrigin}/settings`;
     const downloadSummary = page.getByText("Run on your own computer", { exact: true });
     await page.goto(settings);
-    await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+    await expect(page.locator("#welcomeSignInLink")).toBeVisible();
     await expect(downloadSummary).toBeHidden();
     await setSession(context, hosted, { email: "revoked@example.test" });
     await page.reload();

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>The research behind Solve</title>
+  <meta name="description" content="Three learning studies that shaped how Solve picks your next LeetCode problem, and what they don’t show.">
+  <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+  <script src="/research-theme.js"></script>
+  <link rel="stylesheet" href="/research.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M9 11.5h14l-3.2 4.5 3.2 4.5H9l3.2-4.5L9 11.5Zm7 0v9" fill="none" stroke="var(--page)" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg> Solve</a>
+    <a class="back" href="/">Back to the home page</a>
+  </header>
+  <main>
+    <h1>The research behind Solve</h1>
+    <p class="lead">Three findings about learning shaped how Solve picks problems. None of these studies tested LeetCode or Solve, so this page also says where the evidence stops.</p>
+
+    <section>
+      <div>
+        <h2>Trying from memory beats reading it again</h2>
+        <p>Students read a short passage. Half of them then read it a second time, and half wrote down whatever they could remember. Five minutes later, rereading looked slightly better. A week later, the group that had practiced remembering was well ahead.</p>
+        <p class="use">When a problem you missed comes back, Solve asks you to try it again from scratch.</p>
+        <p class="source"><a href="https://pubmed.ncbi.nlm.nih.gov/16507066/">Roediger and Karpicke, 2006</a>. Experiment 1, 120 undergraduates.</p>
+      </div>
+      <figure>
+        <figcaption>How much of the passage they recalled</figcaption>
+        <svg viewBox="0 0 420 260" role="img" aria-label="After five minutes: read again 81 percent, tried from memory 75 percent. After two days: 54 and 68 percent. After one week: 42 and 56 percent.">
+          <path class="axis" d="M20 220H400"/>
+          <path class="line plain" d="M60 38 205 119 350 155"/>
+          <path class="line" d="M60 56 205 77 350 113"/>
+          <g class="points plain"><circle cx="60" cy="38" r="5"/><circle cx="205" cy="119" r="5"/><circle cx="350" cy="155" r="5"/></g>
+          <g class="points"><circle cx="60" cy="56" r="5"/><circle cx="205" cy="77" r="5"/><circle cx="350" cy="113" r="5"/></g>
+          <g class="values"><text x="60" y="24">81%</text><text x="60" y="80">75%</text><text x="205" y="143">54%</text><text x="205" y="63">68%</text><text x="350" y="179">42%</text><text x="350" y="99">56%</text></g>
+          <g class="ticks"><text x="60" y="244">5 minutes</text><text x="205" y="244">2 days</text><text x="350" y="244">1 week</text></g>
+        </svg>
+        <p class="key"><span class="key-main">Tried from memory</span> <span class="key-plain">Read it again</span></p>
+      </figure>
+    </section>
+
+    <section>
+      <div>
+        <h2>Gaps should grow with how long you want to remember</h2>
+        <p>A review of hundreds of memory experiments found that spreading practice out beats cramming it together. It also found no single best gap. The longer you need to remember something, the longer the useful wait between tries.</p>
+        <p class="use">In Solve, a Medium or Hard you solve on your own comes back after about two months, then four, then eight. A miss comes back much sooner.</p>
+        <p class="source"><a href="https://pubmed.ncbi.nlm.nih.gov/16719566/">Cepeda and colleagues, 2006</a>. The exact gaps in Solve are our own choice, not the paper’s.</p>
+      </div>
+      <figure>
+        <figcaption>When a solved Medium returns</figcaption>
+        <svg viewBox="0 0 420 260" role="img" aria-label="A timeline of 14 months. The problem returns after 2, 6 and 14 months.">
+          <path class="axis" d="M20 200H400"/>
+          <path class="line" d="M30 200Q56 140 81 200M81 200Q133 80 184 200M184 200Q287-30 390 200"/>
+          <g class="points"><circle cx="30" cy="200" r="5"/><circle cx="81" cy="200" r="5"/><circle cx="184" cy="200" r="5"/><circle cx="390" cy="200" r="5"/></g>
+          <g class="ticks"><text x="30" y="226">Solved</text><text x="88" y="244">2 months</text><text x="184" y="226">6 months</text><text x="378" y="226">14 months</text></g>
+        </svg>
+      </figure>
+    </section>
+
+    <section>
+      <div>
+        <h2>Students who mixed problem types scored higher later</h2>
+        <p>Seventh-grade math students practiced the same problems in two orders. Some did one type at a time, and others got the types mixed together. On a test a month later, the mixed group scored 74% and the other group 42%.</p>
+        <p>With mixed practice you have to work out which method fits before you can use it. An interview asks for the same thing.</p>
+        <p class="use">In Solve, consecutive problems usually come from different topics, and the topic isn’t shown until you’ve tried.</p>
+        <p class="source"><a href="https://eric.ed.gov/?id=EJ1071568">Rohrer, Dedrick and Stershic, 2015</a>.</p>
+      </div>
+      <figure>
+        <figcaption>Test score, by how they practiced</figcaption>
+        <svg viewBox="0 0 420 260" role="img" aria-label="One day later: mixed 80 percent, one type at a time 64 percent. One month later: 74 and 42 percent.">
+          <path class="axis" d="M20 220H400"/>
+          <g class="bars"><rect x="60" y="60" width="56" height="160"/><rect x="250" y="72" width="56" height="148"/></g>
+          <g class="bars plain"><rect x="122" y="92" width="56" height="128"/><rect x="312" y="136" width="56" height="84"/></g>
+          <g class="values"><text x="88" y="50">80%</text><text x="150" y="82">64%</text><text x="278" y="62">74%</text><text x="340" y="126">42%</text></g>
+          <g class="ticks"><text x="119" y="244">1 day later</text><text x="309" y="244">1 month later</text></g>
+        </svg>
+        <p class="key"><span class="key-main">Mixed types</span> <span class="key-plain">One type at a time</span></p>
+      </figure>
+    </section>
+
+    <section class="limits">
+      <h2>What this doesn’t prove</h2>
+      <p>These studies used prose, word lists and school math. Writing code under time pressure is a different skill, and nobody has run a controlled study of Solve. Treat the research as a reason to try practicing this way, then check your own results to see whether it helps.</p>
+      <a class="cta" href="/">Go to Solve</a>
+    </section>
+  </main>
+  <footer><span>Solve</span> <a href="/terms">Terms</a> <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

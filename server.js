@@ -117,6 +117,11 @@ const PUBLIC_FILES = new Set([
   "/privacy.html",
   "/policy.css",
   "/terms.html",
+  "/solve-landing-data.js",
+  "/instrument-sans.woff2",
+  "/research.html",
+  "/research.css",
+  "/research-theme.js",
   "/app.js",
   "/state-v4.js",
   "/state-v5.js",
@@ -168,7 +173,7 @@ const APP_ROUTES = new Set([
   "/data-management",
   "/data-management/",
 ]);
-const POLICY_ROUTES = new Map([["/privacy", "/privacy.html"], ["/privacy/", "/privacy.html"], ["/terms", "/terms.html"], ["/terms/", "/terms.html"]]);
+const POLICY_ROUTES = new Map([["/privacy", "/privacy.html"], ["/privacy/", "/privacy.html"], ["/terms", "/terms.html"], ["/terms/", "/terms.html"], ["/research", "/research.html"], ["/research/", "/research.html"]]);
 APP_ROUTES.add("/leaderboard");
 APP_ROUTES.add("/leaderboard/");
 if (FEATURES.friendPulse) {
@@ -181,6 +186,7 @@ const MIME_TYPES = {
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".zip": "application/zip",
 };

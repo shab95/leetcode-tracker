@@ -16,100 +16,110 @@ async function mirrorHostedOrigin(context, hosted) {
   return requests;
 }
 
-test("public Solve landing has one sign-in and an illustrative progress graph", async ({ page, context }) => {
+const landingData = {};
+require("node:vm").runInNewContext(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../solve-landing-data.js"), "utf8"), { window: landingData });
+function estimate(level, pace) {
+  const [low, high] = landingData.SOLVE_LANDING_DATA.levels[level][pace].range.map((weeks) => weeks.at(-1));
+  const step = high > 300 ? 10 : 5;
+  const show = (number) => number.toLocaleString("en-US");
+  return `Get real intuition from about ${show(Math.floor(low / step) * step)} to ${show(Math.ceil(high / step) * step)} different problems in six months`;
+}
+// Scrolls to a scene of the pinned story and waits until its change has finished.
+async function openScene(page, scene) {
+  await page.locator("[data-story].is-live").waitFor();
+  await page.evaluate((number) => {
+    const story = document.querySelector("[data-story]");
+    const screen = (story.offsetHeight - document.querySelector("[data-story-stage]").offsetHeight) / 4;
+    window.scrollTo(0, story.offsetTop + [0, 1.6, 2.2, 3.7][number] * screen);
+  }, scene);
+  const target = page.locator(`[data-scene="${scene}"]`);
+  await expect(target).toHaveAttribute("data-active", "");
+  await expect(target).toHaveCSS("opacity", "1");
+}
+const fitsAcross = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
+test("public Solve landing walks from a pick to six months of practice", async ({ page, context }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   try {
     const requests = await mirrorHostedOrigin(context, hosted);
     await page.goto(hosted.appOrigin);
     await expect(page).toHaveTitle("Solve · Coding interview practice");
-    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/pwa-icon.svg");
-    expect(await page.evaluate(async () => (await fetch('/pwa-icon.svg')).status)).toBe(200);
-    await expect(page.getByRole("heading", { name: "Know what to practice next.", level: 1 })).toBeVisible();
-    await expect(page.getByText("Start fresh or bring your LeetCode history.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your next LeetCode problem, already picked", level: 1 })).toBeVisible();
     await expect(page.getByText("Invitation only")).toBeHidden();
-    const signIn = page.getByRole("link", { name: "Continue with Google", exact: true });
-    await expect(signIn).toHaveCount(1);
-    await expect(signIn).toHaveAttribute("href", "/auth/google");
-    const preview = page.locator("[data-practice-preview]");
-    await expect(preview.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
-    await expect(preview.getByRole("link", { name: "View on LeetCode" })).toHaveAttribute("href", "https://leetcode.com/problems/two-sum/");
-    const fresh = preview.getByRole("radio", { name: "Starting out" });
-    const returning = preview.getByRole("radio", { name: "Already practicing" });
-    await expect(fresh).toBeChecked();
-    await fresh.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(returning).toBeChecked();
-    await expect(returning).toBeFocused();
-    await expect(preview.getByRole("heading", { name: "Valid Sudoku", exact: true })).toBeVisible();
-    await expect(preview.getByRole("status")).toContainText("solved several problems in this topic");
-    await expect(preview.getByRole("link", { name: "View on LeetCode" })).toHaveAttribute("href", "https://leetcode.com/problems/valid-sudoku/");
-    await page.keyboard.press("ArrowLeft");
-    await expect(fresh).toBeChecked();
-    await expect(preview.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
-    await expect(page.getByRole("img", { name: "Eight weeks of example practice" })).toBeVisible();
-    const tried = page.locator("[data-progress-tried]");
-    const solo = page.locator("[data-progress-solo]");
-    const slider = page.getByRole("slider", { name: "Week of practice" });
-    await expect(slider).toHaveValue("8");
-    await expect(tried).toHaveText("32");
-    await expect(solo).toHaveText("22");
-    await expect(page.getByText("By week 8, 22 of the 32 titles tried have a solo solve recorded.")).toBeVisible();
-    await expect(page.locator("[data-progress-marker]")).toHaveAttribute("transform", "translate(640 0)");
-    await slider.fill("3");
-    await expect(solo).toHaveText("6");
-    await slider.press("ArrowRight");
-    await expect(slider).toHaveValue("4");
-    await expect(tried).toHaveText("12");
-    await expect(solo).toHaveText("8");
-    await expect(slider).toHaveAttribute("aria-valuetext", "Week 4, 12 distinct problems tried and 8 solved on your own");
-    await expect(page.locator("[data-progress-marker]")).toHaveAttribute("transform", "translate(320 0)");
-    const flatBreadth = page.getByText("Two earlier problems become solo solves this week. The tried total stays at 12.");
-    await expect(flatBreadth).toBeVisible();
-    await slider.press("Home");
-    await expect(tried).toHaveText("0");
-    await expect(solo).toHaveText("0");
-    await expect(page.getByText("Both totals begin at zero, before the first attempt.")).toBeVisible();
-    await expect(flatBreadth).toBeHidden();
-    await slider.press("End");
-    await expect(tried).toHaveText("32");
-    await expect(solo).toHaveText("22");
-    const transfer = page.getByRole("region", { name: "Can you spot the pattern?" });
-    const readAsList = transfer.getByRole("switch", { name: "Read as a sorted list" });
-    const grid = transfer.getByRole("table", { name: "Three rows of numbers" });
-    const list = transfer.getByRole("list", { name: "Numbers in sorted order" });
-    const binarySearch = transfer.getByRole("link", { name: "Binary Search", exact: true });
-    await expect(grid).toBeVisible();
-    await expect(list).toBeHidden();
-    await expect(binarySearch).toBeHidden();
-    const numbers = await grid.getByRole("cell").allTextContents();
-    expect(numbers).toEqual(["2", "4", "6", "9", "13", "18", "21", "23", "31"]);
-    await readAsList.press("Space");
-    await expect(readAsList).toBeChecked();
-    await expect(grid).toBeHidden();
-    await expect(list.getByRole("listitem")).toHaveText(numbers);
-    await expect(binarySearch).toHaveAttribute("href", "https://leetcode.com/problems/binary-search/");
-    await expect(transfer.getByRole("link", { name: "Search a 2D Matrix" })).toHaveAttribute("href", "https://leetcode.com/problems/search-a-2d-matrix/");
-    await readAsList.press("Space");
-    await expect(readAsList).not.toBeChecked();
-    await expect(grid).toBeVisible();
-    await expect(list).toBeHidden();
-    const landing = page.locator("#authView");
-    const footer = landing.locator(":scope > footer:last-child");
+    const signIns = page.getByRole("link", { name: "Continue with Google", exact: true });
+    await expect(signIns).toHaveCount(2);
+    for (const link of await signIns.all()) await expect(link).toHaveAttribute("href", "/auth/google");
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/auth/google");
+    expect(await page.evaluate(() => document.fonts.check('20px "Instrument Sans"'))).toBe(true);
+
+    await page.locator("[data-story].is-live").waitFor();
+    const title = page.locator("[data-dial-title]");
+    await expect(title).toHaveText("Koko Eating Bananas");
+    await page.getByRole("button", { name: "Choose another" }).click();
+    await expect(title).toHaveText("House Robber");
+    await expect(page.locator("[data-dial-reason]")).toHaveText("New to you");
+
+    // The editor stays empty until the title has landed in its bar.
+    await page.evaluate(() => {
+      const flying = document.querySelector("[data-flying-title]"), timer = document.querySelector("[data-mock-timer]");
+      window.timesInFlight = new Set();
+      new MutationObserver(() => { if (!flying.hidden) window.timesInFlight.add(timer.textContent); }).observe(flying, { attributes: true });
+    });
+    await openScene(page, 1);
+    expect(await page.evaluate(() => [...window.timesInFlight].at(-1))).toBe("01:00");
+    await expect(page.locator("[data-flying-title]")).toBeHidden();
+    await expect(page.locator("[data-mock-title]")).toHaveCSS("opacity", "1");
+    await expect(page.locator("[data-mock-result]")).toHaveAttribute("data-shown", "");
+    expect(await page.locator("[data-mock-code]").textContent()).toContain("return lo");
+
+    await openScene(page, 2);
+    const result = page.locator("[data-outcome-result]");
+    await expect(page.getByRole("radio", { name: "Solved it on my own" })).toBeChecked();
+    await expect(result).toContainText("two months, then four months after that, then eight");
+    await page.getByRole("radio", { name: "Right idea, but I couldn’t get it working" }).check();
+    await expect(result).toContainText("as soon as tomorrow");
+    await page.getByRole("radio", { name: "I didn’t see the approach" }).check();
+    await expect(result).toContainText("about three weeks");
+
+    await openScene(page, 3);
+    const count = page.getByRole("combobox", { name: "Number of problems" });
+    const unit = page.getByRole("combobox", { name: "Per day or per week" });
+    const level = page.getByRole("combobox", { name: "Your LeetCode level" });
+    const heading = page.locator("#welcomePaceTitle");
+    await expect(count).toHaveValue("3");
+    await expect(level).toHaveValue("intermediate");
+    await expect(heading).toHaveText(estimate("intermediate", 21));
+    await level.selectOption("Beginner");
+    await expect(heading).toHaveText(estimate("beginner", 21));
+    await expect(page.locator("[data-pace-level]")).toHaveText("Beginner here means solving 10 to 30% of new Mediums unaided");
+    await count.selectOption("15");
+    await level.selectOption("Expert");
+    await expect(heading).toHaveText(estimate("expert", 105));
+    await expect(page.locator("#welcomePaceNote")).toContainText("of the 2,730 attempts are repeats");
+    await unit.selectOption("a week");
+    await expect(count).toHaveValue("35");
+    await expect(heading).toHaveText(estimate("expert", 35));
+    await count.selectOption("1");
+    await expect(heading).toHaveText(estimate("expert", 1));
+    await count.selectOption("7");
+    await unit.selectOption("a day");
+    await expect(count).toHaveValue("1");
+
+    const footer = page.locator("#authView > footer:last-child");
     await expect(footer.locator("p")).toHaveText("By continuing, you agree to the Terms. Read the Privacy notice.");
-    for (const label of ["Privacy", "Terms"]) {
-      await expect(landing.getByRole("link", { name: label, exact: true })).toHaveCount(1);
-      await expect(footer.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `/${label.toLowerCase()}`);
-    }
     await page.getByText("How LeetCode import works", { exact: true }).click();
-    await expect(page.getByText("DSA Tracker LeetCode Import", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Open Chrome Web Store" })).toHaveAttribute("href", /hfhdijamelapjkljbfahhghnlklfmige$/);
     expect(requests.some(({ url, method }) => url.origin !== hosted.appOrigin || method !== "GET" || url.pathname === "/api/state")).toBe(false);
+    expect(errors).toEqual([]);
   } finally {
     await hosted.close();
   }
 });
 
-test("narrow public landing in dark mode preserves the sign-in and preserves import retry guidance", async ({ page, context }) => {
+test("a dark phone keeps the sign-in in view and leads to the research page", async ({ page, context }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   const hosted = await startIsolatedHosted({ publicSignup: true });
@@ -117,68 +127,97 @@ test("narrow public landing in dark mode preserves the sign-in and preserves imp
     await mirrorHostedOrigin(context, hosted);
     await page.goto(`${hosted.appOrigin}/settings?from=leetcode-import&auth=failed`);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("link", { name: "Continue with Google" })).toBeInViewport();
+    await expect(page.locator("#welcomeSignInLink")).toBeInViewport();
     await expect(page.locator("#authFailureStatus")).toHaveText("We couldn’t sign you in. Try again in a few minutes, with a Google account that has a verified email.");
     await expect(page.locator("#authLeetcodeImportHint")).toContainText("Review in DSA Tracker");
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    await page.getByRole("link", { name: "How it works" }).click();
-    await expect(page).toHaveURL(/#welcomeScience$/);
-    const study = page.getByRole("link", { name: /Rohrer, Dedrick & Stershic/ });
-    await expect(study).toBeHidden();
-    await page.getByText("Research behind these choices", { exact: true }).click();
-    await expect(study).toBeVisible();
-    const topLink = page.getByRole("link", { name: "Solve, back to top" });
-    await topLink.focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(`${hosted.appOrigin}/settings?from=leetcode-import&auth=failed#welcomeTop`);
-    await expect(page.locator("#welcomeTop")).toBeFocused();
-    await expect(page.getByRole("link", { name: "Continue with Google" })).toBeInViewport();
+    expect(await fitsAcross(page)).toBe(true);
+    await page.getByRole("link", { name: "Research", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "The research behind Solve", level: 1 })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByRole("link", { name: /Rohrer, Dedrick and Stershic/ })).toHaveAttribute("href", "https://eric.ed.gov/?id=EJ1071568");
+    expect(await fitsAcross(page)).toBe(true);
+    await page.getByRole("link", { name: "Go to Solve" }).click();
+    await expect(page.locator("#welcomeSignInLink")).toBeInViewport();
+    await expect(page.locator("#welcomePace")).toBeEnabled(); // Everything has loaded.
   } finally {
     await hosted.close();
   }
 });
 
-test("with the landing script unavailable, the sample pick and graph remain readable", async ({ page, context }) => {
+for (const [name, block] of [["script", "**/solve-landing.js?*"], ["graph data", "**/solve-landing-data.js*"]]) {
+  test(`without the landing ${name}, every section is still readable`, async ({ page, context }) => {
+    const hosted = await startIsolatedHosted({ publicSignup: true });
+    try {
+      await mirrorHostedOrigin(context, hosted);
+      await page.route(block, (route) => route.abort());
+      await page.goto(hosted.appOrigin);
+      for (const heading of ["Your next LeetCode problem, already picked", "Solve it on LeetCode, then say how it went", "How it went decides when you see it again", estimate("intermediate", 21)]) {
+        await page.getByRole("heading", { name: heading }).scrollIntoViewIfNeeded();
+        await expect(page.getByRole("heading", { name: heading })).toBeInViewport();
+      }
+      await expect(page.locator("#welcomePace")).toBeDisabled();
+      await expect(page.locator("#welcomeSignInLink")).toBeEnabled();
+    } finally {
+      await hosted.close();
+    }
+  });
+}
+
+test("the keyboard moves through scenes that are not on screen yet", async ({ page, context }) => {
   const hosted = await startIsolatedHosted({ publicSignup: true });
   try {
     await mirrorHostedOrigin(context, hosted);
-    await page.route("**/solve-landing.js?*", (route) => route.abort());
     await page.goto(hosted.appOrigin);
-    await expect(page.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Starting out" })).toBeHidden();
-    await expect(page.getByRole("link", { name: "View on LeetCode" })).toHaveAttribute("href", "https://leetcode.com/problems/two-sum/");
-    await expect(page.getByRole("img", { name: "Eight weeks of example practice" })).toBeVisible();
-    await expect(page.locator("[data-progress-tried]")).toHaveText("32");
-    await expect(page.locator("[data-progress-solo]")).toHaveText("22");
-    await expect(page.getByRole("slider", { name: "Week of practice" })).toBeDisabled();
-    await expect(page.getByRole("link", { name: "Continue with Google" })).toBeEnabled();
+    await page.locator("[data-story].is-live").waitFor();
+    await page.getByRole("button", { name: "Choose another" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("radio", { name: "Solved it on my own" })).toBeFocused();
+    await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#welcomePace")).toBeFocused();
+    await expect(page.locator('[data-scene="3"]')).toHaveCSS("opacity", "1");
   } finally {
     await hosted.close();
   }
 });
 
-test("a phone can inspect the graph by touch without shifting the section", async ({ browser }) => {
+test("reloading or coming back from the research keeps your place, and rotating keeps the scene", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const hosted = await startIsolatedHosted({ publicSignup: true });
-  const context = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, reducedMotion: "reduce" });
   try {
     await mirrorHostedOrigin(context, hosted);
-    const page = await context.newPage();
     await page.goto(hosted.appOrigin);
-    await page.locator("[data-progress-ready]").waitFor();
-    const chart = page.getByRole("img", { name: "Eight weeks of example practice" });
-    const section = page.locator("[data-practice-progress]");
-    const initialHeight = (await section.boundingBox()).height;
-    await chart.scrollIntoViewIfNeeded();
-    const { x, y, width, height } = await chart.boundingBox();
-    await page.touchscreen.tap(x + width / 2, y + height * .45);
-    await expect(page.getByRole("slider", { name: "Week of practice" })).toHaveValue("4");
-    await expect(page.locator("[data-progress-tried]")).toHaveText("12");
-    await expect(page.locator("[data-progress-solo]")).toHaveText("8");
-    expect((await section.boundingBox()).height).toBe(initialHeight);
-    const viewportFits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-    expect(viewportFits).toBe(true);
+    await openScene(page, 2);
+    const place = await page.evaluate(() => Math.round(window.scrollY));
+    const samePlace = () => expect.poll(() => page.evaluate((before) => Math.abs(window.scrollY - before), place)).toBeLessThan(3);
+    await page.reload();
+    await page.locator("[data-story].is-live").waitFor();
+    await samePlace();
+    await page.goto(`${hosted.appOrigin}/research`);
+    await page.goBack();
+    await page.locator("[data-story].is-live").waitFor();
+    await samePlace();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator("[data-story]")).not.toHaveClass(/is-live/);
+    await expect(page.getByRole("heading", { name: "How it went decides when you see it again" })).toBeInViewport();
+    await expect(page.locator("[data-mock-title]")).toHaveCSS("opacity", "1");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
   } finally {
-    await context.close();
+    await hosted.close();
+  }
+});
+
+test("nothing is said about submitting from Solve, which production can’t do yet", async ({ page, context }) => {
+  const hosted = await startIsolatedHosted({ publicSignup: true });
+  try {
+    await mirrorHostedOrigin(context, hosted);
+    await page.goto(hosted.appOrigin);
+    await openScene(page, 1);
+    await expect(page.getByRole("heading", { name: "Solve it on LeetCode, then say how it went" })).toBeVisible();
+    await expect(page.getByText("Our free Chrome extension sends your code")).toBeHidden();
+    await expect(page.getByText("Our free Chrome extension can read your LeetCode progress page.")).toBeVisible();
+  } finally {
     await hosted.close();
   }
 });
