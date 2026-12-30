@@ -698,16 +698,17 @@
     const count = find("#welcomePace"), unit = find("#welcomePaceUnit");
     const setPace = () => {
       const times = Number(unit.value), number = Number(count.value);
+      if (pace !== times * number) paceStart = performance.now();
       pace = times * number;
       rows = data.paces[pace];
       const [low, high] = data.ranges[pace].map((counts) => counts.at(-1));
       range = [Math.floor(low / 5) * 5, Math.ceil(high / 5) * 5];
-      paceStart = performance.now();
       find("[data-pace-label]").textContent = `${WORDS[number]} problem${number === 1 ? "" : "s"} ${times === 7 ? "a day" : "a week"}`;
       const repeats = rows.reduce((total, row) => total + row.length - 2, 0);
       find("[data-pace-repeats]").textContent = repeats;
       find("[data-pace-attempts]").textContent = rows.length + repeats;
       if (!visible || !live) showRange(range);
+      if (live) measure(); // A longer heading leaves less room for the graph.
       wake(1000);
     };
     // Changing the unit keeps the plan as close as it can: seven a week becomes one a day.

@@ -87,6 +87,7 @@ const test = plain.extend({
     if (interviewer) await page.getByRole("dialog", { name: "Already practicing on LeetCode?" }).getByRole("button", { name: "Start practicing" }).click();
     await use({ page, leetcode, context, openai, qa });
     expect(errors).toEqual([]);
+    await context.unrouteAll({ behavior: "ignoreErrors" });
     await context.close();
     await qa.close();
     await openai?.close();
