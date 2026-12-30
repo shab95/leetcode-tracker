@@ -8,6 +8,9 @@ import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { python } from "@codemirror/lang-python";
 import { tags } from "@lezer/highlight";
 
+// The selection is painted behind the text and its line, so everything above it must let it show through.
+const mix = (color, percent) => `color-mix(in srgb, var(--${color}) ${percent}%, transparent)`;
+
 // Every color is a CSS variable, so a theme only has to change those.
 const theme = EditorView.theme({
   "&": { height: "100%", color: "var(--ink)", backgroundColor: "transparent" },
@@ -17,11 +20,16 @@ const theme = EditorView.theme({
   ".cm-lineNumbers .cm-gutterElement": { minWidth: "40px", padding: "0 14px 0 8px" },
   ".cm-content": { caretColor: "var(--ink)", padding: "10px 0" },
   ".cm-cursor": { borderLeftColor: "var(--ink)" },
-  ".cm-activeLine": { backgroundColor: "var(--surface-subtle)" },
+  ".cm-activeLine": { backgroundColor: mix("ink", 5) },
+  "&.has-selection .cm-activeLine:not(.cm-stepLine)": { backgroundColor: "transparent" },
   ".cm-activeLine.cm-stepLine, .cm-stepLine": { backgroundColor: "var(--tint-accent)", boxShadow: "inset 3px 0 0 var(--accent)" },
   ".cm-activeLineGutter": { color: "var(--ink)", backgroundColor: "transparent" },
-  ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: "var(--tint-accent)" },
-  ".cm-selectionMatch": { backgroundColor: "var(--tint-accent)" },
+  ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: mix("accent", 20) },
+  // Other places with a selected word get an outline, so they don't look selected too. Copies of longer code get nothing.
+  ".cm-selectionMatch": { backgroundColor: "transparent" },
+  "&.has-word .cm-selectionMatch": { borderRadius: "2px", boxShadow: `inset 0 0 0 1px ${mix("ink", 30)}` },
+  ".cm-searchMatch": { backgroundColor: mix("accent", 14), borderRadius: "2px" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: mix("accent", 20) },
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--tint-accent)" },
   ".cm-panels": { color: "var(--ink)", backgroundColor: "var(--surface-subtle)" },
   ".cm-textfield, .cm-button": { color: "inherit", background: "var(--panel-strong)", borderColor: "var(--line)" },
@@ -52,6 +60,12 @@ const stepLine = StateField.define({
   provide: (field) => EditorView.decorations.from(field),
 });
 
+function selectionClass({ doc, selection: { main } }) {
+  if (main.empty) return {};
+  const isWord = main.to - main.from <= 100 && /^\w+$/.test(doc.sliceString(main.from, main.to));
+  return { class: isWord ? "has-selection has-word" : "has-selection" };
+}
+
 // No autocomplete on purpose: an interview editor usually has none.
 export function createEditor({ parent, root, doc, label, onChange, onRun, onSubmit }) {
   const view = new EditorView({
@@ -61,7 +75,9 @@ export function createEditor({ parent, root, doc, label, onChange, onRun, onSubm
       extensions: [
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), drawSelection(),
         indentOnInput(), indentUnit.of("    "), EditorState.tabSize.of(4), bracketMatching(), closeBrackets(),
-        highlightActiveLine(), highlightSelectionMatches(), python(), stepLine, theme, syntaxHighlighting(colors),
+        highlightActiveLine(), highlightSelectionMatches({ wholeWords: true }),
+        EditorView.editorAttributes.compute(["selection"], selectionClass),
+        python(), stepLine, theme, syntaxHighlighting(colors),
         keymap.of([
           { key: "Mod-'", run: () => { onRun(); return true; } },
           { key: "Mod-Enter", run: () => { onSubmit(); return true; } },

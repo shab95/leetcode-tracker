@@ -44,11 +44,11 @@ const custom = { light: { bg: "#fff4c2", ink: "#c9b458", accent: "#ffd400" }, da
 const themes = ["light", "dark"].flatMap((kind) => [...PALETTES[kind].map(([id]) => ({ kind, id })), { kind, id: "custom" }]);
 
 // Shows this screen in each theme in turn and lists the text that is hard to read.
-async function hardToReadInAnyTheme(page, screen) {
+async function hardToReadInAnyTheme(page, screen, check = hardToRead) {
   const problems = [];
   for (const { kind, id } of themes) {
     await page.evaluate(([mode, colors]) => SolveThemes.apply(SolveThemes.normalize(colors, mode)), [kind, { [kind]: id, custom }]);
-    problems.push(...(await hardToRead(page)).map((line) => `${screen}, ${id} ${kind}: ${line}`));
+    problems.push(...(await check(page)).map((line) => `${screen}, ${id} ${kind}: ${line}`));
   }
   return problems;
 }
