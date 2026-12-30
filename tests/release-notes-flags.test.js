@@ -22,7 +22,7 @@ for (const flags of [
     assert.ok(latestTitles.includes("Save without losing your place"));
     assert.ok(latestTitles.includes("Get to your notes sooner"));
     assert.equal(latestTitles.includes("See what changed after a scan"), flags.leetcodeImport);
-    assert.ok(latestTitles.includes("Try a sample recommendation"));
+    assert.ok(!latestTitles.includes("Try a sample recommendation"));
     const progress = releases.find((release) => release.id === "2026-12-28-practice-progress");
     assert.match(progress.updates.find((update) => update.title === "Explore eight weeks of example practice").description, /Move through the weeks/);
     const memory = releases.find((release) => release.id === "2026-12-27-memory-example");
