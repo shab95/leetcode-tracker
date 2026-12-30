@@ -10,7 +10,7 @@ const { build, render, ORIGIN, ROOT } = require('../tools/build-solve-site');
 const input = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 test('public page uses the shared landing and fixed production routes', () => {
   const html = render(input);
-  for (const route of ['/auth/google', '/privacy', '/terms', '/settings?from=leetcode-import']) assert.ok(html.includes(`href="${ORIGIN}${route}"`), route);
+  for (const route of ['/auth/google', '/research', '/privacy', '/terms', '/settings?from=leetcode-import']) assert.ok(html.includes(`href="${ORIGIN}${route}"`), route);
   assert.match(html, /<title>Solve · Coding interview practice<\/title>/);
   assert.match(html, /<meta property="og:type" content="website">/);
   assert.match(html, /<meta property="og:title" content="Solve · Coding interview practice">/);
@@ -32,21 +32,21 @@ test('public page uses the shared landing and fixed production routes', () => {
     assert.equal(html.split(href).length, 2);
   }
   assert.doesNotMatch(html, /welcomeImportQa|welcomeImportBeta|authFailureStatus|authAccountDeleted|Private beta|QA site|service-worker|manifest\.webmanifest|app\.js/);
-  const allowedHosts = new Set([new URL(ORIGIN).host, 'chromewebstore.google.com', 'leetcode.com', 'pubmed.ncbi.nlm.nih.gov', 'eric.ed.gov', 'trysolve.up.railway.app']);
+  const allowedHosts = new Set([new URL(ORIGIN).host, 'chromewebstore.google.com', 'trysolve.up.railway.app']);
   for (const [, href] of html.matchAll(/href="(https:\/\/[^"]+)"/g)) assert.ok(allowedHosts.has(new URL(href).host), href);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'solve-landing.js'), 'utf8'), /\b(?:fetch|XMLHttpRequest|sendBeacon|localStorage|cookie|serviceWorker)\b/);
   assert.throws(() => render(input.replace('<!-- solve-landing:begin -->', '')), /markers/);
-  assert.throws(() => render(input.replace('href="/auth/google"', 'href="/auth/google?next=x"')), /auth\/google/);
+  assert.throws(() => render(input.replace('href="/terms"', 'href="/terms?next=x"')), /terms/);
 });
 test('export is allowlisted, deterministic, fresh, and outside the checkout', () => {
   const parent = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'solve-site-test-'));
   try {
     const a = path.join(parent, 'a'); const b = path.join(parent, 'b');
-    const names = ['index.html', 'styles.css', 'solve-landing.css', 'solve-landing.js', 'pwa-icon.svg', '_redirects'].sort();
+    const names = ['index.html', 'styles.css', 'solve-landing.css', 'solve-landing.js', 'solve-landing-data.js', 'instrument-sans.woff2', 'pwa-icon.svg', '_redirects'].sort();
     assert.deepEqual(build(a).sort(), names);
     assert.deepEqual(build(b).sort(), names);
     assert.deepEqual(fs.readdirSync(a).sort(), names);
-    assert.equal(fs.readFileSync(path.join(a, '_redirects'), 'utf8').split('\n').filter(Boolean).length, 7);
+    assert.equal(fs.readFileSync(path.join(a, '_redirects'), 'utf8').split('\n').filter(Boolean).length, 8);
     const redirects = fs.readFileSync(path.join(a, '_redirects'), 'utf8');
     assert.doesNotMatch(redirects, /\*|:splat/);
     for (const line of redirects.trim().split('\n')) {
@@ -65,10 +65,10 @@ test('export is allowlisted, deterministic, fresh, and outside the checkout', ()
 });
 
 test('asset URLs identify the exact exported stylesheet and script bytes', () => {
-  const names = ['styles.css', 'solve-landing.css', 'solve-landing.js', 'pwa-icon.svg'];
+  const names = ['styles.css', 'solve-landing.css', 'solve-landing.js', 'solve-landing-data.js', 'instrument-sans.woff2', 'pwa-icon.svg'];
   const assets = new Map(names.map(name => [name, fs.readFileSync(path.join(ROOT, name))]));
   const html = render(input, assets);
-  for (const name of names.slice(0, 3)) {
+  for (const name of names.slice(0, 4)) {
     const hash = createHash('sha256').update(assets.get(name)).digest('hex').slice(0, 16);
     assert.ok(html.includes(`./${name}?v=${hash}`));
     const changed = new Map(assets);
@@ -76,7 +76,7 @@ test('asset URLs identify the exact exported stylesheet and script bytes', () =>
     const updated = render(input, changed);
     assert.notEqual(updated, html);
     assert.ok(!updated.includes(`./${name}?v=${hash}`));
-    for (const other of names.slice(0, 3).filter(item => item !== name)) {
+    for (const other of names.slice(0, 4).filter(item => item !== name)) {
       const otherHash = createHash('sha256').update(assets.get(other)).digest('hex').slice(0, 16);
       assert.ok(updated.includes(`./${other}?v=${otherHash}`));
     }

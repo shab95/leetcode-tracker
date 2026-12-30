@@ -141,6 +141,10 @@ const PUBLIC_FILES = new Set([
   "/themes.js",
   "/solve-landing.css",
   "/solve-landing.js",
+  "/solve-landing-data.js",
+  "/instrument-sans.woff2",
+  "/research.html",
+  "/research.css",
   "/data/blind-75.js",
   "/data/neetcode-150.js",
   "/data/neetcode-250.js",
@@ -179,7 +183,7 @@ const APP_ROUTES = new Set([
   "/data-management",
   "/data-management/",
 ]);
-const POLICY_ROUTES = new Map([["/privacy", "/privacy.html"], ["/privacy/", "/privacy.html"], ["/terms", "/terms.html"], ["/terms/", "/terms.html"]]);
+const POLICY_ROUTES = new Map([["/privacy", "/privacy.html"], ["/privacy/", "/privacy.html"], ["/terms", "/terms.html"], ["/terms/", "/terms.html"], ["/research", "/research.html"], ["/research/", "/research.html"]]);
 APP_ROUTES.add("/leaderboard");
 APP_ROUTES.add("/leaderboard/");
 if (FEATURES.friendPulse) {
@@ -193,6 +197,7 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".woff2": "font/woff2",
   ".zip": "application/zip",
 };
 const allowedEmails = parseAllowedEmails(process.env.ALLOWED_EMAILS);

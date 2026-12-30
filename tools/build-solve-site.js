@@ -7,8 +7,8 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const ROOT = path.resolve(__dirname, '..');
 const ORIGIN = 'https://leetcode-tracker-production-4cb5.up.railway.app';
-const REDIRECTS = ['/practice /', '/app /', '/library /library', '/settings /settings', '/privacy /privacy', '/terms /terms', '/auth/google /auth/google'].map(line => { const [from, to] = line.split(' '); return `${from} ${ORIGIN}${to} 302`; }).join('\n') + '\n';
-const ASSETS = ['styles.css', 'solve-landing.css', 'solve-landing.js', 'pwa-icon.svg'];
+const REDIRECTS = ['/practice /', '/app /', '/library /library', '/settings /settings', '/research /research', '/privacy /privacy', '/terms /terms', '/auth/google /auth/google'].map(line => { const [from, to] = line.split(' '); return `${from} ${ORIGIN}${to} 302`; }).join('\n') + '\n';
+const ASSETS = ['styles.css', 'solve-landing.css', 'solve-landing.js', 'solve-landing-data.js', 'instrument-sans.woff2', 'pwa-icon.svg'];
 
 function readSource(name) {
   const file = path.join(ROOT, name);
@@ -35,10 +35,16 @@ function render(source, assets = new Map(ASSETS.map(name => [name, readSource(na
   landing = onceReplace(landing, /(<section id="welcomeImport"[^>]*?)\s+hidden(?=>)/, '$1', 'hidden import section');
   landing = onceReplace(landing, /(<a id="welcomeImportStore"[^>]*?)\s+hidden(?=>)/, '$1', 'hidden store link');
   landing = onceReplace(landing, /(<a id="welcomeOpenSolve" href=")\/"\s+hidden(?=>)/, `$1${ORIGIN}/"`, 'Open Solve link');
-  for (const route of ['/auth/google', '/terms', '/privacy', '/settings?from=leetcode-import']) {
+  for (const route of ['/terms', '/privacy', '/settings?from=leetcode-import']) {
     const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     landing = onceReplace(landing, new RegExp(`href="${escaped}"`), `href="${ORIGIN}${route}"`, route);
   }
+  // The sign-in and research links appear more than once.
+  for (const route of ['/auth/google', '/research']) {
+    if (!landing.includes(`href="${route}"`)) throw new Error(`Expected a link to ${route}`);
+    landing = landing.replaceAll(`href="${route}"`, `href="${ORIGIN}${route}"`);
+  }
+  landing = onceReplace(landing, /data-landing-data="\/solve-landing-data\.js"/, `data-landing-data="./solve-landing-data.js?v=${version('solve-landing-data.js')}"`, 'landing data');
   if (/\b(?:authFailureStatus|authAccountDeleted|welcomeInviteStatus|authLeetcodeImportHint|welcomeImportQa|welcomeImportBeta)\b/.test(landing)) throw new Error('App-only status leaked into landing');
   if (/\b(?:src|href)="\/(?!\/)/.test(landing)) throw new Error('Unexpected relative-root URL in landing');
   if (/<(?:script|iframe|object|embed)\b|\bon[a-z]+\s*=|(?:href|src)="(?:javascript:|\/\/)/i.test(landing)) throw new Error('Unexpected active or protocol-relative content in landing');

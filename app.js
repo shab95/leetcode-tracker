@@ -926,7 +926,7 @@ document.querySelector("#importTourStartBtn")?.addEventListener("click", () => {
 document.querySelector("#firstPracticeShortcut")?.addEventListener("click", () => {
   els.firstPracticeSetup.focus();
 });
-document.querySelector("#welcomeSignInLink")?.addEventListener("click", () => {
+for (const link of document.querySelectorAll("[data-landing-signin]")) link.addEventListener("click", () => {
   if (!canUseLeetcodeImport() || !isLeetcodeImportEntry()) return;
   try {
     sessionStorage.setItem(LEETCODE_IMPORT_SIGN_IN_KEY, "pending");

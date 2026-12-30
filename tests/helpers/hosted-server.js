@@ -68,7 +68,7 @@ async function startIsolatedHosted({ allowedEmails = "invited@example.test", pho
       mkdir(path.join(checkout, "extension/leetcode-history"), { recursive: true }),
     ]);
     await Promise.all([
-      copyAppFiles(root, checkout, [".js", ".html", ".css", ".svg", ".webmanifest"]),
+      copyAppFiles(root, checkout, [".js", ".html", ".css", ".svg", ".webmanifest", ".woff2"]),
       copyAppFiles(path.join(root, "data"), path.join(checkout, "data"), [".js"]),
       copyFile(path.join(root, "extension/leetcode-history/session-history.js"), path.join(checkout, "extension/leetcode-history/session-history.js")),
       copyFile(path.join(root, "extension/leetcode-history-0.4.9.zip"), path.join(checkout, "extension/leetcode-history-0.4.9.zip")),
