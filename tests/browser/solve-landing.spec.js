@@ -139,6 +139,7 @@ test("a dark phone keeps the sign-in in view and leads to the research page", as
     expect(await fitsAcross(page)).toBe(true);
     await page.getByRole("link", { name: "Go to Solve" }).click();
     await expect(page.locator("#welcomeSignInLink")).toBeInViewport();
+    await expect(page.locator("#welcomePace")).toBeEnabled(); // Everything has loaded.
   } finally {
     await hosted.close();
   }

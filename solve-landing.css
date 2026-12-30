@@ -917,6 +917,8 @@ html[data-theme="dark"] .welcome-view .welcome-close {
 
 @media (max-width: 374px) {
   .welcome-view .mock-timer { display: none; }
+  .welcome-view .pace-choice { gap: 6px; }
+  .welcome-view .pace-choice select { padding: 0 1.7em 0 9px; background-position: right 13px top 54%, right 7px top 54%, 0 0; }
   .welcome-view .mock-submit { margin-left: auto; }
 }
 
