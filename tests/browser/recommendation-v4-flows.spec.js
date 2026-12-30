@@ -66,7 +66,8 @@ test("code bug: the same problem the next day, then a check-in 2 months after th
   await logRep(page, "green");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Eligible for a check-in from Feb 4");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 2 months");
-  await expect(page.locator("#practiceV2CompleteReview")).toContainText("Eligible from Feb 4");
+  // The date is said once.
+  await expect(page.locator("#practiceV2CompleteReview")).toBeHidden();
   const between = await goToDay(page, 15);
   expect(between).not.toBe(first);
   await logRep(page, "green");
@@ -116,7 +117,7 @@ test("yellow keeps its solved label and gives a review window without promising 
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 3 weeks");
   await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
   await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
-  await expect(page.locator("#reviewSummaryStats")).toContainText("Eligible from Dec 26");
+  await expect(page.locator("#reviewSummaryStats")).toContainText("From Dec 26");
 });
 
 test("clean solve of an Easy: retired, not back after 2 months", async ({ page }) => {
@@ -225,11 +226,11 @@ test("requesting a different topic changes it on every skip, including after rel
   }
 });
 
-for (const [grade, expected] of [["red", "Dec 26"], ["green", "Retired"]]) {
+for (const [grade, expected, next] of [["red", "Dec 26", "Dec 26"], ["green", "Retired", "room for a new problem"]]) {
   test(`v4 ${grade} completion agrees with Library after reload`, async ({ page }) => {
     const first = await currentPick(page);
     await logRep(page, grade, { blocker: "wrong-approach" });
-    await expect(page.locator("#practiceV2CompleteReview")).toContainText(grade === "green" ? "No routine review scheduled" : expected);
+    await expect(page.locator("#practiceV2CompleteEvidence")).toContainText(next);
     await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
     await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
     await expect(page.locator("#reviewSummaryStats")).toContainText(expected);

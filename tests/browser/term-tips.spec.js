@@ -26,11 +26,22 @@ test("Solve's words are explained on hover and with the keyboard", async ({ page
   await about(page, "Graded rep").focus();
   await page.keyboard.press("Tab");
   await expect(about(page, "Independent")).toBeFocused();
-  await expect(tip(page)).toContainText("yourself");
-  await expect(about(page, "Independent")).toHaveAccessibleDescription(/yourself/);
+  await expect(tip(page)).toContainText("on your own");
+  await expect(about(page, "Independent")).toHaveAccessibleDescription(/on your own/);
   await page.keyboard.press("Escape");
   await expect(tip(page)).toBeHidden();
   await expect(about(page, "Independent")).toBeFocused();
+});
+
+test("tabbing to an explanation further down the page keeps it open", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 420 });
+  await page.getByRole("button", { name: "All time", exact: true }).first().focus();
+  for (let i = 0; i < 40 && !(await about(page, "Transfer").evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(about(page, "Transfer")).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(tip(page)).toBeVisible();
+  const [box, owner] = [await tip(page).boundingBox(), await about(page, "Transfer").boundingBox()];
+  expect(Math.min(Math.abs(box.y + box.height - owner.y), Math.abs(box.y - owner.y - owner.height))).toBeLessThan(20);
 });
 
 test.describe("on a phone", () => {

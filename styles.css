@@ -10375,9 +10375,9 @@ html[data-theme="dark"] .multi-select-options {
   background: currentColor;
 }
 
-.evidence-meter .evidence-checked { color: color-mix(in srgb, var(--accent) 65%, transparent); }
-.evidence-meter .evidence-independent-meter { color: color-mix(in srgb, var(--accent) 55%, var(--card)); }
-.evidence-meter .evidence-transfer { color: color-mix(in srgb, var(--warn) 70%, transparent); }
+.evidence-meter .evidence-checked { color: color-mix(in srgb, var(--accent) 45%, var(--card)); }
+.evidence-meter .evidence-independent-meter { color: var(--accent); }
+.evidence-meter .evidence-transfer { color: var(--accent); }
 
 .memory-gaps {
   margin-top: 22px;
@@ -12045,9 +12045,7 @@ html[data-theme="dark"] .leetcode-import-actions .ghost-btn {
 .library-external-link:hover { color: var(--workspace-accent); }
 @media (min-width: 981px) {
   .library-view.library-v2 #problemsPanel tbody td { padding: 10px 18px; vertical-align: middle; }
-  .library-problem-main { grid-template-columns: minmax(0, max-content) auto; align-items: center; justify-content: start; gap: 2px 10px; }
-  .library-problem-main .library-problem-meta { grid-column: 1; grid-row: 2; }
-  .library-problem-main .library-memberships { grid-column: 2; grid-row: 1; }
+  .library-problem-main { gap: 2px; }
   .library-evidence { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .library-evidence small { font-weight: 400; }
 }
@@ -12092,7 +12090,8 @@ html[data-theme="dark"] .leetcode-import-actions .ghost-btn {
 @media (max-width: 440px) { .past-solves li { grid-template-columns: 5.5rem minmax(0, 1fr) auto; } }
 
 /* Settings: one calm list. Each setting is a row with its name on the left and its control on the right. */
-.data-view .data-panel { width: min(100%, 860px); padding: 0; border: 0; background: transparent; box-shadow: none; }
+.data-view .data-panel,
+html[data-theme="dark"] .data-view .data-panel { width: min(100%, 860px); padding: 0; border: 0; background: transparent; box-shadow: none; }
 .data-view .data-grid {
   display: block;
   overflow: hidden;
@@ -12138,7 +12137,7 @@ html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-o
   border-color: var(--workspace-line);
   background: var(--workspace-card);
   color: var(--workspace-ink);
-  box-shadow: 0 1px 2px #0000000f;
+  box-shadow: none;
 }
 html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-options input:checked + span) { background: var(--workspace-hover); }
 /* One thin chevron for every dropdown and expandable line. */
@@ -12182,7 +12181,6 @@ html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-o
 }
 .data-view .toggle-row input:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
 .app-workspace .data-view .data-grid > .data-card { min-height: 0; }
-.data-view .data-grid > .data-card > h3 { grid-row: 1 / span 2; }
 .library-v2-actions { flex-wrap: nowrap; }
 
 /* Phones and narrow windows: the same compact row instead of a stack of cards. */
@@ -12216,6 +12214,120 @@ html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-o
   #diagnosticsView .memory-period { flex-wrap: nowrap; }
   #diagnosticsView .memory-period button { padding-inline: 10px; white-space: nowrap; }
   #diagnosticsView .memory-activity-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; }
-  .palette-group { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .palette-group { gap: 6px; }
   .palette-group label { font-size: var(--text-xs); font-weight: 500; }
+}
+
+/* Settings switches: what it does on the left, the switch at the end of the row. */
+.app-workspace .data-view .data-grid > .setting-switch:not([hidden]) { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 24px; }
+.data-view .data-grid > .setting-switch > :is(h3, .theme-status) { grid-column: 1; grid-row: auto; }
+.data-view .data-grid > .setting-switch > .toggle-row { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.setting-switch .toggle-row span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.data-view .data-grid > .setting-switch > .theme-status { color: var(--muted); font-size: var(--text-sm); }
+/* This card brings its own layout. */
+.app-workspace .data-view .data-grid > .personal-storage-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+.data-view .data-grid > .personal-storage-card > * { grid-column: 1; }
+.data-view .personal-storage-card .data-card-label { display: none; }
+.data-view .theme-card .theme-status { color: var(--muted); font-size: var(--text-sm); }
+.data-view .theme-card .palette-groups { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 14px; }
+.palette-group { grid-template-columns: repeat(auto-fill, minmax(56px, 72px)); }
+.palette-group label { font-size: var(--text-xs); font-weight: 500; }
+.palette-group h4 { font-weight: 500; }
+.data-view .theme-card .custom-colors { margin-top: 14px; }
+.data-view :is(.custom-colors, .install-hint) summary { color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.data-view :is(.custom-colors, .install-hint) summary:hover { color: var(--workspace-ink); }
+.data-view .account-policy-links a { font-size: var(--text-md); font-weight: 500; text-decoration: none; }
+.data-view .account-policy-links a:hover { text-decoration: underline; }
+
+/* Library: one quiet toolbar, plain rows. */
+.app-workspace .library-v2 .controls,
+.app-workspace.library-v2 .controls,
+.library-v2 .controls { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.library-problem-meta .mini-pill { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: inherit; font-weight: 400; }
+.library-problem-meta span:has(+ .mini-pill)::after { content: " ·"; color: var(--muted); }
+@media (min-width: 981px) and (hover: hover) {
+  .library-v2 .library-backfill-btn { border-color: transparent; background: transparent; color: var(--muted); }
+  .library-v2 tr:hover .library-backfill-btn,
+  .library-v2 .library-backfill-btn:focus-visible { border-color: var(--workspace-line); background: var(--workspace-card); color: var(--workspace-ink); }
+}
+
+/* Memory: one bar style and one meaning per colour. Strong accent is on your own, light accent is everything else. */
+.app-workspace .list-progress-panel .memory-section-head { margin-bottom: 4px; }
+#listProgressPanel .list-progress-grid { grid-template-columns: minmax(0, 1fr); border: 0; }
+#listProgressPanel .list-progress-item {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) 14rem;
+  align-items: center;
+  gap: 6px 24px;
+  padding: 13px 0;
+  border: 0;
+  border-top: 1px solid var(--workspace-line);
+}
+#listProgressPanel .list-progress-item:first-child { border-top: 0; }
+#listProgressPanel .list-progress-head { align-items: baseline; gap: 12px; }
+#listProgressPanel .list-progress-head h3 { margin: 0; font-size: var(--text-md); font-weight: 500; }
+#listProgressPanel .list-progress-ratio { color: var(--workspace-ink); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+#listProgressPanel .list-progress-track { height: 6px; margin: 0; border: 0; border-radius: 3px; background: var(--workspace-hover); }
+#listProgressPanel .list-progress-independent { background: var(--accent); }
+#listProgressPanel .list-progress-developing { background: color-mix(in srgb, var(--accent) 45%, var(--card)); }
+#listProgressPanel .list-progress-legend { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+#listProgressPanel .legend-swatch.independent { background: var(--accent); }
+#listProgressPanel .legend-swatch.developing { background: color-mix(in srgb, var(--accent) 45%, var(--card)); }
+#diagnosticsView .memory-priority-row { padding-inline: 0; }
+@media (max-width: 760px) {
+  #listProgressPanel .list-progress-item { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  #listProgressPanel .list-progress-legend { display: flex; }
+}
+
+/* Problem details: progress is information, not a form. */
+#problemDialog .review-summary.evidence-summary {
+  margin: 0 0 16px;
+  padding: 14px 0;
+  border: solid var(--workspace-line);
+  border-width: 1px 0;
+  border-radius: 0;
+  background: transparent;
+}
+#problemDialog .evidence-summary .review-summary-head span { color: var(--workspace-ink); font-weight: 600; }
+#problemDialog .evidence-summary .mastery-blockers > div > * { padding-inline: 0; border: 0; background: transparent; }
+#problemDialog .modal-tabs button { background: transparent; }
+#practiceV2SkipDialog button[type="submit"]:disabled,
+#practiceV2SkipSubmitBtn:disabled { border-color: transparent; box-shadow: none; }
+.app-workspace .data-view .data-grid > .data-card:not([hidden], .setting-switch) { row-gap: 0; }
+.data-view .data-grid > .data-card > * + *:not(h3 + *, .data-card-label + *, .toggle-row) { margin-top: 8px; }
+.data-view .data-grid > .data-card > .data-actions { margin-top: 10px; }
+:has(> .memory-evidence) { align-items: stretch; }
+.memory-section-head { min-height: 24px; }
+.memory-priorities .memory-section-head .text-btn { min-height: 24px; padding: 0; color: var(--muted); font-size: var(--text-sm); font-weight: 500; }
+.memory-priorities .memory-section-head .text-btn:hover { color: var(--workspace-ink); }
+#diagnosticsView .memory-priorities .attention-list { margin-top: -8px; }
+#problemDialog .modal-tab.is-active { background: transparent; }
+#problemDialog .evidence-summary .mastery-blockers > div { display: grid; justify-items: start; gap: 3px; }
+#problemDialog .evidence-summary .mastery-blockers > div > * { color: var(--workspace-ink); font-size: var(--text-md); font-weight: 500; }
+.data-view .data-grid > .setting-switch > .theme-status:not(h3) { margin-top: 2px; }
+.data-view .data-grid > .theme-card > .palette-groups:not(h3) { margin-top: 18px; }
+.data-view .data-grid > .theme-card > .custom-colors:not(h3) { margin-top: 16px; }
+@media (max-width: 680px) {
+  .data-view .data-grid > .data-card:not(.setting-switch) > h3 + * { margin-top: 8px; }
+}
+@media (max-width: 560px) {
+  .palette-group { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .library-v2 .controls { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .library-v2 .controls > .field:first-child, .library-v2 .controls > .controls-secondary { grid-column: 1 / -1; }
+  .library-v2 .controls > .controls-toggle-btn { min-height: 44px; }
+  .library-view.library-v2 #problemsPanel .table-header { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .library-view.library-v2 .library-header-actions { width: auto; flex: 0 1 auto; }
+  .library-view.library-v2 .library-header-actions:has(.library-import-btn:not([hidden])) { flex: 1 1 100%; }
+}
+@media (max-width: 560px) {
+  .app-workspace .library-v2 .controls > .controls-toggle-btn,
+  .library-v2 .controls > .controls-toggle-btn { grid-column: 2; }
+  .library-view.library-v2 #problemsPanel .table-header { padding-inline: 16px; }
 }

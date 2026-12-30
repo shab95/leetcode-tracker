@@ -89,9 +89,6 @@ test.describe("study list progress", () => {
     await page.getByRole("link", { name: "Memory", exact: true }).click();
     const panel = page.locator("#listProgressPanel");
     const first = panel.locator(".list-progress-item").first();
-    await expect(first.locator(".list-progress-legend")).toContainText("0 independent");
-
-    await panel.getByRole("button", { name: "All time", exact: true }).click();
     await expect(panel.getByRole("button", { name: "All time", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(first.locator(".list-progress-ratio")).toHaveText(/^1\/\d+$/);
     await expect(first.locator(".list-progress-legend")).toContainText("1 independent");
@@ -125,6 +122,7 @@ test.describe("study list progress outside the lists", () => {
       return (window.LEETCODE_CATALOG.filter((item) => !listed.has(item.slug)).length + 1).toLocaleString("en-US");
     });
     await expect(other).toContainText("Beyond NeetCode 250");
+    await panel.getByRole("button", { name: "30 days", exact: true }).click();
     await expect(other).toContainText(`0/${total}`);
 
     await panel.getByRole("button", { name: "All time", exact: true }).click();

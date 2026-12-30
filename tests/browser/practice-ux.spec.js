@@ -54,7 +54,7 @@ test('mobile reflection keeps actions reachable while preserving fields and vali
   await expect(page.locator('#practiceV2Note')).toBeInViewport();
   await save.click();
   await expect(page.locator('#practiceV2CompleteEvidence')).toContainText('room for a new problem');
-  await expect(page.locator('#practiceV2CompleteReview')).not.toContainText('Retired');
+  await expect(page.locator('#practiceV2CompleteEvidence')).not.toContainText('Retired');
   await page.getByRole('button', { name: 'Undo this rep' }).click();
   await expect(page.locator('#practiceV2Note')).toHaveValue('Remember the invariant');
   await expect(page.locator('#practiceV2OmitTime')).toBeChecked();

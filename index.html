@@ -729,7 +729,7 @@
               <h3 class="practice-v2-title" id="practiceV2CompleteTitle">That rep changed the plan.</h3>
               <p class="practice-v2-subcopy" id="practiceV2CompleteSummary"></p>
               <div class="practice-v2-reveal">
-                <div><small>Tested skill</small><strong id="practiceV2CompleteSkill"></strong></div>
+                <div><small>Topic</small><strong id="practiceV2CompleteSkill"></strong></div>
                 <div><small id="practiceV2CompleteEvidenceLabel">Plan update</small><strong id="practiceV2CompleteEvidence"></strong></div>
                 <div><small id="practiceV2CompleteReviewLabel">Exact-title review</small><strong id="practiceV2CompleteReview"></strong></div>
                 <div id="practiceV2CompleteGoalRow" hidden><small>Approach goal</small><strong id="practiceV2CompleteGoal"></strong></div>
@@ -1164,7 +1164,7 @@
                 <thead id="practiceV2ProblemTableHead" hidden>
                   <tr>
                     <th data-sort-column="title"><button class="sort-header" type="button" data-table-sort="title">Problem</button></th>
-                    <th><span class="term-heading">Evidence <button class="term-tip" type="button" data-term="evidence"></button></span></th>
+                    <th aria-label="Latest result"><span class="term-heading">Latest result <button class="term-tip" type="button" data-term="evidence"></button></span></th>
                     <th data-sort-column="nextReview"><button class="sort-header" type="button" data-table-sort="nextReview">Exact-title review</button></th>
                     <th aria-label="Actions"></th>
                   </tr>
@@ -1286,7 +1286,6 @@
             <div class="memory-depth">
               <div class="term-heading"><h3>Efficient solutions</h3><button class="term-tip" type="button" data-term="efficient"></button></div>
               <strong id="approachDepthCount">0/0</strong>
-              <p id="approachDepthCopy" hidden></p>
             </div>
           </section>
 
@@ -1303,8 +1302,8 @@
           <div class="memory-section-head">
             <h2 id="memoryListTitle">Study list progress</h2>
             <div class="memory-period" id="listProgressPeriod" role="group" aria-label="Study list progress date range">
-              <button type="button" data-list-range="30" aria-pressed="true">30 days</button>
-              <button type="button" data-list-range="all" aria-pressed="false">All time</button>
+              <button type="button" data-list-range="30" aria-pressed="false">30 days</button>
+              <button type="button" data-list-range="all" aria-pressed="true">All time</button>
             </div>
           </div>
           <div class="list-progress-grid" id="listProgressCards"></div>
@@ -1439,15 +1438,6 @@
 
       <section class="data-view" id="dataManagementView" hidden>
         <section class="panel data-panel" aria-label="Data management">
-          <div class="settings-nudge" id="notificationBanner" hidden>
-            <span class="nudge-dot" aria-hidden="true"></span>
-            <div>
-              <strong>Enable practice reminders</strong>
-              <p>Get a reminder on days you haven’t practiced yet.</p>
-            </div>
-            <button class="ghost-btn" id="notificationSettingsBtn" type="button">Set it up</button>
-          </div>
-
           <article class="data-card leetcode-import-card" id="leetcodeImportCard" aria-labelledby="leetcodeImportCardTitle" hidden>
             <div class="leetcode-import-card-copy">
               <p class="leetcode-import-kicker">LeetCode import</p>
@@ -1520,6 +1510,7 @@
                   <span>Dark</span>
                 </label>
               </div>
+              <small class="theme-status" id="themeStatus" role="status">Following your system setting.</small>
               <div class="palette-groups" id="paletteGroups"></div>
               <details class="custom-colors" id="customColors">
                 <summary>Pick your own colors</summary>
@@ -1530,7 +1521,6 @@
                 </div>
                 <small class="theme-status" id="customColorNote" role="status"></small>
               </details>
-              <small class="theme-status" id="themeStatus" role="status">Following your system setting.</small>
             </article>
 
             <article class="data-card" id="serverStorageCard" data-hide-in-personal>
@@ -1552,7 +1542,7 @@
               </dl>
             </article>
 
-            <article class="data-card">
+            <article class="data-card setting-switch">
               <h3>LeetCode Premium</h3>
               <label class="toggle-row">
                 <input id="leetcodePremiumToggle" type="checkbox" />
@@ -1561,7 +1551,7 @@
               <small class="theme-status" id="leetcodePremiumStatus">Practice skips Premium problems and their reviews. Your history on them is kept.</small>
             </article>
 
-            <article class="data-card" data-hide-in-personal>
+            <article class="data-card setting-switch" data-hide-in-personal>
               <h3>Leaderboard</h3>
               <label class="toggle-row">
                 <input id="leaderboardTabToggle" type="checkbox" />
@@ -1719,8 +1709,7 @@
           <section class="review-summary" id="reviewSummary" aria-label="Review summary">
             <div class="review-summary-head">
               <span id="reviewSummaryLabel">Review Summary</span>
-              <small id="reviewSummaryHint">Auto-updated</small>
-            </div>
+                          </div>
             <div class="summary-grid" id="reviewSummaryStats"></div>
             <div class="mastery-blockers" id="masteryBlockers"></div>
           </section>
