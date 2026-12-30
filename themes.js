@@ -14,7 +14,7 @@
   const MODES = ["system", "light", "dark"];
   // The colors live in styles.css, under the same ids.
   const PALETTES = {
-    light: [["clean", "Clean white"], ["paper", "Paper"], ["solarized-light", "Solarized"], ["latte", "Latte"], ["forest-light", "Forest"]],
+    light: [["clean", "White"], ["paper", "Paper"], ["solarized-light", "Solarized"], ["latte", "Latte"], ["forest-light", "Forest"]],
     dark: [["charcoal", "Charcoal"], ["midnight", "Midnight"], ["solarized-dark", "Solarized"], ["dracula", "Dracula"], ["forest-dark", "Forest"]],
   };
   const CUSTOM_START = {

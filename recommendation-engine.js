@@ -2225,7 +2225,14 @@
     return { pool: first(notHarder, pool) || pool, reason: "no-shorter-available" };
   }
 
-  function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure, easeTopics) {
+  // Topics where a new user said they can solve a Medium without help. This only sets where an
+  // ungraded topic starts: it never unlocks a Hard, counts as practice or schedules a review.
+  function v4SelfRatedTopics(state) {
+    const topics = state.trainingProfile?.setup?.mediumTopics;
+    return new Set(Array.isArray(topics) ? topics.filter((topic) => typeof topic === "string").map(skillIdFor) : []);
+  }
+
+  function pickV4Fresh(freshes, topics, evidence, tooEasy, exposure, easeTopics, selfRated) {
     if (!freshes.length) return { candidate: null, reason: "" };
     const byTopic = new Map();
     for (const item of freshes) {
@@ -2275,7 +2282,7 @@
     // A first grade, including a miss at stage zero, replaces the import
     // difficulty estimate for this topic only.
     const mediumRule = !topics.has(topicId) && byTopic.get(topicId).some((item) => item.difficulty === "Medium" && !item.v4Recycled)
-      ? exposure?.mediumStart.get(topicId) || "" : "";
+      ? exposure?.mediumStart.get(topicId) || (selfRated?.has(topicId) ? "self-rated" : "") : "";
     const stage = topics.get(topicId)?.stage ?? (mediumRule ? 1 : 0);
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
     const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
@@ -2325,7 +2332,9 @@
       preferred.indexOf(a.difficulty) - preferred.indexOf(b.difficulty) ||
       repeatRank(a) - repeatRank(b) || byCurriculum(a, b))[0] || null;
     const importReasons = [];
-    if (mediumRule && !tooEasy && candidate?.difficulty === "Medium") {
+    if (mediumRule === "self-rated" && !tooEasy && candidate?.difficulty === "Medium") {
+      importReasons.push("self-rated-medium");
+    } else if (mediumRule && !tooEasy && candidate?.difficulty === "Medium") {
       importReasons.push("import-medium-assessment", `import-start-${mediumRule}`);
     }
     if (candidate && repeatRank(candidate) >= 2) importReasons.push("import-accepted-repeat");
@@ -2411,7 +2420,7 @@
     return Number(v4IsQuickRedo(b)) - Number(v4IsQuickRedo(a)) || (key(b) - key(a));
   }
 
-  function selectV4Candidate(candidates, evidence, topics, tooEasy, exposure, easeTopics) {
+  function selectV4Candidate(candidates, evidence, topics, tooEasy, exposure, easeTopics, selfRated) {
     const byRisk = (a, b) => b.overdueRatio - a.overdueRatio || compareV2Candidates(a, b);
     const repairs = candidates.filter((item) => item.v4Lane === "repair").sort(byRisk);
     const drills = candidates.filter((item) => item.v4Lane === "drill" || item.v4Lane === "stubborn").sort(byRisk);
@@ -2421,7 +2430,7 @@
     const recent = v4LastRepKinds(evidence, 2);
     const checks = [...repairs, ...drills, ...longChecks].sort((a, b) => v4QueueOrder(a, b) || byRisk(a, b));
     // A solved problem brought back for a topic with nothing new left waits while real reviews are due.
-    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy, exposure, easeTopics);
+    const fresh = pickV4Fresh(checks.length ? freshes.filter((item) => !item.v4Recycled) : freshes, topics, evidence, tooEasy, exposure, easeTopics, selfRated);
 
     const lastGlobal = evidence.allAttemptsGlobal[0] || null;
     const dueDrills = [...repairs, ...drills, ...longChecks].filter((item) => item.kind === "drill").sort(byRisk);
@@ -2713,7 +2722,7 @@
     const eased = v4EasePool(pool, tooHard, tooLong);
     pool = eased.pool;
     const exposure = pinnedWinner ? null : imported;
-    let selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure, easeTopics);
+    let selection = pinnedWinner ? { candidate: pinnedWinner, reason: "" } : selectV4Candidate(pool, evidence, topics, tooEasy, exposure, easeTopics, v4SelfRatedTopics(state));
     if (input.memoryChecks === true && imported) {
       // Outside problems follow the same permission and Premium rules as any new pick.
       const allowed = [...core, ...offered].filter((plan) => hasPremium || !plan.premium);

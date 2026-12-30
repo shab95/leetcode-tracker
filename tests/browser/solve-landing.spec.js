@@ -16,6 +16,7 @@ async function mirrorHostedOrigin(context, hosted) {
   return requests;
 }
 
+const canSubmit = { FEATURE_SOLVE_EDITOR: "true", FEATURE_EXTENSION_SUBMIT_COPY: "true" };
 // Scrolls to a scene of the pinned story and waits until its change has finished.
 async function openScene(page, scene) {
   await page.locator("[data-story].is-live").waitFor();
@@ -31,7 +32,7 @@ async function openScene(page, scene) {
 const fitsAcross = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("public Solve landing walks from a pick to six months of practice", async ({ page, context }) => {
-  const hosted = await startIsolatedHosted({ publicSignup: true });
+  const hosted = await startIsolatedHosted({ publicSignup: true, extraEnv: canSubmit });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
@@ -106,7 +107,7 @@ test("public Solve landing walks from a pick to six months of practice", async (
 test("a dark phone keeps the sign-in in view and leads to the research page", async ({ page, context }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
-  const hosted = await startIsolatedHosted({ publicSignup: true });
+  const hosted = await startIsolatedHosted({ publicSignup: true, extraEnv: canSubmit });
   try {
     await mirrorHostedOrigin(context, hosted);
     await page.goto(`${hosted.appOrigin}/settings?from=leetcode-import&auth=failed`);
@@ -129,7 +130,7 @@ test("a dark phone keeps the sign-in in view and leads to the research page", as
 
 for (const [name, block] of [["script", "**/solve-landing.js?*"], ["graph data", "**/solve-landing-data.js*"]]) {
   test(`without the landing ${name}, every section is still readable`, async ({ page, context }) => {
-    const hosted = await startIsolatedHosted({ publicSignup: true });
+    const hosted = await startIsolatedHosted({ publicSignup: true, extraEnv: canSubmit });
     try {
       await mirrorHostedOrigin(context, hosted);
       await page.route(block, (route) => route.abort());
@@ -147,7 +148,7 @@ for (const [name, block] of [["script", "**/solve-landing.js?*"], ["graph data",
 }
 
 test("the keyboard moves through scenes that are not on screen yet", async ({ page, context }) => {
-  const hosted = await startIsolatedHosted({ publicSignup: true });
+  const hosted = await startIsolatedHosted({ publicSignup: true, extraEnv: canSubmit });
   try {
     await mirrorHostedOrigin(context, hosted);
     await page.goto(hosted.appOrigin);
@@ -166,7 +167,7 @@ test("the keyboard moves through scenes that are not on screen yet", async ({ pa
 
 test("reloading or coming back from the research keeps your place, and rotating keeps the scene", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const hosted = await startIsolatedHosted({ publicSignup: true });
+  const hosted = await startIsolatedHosted({ publicSignup: true, extraEnv: canSubmit });
   try {
     await mirrorHostedOrigin(context, hosted);
     await page.goto(hosted.appOrigin);
@@ -186,6 +187,20 @@ test("reloading or coming back from the research keeps your place, and rotating 
     await expect(page.locator("[data-mock-title]")).toHaveCSS("opacity", "1");
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
+  } finally {
+    await hosted.close();
+  }
+});
+
+test("nothing is said about submitting from Solve until the released extension can do it", async ({ page, context }) => {
+  const hosted = await startIsolatedHosted({ publicSignup: true });
+  try {
+    await mirrorHostedOrigin(context, hosted);
+    await page.goto(hosted.appOrigin);
+    await openScene(page, 1);
+    await expect(page.getByRole("heading", { name: "Solve it on LeetCode, then say how it went" })).toBeVisible();
+    await expect(page.getByText("Our free Chrome extension sends your code")).toBeHidden();
+    await expect(page.getByText("Our free Chrome extension can read your LeetCode progress page.")).toBeVisible();
   } finally {
     await hosted.close();
   }

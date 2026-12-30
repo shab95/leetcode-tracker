@@ -8,7 +8,8 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=settings1" />
+    <link rel="stylesheet" href="/styles.css?v=settings4" />
+    <link rel="stylesheet" href="/new-user.css?v=1" />
     <script src="/themes.js?v=2"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=7" />
     <script src="/solve-landing.js?v=4" defer></script>
@@ -89,10 +90,11 @@
 
             <section class="scene scene-solve" data-scene="1" aria-labelledby="welcomeSolveTitle">
               <div class="scene-copy">
-                <h2 id="welcomeSolveTitle">Write it here, submit it to LeetCode</h2>
-                <p>On a computer, the problem, an editor and your test results sit side by side. Our free Chrome extension sends your code to LeetCode, so you get the real verdict and the submission counts on your profile.</p>
+                <h2 id="welcomeSolveTitle"><span data-with-submit>Write it here, submit it to LeetCode</span><span data-without-submit hidden>Solve it on LeetCode, then say how it went</span></h2>
+                <p data-without-submit hidden>Solve links you straight to the problem. When you’re done, you record whether you solved it and what went wrong.</p>
+                <p data-with-submit>On a computer, the problem, an editor and your test results sit side by side. Our free Chrome extension sends your code to LeetCode, so you get the real verdict and the submission counts on your profile.</p>
               </div>
-              <div class="mock-editor" data-mock-editor role="img" aria-label="Solve’s editor with a finished solution to Koko Eating Bananas, accepted by LeetCode">
+              <div class="mock-editor" data-mock-editor role="img" aria-label="An editor with a finished solution to Koko Eating Bananas, accepted by LeetCode">
                 <div class="mock-bar"><span data-mock-title>Koko Eating Bananas</span><span class="mock-timer" data-mock-timer>18:42</span><span class="mock-submit" data-mock-submit>Submit</span></div>
                 <div class="mock-body">
                   <div class="mock-problem">
@@ -151,7 +153,7 @@ answer = 4</pre>
         <section class="welcome-history" aria-labelledby="welcomeHistoryTitle">
           <div>
             <h2 id="welcomeHistoryTitle">Bring what you’ve already solved</h2>
-            <p>The same extension can read your LeetCode progress page. You check the list and save it. Solve can then start you on Mediums in topics you’ve practiced, and it favors problems you haven’t solved.</p>
+            <p><span data-with-submit>The same</span><span data-without-submit hidden>Our free Chrome</span> extension can read your LeetCode progress page. You check the list and save it. Solve can then start you on Mediums in topics you’ve practiced, and it favors problems you haven’t solved.</p>
             <section id="welcomeImport" aria-label="LeetCode history import" hidden>
               <details>
                 <summary>How LeetCode import works</summary>
@@ -622,11 +624,15 @@ answer = 4</pre>
               <h3 class="practice-v2-title" id="practiceV2CompleteTitle">That rep changed the plan.</h3>
               <p class="practice-v2-subcopy" id="practiceV2CompleteSummary"></p>
               <div class="practice-v2-reveal">
-                <div><small>Tested skill</small><strong id="practiceV2CompleteSkill"></strong></div>
+                <div><small>Topic</small><strong id="practiceV2CompleteSkill"></strong></div>
                 <div><small id="practiceV2CompleteEvidenceLabel">Plan update</small><strong id="practiceV2CompleteEvidence"></strong></div>
                 <div><small id="practiceV2CompleteReviewLabel">Exact-title review</small><strong id="practiceV2CompleteReview"></strong></div>
                 <div id="practiceV2CompleteGoalRow" hidden><small>Approach goal</small><strong id="practiceV2CompleteGoal"></strong></div>
               </div>
+              <section class="past-solves" id="practiceV2PastSolves" aria-labelledby="practiceV2PastSolvesTitle" hidden>
+                <h4 id="practiceV2PastSolvesTitle">Your last solves</h4>
+                <ol id="practiceV2PastSolvesList"></ol>
+              </section>
               <div class="practice-v2-actions">
                 <button class="primary-btn" id="practiceV2NextBtn" type="button">Do another rep</button>
                 <button class="text-btn" id="practiceV2UndoBtn" type="button">Undo this rep</button>
@@ -888,6 +894,7 @@ answer = 4</pre>
           </div>
           <ol id="practiceWeekDays" class="practice-week" aria-label="Practice days this week"></ol>
           <p class="practice-week-total" id="habitWeek">0 of 4 practice days</p>
+          <p class="setup-countdown" id="setupCountdown" hidden></p>
           <div class="habit-copy">
             <h3 id="habitTitle">Today’s goal</h3>
             <p id="habitCopy">Log one attempt to complete today’s goal.</p>
@@ -1027,11 +1034,14 @@ answer = 4</pre>
 
             <div class="table-header">
               <div>
-                <h2>Problems</h2>
+                <h2 class="workspace-sr-only">Problems</h2>
                 <p id="resultCount">0 problems</p>
               </div>
               <div class="library-header-actions">
-                <button class="ghost-btn" id="emptyLibraryImportBtn" type="button" hidden>Import LeetCode history</button>
+                <button class="primary-btn library-import-btn" id="emptyLibraryImportBtn" type="button" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></svg>
+                  Import LeetCode history
+                </button>
                 <select id="sortSelect" aria-label="Sort problems">
                   <option value="due">Due first</option>
                   <option value="dueDesc">Due last</option>
@@ -1050,7 +1060,7 @@ answer = 4</pre>
                 <thead id="practiceV2ProblemTableHead" hidden>
                   <tr>
                     <th data-sort-column="title"><button class="sort-header" type="button" data-table-sort="title">Problem</button></th>
-                    <th>Evidence</th>
+                    <th aria-label="Latest result"><span class="term-heading">Latest result <button class="term-tip" type="button" data-term="evidence"></button></span></th>
                     <th data-sort-column="nextReview"><button class="sort-header" type="button" data-table-sort="nextReview">Exact-title review</button></th>
                     <th aria-label="Actions"></th>
                   </tr>
@@ -1092,8 +1102,8 @@ answer = 4</pre>
             </div>
           </div>
           <dl class="memory-activity-totals" id="memoryActivityTotals">
-            <div><dt>Graded reps</dt><dd id="memoryActivityRepCount">0</dd></div>
-            <div><dt>Independent</dt><dd id="memoryActivityIndependent">0</dd></div>
+            <div><dt>Graded reps <button class="term-tip" type="button" data-term="rep"></button></dt><dd id="memoryActivityRepCount">0</dd></div>
+            <div><dt>Independent <button class="term-tip" type="button" data-term="independent"></button></dt><dd id="memoryActivityIndependent">0</dd></div>
             <div><dt>Days practiced</dt><dd id="memoryActivityDayCount">0</dd></div>
           </dl>
           <div class="memory-activity-plot" id="memoryActivityPlot" hidden>
@@ -1107,25 +1117,16 @@ answer = 4</pre>
         <p class="panel memory-starter" id="memoryStarter" hidden></p>
         <section class="panel memory-activity memory-velocity" data-memory-later aria-labelledby="velocityTitle">
           <div class="memory-activity-head">
-            <div><h2 id="velocityTitle">Velocity</h2><p id="velocityPeriod"></p></div>
+            <div><div class="term-heading"><h2 id="velocityTitle">Velocity</h2><button class="term-tip" type="button" data-term="velocity"></button></div><p id="velocityPeriod"></p></div>
           </div>
           <p class="memory-activity-empty" id="velocityEmpty">Your weekly pace will appear here once you grade a rep.</p>
           <div id="velocityContent" hidden>
             <dl class="memory-activity-totals">
               <div><dt>New problems</dt><dd id="velocityNewPace">0</dd></div>
-              <div><dt>Newly independent</dt><dd id="velocityIndependentPace">0</dd></div>
-              <div><dt>Reviews</dt><dd id="velocityReviewPace">0</dd></div>
+              <div><dt>Newly independent <button class="term-tip" type="button" data-term="newlyIndependent"></button></dt><dd id="velocityIndependentPace">0</dd></div>
+              <div><dt>Reviews <button class="term-tip" type="button" data-term="review"></button></dt><dd id="velocityReviewPace">0</dd></div>
             </dl>
             <div class="velocity-charts">
-              <div>
-                <h3>Each week</h3>
-                <div class="memory-activity-plot">
-                  <div class="memory-activity-axis" aria-hidden="true"><span id="velocityPeak"></span><span id="velocityMidpoint"></span><span>0</span></div>
-                  <div class="memory-activity-bars" id="velocityBars" role="group" aria-label="Reps by week. Use left and right arrow keys to move between weeks."></div>
-                </div>
-                <div class="memory-activity-labels" id="velocityLabels" aria-hidden="true"></div>
-                <p class="velocity-readout" id="velocityDetail" aria-live="polite"></p>
-              </div>
               <div>
                 <h3>Total problems</h3>
                 <div class="velocity-chart" id="velocityChart"></div>
@@ -1143,7 +1144,16 @@ answer = 4</pre>
               </div>
             </div>
             <details class="velocity-about">
-              <summary>How this is estimated</summary>
+              <summary>Week by week, and how this is estimated</summary>
+              <div class="velocity-weeks">
+                <h3>Each week</h3>
+                <div class="memory-activity-plot">
+                  <div class="memory-activity-axis" aria-hidden="true"><span id="velocityPeak"></span><span id="velocityMidpoint"></span><span>0</span></div>
+                  <div class="memory-activity-bars" id="velocityBars" role="group" aria-label="Reps by week. Use left and right arrow keys to move between weeks."></div>
+                </div>
+                <div class="memory-activity-labels" id="velocityLabels" aria-hidden="true"></div>
+                <p class="velocity-readout" id="velocityDetail" aria-live="polite"></p>
+              </div>
               <p id="velocityAbout"></p>
               <table id="velocityTable"></table>
             </details>
@@ -1152,39 +1162,33 @@ answer = 4</pre>
         <div class="memory-overview" data-memory-later>
           <section class="panel memory-evidence" aria-labelledby="memoryEvidenceTitle">
             <div class="memory-section-head">
-              <h2 id="memoryEvidenceTitle">Skill evidence</h2>
+              <h2 id="memoryEvidenceTitle">Skills</h2>
               <span>Last 30 days</span>
             </div>
             <div class="evidence-meters" id="evidenceChart">
               <div class="evidence-meter">
-                <div><h3>Checked</h3><strong id="checkedSkillCount">0/0</strong></div>
-                <progress class="evidence-checked" aria-label="Skills checked" max="1" value="0"></progress>
-                <small>Practiced with a recorded grade</small>
+                <div><div class="term-heading"><h3>Practiced</h3><button class="term-tip" type="button" data-term="practicedSkill"></button></div><strong id="checkedSkillCount">0/0</strong></div>
+                <progress class="evidence-checked" aria-label="Skills practiced" max="1" value="0"></progress>
               </div>
               <div class="evidence-meter">
-                <div><h3>Independent</h3><strong id="independentSkillCount">0/0</strong></div>
+                <div><div class="term-heading"><h3>Independent</h3><button class="term-tip" type="button" data-term="independentSkill"></button></div><strong id="independentSkillCount">0/0</strong></div>
                 <progress class="evidence-independent-meter" aria-label="Skills solved independently" max="1" value="0"></progress>
-                <small>Solved without meaningful help</small>
               </div>
               <div class="evidence-meter">
-                <div><h3>Transfer</h3><strong id="transferSkillCount">0/0</strong></div>
+                <div><div class="term-heading"><h3>Transfer</h3><button class="term-tip" type="button" data-term="transfer"></button></div><strong id="transferSkillCount">0/0</strong></div>
                 <progress class="evidence-transfer" aria-label="Skills transferred across problems" max="1" value="0"></progress>
-                <small>Applied independently on different problems</small>
               </div>
             </div>
-            <details class="memory-gaps">
-              <summary>Gaps to full transfer <strong id="evidenceGapCount">0 skill areas</strong></summary>
-              <p id="evidenceGapCopy">Complete a graded rep to begin measuring readiness.</p>
-              <div class="metric-row"><span>Awaiting a fresh check</span><strong id="uncheckedSkillCount">0</strong></div>
-              <div class="metric-row"><span>Checked, need independence</span><strong id="independentGapCount">0</strong></div>
-              <div class="metric-row"><span>Independent, need transfer</span><strong id="transferGapCount">0</strong></div>
-            </details>
+            <div class="memory-depth">
+              <div class="term-heading"><h3>Efficient solutions</h3><button class="term-tip" type="button" data-term="efficient"></button></div>
+              <strong id="approachDepthCount">0/0</strong>
+            </div>
           </section>
 
           <section class="panel memory-priorities" aria-labelledby="memoryPrioritiesTitle">
             <div class="memory-section-head">
-              <h2 id="memoryPrioritiesTitle">Priority skills</h2>
-              <button class="ghost-btn small-btn" id="viewAllTopicsBtn" type="button">View all</button>
+              <h2 id="memoryPrioritiesTitle">Work on next</h2>
+              <button class="text-btn" id="viewAllTopicsBtn" type="button">View all</button>
             </div>
             <div class="attention-list" id="attentionTopics"></div>
           </section>
@@ -1192,34 +1196,14 @@ answer = 4</pre>
 
         <section class="panel list-progress-panel" id="listProgressPanel" aria-labelledby="memoryListTitle" hidden>
           <div class="memory-section-head">
-            <h2 id="memoryListTitle">Study list progress</h2>
+            <div class="term-heading"><h2 id="memoryListTitle">Study list progress</h2><button class="term-tip" type="button" data-term="studyList"></button></div>
             <div class="memory-period" id="listProgressPeriod" role="group" aria-label="Study list progress date range">
-              <button type="button" data-list-range="30" aria-pressed="true">30 days</button>
-              <button type="button" data-list-range="all" aria-pressed="false">All time</button>
+              <button type="button" data-list-range="30" aria-pressed="false">30 days</button>
+              <button type="button" data-list-range="all" aria-pressed="true">All time</button>
             </div>
           </div>
           <div class="list-progress-grid" id="listProgressCards"></div>
         </section>
-
-        <div class="memory-overview memory-secondary" data-memory-later>
-          <section class="panel memory-depth" aria-labelledby="memoryDepthTitle">
-            <div class="memory-section-head">
-              <h2 id="memoryDepthTitle">Approach depth</h2>
-              <span>All time</span>
-            </div>
-            <strong id="approachDepthCount" class="memory-depth-number">0/0</strong>
-            <p id="approachDepthCopy">Solve a problem to track expected efficiency</p>
-          </section>
-
-          <details class="panel memory-coverage">
-            <summary>All-time graded coverage</summary>
-            <dl>
-              <div><dt>Blind 75</dt><dd id="blindAttempted">0/75</dd></div>
-              <div><dt>NeetCode 150</dt><dd id="neetcodeAttempted">0/150</dd></div>
-              <div><dt>NeetCode 250</dt><dd id="neetcode250Attempted">0/250</dd></div>
-            </dl>
-          </details>
-        </div>
       </section>
 
       <section class="pacts-view" id="pactsView" hidden>
@@ -1350,15 +1334,6 @@ answer = 4</pre>
 
       <section class="data-view" id="dataManagementView" hidden>
         <section class="panel data-panel" aria-label="Data management">
-          <div class="settings-nudge" id="notificationBanner" hidden>
-            <span class="nudge-dot" aria-hidden="true"></span>
-            <div>
-              <strong>Enable practice reminders</strong>
-              <p>Get a reminder on days you haven’t practiced yet.</p>
-            </div>
-            <button class="ghost-btn" id="notificationSettingsBtn" type="button">Set it up</button>
-          </div>
-
           <article class="data-card leetcode-import-card" id="leetcodeImportCard" aria-labelledby="leetcodeImportCardTitle" hidden>
             <div class="leetcode-import-card-copy">
               <p class="leetcode-import-kicker">LeetCode import</p>
@@ -1415,6 +1390,16 @@ answer = 4</pre>
               </details>
             </article>
 
+            <article class="data-card setup-goal-card" id="setupGoalCard" data-hide-in-personal hidden>
+              <h3>Your goal</h3>
+              <p class="data-card-copy" id="setupGoalSummary"></p>
+              <div class="data-actions">
+                <button class="ghost-btn" id="setupGoalBtn" type="button">Set a goal</button>
+                <button class="text-btn" id="setupGoalClearBtn" type="button" hidden>Remove goal</button>
+              </div>
+              <small class="theme-status" id="setupGoalStatus" role="status"></small>
+            </article>
+
             <article class="data-card theme-card">
               <h3>Theme</h3>
               <div class="theme-options" role="radiogroup" aria-label="Theme preference">
@@ -1431,6 +1416,7 @@ answer = 4</pre>
                   <span>Dark</span>
                 </label>
               </div>
+              <small class="theme-status" id="themeStatus" role="status">Following your system setting.</small>
               <div class="palette-groups" id="paletteGroups"></div>
               <details class="custom-colors" id="customColors">
                 <summary>Pick your own colors</summary>
@@ -1441,7 +1427,6 @@ answer = 4</pre>
                 </div>
                 <small class="theme-status" id="customColorNote" role="status"></small>
               </details>
-              <small class="theme-status" id="themeStatus" role="status">Following your system setting.</small>
             </article>
 
             <article class="data-card" id="serverStorageCard" data-hide-in-personal>
@@ -1463,7 +1448,7 @@ answer = 4</pre>
               </dl>
             </article>
 
-            <article class="data-card">
+            <article class="data-card setting-switch">
               <h3>LeetCode Premium</h3>
               <label class="toggle-row">
                 <input id="leetcodePremiumToggle" type="checkbox" />
@@ -1472,8 +1457,8 @@ answer = 4</pre>
               <small class="theme-status" id="leetcodePremiumStatus">Practice skips Premium problems and their reviews. Your history on them is kept.</small>
             </article>
 
-            <article class="data-card" data-hide-in-personal>
-              <h3>Leaderboard</h3>
+            <article class="data-card setting-switch" data-hide-in-personal>
+              <h3>Show Leaderboard tab</h3>
               <label class="toggle-row">
                 <input id="leaderboardTabToggle" type="checkbox" />
                 <span>Show Leaderboard tab</span>
@@ -1525,7 +1510,7 @@ answer = 4</pre>
                 <button class="ghost-btn" id="disableNotificationsBtn" type="button" hidden>Disable</button>
               </div>
               <small class="notification-status" id="notificationStatus">Phone reminders need the hosted app.</small>
-              <details class="install-hint" open>
+              <details class="install-hint">
                 <summary>Add to phone Home Screen</summary>
                 <p>iPhone: open Solve in Safari, tap Share, choose Add to Home Screen, then launch it from the new icon before enabling reminders.</p>
                 <p>Android: open Solve in Chrome, tap the menu, choose Add to Home screen, then launch it from the new icon.</p>
@@ -1582,7 +1567,7 @@ answer = 4</pre>
       <form method="dialog">
         <div class="modal-head">
           <h2 id="attentionDialogTitle">All Priority Skills</h2>
-          <button class="icon-btn" id="closeAttentionDialogBtn" type="button" aria-label="Close">x</button>
+          <button class="icon-btn" id="closeAttentionDialogBtn" type="button" aria-label="Close"><svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
         </div>
 
         <div class="attention-dialog-body">
@@ -1614,7 +1599,7 @@ answer = 4</pre>
             <p id="dialogTitle">Add Problem</p>
             <h2 id="dialogProblemName" hidden></h2>
           </div>
-          <button class="icon-btn" id="closeDialogBtn" type="button" aria-label="Close">x</button>
+          <button class="icon-btn" id="closeDialogBtn" type="button" aria-label="Close"><svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
         </div>
         <p class="dialog-status" id="problemDialogStatus" aria-live="polite" hidden></p>
 
@@ -1630,13 +1615,12 @@ answer = 4</pre>
           <section class="review-summary" id="reviewSummary" aria-label="Review summary">
             <div class="review-summary-head">
               <span id="reviewSummaryLabel">Review Summary</span>
-              <small id="reviewSummaryHint">Auto-updated</small>
             </div>
             <div class="summary-grid" id="reviewSummaryStats"></div>
             <div class="mastery-blockers" id="masteryBlockers"></div>
           </section>
 
-          <p class="problem-catalog-lock" id="problemCatalogLock" hidden>Title, link, difficulty, and topic come from the study catalog.</p>
+          <p class="problem-catalog-lock" id="problemCatalogLock" hidden></p>
           <label class="field">
             <span>Title</span>
             <input id="titleInput" list="catalogProblemList" required placeholder="Two Sum" />
@@ -1942,35 +1926,54 @@ answer = 4</pre>
           <div class="leetcode-import-mini-bar">Chrome Web Store</div>
           <div class="import-tour-listing">
             <img class="import-tour-logo" src="/pwa-icon.svg" width="38" height="38" alt="" />
-            <div><strong>Solve – LeetCode Import</strong><small>Free Chrome extension</small></div>
+            <div><strong>Solve – LeetCode Import</strong><small>Extension</small></div>
           </div>
-          <span class="import-tour-action"><b>Add to Chrome</b><b>Added ✓</b></span>
-          <i class="import-tour-pointer"></i>
+          <span class="import-tour-button">Add to Chrome</span>
+          <div class="import-tour-confirm">
+            <strong>Add “Solve – LeetCode Import”?</strong>
+            <div><span>Cancel</span><span class="import-tour-button" data-press>Add extension</span></div>
+          </div>
         </div>
-        <div class="import-tour-window" data-tour-scene="scan" hidden>
-          <div class="leetcode-import-mini-bar">LeetCode Progress</div>
+        <div class="import-tour-window import-tour-page" data-tour-scene="scan" hidden>
+          <div class="leetcode-import-mini-bar">leetcode.com/progress</div>
           <ul class="import-tour-rows">
-            <li>Two Sum <b>Accepted</b></li>
-            <li>Valid Anagram <b>Accepted</b></li>
-            <li>3Sum <b data-miss>Wrong Answer</b></li>
+            <li>Two Sum</li>
+            <li>LRU Cache</li>
+            <li>3Sum</li>
           </ul>
-          <div class="import-tour-scan"><span></span></div>
-          <small class="import-tour-status"><b>Scanning your history…</b><b>Scan finished ✓</b></small>
+          <div class="import-tour-popup">
+            <strong>Bring your LeetCode history</strong>
+            <span class="import-tour-button" data-press><b>Scan my history</b><b>Scanning…</b></span>
+            <p>Looking through your LeetCode history…</p>
+          </div>
         </div>
-        <div class="import-tour-window" data-tour-scene="save" hidden>
-          <div class="leetcode-import-mini-bar">Review your import</div>
-          <ul class="import-tour-rows">
-            <li>Two Sum <b>Solved</b></li>
-            <li>Valid Anagram <b>Solved</b></li>
-            <li>3Sum <b data-miss>Not solved yet</b></li>
-          </ul>
-          <span class="import-tour-action"><b>Save import</b><b>Saved ✓</b></span>
-          <i class="import-tour-pointer"></i>
+        <div class="import-tour-window import-tour-page" data-tour-scene="save" hidden>
+          <div class="leetcode-import-mini-bar">leetcode.com/progress</div>
+          <div class="import-tour-popup" data-leaves>
+            <strong>Bring your LeetCode history</strong>
+            <span class="import-tour-button" data-quiet>Scan again</span>
+            <p>Scanned 42 problems. Captured 126 submissions.</p>
+            <span class="import-tour-button" data-press>Review in Solve</span>
+          </div>
+          <div class="import-tour-review">
+            <strong>Review your LeetCode import</strong>
+            <div class="import-tour-counts"><span><b>42</b>Problems</span><span><b>126</b>Submission records</span><span><b>58</b>Accepted submissions</span><span><b>0</b>Summary only</span></div>
+            <span class="import-tour-button" data-press>Save import</span>
+          </div>
         </div>
         <div class="import-tour-window" data-tour-scene="pick" hidden>
-          <div class="leetcode-import-mini-bar">Your next rep</div>
-          <div class="import-tour-pick" data-old><strong>Two Sum</strong><small>You already solved this</small></div>
-          <div class="import-tour-pick" data-new><strong>Group Anagrams</strong><small>New to you · Medium</small></div>
+          <div class="leetcode-import-mini-bar">Practice</div>
+          <div class="import-tour-pick" data-old><strong>Two Sum</strong><small>In your LeetCode history</small></div>
+          <div class="import-tour-pick" data-new><small>Next rep</small><strong>Majority Element</strong><small>Easy · NeetCode 250</small></div>
+        </div>
+        <div class="import-tour-window" data-tour-scene="submit" hidden>
+          <div class="leetcode-import-mini-bar">Majority Element</div>
+          <pre class="import-tour-code">class Solution:
+  def majorityElement(self, nums):
+    count, pick = 0, None
+    for n in nums: …</pre>
+          <div class="import-tour-run"><span>Run</span><span class="import-tour-button" data-press>Submit</span></div>
+          <div class="import-tour-verdict"><strong>Accepted</strong><small>50 / 50 tests passed</small></div>
         </div>
       </div>
 
@@ -2006,6 +2009,7 @@ answer = 4</pre>
           <div id="leetcodeImportGuide" hidden>
             <p class="modal-copy" id="leetcodeImportGuideIntro">Already practicing on LeetCode? Bring your history over in three steps.</p>
             <p class="modal-copy" id="leetcodeImportDeviceNote" hidden>To scan your history, open Solve in desktop Chrome. The free Chrome extension works there. Your saved history will be available on this device too.</p>
+            <p class="modal-copy" id="leetcodeImportSubmitNote" hidden>The same extension also runs and submits your code to LeetCode when you solve a problem in Solve.</p>
             <ol class="leetcode-import-steps" id="leetcodeImportSteps" role="list">
               <li>
                 <div class="leetcode-import-illustration" aria-hidden="true">
@@ -2219,6 +2223,7 @@ answer = 4</pre>
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
-    <script src="/app.js?v=solve-4"></script>
+    <script src="/new-user.js?v=1"></script>
+    <script src="/app.js?v=solve-8"></script>
   </body>
 </html>

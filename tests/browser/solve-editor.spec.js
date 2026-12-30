@@ -4,6 +4,7 @@ const { mkdtemp, rm } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { startFakeOpenAI } = require("../helpers/fake-openai");
+const { skipSetupQuestions } = require("../helpers/import-tour");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
 const { hardToReadInAnyTheme } = require("../helpers/theme-contrast");
@@ -77,6 +78,7 @@ const test = plain.extend({
       }
       return route.fulfill({ response });
     });
+    if (interviewer) await skipSetupQuestions(context);
     const tab = await context.newPage();
     await tab.goto("https://leetcode.com/problemset/");
     const page = await context.newPage();
@@ -803,4 +805,57 @@ test("adds a failed submission to the test cases", async ({ solve: { page, leetc
   await page.getByRole("tab", { name: "Test Result" }).click();
   await page.getByRole("button", { name: "Add to test cases" }).click();
   await expect(page.getByRole("tab", { name: /^Case/ })).toHaveCount(3);
+});
+
+// The selection is painted in its own layer, so it is measured from its color, the pane behind it and the code on it.
+const selectionProblems = (page) => page.evaluate(() => {
+  const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  const paint = (...layers) => {
+    context.clearRect(0, 0, 1, 1);
+    for (const layer of layers) {
+      context.fillStyle = layer;
+      context.fillRect(0, 0, 1, 1);
+    }
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  const luminance = (color) => color.map((value) => value / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const ratio = (a, b) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  };
+  const editor = document.querySelector(".solve-code").shadowRoot;
+  const pane = getComputedStyle(document.querySelector(".solve-pane")).backgroundColor;
+  const selection = getComputedStyle(editor.querySelector(".cm-selectionBackground")).backgroundColor;
+  const [plain, selected] = [paint(pane), paint(pane, selection)];
+  const problems = [];
+  if (Math.hypot(...plain.map((value, index) => value - selected[index])) < 30) problems.push(`selection is hard to see: ${plain} and ${selected}`);
+  for (const token of editor.querySelectorAll(".cm-line, .cm-line span")) {
+    const found = ratio(paint(getComputedStyle(token).color), selected);
+    if (found < 3) problems.push(`${found.toFixed(2)} "${token.textContent.slice(0, 20)}"`);
+  }
+  return [...new Set(problems)];
+});
+
+test("only the selected code looks selected, in every theme", async ({ solve: { page } }) => {
+  await begin(page);
+  await code(page).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("class Solution:\n    def f(self, head):\n        # note\n        head = head.next if head else None\n        head = head.next if head else None\n        return len(\"ab\")\n");
+  // One whole line: its copy must not light up, and the line with the cursor must not cover it.
+  await page.locator(".cm-line").nth(3).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await expect(page.locator(".cm-selectionBackground")).toHaveCount(1);
+  const marks = page.locator(".cm-selectionMatch");
+  for (const mark of await marks.all()) {
+    await expect(mark).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(mark).toHaveCSS("box-shadow", "none");
+  }
+  await expect(page.locator(".cm-line.cm-activeLine")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(await hardToReadInAnyTheme(page, "selection", selectionProblems)).toEqual([]);
+  // One word: the other places it is used get an outline without a fill.
+  await page.locator(".cm-line").nth(3).getByText("head").first().dblclick();
+  await expect(marks.first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(marks.first()).not.toHaveCSS("box-shadow", "none");
 });

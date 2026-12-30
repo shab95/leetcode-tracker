@@ -30,6 +30,10 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await page.goto(`${hosted.appOrigin}/`);
     await expect(page.locator("#accountLabel")).toHaveText("invited@example.test");
     await expect(page.getByLabel("Practice scope")).toHaveValue("auto");
+    const setup = page.getByRole("dialog", { name: "How much LeetCode have you done?" });
+    await setup.getByRole("button", { name: "Close" }).click();
+    await expect(setup).toBeHidden();
+    await page.reload();
     const importTour = page.getByRole("dialog", { name: "Already practicing on LeetCode?" });
     await expect(importTour).toBeVisible();
     await importTour.getByRole("button", { name: "Start practicing" }).click();

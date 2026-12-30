@@ -11,6 +11,7 @@ A second Railway environment runs the same service with its own database, so ext
 | `TRACKER_ENV` | unset | `qa` (Settings shows "QA cloud") |
 | `FEATURE_LEETCODE_IMPORT` | off | `true` |
 | `FEATURE_SOLVE_EDITOR`, `FEATURE_INTERVIEWER` | off | `true` (the editor and its AI watcher) |
+| `FEATURE_EXTENSION_SUBMIT_COPY` | off until the Web Store has extension 0.5.0 | on by default (says the extension also submits to LeetCode; needs `FEATURE_SOLVE_EDITOR`) |
 | Google sign-in | shared OAuth client | same client, QA callback `https://leetcode-tracker-qa.up.railway.app/auth/google/callback` |
 | `SESSION_SECRET` | production value | separate QA value |
 

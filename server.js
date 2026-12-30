@@ -95,6 +95,8 @@ const FEATURES = Object.freeze({
     readFeatureFlag("FEATURE_MEMORY_CHECKS"),
   // Solve inside the app. Runs and submissions need extension 0.5.0 or newer, so this stays off in production until the store has it.
   solveEditor: readFeatureFlag("FEATURE_SOLVE_EDITOR"),
+  // Tells people the extension also submits to LeetCode. In production, turn it on only once the store has extension 0.5.0.
+  extensionSubmitCopy: readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_EXTENSION_SUBMIT_COPY", IS_QA),
   // The AI watcher in the editor. It spends money, so it needs sign-in, its own flag and a key.
   interviewer: IS_HOSTED && readFeatureFlag("FEATURE_SOLVE_EDITOR") && readFeatureFlag("FEATURE_INTERVIEWER") && Interviewer.isConfigured(process.env),
   practiceFocus: readFeatureFlag("FEATURE_PRACTICE_FOCUS", true),
@@ -142,6 +144,8 @@ const PUBLIC_FILES = new Set([
   "/service-worker.js",
   "/styles.css",
   "/themes.js",
+  "/new-user.css",
+  "/new-user.js",
   "/solve-landing.css",
   "/solve-landing.js",
   "/solve-landing-data.js",

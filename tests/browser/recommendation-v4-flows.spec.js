@@ -29,8 +29,12 @@ async function goToDay(page, days) {
   return currentPick(page);
 }
 
-async function logRep(page, grade, { blocker = "", assistance = "solution", quality = "expected", note = "" } = {}) {
+async function logRep(page, grade, answers) {
   await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await finishRep(page, grade, answers);
+}
+
+async function finishRep(page, grade, { blocker = "", assistance = "solution", quality = "expected", note = "" } = {}) {
   await page.getByRole("button", { name: "I finished the attempt" }).click();
   await page.locator(`[data-v2-grade="${grade}"]`).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -62,11 +66,51 @@ test("code bug: the same problem the next day, then a check-in 2 months after th
   await logRep(page, "green");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Eligible for a check-in from Feb 4");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 2 months");
-  await expect(page.locator("#practiceV2CompleteReview")).toContainText("Eligible from Feb 4");
+  // The date is said once.
+  await expect(page.locator("#practiceV2CompleteReview")).toBeHidden();
   const between = await goToDay(page, 15);
   expect(between).not.toBe(first);
   await logRep(page, "green");
   expect(await goToDay(page, 61)).toBe(first);
+});
+
+test("a first try has no earlier tries to list on the Done screen", async ({ page }) => {
+  await currentPick(page);
+  await logRep(page, "green");
+  await expect(page.locator("#practiceV2PastSolves")).toBeHidden();
+});
+
+test("the Done screen lists the last 3 tries at this problem, newest first, without the one just saved", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: "implementation" });
+  expect(await goToDay(page, 1)).toBe(first);
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  // Older tries, as if this problem had been practiced for months.
+  const older = [
+    { date: "2025-07-01", grade: "red", assistance: "solution", durationMinutes: 20 },
+    { date: "2025-08-20", grade: "green", assistance: "hint", elapsedMinutes: 31 },
+    { date: "2026-09-01", grade: "imported" },
+    { date: "2026-09-20", grade: "green", assistance: "none", durationMinutes: 18 },
+  ].map((entry, index) => ({ id: `older-${index}`, ...entry }));
+  await page.route("**/api/state", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    const problem = (body.state || body).problems.find((item) => item.title === first);
+    if (!problem.reviewHistory.some((entry) => entry.id === "older-0")) problem.reviewHistory.unshift(...older);
+    return route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await finishRep(page, "green");
+  const past = page.locator("#practiceV2PastSolvesList li");
+  await expect(past).toHaveCount(3);
+  await expect(past.nth(0)).toContainText("Dec 5");
+  await expect(past.nth(0)).toContainText("Could not solve");
+  await expect(past.nth(1)).toContainText("Sep 20");
+  await expect(past.nth(1)).toContainText("18 min");
+  await expect(past.nth(2)).toContainText("Aug 20, 2025");
+  await expect(past.nth(2)).toContainText("Solved with help");
+  await expect(past.nth(2)).toContainText("31 min");
 });
 
 test("yellow keeps its solved label and gives a review window without promising a pick", async ({ page }) => {
@@ -78,7 +122,7 @@ test("yellow keeps its solved label and gives a review window without promising 
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 3 weeks");
   await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
   await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
-  await expect(page.locator("#reviewSummaryStats")).toContainText("Eligible from Dec 26");
+  await expect(page.locator("#reviewSummaryStats")).toContainText("From Dec 26");
 });
 
 test("clean solve of an Easy: retired, not back after 2 months", async ({ page }) => {
@@ -187,11 +231,11 @@ test("requesting a different topic changes it on every skip, including after rel
   }
 });
 
-for (const [grade, expected] of [["red", "Dec 26"], ["green", "Retired"]]) {
+for (const [grade, expected, next] of [["red", "Dec 26", "Dec 26"], ["green", "Retired", "room for a new problem"]]) {
   test(`v4 ${grade} completion agrees with Library after reload`, async ({ page }) => {
     const first = await currentPick(page);
     await logRep(page, grade, { blocker: "wrong-approach" });
-    await expect(page.locator("#practiceV2CompleteReview")).toContainText(grade === "green" ? "No routine review scheduled" : expected);
+    await expect(page.locator("#practiceV2CompleteEvidence")).toContainText(next);
     await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
     await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
     await expect(page.locator("#reviewSummaryStats")).toContainText(expected);

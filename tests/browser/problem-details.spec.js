@@ -68,10 +68,13 @@ test("catalog metadata and adaptive evidence stay locked when saving a personal 
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Open details for Two Sum" }).click();
   const details = page.getByRole("dialog", { name: "Edit Problem" });
-  await expect(details.getByLabel("Title", { exact: true })).toHaveAttribute("readonly", "");
-  await expect(details.getByLabel("URL", { exact: true })).toHaveAttribute("readonly", "");
-  await expect(details.getByRole("combobox", { name: "Difficulty", exact: true })).toBeDisabled();
-  await expect(details.getByRole("combobox", { name: "Topic", exact: true })).toBeDisabled();
+  // LeetCode owns these, so they are shown as plain text rather than as a form that can't be edited.
+  await expect(details.locator("#problemCatalogLock")).toContainText("Easy");
+  await expect(details.locator("#problemCatalogLock")).toContainText("Arrays");
+  await expect(details.getByRole("link", { name: /Open on LeetCode/ })).toHaveAttribute("href", /two-sum/);
+  for (const id of ["title", "url", "difficulty", "topic"]) await expect(details.locator(`#${id}Input`)).toBeHidden();
+  await expect(details.locator("#titleInput")).toHaveAttribute("readonly", "");
+  await expect(details.locator("#urlInput")).toHaveAttribute("readonly", "");
   await expect(details.locator("#problemComplexityField")).toBeHidden();
   await expect(details.locator("#completionInput")).toBeDisabled();
   await details.getByLabel("Notes / gotchas").fill("Check the complement before inserting.");

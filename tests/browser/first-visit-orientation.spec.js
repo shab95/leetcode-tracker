@@ -1,13 +1,13 @@
 const { test, expect } = require('@playwright/test');
 const { startIsolatedHosted } = require('../helpers/hosted-server');
-const { skipImportTour } = require('../helpers/import-tour');
+const { skipImportTour, skipSetupQuestions } = require('../helpers/import-tour');
 
 async function openFresh(browser, options = {}, { tour = false, ...flags } = {}) {
   const hosted = await startIsolatedHosted({ recommendationV4: true, ...flags });
   const context = await browser.newContext(options);
   const [name, value] = (await hosted.createSession()).cookie.split('=');
   await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
-  if (!tour) await skipImportTour(context);
+  await (tour ? skipSetupQuestions : skipImportTour)(context);
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== hosted.appOrigin) return route.abort();
@@ -152,7 +152,7 @@ test('mobile shortcut focuses history options with the keyboard', async ({ brows
 const tourDialog = (page) => page.getByRole('dialog', { name: 'Already practicing on LeetCode?' });
 
 test('a new account gets the import walkthrough once, and it plays through every step', async ({ browser }) => {
-  test.setTimeout(60_000); // The walkthrough itself runs for 20 seconds.
+  test.setTimeout(60_000); // The walkthrough itself runs for about 24 seconds.
   const h = await openFresh(browser, {}, { tour: true });
   try {
     const { page } = h;
@@ -165,7 +165,7 @@ test('a new account gets the import walkthrough once, and it plays through every
       await expect(tour.locator(`[data-tour-scene="${scene}"]`)).toBeVisible();
       await expect(tour.locator('[data-tour-scene]:visible')).toHaveCount(1);
     }
-    await expect(tour.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 8000 });
+    await expect(tour.getByRole('button', { name: 'Replay' })).toBeVisible({ timeout: 8000 });
     expect(await state(page)).toEqual(before);
     await tour.getByRole('button', { name: 'Start practicing' }).click();
     await page.reload();
