@@ -84,8 +84,7 @@ test("a recent scan replaces the ready Easy with a new Medium and a rescan keeps
   const timestamp = yesterday();
   await proof(page, "before-import");
   await openScan(page, timestamp);
-  await expect(page.locator(".import-impact")).toContainText("Two Sum → Top K Frequent Elements");
-  await expect(page.locator(".import-impact")).toContainText("Latest activity by problem · 4 ungraded");
+  await expect(page.locator(".import-impact")).toHaveText("Next pick after you save: Top K Frequent Elements · Medium");
   await proof(page, "first-preview");
   if (process.env.QA_PROOF_DIR) {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -94,7 +93,6 @@ test("a recent scan replaces the ready Easy with a new Medium and a rescan keeps
   }
   await page.getByRole("button", { name: "Save import" }).click();
   await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
-  await expect(page.locator("#leetcodeImportRecentHelp")).toContainText("last 14 days. We leave out anything that looks like a rep you’ve already graded");
   await expect(page.locator("#leetcodeImportPracticeLink")).toHaveClass(/primary-btn/);
   await proof(page, "first-saved");
   if (process.env.QA_PROOF_DIR) {
@@ -169,8 +167,6 @@ test("rescanning 30 same-day grades and two ungraded titles preserves every unti
   const preview = page.locator("#leetcodeImportPreview");
   await openScanRecords(page, records);
   await expect(preview).toContainText("32 new submissions. 20 already saved.");
-  await expect(preview).toContainText("30 already graded");
-  await expect(preview).toContainText("2 ungraded");
   await proof(page, "overlap-review");
   await saveAndReturn(page);
   const saved = await readState(page);
@@ -183,7 +179,6 @@ test("rescanning 30 same-day grades and two ungraded titles preserves every unti
 
   await openScanRecords(page, records);
   await expect(preview).toContainText("No new submissions in this scan. 52 already saved.");
-  await expect(preview).toContainText("No problems with a newer practice date");
   await proof(page, "overlap-rescan");
   await saveAndReturn(page);
   await page.reload();
@@ -254,7 +249,6 @@ test("a saved problem can be graded once from the optional prompt, with no assum
   await page.locator("#backfillSaveBtn").click();
   await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
   await expect(page.locator("[data-import-reflect]")).toHaveCount(0);
-  await expect(page.locator(".import-impact")).toContainText("1 already graded");
   const graded = await readState(page);
   expect(graded.problems[0].reviewHistory).toMatchObject([{ grade: "red" }]);
   expect(graded.leetcodeImportHistory).toEqual(saved.leetcodeImportHistory);
@@ -268,10 +262,16 @@ test("an extension tab waits for an active rep in the original tab", async ({ pa
   await expect(review.locator("#accountLabel")).toHaveText("invited@example.test");
   await openScan(review);
   await review.locator("#applyLeetcodeImportBtn").click();
-  await expect(review.locator("#leetcodeImportError")).toContainText("rep open in another tab");
+  await expect(review.locator("#leetcodeImportError")).toContainText("rep open in another Solve tab. Finish it there");
   await proof(review, "other-tab");
   expect((await readState(page)).leetcodeImportHistory || []).toEqual([]);
   await expect(page.locator("#practiceV2StaleBanner")).toBeHidden();
+  // Closing that tab is the way out the message offers.
+  await page.close();
+  await review.locator("#applyLeetcodeImportBtn").click();
+  await expect(review.locator("#leetcodeImportDialog")).toBeHidden();
+  await expect(review.locator("#leetcodeImportPracticeLink")).toBeFocused();
+  expect((await readState(review)).leetcodeImportHistory).toHaveLength(4);
 });
 
 test("a slow import cannot be dismissed mid-write", async ({ page }) => {
@@ -343,7 +343,7 @@ test("an overnight import makes no promise about yesterday’s cached pick", asy
   const tomorrow = new Date(Date.now() + 86400000);
   await page.clock.setFixedTime(tomorrow);
   await openScan(page);
-  await expect(page.locator(".import-impact")).toContainText("when you request one");
+  await expect(page.locator(".import-impact")).toContainText("will use this history");
   await expect(page.locator(".import-impact")).not.toContainText("stays the same");
   await proof(page, "deferred");
 });
@@ -354,7 +354,6 @@ test("a returning pick shows the month it was solved even when it is over a year
   // Only someone who has solved everything on offer gets a solved problem first.
   const records = catalog.filter((plan) => !plan.premium).map((problem) => ({ problem, timestamp }));
   await openScanRecords(page, records);
-  await expect(page.locator(".import-impact")).toContainText("haven’t graded any here yet");
   await saveAndReturn(page);
   await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Group Anagrams");
   await expect(page.locator("#practiceV2Reason")).toBeVisible();
@@ -381,8 +380,7 @@ test("grading Trees keeps an imported Arrays Medium available in the preview and
   expect(before.sessions).toHaveLength(1);
   await expect(page.locator("#practiceV2ReadyTitle")).toHaveText("Two Sum");
   await openScan(page);
-  await expect(page.locator(".import-impact")).toContainText("Two Sum → Top K Frequent Elements");
-  await expect(page.locator(".import-impact")).toContainText("haven’t graded any here yet");
+  await expect(page.locator(".import-impact")).toContainText("Top K Frequent Elements");
   await proof(page, "trees-grade-arrays-preview");
   await saveAndReturn(page);
   await page.reload();
@@ -418,7 +416,7 @@ test("a date-only record next to a graded rep is not offered as a missed rep", a
     openLeetcodeImportReview();
   }, { plans, day });
   const review = page.locator("#leetcodeImportPreview");
-  await expect(review).toContainText("1 probably already graded · 1 ungraded");
+  expect(await page.evaluate(() => Object.values(importProfiles(getLeetcodeHistory())).map(({ status }) => status).sort())).toEqual(["external", "unclear"]);
   await expect(review.locator('[data-import-reflect="valid-anagram"]')).toBeVisible();
   await expect(review.locator('[data-import-reflect="two-sum"]')).toHaveCount(0);
   await proof(page, "probably-graded");

@@ -211,9 +211,6 @@ for (const on of [false, true]) {
       await page.getByRole('link', { name: 'Settings', exact: true }).click();
       const card = shown(page.locator('#leetcodeImportCard'));
       await (on ? card : card.not).toContainText('submits your code');
-      await page.locator('#leetcodeImportReviewBtn').click();
-      await expect(page.locator('#leetcodeImportGuide')).toBeVisible();
-      await expect(page.locator('#leetcodeImportSubmitNote')).toBeVisible({ visible: on });
     } finally { await h.close(); }
   });
 }

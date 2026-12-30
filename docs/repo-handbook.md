@@ -198,7 +198,7 @@ Preview `railway config plan --environment qa` and `railway config plan --enviro
 | Area | What to check |
 | --- | --- |
 | Practice and recommendation policy | `FEATURE_PRACTICE_V2` selects the workflow. `FEATURE_RECOMMENDATION_V4` selects v4. V3, V2.2 and V2 have separate fallback flags. Check `/api/env` before debugging a behavior difference between QA and production. |
-| LeetCode | `FEATURE_LEETCODE_IMPORT` controls hosted import access. `FEATURE_LEETCODE_IMPORT_WEB_STORE` selects the installation link in the guide. A local ZIP, a published store version, and an enabled import flow are distinct release states. |
+| LeetCode | `FEATURE_LEETCODE_IMPORT` controls hosted import access. `FEATURE_LEETCODE_IMPORT_WEB_STORE` selects the installation link in the walkthrough. A local ZIP, a published store version, and an enabled import flow are distinct release states. |
 | Reminders | `FEATURE_PHONE_REMINDERS` and valid VAPID configuration are both needed. Test on staging with an opted-in browser. |
 | Optional panels | Friend Pulse and Recovery Lane each have their own feature switch. |
 
@@ -267,7 +267,7 @@ For a handoff, start with the shipped commit, Railway deployment ID, live change
 
 ### Import recommendations
 
-[QA Settings](https://leetcode-tracker-qa.up.railway.app/settings) → **View saved history** shows the current breakdown. **Review new scan** previews changes before saving. Use the [QA extension](qa-environment.md#testing-an-extension-release-against-qa) to send a scan to QA. Never use a production account as a test fixture.
+[QA Settings](https://leetcode-tracker-qa.up.railway.app/settings) → **View saved history** shows what is saved. **Review new scan** previews changes before saving. Use the [QA extension](qa-environment.md#testing-an-extension-release-against-qa) to send a scan to QA. Never use a production account as a test fixture.
 
 1. **Storage.** Preserve graded attempts and LeetCode submission records independently. A submission ID identifies a LeetCode event only. The tracker has no verified link from a submission to a rep. Re-importing several submissions for one problem does not create reps.
 2. **Overlap.** Compare the most recent activity day on each canonical title with its last graded day. A grade on that day or later protects the entire title, including two solves on the same date without timers. Later activity on a graded title can prompt an optional reflection. A submission with an exact time before the last timed grade is covered too. A date without a time that falls within two days after a grade is unclear, because Progress dates can shift with time zones and rounding. It never prompts a reflection. None of these cases changes the review schedule or the ranking. The preview counts titles with a new latest day separately from the count of new submission IDs.

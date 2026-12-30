@@ -1,9 +1,20 @@
 /* The full-screen solve page. Colors are the app's theme variables, so themes apply here too, syntax colors (--code-*) included. */
 html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 
-.solve-inline { display: grid; gap: 12px; justify-items: start; margin: 16px 0; }
-.solve-inline-controls:not([hidden]) { display: grid; gap: 12px; justify-items: start; }
-.solve-notice { margin: 0; color: var(--muted); }
+.solve-inline { display: grid; gap: 12px; margin: 24px 0 0; }
+.solve-inline:not(:has(> :not([hidden]))) { display: none; }
+.solve-offer:not([hidden]) { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-strong); }
+.solve-offer-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--tint-accent); color: var(--accent); }
+.solve-offer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.solve-offer-words { flex: 1; min-width: 0; }
+.solve-offer-words strong { font-size: var(--text-lg); font-weight: 600; color: var(--ink); }
+.solve-notice { margin: 2px 0 0; color: var(--muted); font-size: var(--text-md); line-height: 1.5; }
+.solve-offer-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.solve-offer-actions > [hidden] { display: none; }
+.solve-offer-actions > :not([hidden]) { display: inline-flex; align-items: center; gap: 8px; }
+.solve-inline + .practice-v2-actions { margin-top: 16px; }
+.solve-offer a.ghost-btn,
+.solve-inline + .practice-v2-actions a.ghost-btn { text-decoration: none; }
 .solve-save-warning { max-width: 380px; margin: 0; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; background: var(--panel-strong); color: var(--ink); }
 .solve-app .solve-save-warning { position: fixed; bottom: 12px; right: 12px; }
 

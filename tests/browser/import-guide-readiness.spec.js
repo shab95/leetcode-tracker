@@ -26,11 +26,11 @@ const proof = name => path.join(process.env.IMPORT_GUIDE_PROOF_DIR, name + '.png
 test('desktop guide and anonymous rescan give honest guidance', async ({ page, context }) => {
   const hosted = await setup(page, context);
   try {
-    await page.locator('#leetcodeImportReviewBtn').click();
-    await expect(page.locator('#leetcodeImportSteps')).toBeVisible();
-    await expect(page.locator('#leetcodeImportSteps')).toContainText('return to LeetCode Progress');
+    await page.locator('#leetcodeImportTourBtn').click();
+    await page.getByRole('button', { name: /^Step 3/ }).click();
+    await expect(page.locator('#importTourStepCopy')).toContainText('If Solve asks you to sign in');
     if (process.env.IMPORT_GUIDE_PROOF_DIR) await page.screenshot({ path: proof('desktop-guide'), animations: 'disabled' });
-    await page.locator('#cancelLeetcodeImportBtn').click();
+    await page.locator('#importTourCloseBtn').click();
     const scan = async dates => {
       await page.evaluate(dates => {
         const history = [window.LeetcodeSessionHistory.fromDetails({ slug: 'two-sum', title: 'Two Sum', difficulty: 'Easy', reportedSubmissions: dates.length }, dates.map(date => ({ date, result: 'Accepted' })), { complete: true })];
@@ -42,10 +42,10 @@ test('desktop guide and anonymous rescan give honest guidance', async ({ page, c
     await page.locator('#applyLeetcodeImportBtn').click();
     await expect(page.locator('#leetcodeImportDialog')).toBeHidden();
     await scan(['2026-12-24', '2026-12-25']);
-    await expect(page.locator('#leetcodeImportPreview')).toContainText('Exact new counts are unavailable');
+    await expect(page.locator('#leetcodeImportPreview')).toContainText('can’t count exactly what’s new');
     if (process.env.IMPORT_GUIDE_PROOF_DIR) await page.screenshot({ path: proof('desktop-rescan'), animations: 'disabled' });
     await page.locator('#applyLeetcodeImportBtn').click();
-    await expect(page.locator('#leetcodeImportStatus')).toContainText('Exact new counts are unavailable');
+    await expect(page.locator('#leetcodeImportStatus')).toContainText('can’t count exactly what’s new');
     await expect(page.locator('#leetcodeImportStatus')).not.toContainText('Nothing new');
     const results = await page.evaluate(() => {
       const mk = (rows, coverage = 'complete') => ({ slug: 'two-sum', submissions: rows, coverage });
@@ -65,10 +65,10 @@ test('desktop guide and anonymous rescan give honest guidance', async ({ page, c
     expect(results[0]).toContain('1 new submission');
     expect(results[1]).toContain('Nothing new');
     expect(results[2]).toContain('No new submissions in this scan');
-    expect(results[3]).toContain('Exact new counts are unavailable');
+    expect(results[3]).toContain('can’t count exactly what’s new');
     for (const text of results.slice(4, 6)) {
-      expect(text).toContain('Some records lack details needed to match submissions');
-      expect(text).toContain('Exact new counts are unavailable');
+      expect(text).toContain('Some records are missing details');
+      expect(text).toContain('can’t count exactly what’s new');
       expect(text).not.toContain('no submission ID');
     }
     for (const text of results.slice(6)) {
@@ -87,11 +87,12 @@ test('phone can reach guidance and receive a scan', async ({ browser }) => {
   const hosted = await setup(page, context);
   try {
     await expect(page.locator('#leetcodeImportCardCopy')).toContainText('Chrome on a computer');
-    await page.locator('#leetcodeImportReviewBtn').click();
-    await expect(page.locator('#leetcodeImportDeviceNote')).toBeVisible();
-    await expect(page.locator('#leetcodeImportSteps')).toBeHidden();
+    await expect(page.locator('#leetcodeImportStartLink')).toBeHidden();
+    await page.locator('#leetcodeImportTourBtn').click();
+    await expect(page.locator('#importTourDeviceNote')).toBeVisible();
+    await expect(page.locator('#importTourProgressLink')).toBeHidden();
     if (process.env.IMPORT_GUIDE_PROOF_DIR) await page.screenshot({ path: proof('phone-guide'), animations: 'disabled' });
-    await page.locator('#cancelLeetcodeImportBtn').click();
+    await page.locator('#importTourCloseBtn').click();
     await page.evaluate(() => {
       const history = [window.LeetcodeSessionHistory.fromDetails({ slug: 'two-sum', title: 'Two Sum', difficulty: 'Easy', reportedSubmissions: 1 }, [{ date: '2026-12-24', result: 'Accepted' }], { complete: true })];
       window.postMessage({ source: 'leetcode-progress-extension', type: 'LEETCODE_PROGRESS_CAPTURED', history }, location.origin);
@@ -105,10 +106,8 @@ test('phone can reach guidance and receive a scan', async ({ browser }) => {
     await page.locator('#confirmRemoveLeetcodeHistoryBtn').click();
     await expect(page.locator('#leetcodeImportDialog')).toBeHidden();
     await expect(page.locator('#leetcodeImportStatus')).toContainText('Imported history removed');
-    await page.locator('#leetcodeImportReviewBtn').click();
-    await expect(page.locator('#leetcodeImportDeviceNote')).toBeVisible();
-    await page.locator('#cancelLeetcodeImportBtn').click();
-    await expect(page.locator('#leetcodeImportDialog')).toBeHidden();
+    await expect(page.locator('#leetcodeImportReviewBtn')).toBeHidden();
+    await expect(page.locator('#leetcodeImportTourBtn')).toBeFocused();
   } finally {
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     await context.close();
@@ -122,10 +121,9 @@ test('unsupported desktop gives a clear next step while a rotated pick is preser
   const hosted = await setup(page, context);
   try {
     await expect(page.locator('#leetcodeImportCardCopy')).toContainText('Chrome on a computer');
-    await page.locator('#leetcodeImportReviewBtn').click();
-    await expect(page.locator('#leetcodeImportDeviceNote')).toContainText('desktop Chrome');
-    await expect(page.locator('#leetcodeImportSteps')).toBeHidden();
-    await page.locator('#cancelLeetcodeImportBtn').click();
+    await page.locator('#leetcodeImportTourBtn').click();
+    await expect(page.locator('#importTourDeviceNote')).toContainText('Chrome on a computer');
+    await page.locator('#importTourCloseBtn').click();
     const original = await page.evaluate(() => {
       practiceV2Runtime.skippedProblemIds.push('synthetic-skipped');
       return practiceV2Runtime.recommendation.public.title;
@@ -134,8 +132,7 @@ test('unsupported desktop gives a clear next step while a rotated pick is preser
       const history = [window.LeetcodeSessionHistory.fromDetails({ slug: 'two-sum', title: 'Two Sum', difficulty: 'Easy', reportedSubmissions: 1 }, [{ date: '2026-12-24', result: 'Accepted' }], { complete: true })];
       window.postMessage({ source: 'leetcode-progress-extension', type: 'LEETCODE_PROGRESS_CAPTURED', history }, location.origin);
     });
-    await expect(page.locator('.import-impact')).toContainText('Your current pick stays the same');
-    await expect(page.locator('.import-impact')).toContainText('choose another');
+    await expect(page.locator('.import-impact')).toHaveText('Your next pick stays the same.');
     await page.locator('#applyLeetcodeImportBtn').click();
     await expect(page.locator('#leetcodeImportDialog')).toBeHidden();
     await page.getByRole('link', { name: 'Go to Practice' }).click();

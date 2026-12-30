@@ -40,7 +40,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(importTour).toBeHidden();
     await expect(page.getByRole("heading", { name: "Already practicing on LeetCode?" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Restore a tracker backup" })).toBeHidden();
-    await expect(page.getByRole("button", { name: "Bring my LeetCode history" })).toBeVisible();
+    await expect(page.locator("#firstPracticeImportBtn")).toBeVisible();
     const releaseDialog = page.getByRole("dialog", { name: "What’s new" });
     await expect(releaseDialog).toBeHidden();
     const picked = page.locator("#practiceV2ReadyTitle");

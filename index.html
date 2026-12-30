@@ -8,8 +8,8 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=settings4" />
-    <link rel="stylesheet" href="/new-user.css?v=1" />
+    <link rel="stylesheet" href="/styles.css?v=settings5" />
+    <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=2"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=8" />
     <script src="/solve-landing.js?v=5" defer></script>
@@ -165,9 +165,9 @@ answer = 4</pre>
                 <!-- solve-app-only:end -->
                 <a id="welcomeImportStore" href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" hidden>Open Chrome Web Store</a>
                 <!-- solve-app-only:begin -->
-                <p id="welcomeImportBeta" hidden>To get the beta extension, sign in and open the LeetCode import guide in Settings.</p>
+                <p id="welcomeImportBeta" hidden>To get the beta extension, sign in and open the walkthrough in Settings.</p>
                 <!-- solve-app-only:end -->
-                <a data-landing-guide-link href="/settings?from=leetcode-import">Open import guide in Solve</a>
+                <a data-landing-guide-link href="/settings?from=leetcode-import">Set it up in Solve</a>
               </details>
             </section>
           </div>
@@ -885,7 +885,7 @@ answer = 4</pre>
             <h2 id="firstPracticeTitle">Start with one rep</h2>
           </div>
           <p id="firstPracticeCopy">Try the suggested problem, then log how it went. That gives your next pick a starting point.</p>
-          <button class="ghost-btn first-practice-import" id="firstPracticeImportBtn" type="button" hidden><span id="firstPracticeImportLabel">Bring my LeetCode history</span> <span aria-hidden="true">&#8594;</span></button>
+          <a class="ghost-btn first-practice-import" id="firstPracticeImportBtn" href="https://leetcode.com/progress/" target="_blank" rel="noreferrer" hidden>Bring my LeetCode history <span aria-hidden="true">↗</span></a>
           <button class="text-btn first-practice-tour" id="firstPracticeTourBtn" type="button" hidden>Watch how it works</button>
           <button class="text-btn first-practice-backup" id="setupImportJsonBtn" type="button" hidden>Restore a tracker backup</button>
         </section>
@@ -1336,39 +1336,20 @@ answer = 4</pre>
 
       <section class="data-view" id="dataManagementView" hidden>
         <section class="panel data-panel" aria-label="Data management">
-          <article class="data-card leetcode-import-card" id="leetcodeImportCard" aria-labelledby="leetcodeImportCardTitle" hidden>
-            <div class="leetcode-import-card-copy">
-              <p class="leetcode-import-kicker">LeetCode import</p>
-              <h3 id="leetcodeImportCardTitle">Pick up where you left off</h3>
-              <p class="data-card-copy" id="leetcodeImportCardCopy">Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.</p>
-              <p class="leetcode-import-resume" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Return to LeetCode Progress and reopen the extension. Choose <strong>Review in Solve</strong> or <strong>Review in DSA Tracker</strong> to see your preview.</p>
-              <small class="leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></small>
-              <div class="leetcode-import-actions">
-                <div class="leetcode-import-primary-actions">
-                  <a class="text-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice <span aria-hidden="true">&#8594;</span></a>
-                  <button class="primary-btn" id="leetcodeImportReviewBtn" type="button" disabled>How to import</button>
-                </div>
-                <div class="leetcode-import-optional-actions">
-                  <small id="leetcodeImportRecentHelp" hidden>You can log catalog problems you have access to from the last 14 days. We leave out anything that looks like a rep you’ve already graded.</small>
-                  <div>
-                    <button class="ghost-btn" id="leetcodeImportLogBtn" type="button" hidden>Log recent problems</button>
-                    <a class="ghost-btn" id="leetcodeImportCardLibraryLink" href="/library" hidden>Open Library</a>
-                  </div>
-                </div>
-                <div class="leetcode-import-help-actions">
-                  <button class="ghost-btn" id="leetcodeImportGuideBtn" type="button" hidden>Import instructions</button>
-                  <button class="text-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
-                </div>
-              </div>
-            </div>
-            <div class="leetcode-import-card-art" aria-hidden="true">
-              <div class="leetcode-import-art-source"><span>&lt;/&gt;</span></div>
-              <div class="leetcode-import-art-arrow">→</div>
-              <div class="leetcode-import-art-target"><span></span><span></span><span></span></div>
-            </div>
-          </article>
-
           <div class="data-grid">
+            <article class="data-card leetcode-import-card" id="leetcodeImportCard" aria-labelledby="leetcodeImportCardTitle" hidden>
+              <h3 id="leetcodeImportCardTitle">LeetCode history</h3>
+              <p class="data-card-copy leetcode-import-status" id="leetcodeImportStatus" role="status" hidden></p>
+              <p class="data-card-copy" id="leetcodeImportCardCopy"></p>
+              <p class="data-card-copy" id="leetcodeImportResumeHint" hidden>Your scan is still in Chrome. Go back to LeetCode Progress, reopen the extension and choose its review button again.</p>
+              <div class="data-actions leetcode-import-actions">
+                <a class="primary-btn" id="leetcodeImportPracticeLink" href="/index.html" data-workspace-route="dashboard" hidden>Go to Practice</a>
+                <button class="ghost-btn" id="leetcodeImportReviewBtn" type="button" disabled hidden>View saved history</button>
+                <a class="primary-btn" id="leetcodeImportStartLink" href="https://leetcode.com/progress/" target="_blank" rel="noreferrer">Bring my LeetCode history <span aria-hidden="true">↗</span></a>
+                <button class="ghost-btn" id="leetcodeImportTourBtn" type="button">Watch how it works</button>
+              </div>
+            </article>
+
             <article class="data-card personal-storage-card personal-only" aria-labelledby="personalStorageTitle">
               <div class="personal-storage-summary">
                 <span class="data-card-label">Local storage</span>
@@ -1987,88 +1968,29 @@ answer = 4</pre>
       <div class="import-tour-controls">
         <button class="text-btn" id="importTourPlayBtn" type="button">Pause</button>
         <div class="import-tour-steps" id="importTourSteps" role="group" aria-label="Walkthrough steps"></div>
-        <button class="text-btn" id="importTourNextBtn" type="button">Next <span aria-hidden="true">→</span></button>
+        <button class="text-btn" id="importTourNextBtn" type="button" autofocus>Next <span aria-hidden="true">→</span></button>
       </div>
 
-      <p class="import-tour-device" id="importTourDeviceNote" hidden>Importing needs Chrome on a computer. You can start practicing here now and import later.</p>
+      <p class="import-tour-device" id="importTourDeviceNote" hidden>Importing needs Chrome on a computer. Anything you import there shows up here too.</p>
       <div class="import-tour-actions">
         <button class="ghost-btn" id="importTourSkipBtn" type="button">Start practicing</button>
-        <button class="primary-btn" id="importTourStartBtn" type="button" autofocus>Bring my LeetCode history</button>
+        <a class="ghost-btn" id="importTourProgressLink" href="https://leetcode.com/progress/" target="_blank" rel="noreferrer">Open LeetCode Progress <span aria-hidden="true">↗</span></a>
+        <a class="primary-btn" id="importTourInstallLink" href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" target="_blank" rel="noreferrer">Get the extension <span aria-hidden="true">↗</span></a>
+        <a class="primary-btn" id="importTourZipLink" href="/extension/leetcode-history-0.4.9.zip" download hidden>Get the extension <span aria-hidden="true">↓</span></a>
       </div>
+      <p class="import-tour-privacy">Your LeetCode password and submitted code stay in LeetCode. <a href="https://github.com/shab95/leetcode-history-import" target="_blank" rel="noreferrer">See the extension’s code</a></p>
     </dialog>
 
     <dialog id="leetcodeImportDialog" aria-labelledby="leetcodeImportTitle">
       <form method="dialog">
         <div class="modal-head">
           <div>
-            <p class="leetcode-import-kicker">LeetCode import</p>
-            <h2 id="leetcodeImportTitle">Bring your LeetCode history</h2>
+            <h2 id="leetcodeImportTitle">Review your LeetCode import</h2>
           </div>
           <button class="icon-btn" id="closeLeetcodeImportDialogBtn" type="button" aria-label="Close">×</button>
         </div>
 
         <div class="leetcode-import-body" id="leetcodeImportBody" tabindex="0" role="region" aria-labelledby="leetcodeImportTitle">
-          <div id="leetcodeImportGuide" hidden>
-            <p class="modal-copy" id="leetcodeImportGuideIntro">Already practicing on LeetCode? Bring your history over in three steps.</p>
-            <p class="modal-copy" id="leetcodeImportDeviceNote" hidden>To scan your history, open Solve in desktop Chrome. The free Chrome extension works there. Your saved history will be available on this device too.</p>
-            <p class="modal-copy" id="leetcodeImportSubmitNote" hidden>The same extension also runs and submits your code to LeetCode when you solve a problem in Solve.</p>
-            <ol class="leetcode-import-steps" id="leetcodeImportSteps" role="list">
-              <li>
-                <div class="leetcode-import-illustration" aria-hidden="true">
-                  <div class="leetcode-import-mini-window">
-                    <div class="leetcode-import-mini-bar" data-install="beta">Chrome extensions</div>
-                    <div class="leetcode-import-mini-toggle" data-install="beta">Developer mode <i></i></div>
-                    <span class="leetcode-import-mini-action" data-install="beta">Load unpacked</span>
-                    <div class="leetcode-import-mini-bar" data-install="store" hidden>Chrome Web Store</div>
-                    <div class="leetcode-import-mini-lines" data-install="store" hidden><i></i><i></i></div>
-                    <span class="leetcode-import-mini-action" data-install="store" hidden>Add to Chrome</span>
-                  </div>
-                </div>
-                <div class="leetcode-import-step-copy">
-                  <h3><span aria-hidden="true">1</span> Add the Chrome extension</h3>
-                  <p data-install="qa" hidden>Use the QA build in Chrome. Look for <strong>Solve – LeetCode Import (QA)</strong> or <strong>DSA Tracker LeetCode Import (QA)</strong>. The Web Store version connects to production. For a local checkout, run <code>npm run package:extension:qa</code>, then load the unpacked folder from <code>extension/qa-build</code> in <code>chrome://extensions</code>.</p>
-                  <p data-install="beta">Download and unzip the beta extension. In desktop Chrome, open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, then choose <strong>Load unpacked</strong> and select the folder containing <code>manifest.json</code>.</p>
-                  <a href="/extension/leetcode-history-0.4.9.zip" data-install="beta" download>Get the Chrome extension <span aria-hidden="true">↓</span></a>
-                  <p data-install="store" hidden>Open the listing in desktop Chrome, choose <strong>Add to Chrome</strong>, then confirm with <strong>Add extension</strong>.</p>
-                  <a href="https://chromewebstore.google.com/detail/hfhdijamelapjkljbfahhghnlklfmige" data-install="store" target="_blank" rel="noreferrer" hidden>Open Chrome Web Store <span aria-hidden="true">↗</span></a>
-                </div>
-              </li>
-              <li>
-                <div class="leetcode-import-illustration" aria-hidden="true">
-                  <div class="leetcode-import-mini-window">
-                    <div class="leetcode-import-mini-bar">LeetCode Progress</div>
-                    <div class="leetcode-import-mini-lines"><i></i><i></i></div>
-                    <span class="leetcode-import-mini-action">Scan my history</span>
-                  </div>
-                </div>
-                <div class="leetcode-import-step-copy">
-                  <h3><span aria-hidden="true">2</span> Scan your practice</h3>
-                  <p>Sign in on LeetCode and open Progress. In Chrome’s <strong>Extensions</strong> menu, pick <strong>Solve – LeetCode Import</strong>. It may still show its old name, <strong>DSA Tracker LeetCode Import</strong>. Choose <strong>Scan my history</strong> and keep the Progress tab open until the scan finishes.</p>
-                  <a href="https://leetcode.com/progress/" target="_blank" rel="noreferrer">Open LeetCode Progress <span aria-hidden="true">↗</span></a>
-                </div>
-              </li>
-              <li>
-                <div class="leetcode-import-illustration" aria-hidden="true">
-                  <div class="leetcode-import-mini-window">
-                    <div class="leetcode-import-mini-bar">Solve preview</div>
-                    <div class="leetcode-import-mini-lines"><i></i><i></i></div>
-                    <span class="leetcode-import-mini-action">Save import</span>
-                  </div>
-                </div>
-                <div class="leetcode-import-step-copy">
-                  <h3><span aria-hidden="true">3</span> Review and save</h3>
-                  <p>In the extension, choose <strong>Review in Solve</strong> (or <strong>Review in DSA Tracker</strong>). Check the preview, then choose <strong>Save import</strong>.</p>
-                  <details><summary>If you’re asked to sign in</summary><p>Sign in with Google, then return to LeetCode Progress. Reopen the extension and choose its review action again to reopen your scan.</p></details>
-                  <p>Choose <strong>Go to Practice</strong> for your next pick. Only reps you log here count toward grades and reviews.</p>
-                </div>
-              </li>
-            </ol>
-            <div class="leetcode-import-guide-privacy">
-              <div><strong>You choose what gets saved.</strong><p>Your LeetCode password and submitted code stay in LeetCode. Review the submission history before saving it.</p></div>
-              <a href="https://github.com/shab95/leetcode-history-import" target="_blank" rel="noreferrer">Source repository <span aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-
           <p class="modal-copy" id="leetcodeImportDestination"></p>
           <p class="leetcode-import-error" id="leetcodeImportError" role="alert" hidden></p>
           <label class="leetcode-import-mismatch" id="leetcodeImportMismatch" hidden>
@@ -2092,7 +2014,6 @@ answer = 4</pre>
           <button class="text-btn leetcode-import-remove" id="removeLeetcodeHistoryBtn" type="button" hidden>Remove imported history</button>
           <button class="ghost-btn" id="cancelLeetcodeImportBtn" type="button">Cancel</button>
           <button class="primary-btn" id="applyLeetcodeImportBtn" type="button">Save import</button>
-          <a class="ghost-btn" id="leetcodeImportLibraryLink" href="/library" hidden>Open Library</a>
         </div>
       </form>
     </dialog>
@@ -2226,6 +2147,6 @@ answer = 4</pre>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
     <script src="/new-user.js?v=2"></script>
-    <script src="/app.js?v=solve-8"></script>
+    <script src="/app.js?v=solve-9"></script>
   </body>
 </html>

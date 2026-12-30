@@ -273,7 +273,7 @@ These flags control the hosted and local tracker features listed below.
 - `FEATURE_FRIEND_PULSE=true`: the `Pacts` tab, exact-handle search, pact requests, and
   Friend Pulse panel.
 - `FEATURE_LEETCODE_IMPORT=true`: enables LeetCode imports for invited users on the hosted tracker. The default is off.
-- `FEATURE_LEETCODE_IMPORT_WEB_STORE=false`: uses the beta archive in the import guide instead of the Chrome Web Store listing.
+- `FEATURE_LEETCODE_IMPORT_WEB_STORE=false`: uses the beta archive in the import walkthrough instead of the Chrome Web Store listing.
 - `FEATURE_RECOVERY_LANE=true`: the manual Recovery Lane focus list and its priority rule.
 - `FEATURE_PRACTICE_V2_SHADOW=true`: computes a developer comparison recommendation without
   changing the visible pick or persisted state. QA enables this automatically.

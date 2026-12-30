@@ -182,10 +182,9 @@ test("removing history keeps reps, grades and goals, resets the pick and survive
   await confirmBtn(page).click();
   await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
   await expect(card(page)).toHaveText("Imported history removed.");
-  await expect(page.getByRole("button", { name: "How to import" })).toBeFocused();
-  await expect(page.locator("#leetcodeImportGuideBtn")).toBeHidden();
+  await expect(page.locator("#leetcodeImportTourBtn")).toBeFocused();
+  await expect(page.locator("#leetcodeImportReviewBtn")).toBeHidden();
   await expect(page.locator("#leetcodeImportPracticeLink")).toBeHidden();
-  await expect(page.locator("#leetcodeImportCardLibraryLink")).toBeHidden();
   await expect(page.locator("#recentImportHistoryBtn")).toBeHidden();
   await shot(page, "removed-card");
 
@@ -242,11 +241,7 @@ test("Keep it, Close, Escape and reopening all leave the history and reset the c
   // A double press on the first button must not confirm.
   await removeBtn(page).dblclick();
   await expect(confirmBox(page)).toBeVisible();
-  // A new scan and the guide never offer removal.
-  await page.keyboard.press("Escape");
-  await page.locator("#leetcodeImportGuideBtn").click();
-  await expect(removeBtn(page)).toBeHidden();
-  await expect(confirmBox(page)).toBeHidden();
+  // A new scan never offers removal.
   await page.keyboard.press("Escape");
   await sendScan(page, solvedSet(6));
   await expect(removeBtn(page)).toBeHidden();
@@ -288,7 +283,7 @@ test("a rep open in another tab blocks removal", async ({ page, context, hosted 
   const posts = countStatePosts(page);
   await askToRemove(page);
   await confirmBtn(page).click();
-  await expect(page.locator("#leetcodeImportError")).toHaveText("You have a rep open in another tab. Finish it there, then try again.");
+  await expect(page.locator("#leetcodeImportError")).toHaveText("You have a rep open in another Solve tab. Finish it there, then reload this page. Don’t need that rep? Close that tab, then try again.");
   await expect(confirmBtn(page)).toBeEnabled();
   expect(posts.count).toBe(0);
   expect(await readState(page)).toEqual(before);

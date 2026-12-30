@@ -2186,21 +2186,6 @@ h3 {
   gap: 10px;
 }
 
-.leetcode-import-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: clamp(16px, 5vw, 52px);
-  margin-block-end: 16px;
-  background: radial-gradient(ellipse at 88% 0%, var(--workspace-hover), transparent 65%), var(--workspace-card);
-}
-
-.leetcode-import-card-copy {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-}
-
 .leetcode-import-kicker {
   margin: 0;
   color: var(--workspace-accent);
@@ -2208,71 +2193,11 @@ h3 {
   font-weight: 600;
 }
 
-.leetcode-import-card h3 {
-  margin: 0;
-  font-size: var(--text-3xl);
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-}
-
-.leetcode-import-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 5px;
-}
-
-.leetcode-import-card-art {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding-inline-end: clamp(0px, 3vw, 32px);
-}
-
-.leetcode-import-art-source,
-.leetcode-import-art-target {
-  display: grid;
-  place-content: center;
-  width: 58px;
-  height: 58px;
-  border: 1px solid var(--workspace-line);
-  border-radius: var(--radius);
-  background: var(--workspace-card);
-  color: var(--workspace-accent);
-  font-family: ui-monospace, monospace;
-  font-size: var(--text-xl);
-  font-weight: 600;
-}
-
-.leetcode-import-art-arrow {
-  color: var(--workspace-accent);
-  font-size: var(--text-2xl);
-}
-
-.leetcode-import-art-target {
-  gap: 4px;
-}
-
-.leetcode-import-art-target span {
-  display: block;
-  width: 25px;
-  height: 4px;
-  border-radius: var(--radius-xs);
-  background: var(--workspace-accent);
-}
-
-.leetcode-import-art-target span:nth-child(2) { width: 19px; opacity: 0.65; }
-.leetcode-import-art-target span:nth-child(3) { width: 22px; opacity: 0.45; }
-
 #leetcodeImportDialog {
-  width: min(1050px, calc(100vw - 24px));
+  width: min(680px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   padding: 0;
   overflow: hidden;
-}
-
-#leetcodeImportDialog:has(#leetcodeImportGuide[hidden]) {
-  width: min(835px, calc(100vw - 24px));
 }
 
 #leetcodeImportDialog[open],
@@ -2395,13 +2320,6 @@ h3 {
   margin: 2px 0 0;
 }
 
-.leetcode-import-status {
-  color: var(--muted);
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
 .leetcode-import-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2438,30 +2356,16 @@ h3 {
 }
 
 .import-impact,
-.import-reflections {
-  display: grid;
-  gap: 6px;
-  padding: 15px 16px;
-  border-radius: var(--radius);
-  color: var(--ink);
-  background: var(--tint-accent);
-  overflow-wrap: anywhere;
+.leetcode-import-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.45;
 }
 
-.import-impact small {
-  color: var(--accent);
-  text-transform: none;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0;
-}
+.import-impact { color: var(--ink); }
+.import-impact strong { font-weight: 600; }
 
-.import-impact strong {
-  font-size: var(--text-xl);
-  line-height: 1.25;
-}
-
-.import-impact p,
 .import-reflections p {
   margin: 0;
   font-size: var(--text-md);
@@ -2470,7 +2374,10 @@ h3 {
 }
 
 .import-reflections {
-  display: block;
+  margin-top: 8px;
+  padding: 15px 16px;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
   background: var(--surface-subtle);
 }
 
@@ -2530,46 +2437,6 @@ h3 {
   text-decoration: underline;
 }
 
-.leetcode-import-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.leetcode-import-steps li {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-width: 0;
-  border: 1px solid var(--workspace-line);
-  border-radius: var(--radius);
-  background: var(--workspace-card);
-}
-
-.leetcode-import-illustration {
-  display: grid;
-  place-items: center;
-  min-height: 113px;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, var(--workspace-hover), var(--workspace-card));
-  border-bottom: 1px solid var(--workspace-line);
-}
-
-.leetcode-import-mini-window {
-  display: grid;
-  gap: 8px;
-  width: min(100%, 190px);
-  padding: 8px 11px 10px;
-  border: 1px solid var(--workspace-line);
-  border-radius: var(--radius-sm);
-  background: var(--workspace-card);
-  box-shadow: 0 5px 14px rgb(17 37 27 / 12%);
-  font-size: var(--text-xs);
-}
-
 .leetcode-import-mini-bar {
   display: flex;
   align-items: center;
@@ -2587,149 +2454,30 @@ h3 {
   box-shadow: 4px 0 var(--muted), 8px 0 var(--muted);
 }
 
-.leetcode-import-mini-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  color: var(--muted);
-}
-
-.leetcode-import-mini-toggle i {
-  width: 20px;
-  height: 11px;
-  border: 2px solid var(--workspace-accent);
-  border-radius: var(--radius);
-  background: radial-gradient(circle at 75% 50%, var(--workspace-accent) 3px, transparent 4px);
-}
-
-.leetcode-import-mini-lines { display: grid; gap: 4px; }
-.leetcode-import-mini-lines i { width: 80%; height: 4px; border-radius: var(--radius-xs); background: var(--workspace-line); }
-.leetcode-import-mini-lines i + i { width: 62%; }
-
-.leetcode-import-mini-action {
-  justify-self: start;
-  padding: 2px 7px;
-  border: 1px solid var(--workspace-line);
-  border-radius: var(--radius-xs);
-  background: var(--workspace-hover);
-  color: var(--workspace-accent);
+.leetcode-import-list-title {
+  margin: 14px 0 0;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
-.leetcode-import-step-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 13px;
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
-
-.leetcode-import-step-copy h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.leetcode-import-list {
   margin: 0;
-  font-size: var(--text-lg);
-  line-height: 1.2;
+  padding: 0;
+  list-style: none;
 }
 
-.leetcode-import-step-copy h3 span {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--workspace-hover);
-  color: var(--workspace-accent);
-  font-size: var(--text-xs);
-}
-
-.leetcode-import-step-copy p,
-.leetcode-import-guide-privacy p {
-  margin: 0;
-  color: var(--muted);
-}
-
-.leetcode-import-step-copy code { overflow-wrap: anywhere; font-size: 0.87em; }
-
-.leetcode-import-step-copy a,
-.leetcode-import-guide-privacy a {
-  color: var(--workspace-accent);
-  font-weight: 600;
-  text-underline-offset: 3px;
-}
-
-.leetcode-import-step-copy a { margin-top: auto; }
-
-.leetcode-import-guide-privacy {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 16px;
-  border-top: 1px solid var(--workspace-line);
-  padding-top: 12px;
-  font-size: var(--text-md);
-}
-
-@media (max-width: 760px) {
-  .leetcode-import-steps { grid-template-columns: 1fr; }
-  .leetcode-import-illustration { min-height: 94px; }
-  .leetcode-import-card-art { display: none; }
-  .leetcode-import-card { grid-template-columns: 1fr; }
-}
-
-.leetcode-import-note,
 .leetcode-import-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface-subtle) 74%, transparent);
-  padding: 11px 12px;
-}
-
-.leetcode-import-note {
-  align-items: flex-start;
-  background: color-mix(in srgb, var(--accent-soft) 58%, transparent);
-}
-
-.leetcode-import-note strong,
-.leetcode-import-row strong {
-  display: block;
-  color: var(--ink);
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
   font-size: var(--text-md);
 }
 
-.leetcode-import-note span,
-.leetcode-import-row span {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.leetcode-import-row em {
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-  padding: 5px 9px;
-  font-size: var(--text-xs);
-  font-style: normal;
-  font-weight: 600;
-  text-transform: none;
-}
+.leetcode-import-row strong { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.leetcode-import-row span { flex: none; max-width: 55%; color: var(--muted); font-size: var(--text-sm); text-align: right; }
 
 .leetcode-history-panel {
   display: grid;
@@ -6671,15 +6419,6 @@ html[data-theme="dark"] .leaderboard-sort-field select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .leetcode-import-row {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .leetcode-import-note {
-    flex-direction: column;
-  }
-
   .attention-topic-row span {
     align-items: start;
     flex-direction: column;
@@ -6950,22 +6689,9 @@ html[data-theme="dark"] .history-tags span {
   color: var(--accent);
 }
 
-html[data-theme="dark"] .leetcode-import-status,
-html[data-theme="dark"] .leetcode-import-note span,
-html[data-theme="dark"] .leetcode-import-row span {
-  color: var(--muted);
-}
-
-html[data-theme="dark"] .leetcode-import-summary div,
-html[data-theme="dark"] .leetcode-import-note,
-html[data-theme="dark"] .leetcode-import-row {
+html[data-theme="dark"] .leetcode-import-summary div {
   border-color: var(--line);
   background: var(--card);
-}
-
-html[data-theme="dark"] .leetcode-import-row em {
-  background: var(--workspace-hover);
-  color: var(--workspace-accent);
 }
 
 html[data-theme="dark"] .ghost-btn:hover,
@@ -8518,15 +8244,6 @@ html[data-theme="dark"] .pick-ready #gradeResult {
   padding: clamp(16px, 1.6vw, 22px);
 }
 
-.leetcode-import-resume {
-  padding: 12px 14px;
-  border: 1px solid var(--workspace-line);
-  border-radius: var(--radius);
-  background: var(--workspace-hover);
-  color: var(--workspace-ink);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
 
 .account-deleted body { visibility: hidden; }
 
@@ -8697,7 +8414,9 @@ html[data-theme="dark"] .pick-ready #gradeResult {
   font-size: var(--text-md);
   font-weight: 600;
   text-align: start;
+  text-decoration: none;
 }
+.first-practice-import[hidden] { display: none; }
 
 .first-practice-import [aria-hidden="true"] {
   flex: none;
@@ -8721,13 +8440,6 @@ html[data-theme="dark"] .pick-ready #gradeResult {
   color: var(--workspace-accent);
 }
 
-.leetcode-import-actions a.text-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
 
 .practice-support-head {
   display: flex;
@@ -11684,55 +11396,27 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
 }
 .data-panel .data-card-copy,
 .data-panel .theme-status,
-.data-panel .leetcode-import-status,
 .data-panel .notification-status {
   font-weight: 400;
   line-height: 1.5;
 }
 .data-panel .data-list dd { font-weight: 600; }
-.leetcode-import-actions { align-items: center; width: 100%; }
-.leetcode-import-actions a { text-decoration: none; }
 @media (max-width: 600px) {
   .data-panel { padding: 18px; }
   .data-panel .data-card { min-height: 0; }
-  .leetcode-import-actions { gap: 8px 12px; }
-  .leetcode-import-actions .text-btn { min-height: 36px; }
 }
 
-/* Keep secondary import actions available without competing with the primary step. */
-.leetcode-import-actions .ghost-btn {
-  min-height: 36px;
-  padding: 4px 0;
-  border-color: transparent;
-  background: transparent;
-  color: var(--workspace-accent);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
 html[data-theme="dark"] .data-panel .data-card-label {
   background: transparent;
 }
-html[data-theme="dark"] .leetcode-import-actions .ghost-btn {
-  border-color: transparent;
-  background: transparent;
-  color: var(--workspace-accent);
-}
-
-/* Group the next step, optional logging and import help separately. */
-.leetcode-import-actions { display: grid; gap: 14px; }
-.leetcode-import-primary-actions,
-.leetcode-import-optional-actions > div,
-.leetcode-import-help-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.leetcode-import-optional-actions { display: grid; gap: 4px; }
-.leetcode-import-optional-actions small { color: var(--muted); font-size: var(--text-md); line-height: 1.45; font-weight: 400; }
-.leetcode-import-status { font-weight: 600 !important; color: var(--workspace-ink); }
-.leetcode-import-help-actions { border-top: 1px solid var(--workspace-line); padding-top: 8px; }
-/* Before a first import the two ways to learn about it sit side by side. */
-.leetcode-import-actions:has(#leetcodeImportGuideBtn[hidden]) { display: flex; flex-wrap: wrap; }
-.leetcode-import-actions:has(#leetcodeImportGuideBtn[hidden]) .leetcode-import-help-actions { border-top: 0; padding-top: 0; }
+.leetcode-import-actions a { text-decoration: none; }
+:is(.leetcode-import-actions, .import-tour-actions) a:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#leetcodeImportCardCopy a, #firstPracticeCopy a { color: inherit; font-weight: 500; text-underline-offset: 3px; }
+@media (min-width: 681px) { .data-view .data-grid > .data-card > #leetcodeImportStatus[hidden] + p { margin-top: 0; } }
+#leetcodeImportDialog #leetcodeImportDestination { font-size: var(--text-md); }
+.leetcode-import-actions .primary-btn { width: auto; min-height: 36px; padding: 6px 14px; font-size: var(--text-md); }
+.data-panel .data-card-copy.leetcode-import-status { color: var(--workspace-ink); font-weight: 500; }
 .settings-whats-new { justify-self: start; margin-top: 14px; }
-
-.leetcode-import-optional-actions:has(#leetcodeImportLogBtn[hidden]):has(#leetcodeImportCardLibraryLink[hidden]) { display: none; }
 
 /* A small "i" next to one of Solve's own words. The explanation opens on hover, focus or tap. */
 .term-tip {
