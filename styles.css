@@ -5185,6 +5185,8 @@ form {
   font-weight: 600;
 }
 
+.practice-v2-note textarea { field-sizing: content; min-height: 4.5em; }
+
 .practice-v2-note,
 .practice-v2-solution-quality {
   grid-column: 1 / -1;
