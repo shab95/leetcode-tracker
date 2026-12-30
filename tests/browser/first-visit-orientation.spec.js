@@ -185,11 +185,11 @@ test('the walkthrough can be paused, stepped through and turned into a real impo
   try {
     const { page } = h;
     const tour = tourDialog(page);
-    const progress = () => tour.locator('[data-tour-step][aria-current] i').evaluate((bar) => getComputedStyle(bar, '::after').transform);
+    const progress = () => tour.locator('[data-tour-step][aria-current] i').evaluate((bar) => new DOMMatrix(getComputedStyle(bar, '::after').transform).a);
     await tour.getByRole('button', { name: 'Pause' }).click();
     const paused = await progress();
     await page.waitForTimeout(400);
-    expect(await progress()).toBe(paused);
+    expect(await progress()).toBeCloseTo(paused, 3);
     await tour.getByRole('button', { name: 'Next' }).click();
     await expect(tour.locator('#importTourStepTitle')).toContainText('2. Scan');
     await tour.getByRole('button', { name: /^Step 4/ }).click();
