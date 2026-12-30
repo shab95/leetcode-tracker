@@ -1376,7 +1376,7 @@ function syncLeaderboardTabPreference() {
       : showTab
         ? "Your ranking choices are on the Leaderboard page."
         : leaderboardProfile?.leaderboardOptedIn
-          ? "You’re still listed in the rankings. Show the tab to change that."
+          ? "This only hides the tab. You’re still listed in the rankings. Turn it on to leave them."
           : "See rankings and choose whether to join them.";
   }
 }
@@ -3113,9 +3113,6 @@ function renderNotificationControls() {
   }
 
   if (els.notificationSettingsCard) els.notificationSettingsCard.hidden = false;
-  if (els.settingsNotificationNudge) {
-    els.settingsNotificationNudge.hidden = notificationBannerRecentlySeen();
-  }
   if (!els.notificationControls) return;
 
   const browserSupported = supportsPushNotifications();
@@ -3162,8 +3159,10 @@ function supportsPushNotifications() {
 // Opening Settings is enough to have seen the reminder option, so the "new" mark goes away.
 function markReminderNudgeSeen() {
   if (!els.settingsNotificationNudge || els.settingsNotificationNudge.hidden) return;
-  localStorage.setItem(notificationBannerStorageKey(), new Date().toISOString());
   els.settingsNotificationNudge.hidden = true;
+  try {
+    localStorage.setItem(notificationBannerStorageKey(), new Date().toISOString());
+  } catch { /* Without storage the mark just comes back next time. */ }
 }
 
 function notificationBannerRecentlySeen() {
@@ -3991,7 +3990,6 @@ function buildMemoryEvidenceModel() {
     checkedCount,
     independentCount,
     transferCount,
-    uncheckedCount: skillCount - checkedCount,
   };
 }
 
@@ -4348,17 +4346,16 @@ function renderApproachDepthCard() {
   const solvedProblems = problems.filter((problem) =>
     (problem.reviewHistory || []).some((entry) => ["green", "yellow"].includes(entry.grade))
   );
-  const optimalOrStretch = solvedProblems.filter((problem) =>
-    (problem.reviewHistory || []).some((entry) =>
-      ["green", "yellow"].includes(entry.grade) && (
-        entry.solutionQuality === "expected" ||
-        (!entry.solutionQuality && ["interview-alternative", "interview-optimal", "stretch"].includes(entry.approachTier))
-      )
-    )
-  ).length;
-  // "0 of 96" would read as slow code when efficiency was simply never filled in.
-  const recorded = solvedProblems.some((problem) => problem.reviewHistory.some((entry) => entry.solutionQuality || entry.approachTier));
-  els.approachDepthCount.textContent = solvedProblems.length && !recorded ? "Not recorded yet" : `${optimalOrStretch}/${solvedProblems.length}`;
+  const solvedEntries = (problem) => problem.reviewHistory.filter((entry) => ["green", "yellow"].includes(entry.grade));
+  // Solves where efficiency was left blank or unsure say nothing about how good the code was.
+  const recorded = solvedProblems.filter((problem) => solvedEntries(problem).some((entry) =>
+    entry.solutionQuality ? !["unknown", "not-applicable"].includes(entry.solutionQuality) : entry.approachTier
+  ));
+  const efficient = recorded.filter((problem) => solvedEntries(problem).some((entry) =>
+    entry.solutionQuality === "expected" ||
+    (!entry.solutionQuality && ["interview-alternative", "interview-optimal", "stretch"].includes(entry.approachTier))
+  ));
+  els.approachDepthCount.textContent = solvedProblems.length && !recorded.length ? "Not recorded yet" : `${efficient.length}/${recorded.length}`;
 }
 
 function renderStudyListProgress() {
@@ -4429,7 +4426,7 @@ function renderStudyListProgress() {
           </div>
           <div class="list-progress-legend">
             <span><i class="legend-swatch independent" aria-hidden="true"></i><strong>${summary.independent}</strong> independent</span>
-            <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing${lists[0].label === label ? ` <button class="term-tip" type="button" data-term="developing" aria-label="What does “Developing” mean?"></button>` : ""}</span>
+            <span><i class="legend-swatch developing" aria-hidden="true"></i><strong>${summary.developing}</strong> developing</span>
           </div>
         </article>
       `;
@@ -8016,7 +8013,7 @@ function latestActiveFamiliarityEntry(problem) {
 // The lists nest (Blind 75 is part of NeetCode 150, which is part of 250), so a row only needs the smallest one.
 function renderMembershipBadges(problem, { smallestListOnly = false } = {}) {
   const memberships = effectiveMemberships(problem);
-  const premium = BUILT_IN_CATALOG.match?.(problem)?.premium ? `<span class="mini-pill">Premium</span>` : "";
+  const premium = BUILT_IN_CATALOG.match?.(problem)?.premium ? `<span class="mini-pill premium-pill">Premium</span>` : "";
   return Object.values(STUDY_LISTS)
     .filter((list) => memberships.includes(list.membership))
     .slice(0, smallestListOnly ? 1 : undefined)
@@ -11212,10 +11209,10 @@ function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
   } else {
     if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Practice this problem again");
     if (latest.grade === "red") next.push("Repair the main blocker");
-    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Try solving without help");
+    if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Solve it cleanly on your own");
     if (latest.solutionQuality === "suboptimal") next.push("Improve time or auxiliary space");
     if (latest.solutionQuality === "unknown") next.push("Check your approach efficiency");
-    if (skill?.independent && !skill.transferSupported) next.push(`Solve another ${skill.label} problem on your own`);
+    if (skill?.independent && !skill.transferSupported) next.push(`Solve a ${skill.label} problem that Practice picks to test transfer`);
   }
 
   if (next.length === 0 && skill?.transferSupported) {
@@ -12419,8 +12416,12 @@ function renderImportedLeetcodeLibraryRow(problem) {
   const entry = problem.leetcodeImported;
   const titles = `<div class="library-problem-main">
     <button class="library-problem-title" type="button" data-imported-history="${escapeAttr(entry.slug)}">${escapeHtml(problem.title)}</button>
-    <p class="library-problem-meta">${escapeHtml(problem.difficulty)} · ${escapeHtml(problem.topic)}</p>
-    <div class="library-memberships">${renderMembershipBadges(problem, { smallestListOnly: true }) || '<span class="mini-pill">Other</span>'}</div>
+    <p class="library-problem-meta">
+      <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
+      <span aria-hidden="true">&middot;</span>
+      <span>${escapeHtml(problem.topic)}</span>
+      ${renderMembershipBadges(problem, { smallestListOnly: true }) || '<span class="mini-pill">Other</span>'}
+    </p>
   </div>`;
   const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
     <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
@@ -12984,12 +12985,12 @@ const TERMS = {
   independent: ["Independent", "You solved it cleanly on your own, with no help and no big struggle."],
   velocity: ["Velocity", "How many problems you get through in a week, averaged over the last 4 weeks."],
   newlyIndependent: ["Newly independent", "Problems you solved cleanly on your own for the first time."],
-  review: ["Review", "Solving a problem again after a break, to check that it stuck."],
+  review: ["Review", "Any rated try at a problem you’ve already tried before."],
   practicedSkill: ["Practiced skill", "You rated at least one problem in this topic in the last 30 days."],
   independentSkill: ["Independent skill", "You solved at least one problem in this topic cleanly on your own in the last 30 days."],
   transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
-  efficient: ["Efficient solutions", "All time. Problems you solved with the time and space complexity an interviewer expects. Only counts reps where you filled in efficiency."],
-  developing: ["Developing", "You tried it, but haven’t solved it cleanly on your own yet."],
+  efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
+  developing: ["Developing", "You tried it in the period shown, but didn’t solve it cleanly on your own in that time."],
   evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help or struggled a lot. Needs repair: you couldn’t solve it."],
 };
 
@@ -13036,7 +13037,7 @@ const TERMS = {
   }
   function place() {
     const box = owner.getBoundingClientRect();
-    if (box.bottom < 0 || box.top > window.innerHeight) return hide();
+    if (!box.width || box.bottom <= 0 || box.top >= window.innerHeight) return hide();
     const { offsetWidth: width, offsetHeight: height } = tip;
     const edge = document.documentElement.clientWidth - 12;
     tip.style.left = `${Math.max(12, Math.min(box.left + box.width / 2 - width / 2, edge - width))}px`;

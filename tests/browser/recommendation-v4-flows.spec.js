@@ -86,8 +86,12 @@ test("the Done screen lists the last 3 tries at this problem, newest first, with
   expect(await goToDay(page, 1)).toBe(first);
   await page.getByRole("button", { name: "Begin rep", exact: true }).click();
   // Older tries, as if this problem had been practiced for months.
-  const older = [["2026-08-01", "red", 20], ["2026-08-20", "yellow", 31], ["2026-09-01", "imported", 0], ["2026-09-20", "green", 18]]
-    .map(([date, grade, durationMinutes], index) => ({ id: `older-${index}`, date, grade, durationMinutes, assistance: grade === "green" ? "none" : "hint" }));
+  const older = [
+    { date: "2025-07-01", grade: "red", assistance: "solution", durationMinutes: 20 },
+    { date: "2025-08-20", grade: "green", assistance: "hint", elapsedMinutes: 31 },
+    { date: "2026-09-01", grade: "imported" },
+    { date: "2026-09-20", grade: "green", assistance: "none", durationMinutes: 18 },
+  ].map((entry, index) => ({ id: `older-${index}`, ...entry }));
   await page.route("**/api/state", async (route) => {
     if (route.request().method() !== "GET") return route.continue();
     const response = await route.fetch();
@@ -104,7 +108,8 @@ test("the Done screen lists the last 3 tries at this problem, newest first, with
   await expect(past.nth(0)).toContainText("Could not solve");
   await expect(past.nth(1)).toContainText("Sep 20");
   await expect(past.nth(1)).toContainText("18 min");
-  await expect(past.nth(2)).toContainText("Aug 20");
+  await expect(past.nth(2)).toContainText("Aug 20, 2025");
+  await expect(past.nth(2)).toContainText("Solved with help");
   await expect(past.nth(2)).toContainText("31 min");
 });
 
