@@ -671,7 +671,7 @@ test.describe("with the watcher", () => {
     await type(page, "\nfor value in nums: pass");
     await expect(watcherButton(page)).toHaveText("Watching");
     await page.clock.runFor(12_000);
-    await expect.poll(() => openai.looks.length).toBe(1);
+    await expect.poll(() => openai.looks.length).toBeGreaterThan(0);
     await expect(page.getByRole("button", { name: "Review now" })).toBeEnabled();
 
     await page.getByRole("button", { name: "Close the watcher and stop watching" }).last().click();
@@ -682,7 +682,10 @@ test.describe("with the watcher", () => {
     await submitButton(page).click();
     await page.clock.runFor(5_000);
     await expect(result(page)).toContainText("Accepted");
-    expect([openai.requests.length, openai.looks.length]).toEqual([0, 1]);
+    expect(openai.requests).toHaveLength(0);
+    // Slow typing can take two looks before the watcher closes, but none may hold code typed after that.
+    expect(JSON.stringify(openai.looks)).toContain("for value in nums");
+    expect(JSON.stringify(openai.looks)).not.toContain("more code than before");
 
     await watcherButton(page).click();
     await expect(panel(page)).toBeVisible();

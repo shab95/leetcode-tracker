@@ -433,3 +433,15 @@ test("a malformed JSON backup leaves hosted data intact and allows another file"
   await expect(page.locator("#jsonImportInput")).toHaveValue("");
   expect(await readState(page)).toEqual(before);
 });
+
+test("Save import pressed during a slow save goes through when that save finishes", async ({ page }) => {
+  await openScanRecords(page, [{ problem: problems[0], timestamp: yesterday() }]);
+  // Stands in for an earlier save that is still going out.
+  await page.evaluate(() => { enqueueRemoteSave(() => new Promise((resolve) => { window.finishEarlierSave = resolve; })); });
+  await page.locator("#applyLeetcodeImportBtn").click();
+  await expect(page.locator("#applyLeetcodeImportBtn")).toBeDisabled();
+  await expect(page.locator("#leetcodeImportDialog")).toBeVisible();
+  await page.evaluate(() => window.finishEarlierSave());
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+  expect((await readState(page)).leetcodeImportHistory).toHaveLength(1);
+});

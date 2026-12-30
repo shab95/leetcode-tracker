@@ -616,6 +616,7 @@ let catalogOptionsRendered = false;
 let practiceV2Runtime = PRACTICE_V2_WORKFLOW?.createRuntime() || null;
 let practiceV2FamiliarMutationInFlight = false;
 let practiceV2QueueSyncInFlight = null;
+let practiceV2BeginWaiting = false;
 let currentNewSourceId = els.newSourceSelect.value || "blind75";
 let tableSort = { column: "nextReview", direction: "asc" };
 let leaderboardProfile = {
@@ -1796,6 +1797,11 @@ function blockTrackerMutationWhileSaving() {
       : "Finishing your previous local save...",
   );
   return true;
+}
+
+// A press that arrives during a save waits for it instead of being dropped.
+async function earlierSavesDone() {
+  while (blockTrackerMutationWhileSaving() && remoteSavePendingCount > 0) await remoteSaveTail;
 }
 
 function captureTrackerMutationState() {
@@ -5746,8 +5752,8 @@ function renderPracticeV2({ focusStep = false } = {}) {
     && Boolean(practiceV2Runtime.recommendationDate)
     && practiceV2Runtime.recommendationDate !== toIsoDate(new Date());
   els.practiceV2BeginBtn.hidden = refreshRequired;
-  els.practiceV2BeginBtn.disabled = !publicPick || practiceV2FamiliarMutationInFlight || refreshRequired;
-  els.practiceV2BeginBtn.textContent = practiceV2FamiliarMutationInFlight ? "Saving..." : "Begin rep";
+  els.practiceV2BeginBtn.disabled = !publicPick || practiceV2FamiliarMutationInFlight || practiceV2BeginWaiting || refreshRequired;
+  els.practiceV2BeginBtn.textContent = practiceV2FamiliarMutationInFlight || practiceV2BeginWaiting ? "Saving..." : "Begin rep";
   if (els.practiceV2RefreshBtn) {
     els.practiceV2RefreshBtn.hidden = !refreshRequired;
     els.practiceV2RefreshBtn.disabled = practiceV2FamiliarMutationInFlight;
@@ -6047,8 +6053,25 @@ function rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, { con
   renderPracticeV2();
 }
 
+async function displayedPickSurvivesEarlierSaves() {
+  const displayed = practiceV2Runtime?.recommendation?.public?.recommendationId;
+  practiceV2BeginWaiting = true;
+  renderPracticeV2();
+  let survives = false;
+  try {
+    survives = !practiceV2QueueSyncInFlight || await displayedPickSurvivesQueueSave();
+    await earlierSavesDone();
+  } finally {
+    practiceV2BeginWaiting = false;
+    renderPracticeV2();
+  }
+  return survives && Boolean(displayed) && practiceV2Runtime?.phase === "ready"
+    && displayed === practiceV2Runtime.recommendation?.public?.recommendationId;
+}
+
 async function beginPracticeV2Rep() {
-  if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  if (practiceV2BeginWaiting) return;
+  if (remoteSavePendingCount > 0 && !(await displayedPickSurvivesEarlierSaves())) return;
   if (
     !practiceV2Runtime?.recommendation?.public ||
     practiceV2FamiliarMutationInFlight ||
@@ -6375,6 +6398,7 @@ function skipPracticeV2AsTooEasy() {
 
 async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
   if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  await earlierSavesDone();
   const displayedPick = practiceV2Runtime?.recommendation?.public;
   const currentId = displayedPick?.problemId;
   if (
@@ -11788,14 +11812,15 @@ function leaveDeletedAccount({ notifyTabs = false } = {}) {
 }
 
 function importJson(event) {
-  if (settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
+  if (settingsDataMutationInFlight) return;
   const [file] = event.target.files;
   if (!file) return;
 
   const reader = new FileReader();
   reader.addEventListener("load", async () => {
     try {
-      if (blockTrackerMutationWhileSaving()) return;
+      await earlierSavesDone();
+      if (settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
       const parsed = JSON.parse(String(reader.result));
       const imported = Array.isArray(parsed)
         ? { version: 3, problems: parsed, sessions: [] }
@@ -12612,7 +12637,7 @@ async function removeLeetcodeHistory() {
 }
 
 async function applyLeetcodeProgressImport() {
-  if (!canUseLeetcodeImport() || !pendingLeetcodeImport || settingsDataMutationInFlight || blockTrackerMutationWhileSaving()) return;
+  if (!canUseLeetcodeImport() || !pendingLeetcodeImport || settingsDataMutationInFlight) return;
   const scan = pendingLeetcodeImport;
   const previous = trackerStateExtras;
   let history;
@@ -12640,6 +12665,7 @@ async function applyLeetcodeProgressImport() {
       els.leetcodeImportBody.scrollTop = 0;
       return;
     }
+    await earlierSavesDone();
     if (blockTrackerMutationWhileSaving() || pendingLeetcodeImport !== scan) return;
     result = await commitLeetcodeHistory(history);
   } catch {
