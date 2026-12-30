@@ -5728,7 +5728,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
     els.practiceV2Source.hidden = !sourceLabel;
     els.practiceV2Source.textContent = sourceLabel || "";
     els.practiceV2Reason.textContent = firstPractice
-      ? "Solve it on LeetCode, then come back and say how it went. That shapes your next pick."
+      ? `Solve it${isFeatureEnabled("solveEditor") ? "" : " on LeetCode"}, then ${isFeatureEnabled("solveEditor") ? "" : "come back and "}say how it went. That shapes your next pick.`
       : (phase === "ready" && !goalTarget && importedPickContext(publicPick))
         || (phase === "ready" && recommendation?.private?.reasonCodes?.includes("import-medium-assessment")
           ? "You’ve solved problems in this topic on LeetCode. Try a Medium to see what stuck." : "")
@@ -5869,7 +5869,7 @@ function renderSolveEditor(phase, pick) {
       load("link", { rel: "stylesheet", href: "/solve-editor.css?v=6" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
       ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=4" })] : []),
-      load("script", { src: "/solve-editor.js?v=6" }),
+      load("script", { src: "/solve-editor.js?v=7" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.

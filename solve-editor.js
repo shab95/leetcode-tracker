@@ -351,7 +351,7 @@
     left.append(statement);
     if (interviewer) {
       draft.interview = interviewer.state;
-      left.append(splitter({ name: "watch", label: "Resize description and watcher", vertical: false, area: left, fallback: 55 }), interviewer.section);
+      left.append(splitter({ name: "watch", label: "Resize description and watcher", vertical: false, area: left, fallback: 34 }), interviewer.section);
     }
     watcher.hidden = !interviewer;
     panes.append(left, splitter({ name: "statement", label: "Resize description and code", vertical: true, area: panes, fallback: 42 }), work);

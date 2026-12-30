@@ -4081,7 +4081,9 @@ h3 {
   gap: 10px;
 }
 
-.library-header-actions .primary-btn {
+.library-header-actions .primary-btn,
+.library-header-actions .ghost-btn {
+  flex: none;
   white-space: nowrap;
 }
 
@@ -9621,6 +9623,10 @@ html[data-theme="dark"] #todayPanel .practice-v2-progress .complete span {
 
 #todayPanel .practice-v2-subcopy {
   margin-block: 12px 18px;
+}
+
+#todayPanel .practice-v2-instructions {
+  margin-top: 16px;
 }
 
 .practice-v2-grade-time-box {
