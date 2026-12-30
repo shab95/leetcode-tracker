@@ -1,6 +1,7 @@
 // Saves what the watcher wrote during the beta, so the owner can see whether it helps.
 // It keeps the review and the short notes behind it, never the user's code or the problem statement.
 const KEEP_DAYS = 90;
+const GRADES = { red: "Could not solve", yellow: "Solved with help or heavy friction", green: "Solved independently" };
 
 const TABLE = `
   CREATE TABLE IF NOT EXISTS interviewer_reviews (
@@ -44,7 +45,7 @@ function page(db) {
     const review = JSON.parse(row.review_json);
     const rating = row.useful === null ? "Not rated" : row.useful ? "Useful" : "Not useful";
     return `<h2>${escape(row.slug)}</h2><p class="note">${escape(row.created_at.slice(0, 16).replace("T", " "))} UTC · Person ${escape(row.user_id)} · ${escape(row.minutes)} min · ${row.solved ? "Accepted" : "Not accepted"} · ${rating}</p>
-<p>${escape(review.summary)}</p>${steps(review.path)}<p><strong>Went well:</strong> ${escape(review.well)}</p><p><strong>Slowed down:</strong> ${escape(review.slowed)}</p>${review.complexity ? `<p><strong>Complexity:</strong> ${escape(review.complexity)}</p>` : ""}${review.next ? `<p><strong>Next time:</strong> ${escape(review.next)}</p>` : ""}
+<p>${escape(review.summary)}</p>${steps(review.path)}<p><strong>Went well:</strong> ${escape(review.well)}</p><p><strong>Slowed down:</strong> ${escape(review.slowed)}</p>${review.complexity ? `<p><strong>Complexity:</strong> ${escape(review.complexity)}</p>` : ""}${review.next ? `<p><strong>Next time:</strong> ${escape(review.next)}</p>` : ""}${review.suggestion?.grade ? `<p><strong>Suggested grade:</strong> ${escape(GRADES[review.suggestion.grade])}. ${escape(review.suggestion.why)}</p>` : ""}
 <details><summary>Notes it was based on</summary>${steps(JSON.parse(row.notes_json))}</details>`;
   }).join("\n");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Watcher reviews · Solve</title><link rel="stylesheet" href="/policy.css"></head><body><main class="wrap"><h1>Watcher reviews</h1>

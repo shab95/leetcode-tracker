@@ -1,6 +1,6 @@
 // Source for solve-codemirror.js. Rebuild with `npm run build:editor` after changing this file.
-import { EditorState } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
+import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
@@ -18,6 +18,7 @@ const theme = EditorView.theme({
   ".cm-content": { caretColor: "var(--ink)", padding: "10px 0" },
   ".cm-cursor": { borderLeftColor: "var(--ink)" },
   ".cm-activeLine": { backgroundColor: "var(--surface-subtle)" },
+  ".cm-activeLine.cm-stepLine, .cm-stepLine": { backgroundColor: "var(--tint-accent)", boxShadow: "inset 3px 0 0 var(--accent)" },
   ".cm-activeLineGutter": { color: "var(--ink)", backgroundColor: "transparent" },
   ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": { backgroundColor: "var(--tint-accent)" },
   ".cm-selectionMatch": { backgroundColor: "var(--tint-accent)" },
@@ -35,6 +36,22 @@ const colors = HighlightStyle.define([
   { tag: tags.comment, color: "var(--code-comment)", fontStyle: "italic" },
 ]);
 
+// The line the debugger is at. 0 means none.
+const setStepLine = StateEffect.define();
+const stepLine = StateField.define({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    for (const effect of transaction.effects) {
+      if (!effect.is(setStepLine)) continue;
+      const line = effect.value;
+      return line >= 1 && line <= transaction.state.doc.lines
+        ? Decoration.set([Decoration.line({ class: "cm-stepLine" }).range(transaction.state.doc.line(line).from)]) : Decoration.none;
+    }
+    return marks.map(transaction.changes);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 // No autocomplete on purpose: an interview editor usually has none.
 export function createEditor({ parent, root, doc, label, onChange, onRun, onSubmit }) {
   const view = new EditorView({
@@ -44,7 +61,7 @@ export function createEditor({ parent, root, doc, label, onChange, onRun, onSubm
       extensions: [
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), drawSelection(),
         indentOnInput(), indentUnit.of("    "), EditorState.tabSize.of(4), bracketMatching(), closeBrackets(),
-        highlightActiveLine(), highlightSelectionMatches(), python(), theme, syntaxHighlighting(colors),
+        highlightActiveLine(), highlightSelectionMatches(), python(), stepLine, theme, syntaxHighlighting(colors),
         keymap.of([
           { key: "Mod-'", run: () => { onRun(); return true; } },
           { key: "Mod-Enter", run: () => { onSubmit(); return true; } },
@@ -58,6 +75,11 @@ export function createEditor({ parent, root, doc, label, onChange, onRun, onSubm
   return {
     getCode: () => view.state.doc.toString(),
     setCode: (code) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: code } }),
+    showLine(line) {
+      const effects = [setStepLine.of(line)];
+      if (line >= 1 && line <= view.state.doc.lines) effects.push(EditorView.scrollIntoView(view.state.doc.line(line).from, { y: "nearest", yMargin: 60 }));
+      view.dispatch({ effects });
+    },
     focus: () => view.focus(),
     destroy: () => view.destroy(),
   };

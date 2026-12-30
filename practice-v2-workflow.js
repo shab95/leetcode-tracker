@@ -407,11 +407,73 @@
           provisionalGrade: freshAttempt.provisionalGrade,
           reflectionDrafts: freshAttempt.reflectionDrafts,
           approachDraft: freshAttempt.approachDraft,
+          watcherSuggestion: null,
           staleRevision: false,
         } : {}),
       },
       error: "",
     };
+  }
+
+  // Drafts the grade and reflection from the watcher's review. It fills only what is blank or what an earlier
+  // suggestion filled and the user hasn't touched (`filled` lists those), so it never replaces an answer the user gave. Nothing is saved until they confirm it.
+  function applyWatcherSuggestion(runtime, suggestion) {
+    const current = normalizeRuntime(runtime, { recoverInterruptedSave: false });
+    const before = current.watcherSuggestion;
+    const next = {
+      grade: GRADES.includes(suggestion?.grade) ? suggestion.grade : "",
+      why: String(suggestion?.why || ""),
+      efficiency: SOLUTION_QUALITY.includes(suggestion?.efficiency) ? suggestion.efficiency : "",
+      trouble: BLOCKERS.filter((name) => name !== "other" && suggestion?.trouble?.includes?.(name)),
+      slip: String(suggestion?.slip || "none"),
+      note: String(suggestion?.note || ""),
+    };
+    if (before && Object.keys(next).every((key) => String(before[key]) === String(next[key]))) return current;
+    const { shared, independent, nonIndependent } = current.reflectionDrafts;
+    const filled = [];
+    const fill = (field, value, blank, suggested) => {
+      if (value !== blank && !before?.filled.includes(field)) return false;
+      if (suggested !== blank) filled.push(field);
+      return true;
+    };
+    const chosenTrouble = recordedChoices("blocker", nonIndependent).join();
+    return {
+      ...current,
+      provisionalGrade: current.phase === "grading" && fill("grade", current.provisionalGrade, "", next.grade) ? next.grade : current.provisionalGrade,
+      reflectionDrafts: normalizeDrafts({
+        shared: {
+          ...shared,
+          note: fill("note", shared.note, "", next.note) ? next.note : shared.note,
+          solutionQuality: !current.approachDraft.ladderTierKey && fill("efficiency", shared.solutionQuality, "", next.efficiency) ? next.efficiency : shared.solutionQuality,
+        },
+        independent: fill("slip", independent.friction, "none", next.slip) ? { friction: next.slip } : independent,
+        nonIndependent: {
+          ...nonIndependent,
+          ...(fill("trouble", chosenTrouble, "", next.trouble.join()) ? { blockerTypes: undefined, ...multiChoiceFields("blocker", next.trouble) } : {}),
+        },
+      }),
+      watcherSuggestion: { ...next, filled },
+    };
+  }
+
+  // The user answered this one, even if they chose what was suggested.
+  function answeredByUser(runtime, field) {
+    const suggestion = runtime.watcherSuggestion;
+    if (suggestion) suggestion.filled = suggestion.filled.filter((name) => name !== field);
+  }
+
+  // What on the Reflect step still holds the watcher's words, so the page can say so.
+  function filledByWatcher(runtime) {
+    const suggestion = runtime?.watcherSuggestion;
+    if (!suggestion) return [];
+    const grade = runtime.provisionalGrade;
+    const has = (field) => suggestion.filled.includes(field);
+    return [
+      grade !== "green" && has("trouble") && "what went wrong",
+      grade !== "red" && has("efficiency") && "approach efficiency",
+      has("note") && "your note",
+      grade === "green" && has("slip") && "minor friction",
+    ].filter(Boolean);
   }
 
   function computeAutoAttemptDuration(startedAt, attemptEndedAt) {
@@ -693,6 +755,9 @@
     PRACTICE_TELEMETRY_RETENTION_DAYS,
     PHASES,
     SOLUTION_QUALITY,
+    applyWatcherSuggestion,
+    answeredByUser,
+    filledByWatcher,
     computeAutoAttemptDuration,
     completionPlanUpdate,
     chooseAnother,

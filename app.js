@@ -380,6 +380,8 @@ const els = {
   practiceV2AttemptTitle: document.querySelector("#practiceV2AttemptTitle"),
   practiceV2AttemptGoalBanner: document.querySelector("#practiceV2AttemptGoalBanner"),
   practiceV2OpenLink: document.querySelector("#practiceV2OpenLink"),
+  practiceV2WatcherGrade: document.querySelector("#practiceV2WatcherGrade"),
+  practiceV2WatcherReflection: document.querySelector("#practiceV2WatcherReflection"),
   practiceV2FinishBtn: document.querySelector("#practiceV2FinishBtn"),
   practiceV2CancelBtn: document.querySelector("#practiceV2CancelBtn"),
   practiceV2GradeElapsed: document.querySelector("#practiceV2GradeElapsed"),
@@ -5435,6 +5437,7 @@ function persistPracticeV2Runtime() {
       provisionalGrade: String(practiceV2Runtime.provisionalGrade || ""),
       reflectionDrafts: cloneState(practiceV2Runtime.reflectionDrafts),
       approachDraft: cloneState(practiceV2Runtime.approachDraft || {}),
+      watcherSuggestion: cloneState(practiceV2Runtime.watcherSuggestion || null),
       recommendation: publicPracticeV2Recommendation(practiceV2Runtime.recommendation),
       recommendationDate: String(practiceV2Runtime.recommendationDate || ""),
       completion: sanitizePracticeV2Completion(practiceV2Runtime.completion),
@@ -5840,14 +5843,16 @@ function renderPracticeV2({ focusStep = false } = {}) {
 
 let solveEditorAssets = null;
 let solveEditorView = null;
+let watcherSuggestionPendingFor = "";
 
-// The editor is large, so it loads only where the feature is on and an attempt has started.
+// The editor is large, so it loads only where the feature is on and it can be used.
 function renderSolveEditor(phase, pick) {
   if (!isFeatureEnabled("solveEditor")) return;
   const providers = appEnv.interviewerProviders;
+  const attemptId = practiceV2Runtime.attemptId || "";
   solveEditorView = {
     phase,
-    attemptId: practiceV2Runtime.attemptId || "",
+    attemptId,
     slug: /^https:\/\/leetcode\.com\/problems\/([a-z0-9-]+)(?:\/|$)/.exec(safeUrl(pick?.url) || "")?.[1] || "",
     title: pick?.title || "",
     difficulty: pick?.difficulty || "",
@@ -5860,6 +5865,7 @@ function renderSolveEditor(phase, pick) {
     interviewerProviders: providers,
     watcherConsentScope,
     rateReview: rateInterviewerReview,
+    onSuggestion: (suggestion) => receiveWatcherSuggestion(attemptId, suggestion),
     onToggleTheme: () => els.themeShortcut?.click(),
     // A paused or reset timer replaces the time measured from start to finish. It can still be changed in Reflect.
     onFinish(minutes) {
@@ -5869,19 +5875,42 @@ function renderSolveEditor(phase, pick) {
     },
   };
   if (!solveEditorAssets) {
-    if (phase !== "attempting") return;
+    // Also while a pick is ready, so Begin rep opens the editor without a wait. Small screens never show it.
+    if (phase !== "attempting" && !(phase === "ready" && window.matchMedia("(min-width: 900px)").matches)) return;
     const load = (tag, props) => new Promise((resolve, reject) => {
       document.head.append(Object.assign(document.createElement(tag), { ...props, onload: resolve, onerror: reject }));
     });
     solveEditorAssets = Promise.all([
-      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=7" }),
-      load("script", { src: "/solve-codemirror.js?v=2" }),
-      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=6" })] : []),
-      load("script", { src: "/solve-editor.js?v=8" }),
+      load("link", { rel: "stylesheet", href: "/solve-editor.css?v=8" }),
+      load("script", { src: "/solve-debugger.js?v=1" }),
+      load("script", { src: "/solve-codemirror.js?v=3" }),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=7" })] : []),
+      load("script", { src: "/solve-editor.js?v=9" }),
     ]);
   }
   // Without the editor, the step still offers the link to LeetCode.
   solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
+}
+
+// The watcher's review can arrive after Finish. It only drafts answers: the user still picks the grade and saves the rep.
+function receiveWatcherSuggestion(attemptId, suggestion) {
+  if (practiceV2Runtime?.attemptId !== attemptId) return;
+  watcherSuggestionPendingFor = suggestion === "waiting" ? attemptId : "";
+  if (!["grading", "reflecting"].includes(practiceV2Runtime.phase)) return;
+  if (suggestion && suggestion !== "waiting") {
+    practiceV2Runtime = PRACTICE_V2_WORKFLOW.applyWatcherSuggestion(practiceV2Runtime, suggestion);
+    persistPracticeV2Runtime();
+  }
+  if (practiceV2Runtime.phase === "grading") renderPracticeV2Grade();
+  else renderPracticeV2Reflection();
+}
+
+const isWatcherSuggestionPending = () => Boolean(watcherSuggestionPendingFor) && watcherSuggestionPendingFor === practiceV2Runtime?.attemptId;
+
+function renderWatcherNote(element, text) {
+  if (!element || element.textContent === text) return;
+  element.hidden = !text;
+  element.textContent = text;
 }
 
 const postToInterviewer = (path, body, providers) => fetch(`/api/interviewer${path}`, {
@@ -6641,6 +6670,7 @@ function approachTierLabel(tier) {
 function selectPracticeV2Grade(grade) {
   if (!practiceV2Runtime || practiceV2Runtime.phase !== "grading" || !isProperGrade(grade)) return;
   practiceV2Runtime.provisionalGrade = grade;
+  PRACTICE_V2_WORKFLOW.answeredByUser(practiceV2Runtime, "grade");
   persistPracticeV2Runtime();
   renderPracticeV2Grade();
 }
@@ -6680,6 +6710,8 @@ function setPracticeV2OmitTime(event) {
   else renderPracticeV2Reflection();
 }
 
+const practiceGradeLabel = (grade) => ({ red: "Could not solve", yellow: historyGradeLabel("yellow"), green: "Solved independently" })[grade] || "";
+
 function renderPracticeV2Grade() {
   const grade = practiceV2Runtime?.provisionalGrade || "";
   document.querySelectorAll("[data-v2-grade]").forEach((button) => {
@@ -6687,6 +6719,9 @@ function renderPracticeV2Grade() {
     button.setAttribute("aria-checked", String(selected));
     button.classList.toggle("selected", selected);
   });
+  const suggested = practiceV2Runtime?.watcherSuggestion;
+  renderWatcherNote(els.practiceV2WatcherGrade, isWatcherSuggestionPending() ? "The watcher is writing its suggestion. You can also choose now."
+    : suggested?.grade ? `The watcher ${suggested.filled.includes("grade") ? "picked" : "suggested"} “${practiceGradeLabel(suggested.grade)}”. ${suggested.why}${suggested.filled.includes("grade") ? " Change it if that’s wrong." : ""}` : "");
   const omitElapsedTime = Boolean(practiceV2Runtime?.reflectionDrafts?.shared?.omitElapsedTime);
   const autoDuration = omitElapsedTime ? null : PRACTICE_V2_WORKFLOW?.computeAutoAttemptDuration?.(
     practiceV2Runtime?.startedAt,
@@ -6871,6 +6906,7 @@ function handlePracticeV2LadderPick(event) {
   if (changingApproach) {
     ad.saveGoalForRecall = false;
   }
+  PRACTICE_V2_WORKFLOW.answeredByUser(practiceV2Runtime, "efficiency");
   if (entry || changingApproach) {
     Object.assign(ad, {
       approachTier: entry?.tier || "",
@@ -6924,6 +6960,9 @@ function capturePracticeV2Reflection(event) {
   if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   const drafts = practiceV2Runtime.reflectionDrafts;
   const ad = practiceV2Runtime.approachDraft || (practiceV2Runtime.approachDraft = {});
+  const answered = event?.target && [["note", els.practiceV2Note], ["efficiency", els.practiceV2SolutionQuality], ["slip", els.practiceV2Friction], ["trouble", els.practiceV2Blocker]]
+    .find(([, control]) => control?.contains(event.target));
+  if (answered) PRACTICE_V2_WORKFLOW.answeredByUser(practiceV2Runtime, answered[0]);
   drafts.shared.note = els.practiceV2Note?.value || "";
   drafts.shared.complexityStatus = els.practiceV2Complexity?.value || "not-checked";
   drafts.shared.complexityKnown = drafts.shared.complexityStatus === "explained";
@@ -6976,9 +7015,11 @@ function renderPracticeV2Reflection() {
   const drafts = practiceV2Runtime.reflectionDrafts;
   const ad = practiceV2Runtime.approachDraft || {};
   const goalContext = practiceV2Runtime.recommendation?.private?.goalContext || null;
-  const labels = { red: "Could not solve", yellow: historyGradeLabel("yellow"), green: "Solved independently" };
+  const filled = PRACTICE_V2_WORKFLOW.filledByWatcher(practiceV2Runtime);
+  renderWatcherNote(els.practiceV2WatcherReflection, isWatcherSuggestionPending() ? "The watcher is still writing its suggestion. It only fills in what you leave blank."
+    : filled.length ? `The watcher filled in ${new Intl.ListFormat("en").format(filled)}. Check before you save.` : "");
   if (els.practiceV2SelectedGrade) {
-    els.practiceV2SelectedGrade.textContent = labels[grade] || "";
+    els.practiceV2SelectedGrade.textContent = practiceGradeLabel(grade);
     els.practiceV2SelectedGrade.dataset.grade = grade;
   }
   setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
@@ -7195,6 +7236,7 @@ async function savePracticeV2Rep(event) {
   // A completed grade changes the recommendation inputs. Do not let another
   // device begin the now-stale Ready pick while this grade is being saved.
   practiceV2Queue = null;
+  watcherSuggestionPendingFor = "";
   practiceV2Runtime.phase = "saving";
   persistPracticeV2Runtime();
   renderPracticeV2();

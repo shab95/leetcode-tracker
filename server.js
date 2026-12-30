@@ -2,6 +2,8 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const fsSync = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
+const { promisify } = require("node:util");
 const { DatabaseSync } = require("node:sqlite");
 
 const express = require("express");
@@ -132,6 +134,7 @@ const PUBLIC_FILES = new Set([
   "/practice-ready-layout.js",
   "/solve-editor.js",
   "/solve-editor.css",
+  "/solve-debugger.js",
   "/solve-codemirror.js",
   "/solve-interviewer.js",
   "/manifest.webmanifest",
@@ -856,6 +859,51 @@ if (!IS_HOSTED) {
 
 app.use("/api", (request, response) => {
   response.status(404).json({ error: "Not found" });
+});
+
+// The debugger runs the user's Python in their own browser, with Pyodide. Only its worker may run WebAssembly,
+// and it can reach nothing except these files, so code pasted into the editor can't use the user's account.
+const PYODIDE_FOLDER = path.dirname(require.resolve("pyodide/package.json"));
+const PYODIDE_VERSION = require("pyodide/package.json").version;
+const PYODIDE_FILES = new Map([
+  ["pyodide.mjs", "text/javascript"], ["pyodide.asm.mjs", "text/javascript"], ["pyodide.asm.wasm", "application/wasm"],
+  ["python_stdlib.zip", "application/zip"], ["pyodide-lock.json", "application/json"],
+]);
+const pyodideCompressed = new Map();
+
+app.get("/solve-debugger-worker.js", requireFeature("solveEditor"), (request, response) => {
+  const files = `${IS_HOSTED ? HOSTED_ORIGIN : `${request.protocol}://${request.get("host")}`}/pyodide/`;
+  response.setHeader("Content-Security-Policy", `default-src 'none'; script-src ${files} 'wasm-unsafe-eval'; connect-src ${files}`);
+  response.setHeader("Cache-Control", "no-cache");
+  response.sendFile(path.join(ROOT, "solve-debugger-worker.js"));
+});
+
+app.get("/pyodide/solve-debugger.py", requireFeature("solveEditor"), (request, response) => {
+  response.setHeader("Cache-Control", "no-cache");
+  response.type("text/plain").sendFile(path.join(ROOT, "solve-debugger.py"));
+});
+
+app.get(`/pyodide/${PYODIDE_VERSION}/:file`, requireFeature("solveEditor"), async (request, response, next) => {
+  const { file } = request.params;
+  if (!PYODIDE_FILES.has(file)) return next();
+  // It is a large download, so only for people who are signed in, and once per browser.
+  if (IS_HOSTED && !request.isAuthenticated?.()) return response.status(401).send("Sign in first");
+  response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+  response.type(PYODIDE_FILES.get(file));
+  if (file.endsWith(".zip") || request.acceptsEncodings("br") !== "br") return response.sendFile(path.join(PYODIDE_FOLDER, file));
+  try {
+    if (!pyodideCompressed.has(file)) {
+      pyodideCompressed.set(file, fs.readFile(path.join(PYODIDE_FOLDER, file)).then((contents) => promisify(zlib.brotliCompress)(contents, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 },
+      })));
+    }
+    response.setHeader("Vary", "Accept-Encoding");
+    response.setHeader("Content-Encoding", "br");
+    response.send(await pyodideCompressed.get(file));
+  } catch (error) {
+    pyodideCompressed.delete(file);
+    next(error);
+  }
 });
 
 app.use(requirePageAccess, async (request, response, next) => {
