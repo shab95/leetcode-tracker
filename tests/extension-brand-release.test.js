@@ -33,4 +33,5 @@ test('the extension package holds every file it uses', (t) => {
   const packed = fs.readdirSync(out, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
     .map((entry) => path.relative(out, path.join(entry.parentPath, entry.name))).sort();
   assert.deepEqual(packed, all);
+  assert.match(fs.readFileSync(path.join(out, 'README.md'), 'utf8'), /https:\/\/solve\.test\/privacy#watcher/);
 });

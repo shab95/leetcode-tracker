@@ -65,7 +65,8 @@ function buildQaPackage(qaOrigin, outDir, leetcodeAccessGiven) {
   mkdirSync(outDir, { recursive: true });
   for (const file of files) cpSync(path.join(extensionDir, file), path.join(outDir, file));
 
-  for (const file of ORIGIN_FILES) {
+  const qaOriginFiles = [...ORIGIN_FILES, "README.md"];
+  for (const file of qaOriginFiles) {
     const target = path.join(outDir, file);
     writeFileSync(target, readFileSync(target, "utf8").split(PROD_ORIGIN).join(origin.origin));
   }
@@ -80,7 +81,7 @@ function buildQaPackage(qaOrigin, outDir, leetcodeAccessGiven) {
   qaManifest.version_name = `${qaManifest.version} QA`;
   writeFileSync(qaManifestPath, `${JSON.stringify(qaManifest, null, 2)}\n`);
 
-  const leftover = ORIGIN_FILES.filter((file) => readFileSync(path.join(outDir, file), "utf8").includes(PROD_ORIGIN));
+  const leftover = qaOriginFiles.filter((file) => readFileSync(path.join(outDir, file), "utf8").includes(PROD_ORIGIN));
   if (leftover.length) throw new Error(`QA build still points at production in ${leftover.join(", ")}.`);
   console.log(`Built ${path.relative(process.cwd(), outDir)} for ${origin.origin}`);
   console.log("Load it in Chrome: chrome://extensions > Developer mode > Load unpacked.");
