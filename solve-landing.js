@@ -33,7 +33,7 @@
   const OUTCOMES = {
     clean: {
       stops: [[60, "2 months", "Koko again"], [180, "4 months later", "Another check"]],
-      text: "Koko goes away for two months, then four, then eight. You spend that time on problems you haven’t solved.",
+      text: "Koko comes back in two months, then four months after that, then eight. In between, you work on other problems.",
     },
     bug: {
       stops: [[1, "Tomorrow", "Koko again"], [61, "2 months later", "Another check"]],
@@ -41,7 +41,7 @@
     },
     approach: {
       stops: [[21, "3 weeks", "Koko again"], [81, "2 months later", "Another check"]],
-      text: "Koko comes back in about three weeks. Before then, Solve looks for a new problem on the same topic, so you practice the idea and not the answer.",
+      text: "Koko comes back in about three weeks. Before then, Solve looks for a new problem on the same topic.",
     },
   };
   // The pinned part is this many screens of scrolling. Passing a line plays the change to the next
@@ -50,6 +50,7 @@
   const LINES = [0.16, 1.75, 2.6];
   const ANCHORS = [0, 1.6, 2.2, 3.7];
   const CHANGE = 1050;
+  const TYPING = 2600, QUICK_TYPING = 1100, OPENING = 1300;
 
   const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
   const mix = (from, to, amount) => from + (to - from) * amount;
@@ -63,7 +64,7 @@
   let data, colors, view, rows, live = false;
   let raw = 0, position = 0, frame = 0, lastTime = 0, awakeUntil = 0, visible = false;
   let slots = [], dial = { at: 0, from: 0, to: 0, start: 0, length: 0 }, pickIndex = 0, autoLeft = PICKS.length, nextAuto = 0, drag = null;
-  let outcome = "clean", outcomeStart = 0, sceneStart = 0;
+  let outcome = "clean", outcomeStart = 0, sceneStart = 0, landedAt = 0, graphStart = 0, place = null;
   let pace = 2, paceStart = 0, shownCount = 0;
   const rowX = new Float32Array(MARKS), rowUp = new Float32Array(MARKS);
 
@@ -111,30 +112,55 @@
     const returnCopy = scenes[2].querySelector(".scene-copy");
     view.hopLimit = view.ruleY - returnCopy.offsetTop - returnCopy.offsetHeight - 44;
     const title = find("[data-mock-title]");
-    view.barTitle = { x: box.x + title.offsetLeft, y: box.y + title.offsetTop + title.offsetHeight / 2, size: parseFloat(getComputedStyle(title).fontSize) };
+    const titleBox = title.getBoundingClientRect(), editorBox = editor.getBoundingClientRect();
+    view.barTitle = { x: box.x + titleBox.left - editorBox.left, y: box.y + titleBox.top - editorBox.top + titleBox.height / 2, size: parseFloat(getComputedStyle(title).fontSize) };
     stage.style.setProperty("--dial-x", ringX + 36);
     stage.style.setProperty("--dial-y", ringY + view.titleSize * 0.2);
     wake();
     // On a short window or with very large text the scenes would not fit, so they stack instead.
     const code = find("[data-mock-code]");
-    return height >= 540 && view.reach > 70 && ringY + 128 <= height && view.hopLimit > 34 && view.baseY - view.chartTop > 190 &&
+    const solveCopy = scenes[1].querySelector(".scene-copy");
+    const frameFits = !narrow || (box.y - frameGap() - 4 >= solveCopy.offsetTop + solveCopy.offsetHeight && box.y + box.h + frameGap() + 4 <= height);
+    return frameFits && height >= 540 && view.reach > 70 && ringY + 128 <= height && view.hopLimit > 34 && view.baseY - view.chartTop > 190 &&
       copyEnd < height - 16 && box.y + box.h < height && code.scrollWidth <= code.clientWidth + 1 &&
       box.y >= 64 && parseFloat(getComputedStyle(document.documentElement).fontSize) < 24;
   }
   function layout() {
+    const wasLive = live;
     story.classList.add("is-live");
     live = measure();
     story.classList.toggle("is-live", live);
     if (live) {
       settleRows();
-      position = toPosition(raw = readScroll());
+      if (!wasLive || still.matches) {
+        position = toPosition(raw = readScroll());
+        landedAt = graphStart = 0;
+      }
       wake();
     } else {
-      for (const scene of scenes) scene.removeAttribute("style");
+      for (const item of [...scenes, find("[data-dial-pick]"), find("[data-mock-title]")]) item.removeAttribute("style");
+      find("[data-flying-title]").hidden = true;
       find("[data-pace-count]").textContent = shownCount = rows.length;
       updateEditor(1, 1);
     }
     measureClose();
+  }
+  // Where the reader is, in terms that survive a change of size.
+  function notePlace() {
+    const bounds = story.getBoundingClientRect();
+    if (bounds.top > -20) place = null;
+    else if (bounds.bottom < window.innerHeight * 0.6) place = { after: bounds.bottom };
+    else if (live) place = { at: clamp(-bounds.top / (story.offsetHeight - stage.offsetHeight) * TRACK, 0, TRACK) };
+    else place = { scene: Math.max(0, scenes.findLastIndex((scene) => scene.getBoundingClientRect().top < window.innerHeight * 0.4)) };
+  }
+  function returnToPlace(kept) {
+    if (!kept) return;
+    let top;
+    if (kept.after !== undefined) top = story.offsetTop + story.offsetHeight - kept.after;
+    else if (live) top = story.offsetTop + (kept.at ?? ANCHORS[kept.scene]) * (story.offsetHeight - stage.offsetHeight) / TRACK;
+    else top = window.scrollY + scenes[kept.scene ?? toPosition(kept.at)].getBoundingClientRect().top - 72;
+    if (Math.abs(top - window.scrollY) > 2) window.scrollTo({ top, behavior: "instant" });
+    if (live) position = toPosition(raw = readScroll());
   }
   function settleRows() {
     rows.forEach((row, index) => { rowX[index] = dayX(Math.abs(row[1]) - 1); rowUp[index] = 1; });
@@ -223,8 +249,9 @@
     const passed = clamp(judged * (MARKS + 8) - index, 0, 8) / 8;
     return [...frameSlots[index], mix(5, 9, passed), 1.5, blend(colors.tick, colors.solved, passed), 1];
   }
+  const frameGap = () => (view.narrow ? 11 : 17);
   function frameSlot(index) {
-    const gap = view.narrow ? 11 : 17;
+    const gap = frameGap();
     const corner = 22;
     const { x, y, w, h } = { x: view.box.x - gap, y: view.box.y - gap, w: view.box.w + gap * 2, h: view.box.h + gap * 2 };
     const across = w - corner * 2, down = h - corner * 2, bend = Math.PI * corner / 2;
@@ -270,8 +297,10 @@
     if (along === null) return;
     const moved = ease(clamp(along));
     const { barTitle } = view;
+    // The editor is still rising while the title flies.
+    const barY = barTitle.y + (1 - position) * 90;
     title.style.fontSize = `${view.titleSize}px`;
-    title.style.transform = `translate(${mix(view.ringX + 36, barTitle.x, moved)}px, ${mix(view.ringY, barTitle.y, moved)}px) scale(${mix(1, barTitle.size / view.titleSize, moved)}) translateY(-50%)`;
+    title.style.transform = `translate(${mix(view.ringX + 36, barTitle.x, moved)}px, ${mix(view.ringY, barY, moved)}px) scale(${mix(1, barTitle.size / view.titleSize, moved)}) translateY(-50%)`;
   }
   function drawTitles(alpha, withPicked) {
     pen.textBaseline = "middle";
@@ -454,9 +483,10 @@
   function draw(now) {
     const { width, height } = view;
     pen.clearRect(0, 0, width, height);
-    const typed = still.matches ? 1 : span(raw, 0.5, 1.55);
+    // Typing waits for the title to land. It and the start of the graph play on their own, and scrolling on speeds them up.
+    const typed = still.matches ? 1 : Math.min(Math.max(span(raw, 0.5, 1.55), span(now, landedAt, landedAt + TYPING)), span(now, landedAt, landedAt + QUICK_TYPING));
     const judged = span(typed, 0.8, 0.97);
-    const grown = still.matches ? MARKS : span(raw, 2.75, 3.5) * MARKS;
+    const grown = still.matches ? MARKS : Math.max(span(raw, 2.75, 3.5), 0.36 * ease(span(now, graphStart, graphStart + OPENING))) * MARKS;
     updateEditor(typed, judged);
 
     const places = [dialMark, (index) => frameMark(index, judged), dayMark, (index) => rowMark(index, grown)];
@@ -474,7 +504,7 @@
 
     if (part(3)) drawGraph(part(3), grown, now);
     if (dialShown) { drawMinorTicks(dialShown); drawTitles(dialShown, position === 0 || dial.at !== dial.to || Boolean(wrap(dial.at))); }
-    movePickedTitle(position > 0 && position < 1 && dial.at === dial.to && !wrap(dial.at) ? position / 0.72 : null);
+    movePickedTitle(position > 0 && position < 1 && dial.at === dial.to && !wrap(dial.at) ? position / 0.9 : null);
     find("[data-dial-pick]").style.opacity = clamp(1 - position * 7);
     find("[data-mock-title]").style.opacity = position < 1 ? 0 : 1;
     pen.lineCap = "round";
@@ -542,7 +572,7 @@
   function wake(length = 0) {
     awakeUntil = Math.max(awakeUntil, performance.now() + length);
     if (!frame && visible && live) {
-      lastTime = performance.now();
+      if (performance.now() - lastTime > 250) lastTime = performance.now();
       frame = requestAnimationFrame(tick);
     }
   }
@@ -564,6 +594,9 @@
       const step = passed / CHANGE * Math.max(1, Math.abs(target - position) * 1.4);
       position = Math.abs(target - position) <= step ? target : position + Math.sign(target - position) * step;
     }
+    if (before === 0 && position > 0) landedAt = Infinity;
+    if (before < 1 && position >= 1) landedAt = now;
+    if (before < 2.5 && position >= 2.5) graphStart = now;
     if (before < 1.6 && position >= 1.6) { sceneStart = now + 200; outcomeStart = now + 500; }
 
     if (dial.to !== dial.at && !drag) {
@@ -605,7 +638,7 @@
     if (position < 2.7) find("[data-chart-tip]").hidden = true;
 
     const waiting = autoLeft > 0 && !still.matches && position < 0.05;
-    if (moving || raw !== goal || position !== target || now < awakeUntil || dial.to !== dial.at || (position > 1.6 && position < 2.6 && now < outcomeStart + 3000) || now < paceStart + 1000) wake();
+    if (moving || raw !== goal || position !== target || now < awakeUntil || dial.to !== dial.at || (position > 1.6 && position < 2.6 && now < outcomeStart + 3000) || now < paceStart + 1000 || (now >= landedAt && now < landedAt + TYPING + 50) || now < graphStart + OPENING + 50) wake();
     else if (waiting) window.setTimeout(wake, Math.max(0, nextAuto - now) + 20);
   }
 
@@ -655,7 +688,9 @@
       rows = data.paces[PACES[pace][0]];
       paceStart = performance.now();
       find("[data-pace-label]").textContent = PACES[pace][1];
-      find("[data-pace-repeats]").textContent = rows.reduce((total, row) => total + row.length - 2, 0);
+      const repeats = rows.reduce((total, row) => total + row.length - 2, 0);
+      find("[data-pace-repeats]").textContent = repeats;
+      find("[data-pace-attempts]").textContent = rows.length + repeats;
       slider.setAttribute("aria-valuetext", `${PACES[pace][1]}: ${rows.length} different problems in six months`);
       if (!visible || !live) find("[data-pace-count]").textContent = shownCount = rows.length;
       wake(1000);
@@ -668,7 +703,7 @@
     // Keyboard and screen-reader users can move into a scene that isn't on screen yet.
     story.addEventListener("focusin", (event) => {
       const scene = scenes.findIndex((item) => item.contains(event.target));
-      if (scene < 0 || !live || Math.abs(position - scene) < 0.3 || !event.target.matches(":focus-visible")) return;
+      if (scene < 0 || !live || toPosition(readScroll()) === scene || !event.target.matches(":focus-visible")) return;
       const unit = (story.offsetHeight - stage.offsetHeight) / TRACK;
       window.scrollTo({ top: story.offsetTop + ANCHORS[scene] * unit, behavior: "instant" });
     });
@@ -705,7 +740,7 @@
     let shown = -1;
     const mark = () => {
       const bounds = holder.getBoundingClientRect();
-      const along = still.matches ? 1 : span(innerHeight - bounds.top, innerHeight * 0.3, innerHeight * 0.45 + bounds.height);
+      const along = still.matches ? 1 : span(innerHeight - bounds.top, innerHeight * 0.3, (innerHeight + bounds.height) * 0.48);
       const count = Math.round(along * solvable.length);
       if (count === shown) return;
       shown = count;
@@ -743,8 +778,9 @@
       pen = closeCanvas.getContext("2d");
       view = closeView;
       colors = closeColors;
-      // Stops on House Robber, a new problem.
-      dial = { at: 11 - (1 - along) ** 2 * 14 };
+      // Stops on House Robber, a new problem. On the way it lingers on each title rather than between two.
+      const turned = 11 - (1 - along) ** 2 * 14, nearest = Math.round(turned);
+      dial = { at: nearest + 16 * (turned - nearest) ** 5 };
       pen.clearRect(0, 0, view.width, view.height);
       drawMinorTicks(1);
       drawTitles(1, true);
@@ -752,6 +788,23 @@
       for (let index = 0; index < MARKS; index += 1) drawMark(dialMark(index));
       [pen, view, colors, dial] = kept;
     });
+  }
+
+  // The page gets its full height only after the browser has tried to restore the scroll position.
+  function keepScroll() {
+    const key = "solve.landing.scroll";
+    try {
+      const saved = Number(sessionStorage.getItem(key));
+      const visit = performance.getEntriesByType("navigation")[0]?.type;
+      if (saved && ["reload", "back_forward"].includes(visit)) {
+        window.scrollTo({ top: saved, behavior: "instant" });
+        if (live) position = toPosition(raw = readScroll());
+      }
+      sessionStorage.removeItem(key);
+      window.addEventListener("pagehide", () => {
+        try { if (!landing.hidden) sessionStorage.setItem(key, String(Math.round(window.scrollY))); } catch { /* Storage is full or blocked. */ }
+      });
+    } catch { /* Without storage the browser's own restoring has to do. */ }
   }
 
   async function start() {
@@ -765,17 +818,25 @@
     try { await document.fonts.load('560 40px "Instrument Sans"'); } catch { /* The fallback font is fine. */ }
     layout();
     nextAuto = performance.now() + 2600;
+    // The stage ignores a phone's toolbar sliding away, so that doesn't disturb a scene.
+    const sizeNow = () => `${landing.clientWidth}x${live ? stage.clientHeight : window.innerHeight}`;
     let size = "";
     const refit = () => {
-      const next = `${landing.clientWidth}x${window.innerHeight}`;
-      if (next !== size) { size = next; layout(); }
+      const next = sizeNow();
+      if (next === size) return;
+      const kept = place;
+      layout();
+      returnToPlace(kept);
+      size = sizeNow();
     };
-    size = `${landing.clientWidth}x${window.innerHeight}`;
+    size = sizeNow();
+    keepScroll();
+    notePlace();
     window.addEventListener("resize", refit);
     // The sign-in notes appear after the page has loaded.
     new MutationObserver(layout).observe(scenes[0].querySelector(".scene-copy"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
     new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); }).observe(stage);
-    window.addEventListener("scroll", () => { wake(); turnClose(); }, { passive: true });
+    window.addEventListener("scroll", () => { notePlace(); wake(); turnClose(); }, { passive: true });
     still.addEventListener("change", layout);
     new MutationObserver(() => { colors = readColors(landing); closeColors = readColors(closing); wake(); turnClose(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 

@@ -63,7 +63,7 @@ test("public Solve landing walks from a pick to six months of practice", async (
     await openScene(page, 2);
     const result = page.locator("[data-outcome-result]");
     await expect(page.getByRole("radio", { name: "Solved it on my own" })).toBeChecked();
-    await expect(result).toContainText("two months, then four, then eight");
+    await expect(result).toContainText("two months, then four months after that, then eight");
     await page.getByRole("radio", { name: "Right idea, but I couldn’t get it working" }).check();
     await expect(result).toContainText("as soon as tomorrow");
     await page.getByRole("radio", { name: "I didn’t see the approach" }).check();
@@ -146,6 +146,33 @@ test("the keyboard moves through scenes that are not on screen yet", async ({ pa
     await page.keyboard.press("Tab");
     await expect(page.getByRole("slider")).toBeFocused();
     await expect(page.locator('[data-scene="3"]')).toHaveCSS("opacity", "1");
+  } finally {
+    await hosted.close();
+  }
+});
+
+test("reloading or coming back from the research keeps your place, and rotating keeps the scene", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const hosted = await startIsolatedHosted({ publicSignup: true });
+  try {
+    await mirrorHostedOrigin(context, hosted);
+    await page.goto(hosted.appOrigin);
+    await openScene(page, 2);
+    const place = await page.evaluate(() => Math.round(window.scrollY));
+    const samePlace = () => expect.poll(() => page.evaluate((before) => Math.abs(window.scrollY - before), place)).toBeLessThan(3);
+    await page.reload();
+    await page.locator("[data-story].is-live").waitFor();
+    await samePlace();
+    await page.goto(`${hosted.appOrigin}/research`);
+    await page.goBack();
+    await page.locator("[data-story].is-live").waitFor();
+    await samePlace();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator("[data-story]")).not.toHaveClass(/is-live/);
+    await expect(page.getByRole("heading", { name: "How it went decides when you see it again" })).toBeInViewport();
+    await expect(page.locator("[data-mock-title]")).toHaveCSS("opacity", "1");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
   } finally {
     await hosted.close();
   }

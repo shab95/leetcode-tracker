@@ -28,6 +28,7 @@ body:has(.welcome-view:not([hidden]))::before {
 }
 
 .welcome-view {
+  overflow-wrap: anywhere;
   --page: #fff;
   --ink-1: #0c0f0d;
   --ink-2: #59615c;
@@ -724,7 +725,7 @@ html[data-theme="dark"] .welcome-view {
 
 .welcome-view .history-count b {
   display: inline-block;
-  min-width: 1.25em;
+  margin-right: .1em;
   color: var(--solved);
   font-size: clamp(3.6rem, 8vw, 8rem);
   font-variant-numeric: tabular-nums;
@@ -922,7 +923,7 @@ html[data-theme="dark"] .welcome-view .welcome-close {
   .welcome-view h1 { font-size: clamp(2.15rem, 9.7vw, 4rem); }
   .welcome-view .scene-pick .scene-copy { width: 100%; }
   .welcome-view .welcome-close { align-items: start; padding-top: 72px; }
-  .welcome-view .welcome-close > div { max-width: none; }
+  .welcome-view .welcome-close > div { min-width: 0; max-width: none; }
   .welcome-view .is-live .scene-pace h2 { min-height: 0; }
   .welcome-view .is-live .scene-pick { align-items: start; padding-top: calc(var(--header) + clamp(8px, 3vh, 32px)); }
   .welcome-view .welcome-lead { margin: 14px 0 20px; }
@@ -930,12 +931,19 @@ html[data-theme="dark"] .welcome-view .welcome-close {
   .welcome-view .scene-solve .scene-copy > p { margin-top: 12px; }
   .welcome-view .mock-body { min-height: 0; grid-template-columns: minmax(0, 1fr); }
   .welcome-view .mock-problem { display: none; }
+  .welcome-view .mock-bar { gap: 4px 10px; padding: 8px 8px 8px 14px; font-size: .95rem; }
+  .welcome-view .mock-submit { padding-inline: 10px; }
   .welcome-view .mock-code { padding: 14px 12px; }
   .welcome-view .mock-editor :is(pre, code) { font-size: min(.8rem, calc((100vw - 76px) / 29.5)); }
   .welcome-view .is-live .scene-return .scene-copy { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 16px; }
   .welcome-view .is-live .scene-pace { grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: calc(var(--header) + 16px); }
   .welcome-view .pace-side { font-size: .9rem; }
   .welcome-view .welcome-history { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 374px) {
+  .welcome-view .mock-timer { display: none; }
+  .welcome-view .mock-submit { margin-left: auto; }
 }
 
 @media (min-width: 861px) and (max-width: 1180px) {
@@ -947,6 +955,8 @@ html[data-theme="dark"] .welcome-view .welcome-close {
 @media (max-width: 860px) and (max-height: 700px) {
   .welcome-view h1 { font-size: 2.2rem; }
   .welcome-view h2 { font-size: 1.75rem; }
+  .welcome-view .mock-editor pre { line-height: 1.6; }
+  .welcome-view .is-live .scene-solve { gap: 28px; padding-top: calc(var(--header) + 10px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

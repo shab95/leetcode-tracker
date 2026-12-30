@@ -121,13 +121,13 @@ answer = 4</pre>
               <div class="scene-copy">
                 <h2 id="welcomeReturnTitle">How it went decides when you see it again</h2>
                 <fieldset class="outcomes" data-outcomes>
-                  <legend>You finished Koko. How did it go?</legend>
+                  <legend>How did Koko go? Try each answer.</legend>
                   <label><input type="radio" name="welcomeOutcome" value="clean" autocomplete="off" checked /><span>Solved it on my own</span></label>
                   <label><input type="radio" name="welcomeOutcome" value="bug" autocomplete="off" /><span>Right idea, but I couldn’t get it working</span></label>
                   <label><input type="radio" name="welcomeOutcome" value="approach" autocomplete="off" /><span>I didn’t see the approach</span></label>
                 </fieldset>
               </div>
-              <p class="outcome-result" data-outcome-result role="status">Koko goes away for two months, then four, then eight. You spend that time on problems you haven’t solved.</p>
+              <p class="outcome-result" data-outcome-result role="status">Koko comes back in two months, then four months after that, then eight. In between, you work on other problems.</p>
             </section>
 
             <section class="scene scene-pace" data-scene="3" aria-labelledby="welcomePaceTitle">
@@ -138,7 +138,7 @@ answer = 4</pre>
                 <label for="welcomePace">How much do you want to practice?</label>
                 <input id="welcomePace" type="range" min="0" max="4" step="1" value="2" autocomplete="off" aria-describedby="welcomePaceNote" disabled />
                 <div class="pace-stops" aria-hidden="true"><span>3</span><span>5</span><span>7</span><span>10</span><span>14 a week</span></div>
-                <p id="welcomePaceNote">Each row is a problem, <span class="key-solved">solved</span> or <span class="key-missed">missed</span>. The other <span data-pace-repeats>97</span> attempts go back over earlier ones.</p>
+                <p id="welcomePaceNote">Each row is one problem and each dot an attempt, <span class="key-solved">solved</span> or <span class="key-missed">missed</span>. <span data-pace-repeats>97</span> of the <span data-pace-attempts>182</span> attempts are repeats.</p>
               </div>
               <p class="pace-fine">Simulated with Solve’s own picker, for someone who solves about half of new Mediums unaided.</p>
               <p class="chart-tip" data-chart-tip hidden></p>
@@ -149,7 +149,7 @@ answer = 4</pre>
         <section class="welcome-history" aria-labelledby="welcomeHistoryTitle">
           <div>
             <h2 id="welcomeHistoryTitle">Bring what you’ve already solved</h2>
-            <p>The same extension can read your LeetCode progress page. You check the list and save it. Solve then picks a starting level for each topic and puts the problems you’ve solved further back.</p>
+            <p>The same extension can read your LeetCode progress page. You check the list and save it. Solve can then start you on Mediums in topics you’ve practiced, and it favors problems you haven’t solved.</p>
             <section id="welcomeImport" aria-label="LeetCode history import" hidden>
               <details>
                 <summary>How LeetCode import works</summary>
@@ -177,7 +177,7 @@ answer = 4</pre>
             <p><b>74%</b><span class="study-bar" style="--score:74"></span><span>practiced a mix of problem types</span></p>
             <p class="study-plain"><b>42%</b><span class="study-bar" style="--score:42"></span><span>practiced one type at a time</span></p>
           </div>
-          <p class="study-note">These are test scores a month after practice, from a 2015 study of seventh-grade math classes. In an interview you also have to work out which method to use, and mixed practice trains that. <a href="/research">Read the research behind Solve</a></p>
+          <p class="study-note">These are test scores a month after practice, from a 2015 study of seventh-grade math classes. It didn’t test coding, but in an interview you also have to work out which method to use. <a href="/research">Read the research behind Solve</a></p>
         </section>
 
         <section class="welcome-close" data-close aria-labelledby="welcomeCloseTitle">

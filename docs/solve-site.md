@@ -2,7 +2,7 @@
 
 `index.html` owns the landing markup between `solve-landing` markers. The signed-out app and public export share that markup, `styles.css`, `solve-landing.css`, and the API-independent `solve-landing.js`. App-only status messages are wrapped in `solve-app-only` markers and removed from the export. Keep those markers and the production links in sync when editing the landing page; the builder fails if expected markup changes.
 
-The first part of the page is one pinned stage: a dial of problems, an editor that types as you scroll, the calendar of returns, and the six-month graph. All four are drawn with the same 182 marks on one canvas. When a window is too short or the text too large for the scenes to fit, or a script is missing, they stack as ordinary sections. With reduced motion the scenes switch without animation.
+The first part of the page is one pinned stage: a dial of problems, an editor that types itself, the calendar of returns, and the six-month graph. All four are drawn with the same 182 marks on one canvas. When a window is too short or the text too large for the scenes to fit, or a script is missing, they stack as ordinary sections. With reduced motion the scenes switch without animation.
 
 The numbers in the graph come from `solve-landing-data.js`. `node tools/build-landing-pace.js` (about 30 seconds) writes it by running the real v4 picker for six months at five paces, for one simulated person who solves about half of new Mediums unaided. Run it again after changing the picker, then update the fallback numbers (85 and 97) in `index.html`. The return dates in the calendar scene are written by hand from the v4 schedule. The research lives on its own page, `research.html`, served by the app at `/research`.
 
