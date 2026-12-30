@@ -10131,8 +10131,14 @@ html[data-theme="dark"] .multi-select-options {
     padding-inline: 6px;
   }
 
+  /* Very large text stops growing where a step's name would leave its box. */
   #todayPanel .practice-v2-progress li {
     gap: 4px;
+    font-size: min(var(--text-sm), 5.8vw);
+  }
+
+  #todayPanel .practice-v2-progress li b {
+    font-size: inherit;
   }
 
   #todayPanel .practice-v2-progress span {
@@ -11669,9 +11675,12 @@ html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-o
   .library-problem-main { gap: 4px; }
 }
 @media (max-width: 560px) {
-  #diagnosticsView .memory-period { flex-wrap: nowrap; }
+  #diagnosticsView .memory-period { flex-wrap: wrap; }
+  #diagnosticsView, #diagnosticsView > .panel { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  #diagnosticsView :is(h2, .term-heading, .memory-activity-head > *, .memory-section-head > *) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  /* Large text wraps onto a second row instead of widening the page. */
   #diagnosticsView .memory-period button { padding-inline: 10px; white-space: nowrap; }
-  #diagnosticsView .memory-activity-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 8px; }
+  #diagnosticsView .memory-activity-totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
   .palette-group { gap: 6px; }
   .palette-group label { font-size: var(--text-xs); font-weight: 500; }
 }
@@ -11805,3 +11814,14 @@ html[data-theme="dark"] .library-v2.library-view .controls { border: 0; backgrou
   .library-view.library-v2 .library-header-actions:has(.library-import-btn:not([hidden])) { display: contents; }
   .library-view.library-v2 #problemsPanel .library-import-btn { order: 3; flex: 1 0 100%; }
 }
+
+/* Shows only when the app itself never starts: without JavaScript, or when its script can't load. */
+.boot-fallback { position: fixed; inset: 0; z-index: 1; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; background: var(--bg); color: var(--ink); text-align: center; }
+.boot-fallback[hidden] { display: none; }
+.boot-fallback :is(h1, p) { margin: 0; max-width: 40ch; }
+.boot-fallback h1 { font-size: var(--text-2xl); font-weight: 600; }
+.boot-fallback p { color: var(--muted); }
+@media (scripting: enabled) {
+  .boot-fallback { visibility: hidden; animation: boot-fallback-show 0s 8s forwards; }
+}
+@keyframes boot-fallback-show { to { visibility: visible; } }

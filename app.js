@@ -1536,6 +1536,7 @@ async function initApp() {
 }
 
 function showStartupError(message) {
+  document.querySelector("#bootFallback").hidden = true;
   document.querySelector("#startupErrorMessage").textContent = message;
   document.querySelector("#startupError").hidden = false;
 }
@@ -1911,6 +1912,7 @@ function lockChangedSession({ deletionSignInExpired = false } = {}) {
     persistPracticeV2Runtime();
   }
   sessionChanged = true;
+  document.querySelector("#bootFallback").hidden = true;
   authoritativeStateLoaded = false;
   isHostedAllowed = false;
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
@@ -2159,6 +2161,7 @@ async function loadSessionInfo() {
 }
 
 function renderAuthState(sessionInfo) {
+  document.querySelector("#bootFallback").hidden = true;
   const needsLogin = appEnv.authRequired && !sessionInfo.authenticated;
   const denied = appEnv.authRequired && sessionInfo.authenticated && !sessionInfo.allowed;
   const showApp = !needsLogin && !denied;
@@ -5404,6 +5407,7 @@ function persistPracticeV2Runtime() {
       reflectionDrafts: cloneState(practiceV2Runtime.reflectionDrafts),
       approachDraft: cloneState(practiceV2Runtime.approachDraft || {}),
       watcherSuggestion: cloneState(practiceV2Runtime.watcherSuggestion || null),
+      watcherAnswered: cloneState(practiceV2Runtime.watcherAnswered || []),
       recommendation: publicPracticeV2Recommendation(practiceV2Runtime.recommendation),
       recommendationDate: String(practiceV2Runtime.recommendationDate || ""),
       completion: sanitizePracticeV2Completion(practiceV2Runtime.completion),
@@ -11683,6 +11687,7 @@ function leaveDeletedAccount({ notifyTabs = false } = {}) {
   // Keep pending UI handlers and session checks from re-saving a deleted draft.
   hostedAccountDeleted = true;
   sessionChanged = true;
+  document.querySelector("#bootFallback").hidden = true;
   authoritativeStateLoaded = false;
   hostedSessionBinding = "";
   document.documentElement.classList.add("account-deleted");
