@@ -250,7 +250,10 @@ async function exercisePractice({ page, request, qaOrigin }) {
 
       if (grade !== "green") {
         await chooseFrom(page, "#practiceV2Assistance", pickOne(rng, assistances));
-        await chooseFrom(page, "#practiceV2Blocker", pickOne(rng, blockers));
+        const blocker = pickOne(rng, blockers);
+        // "Just slow" is only offered for a solve past the target.
+        const isOffered = blocker !== "time" || await page.locator("#practiceV2Blocker .choice-row:not([hidden]) input[value=time]").count();
+        await chooseFrom(page, "#practiceV2Blocker", isOffered ? blocker : "wrong-approach");
       } else {
         await page.locator("#practiceV2Friction").selectOption(pickOne(rng, frictions));
       }

@@ -338,6 +338,40 @@ test("each main problem has an example that opens by hover and keyboard without 
   await expect(group.locator(".multi-select-button")).toHaveText("My approach was wrong or not efficient enough");
 });
 
+test("just slow is offered only for a solve past the target or without a time", async ({ page }) => {
+  await reflect(page, "yellow", new Date(fixedTime.getTime() + 12 * 60_000));
+  const slow = page.locator('#practiceV2Blocker input[value="time"]');
+  const row = page.locator("#practiceV2Blocker .choice-row").filter({ has: page.locator('input[value="time"]') });
+  const minutes = page.locator("#practiceV2Elapsed");
+  await page.locator("#practiceV2Blocker .multi-select-button").click();
+  await expect(page.locator("#practiceV2Blocker .choice-row:visible")).toHaveCount(5);
+  // The arrow keys skip it.
+  await page.locator('#practiceV2Blocker input[value="implementation"]').focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('#practiceV2Blocker input[value="other"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  await minutes.fill("21");
+  await expect(row).not.toHaveAttribute("hidden");
+  await minutes.fill("20");
+  await expect(row).toHaveAttribute("hidden");
+  await page.getByRole("checkbox", { name: "Don’t save elapsed time" }).check();
+  await expect(row).not.toHaveAttribute("hidden");
+  await page.getByRole("checkbox", { name: "Don’t save elapsed time" }).uncheck();
+
+  // A new time doesn't clear the answer, but a problem that wasn't solved does.
+  await minutes.fill("31");
+  await chooseFrom(page, "#practiceV2Blocker", "time");
+  await minutes.fill("3");
+  await expect(slow).toBeChecked();
+  await expect(row).not.toHaveAttribute("hidden");
+  await page.getByRole("button", { name: "Change grade" }).click();
+  await page.locator('[data-v2-grade="red"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(row).toHaveAttribute("hidden");
+  await expect(page.locator("#practiceV2Blocker .multi-select-button")).toHaveText("Choose the main one");
+});
+
 test("a rep can record several kinds of help and one main problem", async ({ page, request, qaOrigin }) => {
   await reflect(page, "red");
   const help = page.locator("#practiceV2Assistance");

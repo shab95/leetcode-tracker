@@ -119,6 +119,15 @@ test.describe("Manual backfill evidence", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("#backfillDialog")).toBeVisible();
     await chooseFrom(page, "#backfillAssistance", "hint", "editorial");
+    // Just slow: offered without a time or past the target, but not for a problem that wasn't solved.
+    const slow = page.locator("#backfillBlocker .choice-row").filter({ has: page.locator('input[value="time"]') });
+    await expect(slow).not.toHaveAttribute("hidden");
+    await page.locator("#backfillElapsed").fill("5");
+    await expect(slow).toHaveAttribute("hidden");
+    await page.locator("#backfillElapsed").fill("100");
+    await page.locator("#backfillGrade").selectOption("red");
+    await expect(slow).toHaveAttribute("hidden");
+    await page.locator("#backfillGrade").selectOption("yellow");
     await chooseFrom(page, "#backfillBlocker", "time");
     await page.locator("#backfillSolutionQuality").selectOption("expected");
     await page.getByRole("button", { name: "Add past attempt" }).click();

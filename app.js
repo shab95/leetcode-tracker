@@ -725,6 +725,7 @@ document.querySelectorAll(".multi-select").forEach(setUpMultiSelect);
     syncBackfillDraft();
     if (element === els.backfillDate) updateBackfillDateHint();
     if (element === els.backfillBlocker) updateBackfillNoteLabel();
+    updateBackfillSlowAnswer();
   });
   element.addEventListener("change", () => {
     setBackfillError("");
@@ -6671,17 +6672,30 @@ function gradingTargetMinutesForRecommendation() {
   const isReview = taskType
     ? ["repair", "retention"].includes(taskType)
     : Boolean(problem && latestProperGradeEntry(problem));
-  return isReview
-    ? { Easy: 10, Medium: 15, Hard: 20 }[normalized]
-    : { Easy: 20, Medium: 30, Hard: 45 }[normalized];
+  return targetMinutes(normalized, isReview);
+}
+
+function targetMinutes(difficulty, isReview) {
+  const targets = isReview ? { Easy: 10, Medium: 15, Hard: 20 } : { Easy: 20, Medium: 30, Hard: 45 };
+  return targets[difficulty] || targets.Medium;
+}
+
+function practiceV2Minutes() {
+  const { shared } = practiceV2Runtime.reflectionDrafts;
+  if (shared.omitElapsedTime) return null;
+  return Number(shared.elapsedMinutes) ||
+    PRACTICE_V2_WORKFLOW.computeAutoAttemptDuration(practiceV2Runtime.startedAt, practiceV2Runtime.attemptEndedAt).elapsedMinutes;
 }
 
 function isPracticeV2OverTarget() {
-  const { shared } = practiceV2Runtime.reflectionDrafts;
-  if (shared.omitElapsedTime) return false;
-  const minutes = Number(shared.elapsedMinutes) ||
-    PRACTICE_V2_WORKFLOW.computeAutoAttemptDuration(practiceV2Runtime.startedAt, practiceV2Runtime.attemptEndedAt).elapsedMinutes;
-  return minutes > gradingTargetMinutesForRecommendation();
+  return practiceV2Minutes() > gradingTargetMinutesForRecommendation();
+}
+
+// "Just slow" is offered only for a solve past the target, or one without a recorded time. Once chosen it
+// stays in the list, so typing a new time can't clear the answer.
+function offerSlowAnswer(group, { grade, minutes, target }) {
+  const input = group?.querySelector('input[value="time"]');
+  if (input) input.closest(".choice-row").hidden = !input.checked && !(grade === "yellow" && (!minutes || minutes > target));
 }
 
 function capturePracticeV2GradeElapsed() {
@@ -7009,6 +7023,13 @@ function renderPracticeV2Reflection() {
   const drafts = practiceV2Runtime.reflectionDrafts;
   const ad = practiceV2Runtime.approachDraft || {};
   const goalContext = practiceV2Runtime.recommendation?.private?.goalContext || null;
+  if (grade === "red" && drafts.nonIndependent.blocker === "time" && !saving) {
+    // Chosen or suggested for a solve, before the grade changed.
+    drafts.nonIndependent.blocker = "";
+    delete drafts.nonIndependent.blockerTypes;
+    const suggestion = practiceV2Runtime.watcherSuggestion;
+    if (suggestion) suggestion.filled = suggestion.filled.filter((field) => field !== "trouble");
+  }
   const filled = markWatcherAnswers();
   renderWatcherNote(els.practiceV2WatcherReflection, isWatcherSuggestionPending() ? "The AI watcher is still writing its suggestion. It only fills in what you leave blank."
     : filled.length ? `The AI watcher suggested ${new Intl.ListFormat("en").format(filled)}. Change anything that’s wrong before you save.` : "");
@@ -7018,6 +7039,7 @@ function renderPracticeV2Reflection() {
   }
   setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
   setSelectedChoices(els.practiceV2Blocker, [drafts.nonIndependent.blocker]);
+  offerSlowAnswer(els.practiceV2Blocker, { grade, minutes: practiceV2Minutes(), target: gradingTargetMinutesForRecommendation() });
   if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
   if (els.practiceV2SolutionQuality) {
     els.practiceV2SolutionQuality.value = drafts.shared.solutionQuality || "";
@@ -10327,6 +10349,15 @@ function updateBackfillNoteLabel() {
   els.backfillNoteLabel.textContent = needsNote ? "Note (required for Something else)" : "Optional note";
 }
 
+function updateBackfillSlowAnswer() {
+  const problem = currentBackfillProblem();
+  const date = normalizeDate(els.backfillDate?.value);
+  const isReview = (problem?.reviewHistory || []).some((entry) => isProperGrade(entry.grade) && normalizeDate(entry.date) < date);
+  offerSlowAnswer(els.backfillBlocker, {
+    grade: els.backfillGrade?.value, minutes: Number(els.backfillElapsed?.value), target: targetMinutes(problem?.difficulty, isReview),
+  });
+}
+
 function updateBackfillReflectionFields() {
   const grade = els.backfillGrade?.value || "";
   const hasGrade = isProperGrade(grade);
@@ -10335,6 +10366,11 @@ function updateBackfillReflectionFields() {
   if (els.backfillElapsed) els.backfillElapsed.disabled = false;
   if (els.backfillAssistance) els.backfillAssistance.hidden = !["red", "yellow"].includes(grade);
   if (els.backfillBlocker) els.backfillBlocker.hidden = !["red", "yellow"].includes(grade);
+  if (grade === "red" && selectedChoices(els.backfillBlocker).includes("time")) {
+    setSelectedChoices(els.backfillBlocker, ["unknown"]);
+    syncBackfillDraft();
+  }
+  updateBackfillSlowAnswer();
   updateBackfillNoteLabel();
   if (els.backfillFrictionField) els.backfillFrictionField.hidden = grade !== "green";
   if (els.backfillApproachGroup) els.backfillApproachGroup.hidden = !hasWorkingSolution;
@@ -10549,7 +10585,8 @@ function setUpMultiSelect(group) {
     if (step) {
       event.preventDefault();
       const current = event.target.closest(".choice-row")?.querySelector("input") || event.target;
-      inputs[(inputs.indexOf(current) + step + inputs.length) % inputs.length].focus();
+      const offered = inputs.filter((input) => !input.closest("[hidden]"));
+      offered[(offered.indexOf(current) + step + offered.length) % offered.length].focus();
     } else if (event.key === "Tab" && !event.shiftKey && event.target.type === "radio" && event.target.closest(".choice-row")) {
       // Tab goes to the answer's example first.
       event.preventDefault();
