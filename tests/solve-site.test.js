@@ -82,3 +82,23 @@ test('asset URLs identify the exact exported stylesheet and script bytes', () =>
     }
   }
 });
+
+test('the numbers in the page without its script match the simulated default plan', () => {
+  const window = {};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../solve-landing-data.js'), 'utf8'), { window });
+  const { days, dayPaces, weekPaces, levels } = window.SOLVE_LANDING_DATA;
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const shown = name => Number(html.match(new RegExp(`data-pace-${name}>([\\d,]+)<`))[1].replace(',', ''));
+  const plan = levels.intermediate[21];
+  assert.equal(shown('low'), Math.floor(plan.range[0].at(-1) / 5) * 5);
+  assert.equal(shown('high'), Math.ceil(plan.range[1].at(-1) / 5) * 5);
+  assert.equal(shown('attempts'), 21 * days / 7);
+  assert.equal(shown('repeats'), 21 * days / 7 - plan.rows.length);
+  for (const level of Object.values(levels)) {
+    for (const pace of [...dayPaces.map(item => item * 7), ...weekPaces]) {
+      const { rows, range } = level[pace];
+      assert.ok(range[0].at(-1) <= rows.length && rows.length <= range[1].at(-1));
+      assert.ok(rows.length <= pace * days / 7);
+    }
+  }
+});

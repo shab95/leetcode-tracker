@@ -11,8 +11,8 @@
     <link rel="stylesheet" href="/styles.css?v=settings4" />
     <link rel="stylesheet" href="/new-user.css?v=1" />
     <script src="/themes.js?v=2"></script>
-    <link rel="stylesheet" href="/solve-landing.css?v=7" />
-    <script src="/solve-landing.js?v=4" defer></script>
+    <link rel="stylesheet" href="/solve-landing.css?v=8" />
+    <script src="/solve-landing.js?v=5" defer></script>
   </head>
   <body>
     <section class="auth-view session-changed-view" id="sessionChangedView" hidden>
@@ -90,9 +90,9 @@
 
             <section class="scene scene-solve" data-scene="1" aria-labelledby="welcomeSolveTitle">
               <div class="scene-copy">
-                <h2 id="welcomeSolveTitle"><span data-with-submit>Write it here, submit it to LeetCode</span><span data-without-submit hidden>Solve it on LeetCode, then say how it went</span></h2>
-                <p data-without-submit hidden>Solve links you straight to the problem. When you’re done, you record whether you solved it and what went wrong.</p>
-                <p data-with-submit>On a computer, the problem, an editor and your test results sit side by side. Our free Chrome extension sends your code to LeetCode, so you get the real verdict and the submission counts on your profile.</p>
+                <h2 id="welcomeSolveTitle"><span data-with-submit hidden>Write it here, submit it to LeetCode</span><span data-without-submit>Solve it on LeetCode, then say how it went</span></h2>
+                <p data-without-submit>Solve links you straight to the problem. When you’re done, you record whether you solved it and what went wrong.</p>
+                <p data-with-submit hidden>On a computer, the problem, an editor and your test results sit side by side. Our free Chrome extension sends your code to LeetCode, so you get the real verdict and the submission counts on your profile.</p>
               </div>
               <div class="mock-editor" data-mock-editor role="img" aria-label="An editor with a finished solution to Koko Eating Bananas, accepted by LeetCode">
                 <div class="mock-bar"><span data-mock-title>Koko Eating Bananas</span><span class="mock-timer" data-mock-timer>18:42</span><span class="mock-submit" data-mock-submit>Submit</span></div>
@@ -134,17 +134,19 @@ answer = 4</pre>
 
             <section class="scene scene-pace" data-scene="3" aria-labelledby="welcomePaceTitle">
               <div class="scene-copy">
-                <h2 id="welcomePaceTitle"><span data-pace-label>One problem a day</span> covers about <span class="pace-count"><span data-pace-low>80</span> to <span data-pace-high>95</span></span> different problems in six months</h2>
+                <h2 id="welcomePaceTitle">Get real intuition from about <span class="pace-count"><span data-pace-low>225</span> to <span data-pace-high>260</span></span> different problems in six months</h2>
               </div>
               <div class="pace-side">
                 <p class="pace-choice" role="group" aria-labelledby="welcomePaceQuestion">
-                  <b id="welcomePaceQuestion">How many problems do you plan to do?</b>
-                  <select id="welcomePace" aria-label="Number of problems" autocomplete="off" disabled><option>1</option></select>
+                  <b id="welcomePaceQuestion">Your plan and your LeetCode level</b>
+                  <select id="welcomePace" aria-label="Number of problems" autocomplete="off" disabled><option>3</option></select>
                   <select id="welcomePaceUnit" aria-label="Per day or per week" autocomplete="off" disabled><option value="7">a day</option><option value="1">a week</option></select>
+                  <select id="welcomeLevel" aria-label="Your LeetCode level" autocomplete="off" disabled><option value="intermediate">Intermediate</option></select>
                 </p>
-                <p id="welcomePaceNote">Each row is one problem and each dot an attempt, <span class="key-solved">solved</span> or <span class="key-missed">missed</span>. <span data-pace-repeats>97</span> of the <span data-pace-attempts>182</span> attempts are repeats.</p>
+                <p class="pace-why">Intuition is knowing which approach a new problem needs. It takes many different problems, and another go at the ones you missed.</p>
+                <p id="welcomePaceNote"><span data-pace-key>Each row is one problem and each dot an attempt,</span> <span class="key-solved">solved</span> or <span class="key-missed">missed</span>. <span class="pace-more"><span data-pace-repeats>309</span> of the <span data-pace-attempts>546</span> attempts are repeats.</span></p>
               </div>
-              <p class="pace-fine">Simulated with Solve’s own picker for new accounts. The shaded range covers people who solve from a third to two thirds of new Mediums unaided.</p>
+              <p class="pace-fine">Simulated with Solve’s own picker for a new account. <span data-pace-level>Intermediate here means solving 40 to 60% of new Mediums unaided</span>, for all six months.</p>
               <p class="chart-tip" data-chart-tip hidden></p>
             </section>
           </div>
@@ -153,7 +155,7 @@ answer = 4</pre>
         <section class="welcome-history" aria-labelledby="welcomeHistoryTitle">
           <div>
             <h2 id="welcomeHistoryTitle">Bring what you’ve already solved</h2>
-            <p><span data-with-submit>The same</span><span data-without-submit hidden>Our free Chrome</span> extension can read your LeetCode progress page. You check the list and save it. Solve can then start you on Mediums in topics you’ve practiced, and it favors problems you haven’t solved.</p>
+            <p><span data-with-submit hidden>The same</span><span data-without-submit>Our free Chrome</span> extension can read your LeetCode progress page. You check the list and save it. Solve can then start you on Mediums in topics you’ve practiced, and it favors problems you haven’t solved.</p>
             <section id="welcomeImport" aria-label="LeetCode history import" hidden>
               <details>
                 <summary>How LeetCode import works</summary>

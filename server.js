@@ -152,6 +152,7 @@ const PUBLIC_FILES = new Set([
   "/instrument-sans.woff2",
   "/research.html",
   "/research.css",
+  "/research-theme.js",
   "/data/blind-75.js",
   "/data/neetcode-150.js",
   "/data/neetcode-250.js",

@@ -16,6 +16,14 @@ async function mirrorHostedOrigin(context, hosted) {
   return requests;
 }
 
+const landingData = {};
+require("node:vm").runInNewContext(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../solve-landing-data.js"), "utf8"), { window: landingData });
+function estimate(level, pace) {
+  const [low, high] = landingData.SOLVE_LANDING_DATA.levels[level][pace].range.map((weeks) => weeks.at(-1));
+  const step = high > 300 ? 10 : 5;
+  const show = (number) => number.toLocaleString("en-US");
+  return `Get real intuition from about ${show(Math.floor(low / step) * step)} to ${show(Math.ceil(high / step) * step)} different problems in six months`;
+}
 const canSubmit = { FEATURE_SOLVE_EDITOR: "true", FEATURE_EXTENSION_SUBMIT_COPY: "true" };
 // Scrolls to a scene of the pinned story and waits until its change has finished.
 async function openScene(page, scene) {
@@ -80,16 +88,24 @@ test("public Solve landing walks from a pick to six months of practice", async (
     await openScene(page, 3);
     const count = page.getByRole("combobox", { name: "Number of problems" });
     const unit = page.getByRole("combobox", { name: "Per day or per week" });
+    const level = page.getByRole("combobox", { name: "Your LeetCode level" });
     const heading = page.locator("#welcomePaceTitle");
-    await expect(heading).toHaveText("One problem a day covers about 80 to 95 different problems in six months");
-    await count.selectOption("3");
-    await expect(heading).toHaveText("Three problems a day covers about 205 to 245 different problems in six months");
+    await expect(count).toHaveValue("3");
+    await expect(level).toHaveValue("intermediate");
+    await expect(heading).toHaveText(estimate("intermediate", 21));
+    await level.selectOption("Beginner");
+    await expect(heading).toHaveText(estimate("beginner", 21));
+    await expect(page.locator("[data-pace-level]")).toHaveText("Beginner here means solving 10 to 30% of new Mediums unaided");
+    await count.selectOption("15");
+    await level.selectOption("Expert");
+    await expect(heading).toHaveText(estimate("expert", 105));
+    await expect(page.locator("#welcomePaceNote")).toContainText("of the 2,730 attempts are repeats");
     await unit.selectOption("a week");
-    await expect(count).toHaveValue("14");
-    await expect(heading).toHaveText("Fourteen problems a week covers about 145 to 185 different problems in six months");
-    await count.selectOption("5");
-    await expect(heading).toHaveText("Five problems a week covers about 55 to 75 different problems in six months");
-    await expect(page.locator("#welcomePaceNote")).toContainText("68 of the 130 attempts are repeats");
+    await expect(count).toHaveValue("35");
+    await expect(heading).toHaveText(estimate("expert", 35));
+    await count.selectOption("1");
+    await expect(heading).toHaveText(estimate("expert", 1));
+    await count.selectOption("7");
     await unit.selectOption("a day");
     await expect(count).toHaveValue("1");
 
@@ -135,7 +151,7 @@ for (const [name, block] of [["script", "**/solve-landing.js?*"], ["graph data",
       await mirrorHostedOrigin(context, hosted);
       await page.route(block, (route) => route.abort());
       await page.goto(hosted.appOrigin);
-      for (const heading of ["Your next LeetCode problem, already picked", "Write it here, submit it to LeetCode", "How it went decides when you see it again", "One problem a day covers about 80 to 95 different problems in six months"]) {
+      for (const heading of ["Your next LeetCode problem, already picked", "Write it here, submit it to LeetCode", "How it went decides when you see it again", estimate("intermediate", 21)]) {
         await page.getByRole("heading", { name: heading }).scrollIntoViewIfNeeded();
         await expect(page.getByRole("heading", { name: heading })).toBeInViewport();
       }
