@@ -72,7 +72,7 @@ test('without JavaScript the page is a plain readable article', async ({ browser
   await page.goto(url + '/');
   await expect(page.locator('#welcomeTitle')).toBeVisible();
   await expect(page.locator('[data-mock-code]')).toContainText('return lo');
-  await expect(page.locator('#welcomePaceTitle')).toHaveText('One problem a day covers 85 different problems in six months');
+  await expect(page.locator('#welcomePaceTitle')).toHaveText('One problem a day covers about 80 to 95 different problems in six months');
   await expect(page.locator('#welcomePace')).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await context.close();

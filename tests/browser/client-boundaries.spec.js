@@ -147,7 +147,7 @@ test("a failed sign-in shows invitation guidance and an OAuth retry link", async
   await page.goto(`${qa.origin}/index.html?auth=failed`);
   await expect(page.locator("#authFailureStatus")).toContainText("Google account that received your invitation");
   await expect(page.locator("#authFailureStatus")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveAttribute("href", "/auth/google");
+  await expect(page.locator("#welcomeSignInLink")).toHaveAttribute("href", "/auth/google");
 });
 
 test("a full site tells new people so and still offers sign-in to existing accounts", async ({ page }) => {
@@ -155,7 +155,7 @@ test("a full site tells new people so and still offers sign-in to existing accou
   await page.goto(`${qa.origin}/index.html?auth=full`);
   await expect(page.locator("#authFailureStatus")).toBeVisible();
   await expect(page.locator("#authFailureStatus")).toContainText("isn’t taking new accounts right now");
-  await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible();
+  await expect(page.locator("#welcomeSignInLink")).toBeVisible();
 });
 
 test("signing in from an import keeps the scan instructions through a retry and returns to Settings", async ({ page }) => {
@@ -171,7 +171,7 @@ test("signing in from an import keeps the scan instructions through a retry and 
   });
   await page.goto(`${qa.origin}/settings?from=leetcode-import`);
   const importHint = page.locator("#authLeetcodeImportHint");
-  const signIn = page.getByRole("link", { name: "Continue with Google" });
+  const signIn = page.locator("#welcomeSignInLink");
   await expect(importHint).toContainText("Your scan is still in Chrome.");
   await expect(importHint).toBeVisible();
   await signIn.click();

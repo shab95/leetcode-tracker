@@ -14,13 +14,11 @@
   // One mark per day of the six months. The same marks are the dial, the frame around the editor,
   // the calendar and the problems in the graph.
   const MARKS = 182;
-  const PACES = [
-    [3, "Three problems a week"],
-    [5, "Five problems a week"],
-    [7, "One problem a day"],
-    [10, "Ten problems a week"],
-    [14, "Two problems a day"],
-  ];
+  // How many problems can be chosen for each unit. The unit's value is how many times a week it comes round.
+  const COUNTS = { 7: [1, 2, 3], 1: [1, 2, 3, 4, 5, 6, 7, 10, 14] };
+  const WORDS = { 1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 10: "Ten", 14: "Fourteen" };
+  // More problems can be started than there are marks. The rest are drawn as plain dots.
+  const ROWS = 260;
   const PICKS = [
     ["Koko Eating Bananas", "You got stuck on this three weeks ago"],
     ["House Robber", "New to you"],
@@ -65,9 +63,15 @@
   let raw = 0, position = 0, frame = 0, lastTime = 0, awakeUntil = 0, visible = false;
   let slots = [], dial = { at: 0, from: 0, to: 0, start: 0, length: 0 }, pickIndex = 0, autoLeft = PICKS.length, nextAuto = 0, drag = null;
   let outcome = "clean", outcomeStart = 0, sceneStart = 0, landedAt = 0, graphStart = 0, place = null;
-  let pace = 2, paceStart = 0, shownCount = 0;
-  const rowX = new Float32Array(MARKS), rowUp = new Float32Array(MARKS);
+  let pace = 7, paceStart = 0, range = [0, 0], shownRange = [0, 0], tall = 0;
+  const rowX = new Float32Array(ROWS), rowUp = new Float32Array(ROWS);
 
+  const tallest = () => Math.max(24, data.ranges[pace][1].at(-1)) * 1.06;
+  function showRange(next) {
+    shownRange = next;
+    find("[data-pace-low]").textContent = next[0];
+    find("[data-pace-high]").textContent = next[1];
+  }
   function readColors(element) {
     const style = getComputedStyle(element);
     const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -140,7 +144,7 @@
     } else {
       for (const item of [...scenes, find("[data-dial-pick]"), find("[data-mock-title]")]) item.removeAttribute("style");
       find("[data-flying-title]").hidden = true;
-      find("[data-pace-count]").textContent = shownCount = rows.length;
+      showRange(range);
       updateEditor(1, 1);
     }
     measureClose();
@@ -163,6 +167,7 @@
     if (live) position = toPosition(raw = readScroll());
   }
   function settleRows() {
+    tall = tallest();
     rows.forEach((row, index) => { rowX[index] = dayX(Math.abs(row[1]) - 1); rowUp[index] = 1; });
   }
 
@@ -170,7 +175,7 @@
 
   function buildSlots() {
     const picked = new Set(PICKS.map(([title]) => title));
-    const others = data.titles.filter(([title]) => !picked.has(title));
+    const others = data.titles.filter(([title]) => !picked.has(title)).slice(0, 167); // A prime, so the steps below visit every title.
     PICKS.forEach(([title], index) => { slots[index * 11] = data.titles.find((item) => item[0] === title); });
     // There are fewer titles than marks. Filling from the far side keeps the few repeats away from the start.
     let used = 0;
@@ -277,13 +282,14 @@
     const length = index % 7 === 0 ? 15 : 7;
     return [dayX(index), view.ruleY, Math.PI / 2, length, view.narrow ? 0.8 : 1.4, colors.tick, 1];
   }
-  const rowY = (row) => mix(view.baseY - 11, view.chartTop, (row + 1) / 163);
+  const rowY = (row) => mix(view.baseY - 11, view.chartTop, (row + 1) / tall);
+  const rowSize = () => (view.narrow ? 3.6 : clamp((view.baseY - view.chartTop) / 70, 5, 7.5));
   function rowMark(index, grown) {
     const row = rows[index];
     const reached = row && Math.abs(row[1]) <= grown ? 1 : 0;
     const up = clamp(rowUp[index]) * reached;
     const spare = row ? 0 : span(grown, 60, 170);
-    const size = view.narrow ? 3.6 : clamp((view.baseY - view.chartTop) / 70, 5, 7.5);
+    const size = rowSize();
     return [mix(dayX(index), rowX[index], up), mix(view.baseY, rowY(index), up), Math.PI / 2, mix(index % 7 === 0 ? 10 : 5, 0.01, up), mix(view.narrow ? 0.8 : 1.2, size, up),
       up ? blend(colors.tick, row[1] > 0 ? colors.solved : colors.missed, up) : colors.tick, 1 - spare];
   }
@@ -435,16 +441,12 @@
       pen.fillStyle = paint(colors.soft, alpha);
       pen.fillText(view.narrow ? String(month) : `Month ${month}`, month === 6 ? view.width - view.gutter : dayX(month * 30.33), view.baseY + (view.narrow ? 24 : 30));
     }
-    // Where the other paces end up.
-    for (const [perWeek] of PACES) {
-      const run = data.paces[perWeek];
-      if (run === rows) continue;
-      pen.beginPath();
-      run.forEach((row, index) => { if (Math.abs(row[1]) <= grown) pen.lineTo(dayX(Math.abs(row[1]) - 1), rowY(index)); });
-      pen.strokeStyle = paint(colors.tick, alpha * 0.8);
-      pen.stroke();
-    }
     const settle = still.matches ? 1 : span(now, paceStart + 250, paceStart + 900);
+    drawRange(alpha * settle, grown);
+    for (let index = MARKS; index < ROWS; index += 1) {
+      const row = rows[index];
+      if (row && Math.abs(row[1]) <= grown) dot(rowX[index], rowY(index), rowSize() / 2, row[1] > 0 ? colors.solved : colors.missed, alpha * settle);
+    }
     rows.forEach((row, index) => {
       if (Math.abs(row[1]) > grown || rowUp[index] < 0.5) return;
       const y = rowY(index);
@@ -460,24 +462,32 @@
     });
   }
 
-  // Totals at the right end of each line, on a page-colored patch so nothing runs through them.
+  // From the simulated person who got to the fewest different problems to the one who got to the most.
+  function drawRange(alpha, grown) {
+    const [low, high] = data.ranges[pace];
+    const weeks = grown / 7;
+    const edge = (counts) => {
+      const points = [[dayX(0), view.baseY - 11]];
+      for (let week = 1; week <= weeks; week += 1) points.push([dayX(week * 7 - 1), rowY(counts[week - 1] - 1)]);
+      return points;
+    };
+    const top = edge(high), bottom = edge(low);
+    pen.beginPath();
+    for (const [x, y] of [...top, ...bottom.reverse()]) pen.lineTo(x, y);
+    pen.fillStyle = paint(colors.solved, alpha * 0.13);
+    pen.fill();
+  }
+  // Both ends of the range, at the right edge of the graph.
   function drawTotals(alpha, grown) {
     const shown = alpha * span(grown, 165, MARKS);
     if (!shown) return;
     pen.textAlign = "right";
     pen.textBaseline = "middle";
-    for (const [perWeek] of PACES) {
-      const run = data.paces[perWeek];
-      const current = run === rows;
-      const text = current ? String(run.length) : view.narrow ? String(run.length) : `${run.length} at ${perWeek} a week`;
-      pen.font = `${current ? 600 : 450} ${current ? (view.narrow ? 17 : view.label * 1.7) : view.label}px ${colors.font}`;
-      const x = view.width - view.gutter, y = rowY(run.length - 1) - (current ? 22 : 13);
-      const wide = pen.measureText(text).width;
-      pen.fillStyle = paint(colors.page, shown);
-      pen.fillRect(x - wide - 6, y - view.label * 0.75, wide + 8, view.label * 1.45);
-      pen.fillStyle = paint(current ? colors.solved : colors.soft, shown);
-      pen.fillText(text, x, y);
-    }
+    pen.font = `600 ${view.narrow ? 17 : view.label * 1.5}px ${colors.font}`;
+    pen.fillStyle = paint(colors.solved, shown);
+    const [low, high] = data.ranges[pace].map((counts) => rowY(counts.at(-1) - 1));
+    pen.fillText(shownRange[1], view.width - view.gutter, high - (view.narrow ? 14 : 18));
+    pen.fillText(shownRange[0], view.width - view.gutter, low + (view.narrow ? 16 : 22));
   }
 
   function draw(now) {
@@ -594,10 +604,10 @@
       const step = passed / CHANGE * Math.max(1, Math.abs(target - position) * 1.4);
       position = Math.abs(target - position) <= step ? target : position + Math.sign(target - position) * step;
     }
-    if (before === 0 && position > 0) landedAt = Infinity;
+    if (before === 0 && position > 0) landedAt = Number.MAX_SAFE_INTEGER; // Not yet.
     if (before < 1 && position >= 1) landedAt = now;
     if (before < 2.5 && position >= 2.5) graphStart = now;
-    if (before < 1.6 && position >= 1.6) { sceneStart = now + 200; outcomeStart = now + 500; }
+    if (before < 1.4 && position >= 1.4) { sceneStart = now + 400; outcomeStart = now + 700; }
 
     if (dial.to !== dial.at && !drag) {
       const done = dial.length ? span(now, dial.start, dial.start + dial.length) : 1;
@@ -612,7 +622,7 @@
 
     let moving = false;
     const follow = still.matches ? 1 : 1 - Math.exp(-passed / 140);
-    for (let index = 0; index < MARKS; index += 1) {
+    for (let index = 0; index < ROWS; index += 1) {
       const row = rows[index];
       const goalX = row ? dayX(Math.abs(row[1]) - 1) : rowX[index];
       const goalUp = row ? 1 : 0;
@@ -620,10 +630,13 @@
       rowUp[index] = mix(rowUp[index], goalUp, follow);
       if (Math.abs(goalX - rowX[index]) > 0.3 || Math.abs(goalUp - rowUp[index]) > 0.004) moving = true;
     }
-    if (shownCount !== rows.length) {
-      const gap = rows.length - shownCount;
-      shownCount = still.matches ? rows.length : shownCount + Math.sign(gap) * Math.ceil(Math.abs(gap) * 0.12);
-      find("[data-pace-count]").textContent = shownCount;
+    tall = mix(tall, tallest(), follow);
+    if (Math.abs(tall - tallest()) > 0.1) moving = true;
+    if (shownRange.some((shown, end) => shown !== range[end])) {
+      showRange(shownRange.map((shown, end) => {
+        const gap = range[end] - shown;
+        return still.matches ? range[end] : shown + Math.sign(gap) * Math.ceil(Math.abs(gap) * 0.12);
+      }));
       moving = true;
     }
 
@@ -638,7 +651,7 @@
     if (position < 2.7) find("[data-chart-tip]").hidden = true;
 
     const waiting = autoLeft > 0 && !still.matches && position < 0.05;
-    if (moving || raw !== goal || position !== target || now < awakeUntil || dial.to !== dial.at || (position > 1.6 && position < 2.6 && now < outcomeStart + 3000) || now < paceStart + 1000 || (now >= landedAt && now < landedAt + TYPING + 50) || now < graphStart + OPENING + 50) wake();
+    if (moving || raw !== goal || position !== target || now < awakeUntil || dial.to !== dial.at || (position > 1.4 && position < 2.6 && now < outcomeStart + 3000) || now < paceStart + 1000 || (now >= landedAt && now < landedAt + TYPING + 50) || now < graphStart + OPENING + 50) wake();
     else if (waiting) window.setTimeout(wake, Math.max(0, nextAuto - now) + 20);
   }
 
@@ -682,23 +695,34 @@
       wake(2600);
     });
 
-    const slider = find("#welcomePace");
-    const setPace = (value) => {
-      pace = Number(value);
-      rows = data.paces[PACES[pace][0]];
+    const count = find("#welcomePace"), unit = find("#welcomePaceUnit");
+    const setPace = () => {
+      const times = Number(unit.value), number = Number(count.value);
+      pace = times * number;
+      rows = data.paces[pace];
+      const [low, high] = data.ranges[pace].map((counts) => counts.at(-1));
+      range = [Math.floor(low / 5) * 5, Math.ceil(high / 5) * 5];
       paceStart = performance.now();
-      find("[data-pace-label]").textContent = PACES[pace][1];
+      find("[data-pace-label]").textContent = `${WORDS[number]} problem${number === 1 ? "" : "s"} ${times === 7 ? "a day" : "a week"}`;
       const repeats = rows.reduce((total, row) => total + row.length - 2, 0);
       find("[data-pace-repeats]").textContent = repeats;
       find("[data-pace-attempts]").textContent = rows.length + repeats;
-      slider.setAttribute("aria-valuetext", `${PACES[pace][1]}: ${rows.length} different problems in six months`);
-      if (!visible || !live) find("[data-pace-count]").textContent = shownCount = rows.length;
+      if (!visible || !live) showRange(range);
       wake(1000);
     };
-    slider.addEventListener("input", () => setPace(slider.value));
-    slider.disabled = false;
-    setPace(slider.value);
-    shownCount = rows.length;
+    // Changing the unit keeps the plan as close as it can: seven a week becomes one a day.
+    const setUnit = (wanted) => {
+      const choices = COUNTS[unit.value];
+      const nearest = choices.reduce((best, item) => (Math.abs(item - wanted) < Math.abs(best - wanted) ? item : best));
+      count.replaceChildren(...choices.map((item) => new Option(item, item, item === nearest, item === nearest)));
+      setPace();
+    };
+    count.addEventListener("change", setPace);
+    unit.addEventListener("change", () => setUnit(pace / Number(unit.value)));
+    count.disabled = unit.disabled = false;
+    unit.value = "7";
+    setUnit(1);
+    showRange(range);
 
     // Keyboard and screen-reader users can move into a scene that isn't on screen yet.
     story.addEventListener("focusin", (event) => {
@@ -712,7 +736,7 @@
     const tip = find("[data-chart-tip]");
     const bounds = stage.getBoundingClientRect();
     const x = event.clientX - bounds.left, y = event.clientY - bounds.top;
-    const index = Math.round((view.baseY - 11 - y) / ((view.baseY - 11 - view.chartTop) / 163)) - 1;
+    const index = Math.round((view.baseY - 11 - y) / ((view.baseY - 11 - view.chartTop) / tall)) - 1;
     const row = rows[index];
     const inside = row && x > rowX[index] - 14 && x < dayX(Math.abs(row.at(-1)) - 1) + 14;
     tip.hidden = !inside;
@@ -729,7 +753,7 @@
   function buildHistory() {
     const holder = find("[data-history]");
     const list = find("[data-history-titles]");
-    const titles = data.titles.map(([title]) => title).filter((title) => title.length < 25);
+    const titles = data.titles.map(([title]) => title).filter((title) => title.length < 25).slice(0, 139);
     const items = Array.from({ length: innerWidth <= 860 ? 24 : 44 }, (_, index) => {
       const item = document.createElement("span");
       item.textContent = titles[index * 29 % titles.length];

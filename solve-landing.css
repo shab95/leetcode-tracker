@@ -570,74 +570,45 @@ html[data-theme="dark"] .welcome-view {
   font-size: .95rem;
 }
 
-.welcome-view .pace-side label {
+.welcome-view .pace-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.welcome-view .pace-choice b {
+  flex-basis: 100%;
+  color: var(--ink-1);
   font-weight: 580;
 }
 
-.welcome-view .pace-side input {
-  display: block;
-  width: 100%;
-  height: 34px;
-  margin: 6px 0 0;
+.welcome-view .pace-choice select {
+  min-width: 4.4em;
+  min-height: 48px;
+  padding: 0 2.1em 0 14px;
+  border: 1px solid var(--tick);
+  border-radius: 10px;
   -webkit-appearance: none;
   appearance: none;
   background:
-    linear-gradient(var(--tick), var(--tick)) 11px 50% / 1.5px 18px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) calc(25% + 5.5px) 50% / 1.5px 18px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) 50% 50% / 1.5px 18px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) calc(75% - 5.5px) 50% / 1.5px 18px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) calc(100% - 11px) 50% / 1.5px 18px no-repeat,
-    linear-gradient(var(--rule), var(--rule)) 50% 50% / calc(100% - 22px) 2px no-repeat;
+    linear-gradient(45deg, transparent 50%, var(--ink-1) 50%) right 19px top 54% / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--ink-1) 50%) right 13px top 54% / 6px 6px no-repeat,
+    var(--page);
+  color: var(--ink-1);
+  font-family: inherit;
+  font-size: 1.15rem;
+  font-weight: 560;
+  cursor: pointer;
 }
 
-.welcome-view .pace-side input:focus-visible {
-  outline: none;
+.welcome-view .pace-choice select:hover {
+  border-color: var(--ink-2);
 }
 
-.welcome-view .pace-side input::-webkit-slider-thumb {
-  width: 24px;
-  height: 24px;
-  -webkit-appearance: none;
-  border: 5px solid var(--solved);
-  border-radius: 50%;
-  background: var(--page);
-}
-
-.welcome-view .pace-side input::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 5px solid var(--solved);
-  border-radius: 50%;
-  background: var(--page);
-}
-
-.welcome-view .pace-side input:focus-visible::-webkit-slider-thumb {
+.welcome-view .pace-choice select:focus-visible {
   outline: 2px solid var(--ink-1);
   outline-offset: 2px;
 }
-
-.welcome-view .pace-side input:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--ink-1);
-  outline-offset: 2px;
-}
-
-.welcome-view .pace-stops {
-  position: relative;
-  height: 1.5em;
-  color: var(--ink-2);
-  font-size: .87rem;
-}
-
-.welcome-view .pace-stops span {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.welcome-view .pace-stops span:nth-child(1) { left: 12px; }
-.welcome-view .pace-stops span:nth-child(2) { left: calc(25% + 6px); }
-.welcome-view .pace-stops span:nth-child(4) { left: calc(75% - 6px); }
-.welcome-view .pace-stops span:nth-child(5) { right: 0; left: auto; transform: none; }
 
 .welcome-view .pace-side p {
   margin-top: 12px;

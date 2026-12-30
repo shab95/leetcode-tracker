@@ -54,7 +54,14 @@ test("public Solve landing walks from a pick to six months of practice", async (
     await expect(title).toHaveText("House Robber");
     await expect(page.locator("[data-dial-reason]")).toHaveText("New to you");
 
+    // The editor stays empty until the title has landed in its bar.
+    await page.evaluate(() => {
+      const flying = document.querySelector("[data-flying-title]"), timer = document.querySelector("[data-mock-timer]");
+      window.timesInFlight = new Set();
+      new MutationObserver(() => { if (!flying.hidden) window.timesInFlight.add(timer.textContent); }).observe(flying, { attributes: true });
+    });
     await openScene(page, 1);
+    expect(await page.evaluate(() => [...window.timesInFlight].at(-1))).toBe("01:00");
     await expect(page.locator("[data-flying-title]")).toBeHidden();
     await expect(page.locator("[data-mock-title]")).toHaveCSS("opacity", "1");
     await expect(page.locator("[data-mock-result]")).toHaveAttribute("data-shown", "");
@@ -70,14 +77,20 @@ test("public Solve landing walks from a pick to six months of practice", async (
     await expect(result).toContainText("about three weeks");
 
     await openScene(page, 3);
-    const slider = page.getByRole("slider", { name: "How much do you want to practice?" });
+    const count = page.getByRole("combobox", { name: "Number of problems" });
+    const unit = page.getByRole("combobox", { name: "Per day or per week" });
     const heading = page.locator("#welcomePaceTitle");
-    await expect(heading).toHaveText("One problem a day covers 85 different problems in six months");
-    await slider.press("End");
-    await expect(heading).toHaveText("Two problems a day covers 159 different problems in six months");
-    await expect(slider).toHaveAttribute("aria-valuetext", "Two problems a day: 159 different problems in six months");
-    await slider.press("Home");
-    await expect(heading).toHaveText("Three problems a week covers 40 different problems in six months");
+    await expect(heading).toHaveText("One problem a day covers about 80 to 95 different problems in six months");
+    await count.selectOption("3");
+    await expect(heading).toHaveText("Three problems a day covers about 205 to 245 different problems in six months");
+    await unit.selectOption("a week");
+    await expect(count).toHaveValue("14");
+    await expect(heading).toHaveText("Fourteen problems a week covers about 145 to 185 different problems in six months");
+    await count.selectOption("5");
+    await expect(heading).toHaveText("Five problems a week covers about 55 to 75 different problems in six months");
+    await expect(page.locator("#welcomePaceNote")).toContainText("68 of the 130 attempts are repeats");
+    await unit.selectOption("a day");
+    await expect(count).toHaveValue("1");
 
     const footer = page.locator("#authView > footer:last-child");
     await expect(footer.locator("p")).toHaveText("By continuing, you agree to the Terms. Read the Privacy notice.");
@@ -121,11 +134,11 @@ for (const [name, block] of [["script", "**/solve-landing.js?*"], ["graph data",
       await mirrorHostedOrigin(context, hosted);
       await page.route(block, (route) => route.abort());
       await page.goto(hosted.appOrigin);
-      for (const heading of ["Your next LeetCode problem, already picked", "Write it here, submit it to LeetCode", "How it went decides when you see it again", "One problem a day covers 85 different problems in six months"]) {
+      for (const heading of ["Your next LeetCode problem, already picked", "Write it here, submit it to LeetCode", "How it went decides when you see it again", "One problem a day covers about 80 to 95 different problems in six months"]) {
         await page.getByRole("heading", { name: heading }).scrollIntoViewIfNeeded();
         await expect(page.getByRole("heading", { name: heading })).toBeInViewport();
       }
-      await expect(page.getByRole("slider")).toBeDisabled();
+      await expect(page.locator("#welcomePace")).toBeDisabled();
       await expect(page.locator("#welcomeSignInLink")).toBeEnabled();
     } finally {
       await hosted.close();
@@ -144,7 +157,7 @@ test("the keyboard moves through scenes that are not on screen yet", async ({ pa
     await expect(page.getByRole("radio", { name: "Solved it on my own" })).toBeFocused();
     await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("slider")).toBeFocused();
+    await expect(page.locator("#welcomePace")).toBeFocused();
     await expect(page.locator('[data-scene="3"]')).toHaveCSS("opacity", "1");
   } finally {
     await hosted.close();
