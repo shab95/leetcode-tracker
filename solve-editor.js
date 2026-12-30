@@ -352,7 +352,8 @@
     const left = el("div", { className: "solve-left" });
     let interviewer = null;
     interviewer = options.askInterviewer ? root.SolveInterviewer.create({
-      el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer, rate: options.rateReview,
+      el, button, saved: draft.interview, save: saveSoon, ask: options.askInterviewer, providers: options.interviewerProviders,
+      consentScope: options.watcherConsentScope, rate: options.rateReview,
       isVisible: () => isShowing() && Boolean(editor), isPaused: () => !timer.isRunning(),
       context: () => ({ slug, statement: statementText(content), code: editor?.getCode() || "", result: lastResult, minutes: timer.elapsed() / 60_000 }),
       onChange: showWatcher,

@@ -31,3 +31,5 @@ To point the QA build at another host: `node tools/package-leetcode-extension.js
 ## The AI watcher
 
 It needs both flags above and `OPENAI_API_KEY`. Optional settings: `INTERVIEWER_MONTHLY_LIMIT_USD` (everyone together, default 10), `INTERVIEWER_ACCOUNT_MONTHLY_LIMIT_USD` (one account, default 2), and `OWNER_EMAILS` (comma separated), whose accounts can read saved reviews at `/watcher-reviews`. Turning `FEATURE_INTERVIEWER` off leaves the editor working without it.
+
+If you submit a QA-only model comparison to `/api/interviewer`, identify the provider for the selected `compare.model` before sending. Set `X-Interviewer-Providers` to the comma-separated, sorted list from `/api/env` plus the selected model’s provider if it is different. For example, a DeepSeek comparison on an OpenAI watcher uses `DeepSeek,OpenAI`. Use synthetic cases for comparisons.

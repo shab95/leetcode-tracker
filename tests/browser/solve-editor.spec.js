@@ -17,12 +17,17 @@ const statement = `<p>Given <code>nums</code>, return <strong>indices</strong>.<
 const test = plain.extend({
   features: [{ FEATURE_SOLVE_EDITOR: "true" }, { option: true }],
   interviewer: [false, { option: true }],
+  watcherLightModel: ["", { option: true }],
+  watcherConsentAvailable: [true, { option: true }],
   accessGiven: [true, { option: true }],
-  solve: async ({ features, interviewer, accessGiven }, use) => {
+  solve: async ({ features, interviewer, accessGiven, watcherLightModel, watcherConsentAvailable }, use) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), "solve-editor-"));
     const openai = interviewer ? await startFakeOpenAI() : null;
     const qa = interviewer
-      ? await startIsolatedHosted({ appOrigin, extraEnv: { ...features, FEATURE_INTERVIEWER: "true", OPENAI_API_KEY: "synthetic-key", OPENAI_BASE_URL: openai.origin } })
+      ? await startIsolatedHosted({ appOrigin, allowedEmails: "invited@example.test,second@example.test", extraEnv: {
+        ...features, FEATURE_INTERVIEWER: "true", OPENAI_API_KEY: "synthetic-key", OPENAI_BASE_URL: openai.origin,
+        ...(watcherLightModel ? { INTERVIEWER_LIGHT_MODEL: watcherLightModel, DEEPSEEK_API_KEY: "synthetic-deep", DEEPSEEK_BASE_URL: openai.origin } : {}),
+      } })
       : await startIsolatedQa(emptyState, { env: features });
     const extension = path.join(folder, "extension");
     execFileSync(process.execPath, [path.join(root, "tools/package-leetcode-extension.js"), "--qa", appOrigin, "--out", extension, ...(accessGiven ? ["--leetcode-access-given"] : [])], { cwd: root });
@@ -65,6 +70,11 @@ const test = plain.extend({
     await context.route(`${appOrigin}/**`, async (route) => {
       const url = new URL(route.request().url());
       const response = await route.fetch({ url: `${qa.origin}${url.pathname}${url.search}`, headers: { ...await route.request().allHeaders(), "x-forwarded-proto": "https", ...(interviewer ? {} : { origin: qa.origin, host: new URL(qa.origin).host }) } });
+      if (!watcherConsentAvailable && url.pathname === "/api/me") {
+        const json = await response.json();
+        delete json.watcherConsentScope;
+        return route.fulfill({ response, json });
+      }
       return route.fulfill({ response });
     });
     const tab = await context.newPage();
@@ -75,7 +85,7 @@ const test = plain.extend({
     page.on("console", (message) => { if (/content security policy/i.test(message.text())) errors.push(message.text()); });
     await page.goto(`${appOrigin}/index.html`);
     if (interviewer) await page.getByRole("dialog", { name: "Already practicing on LeetCode?" }).getByRole("button", { name: "Start practicing" }).click();
-    await use({ page, leetcode, context, openai });
+    await use({ page, leetcode, context, openai, qa });
     expect(errors).toEqual([]);
     await context.close();
     await qa.close();
@@ -83,6 +93,12 @@ const test = plain.extend({
     await rm(folder, { recursive: true, force: true });
   },
 });
+
+async function installEditorClock(page) {
+  await expect(page.getByRole("button", { name: "Begin rep" })).toBeVisible();
+  const readyDayAtNoon = await page.evaluate(() => new Date(practiceV2Runtime.recommendationDate + "T12:00:00").getTime());
+  await page.clock.install({ time: readyDayAtNoon });
+}
 
 async function begin(page) {
   await page.getByRole("button", { name: "Begin rep" }).click();
@@ -174,7 +190,7 @@ test("keeps code, cases and layout through a reload but not into the next attemp
 });
 
 test("the timer pauses, resets and restarts when you type, and the paused time is what gets recorded", async ({ solve: { page } }) => {
-  await page.clock.install({ time: Date.now() });
+  await installEditorClock(page);
   await begin(page);
   await expect(code(page)).toBeVisible();
   const clock = page.getByRole("timer");
@@ -200,7 +216,7 @@ test("the timer pauses, resets and restarts when you type, and the paused time i
 });
 
 test("the timer pauses itself when nothing happens, without counting the time away", async ({ solve: { page } }) => {
-  await page.clock.install({ time: Date.now() });
+  await installEditorClock(page);
   await begin(page);
   await expect(code(page)).toBeVisible();
   const clock = page.getByRole("timer");
@@ -404,7 +420,7 @@ test.describe("with the watcher", () => {
   }
 
   test("sends nothing before it is turned on, then follows the code and reviews an accepted solution", async ({ solve: { page, leetcode, openai } }) => {
-    await page.clock.install({ time: Date.now() });
+    await installEditorClock(page);
     openai.note = () => ({ doing: "Tried nested loops.", approach: "brute force", concern: "Reuses an index.", speak: true });
     await begin(page);
     await expect(panel(page)).toContainText("go to OpenAI");
@@ -455,7 +471,7 @@ test.describe("with the watcher", () => {
   });
 
   test("stops while the timer is paused or it is closed, and says so", async ({ solve: { page, openai } }) => {
-    await page.clock.install({ time: Date.now() });
+    await installEditorClock(page);
     await begin(page);
     await page.getByRole("button", { name: "Turn on" }).click();
     await page.clock.runFor(2_000);
@@ -544,5 +560,83 @@ test.describe("with the feature off", () => {
     await expect(page.locator(".solve-app, .solve-inline")).toHaveCount(0);
     expect(await page.evaluate(() => [...document.scripts].filter((script) => /solve-(editor|codemirror)\.js/.test(script.src)).length)).toBe(0);
     expect(leetcode.requests).toEqual([]);
+  });
+});
+
+test.describe("watcher consent", () => {
+  test.use({ interviewer: true });
+
+  test("consent does not transfer to another account in the same browser", async ({ solve: { page, context, qa, openai } }) => {
+    await begin(page);
+    const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
+    await turnOn.click();
+    const consentKeys = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("leetcode-tracker.interviewer-consent.v4.")));
+    expect(await consentKeys()).toHaveLength(1);
+    const [name, value] = (await qa.createSession({ id: 2, email: "second@example.test" })).cookie.split("=");
+    await context.addCookies([{ name, value, url: appOrigin, secure: true, httpOnly: true }]);
+    await page.reload();
+    const welcome = page.getByRole("dialog", { name: "Already practicing on LeetCode?" });
+    const beginButton = page.getByRole("button", { name: "Begin rep" });
+    await expect(welcome.or(beginButton).first()).toBeVisible();
+    if (await welcome.isVisible()) await welcome.getByRole("button", { name: "Start practicing" }).click();
+    await begin(page);
+    await expect(turnOn).toBeVisible();
+    expect(openai.looks).toHaveLength(0);
+    expect(openai.requests).toHaveLength(0);
+    await turnOn.click();
+    expect(await consentKeys()).toHaveLength(2);
+  });
+
+  test.describe("with mixed providers", () => {
+    test.use({ watcherLightModel: "deepseek-flash" });
+
+    test("discloses the current providers and rejects a stale request before forwarding", async ({ solve: { page, openai } }) => {
+      await page.evaluate(async () => {
+        const me = await (await fetch("/api/me")).json();
+        localStorage.setItem("leetcode-tracker.interviewer-consent.v3", "true");
+        localStorage.setItem(`leetcode-tracker.interviewer-consent.v4.${me.watcherConsentScope}.OpenAI`, "true");
+      });
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Begin rep" })).toBeVisible();
+      await installEditorClock(page);
+      await begin(page);
+      const watcher = page.getByRole("region", { name: "Watcher" });
+      await expect(watcher).toContainText("DeepSeek and OpenAI");
+      await expect(watcher).toContainText("may include code excerpts");
+      await code(page).click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type("synthetic = 12345678901234567890");
+      await page.clock.runFor(30_000);
+      expect(openai.looks).toHaveLength(0);
+      await page.getByRole("button", { name: "Turn on", exact: true }).click();
+      await page.clock.runFor(2_000);
+      await code(page).click();
+      await page.keyboard.type("more = 12345678901234567890");
+      await page.clock.runFor(12_000);
+      await expect.poll(() => openai.looks.length).toBe(1);
+      expect(openai.looks[0].key).toBe("Bearer synthetic-deep");
+
+      await page.route("**/api/interviewer", (route) => route.fallback({
+        headers: { ...route.request().headers(), "x-interviewer-providers": "OpenAI" },
+      }));
+      await code(page).click();
+      await page.keyboard.type("another = 12345678901234567890");
+      await page.clock.runFor(12_000);
+      await expect(watcher).toContainText("providers changed. Reload");
+      expect(openai.looks).toHaveLength(1);
+    });
+  });
+
+  test.describe("without an account scope", () => {
+    test.use({ watcherConsentAvailable: false });
+
+    test("asks again after reload instead of storing browser-wide consent", async ({ solve: { page } }) => {
+      await begin(page);
+      const turnOn = page.getByRole("button", { name: "Turn on", exact: true });
+      await turnOn.click();
+      expect(await page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("leetcode-tracker.interviewer-consent.v4.")))).toBe(false);
+      await page.reload();
+      await expect(turnOn).toBeVisible();
+    });
   });
 });

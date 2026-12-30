@@ -70,9 +70,14 @@ const modelFor = (turn, env) => (turn.moment === "watch" ? env.INTERVIEWER_LIGHT
 const usesOpenRouter = (model) => model.includes("/");
 const usesOpenAI = (model) => model.startsWith("gpt-");
 function providerOf(model, env) {
-  if (usesOpenRouter(model)) return { apiKey: env.OPENROUTER_API_KEY, baseUrl: env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1" };
-  if (model.startsWith("deepseek-")) return { apiKey: env.DEEPSEEK_API_KEY, baseUrl: env.DEEPSEEK_BASE_URL || "https://api.deepseek.com" };
-  return { apiKey: env.OPENAI_API_KEY, baseUrl: env.OPENAI_BASE_URL || "https://api.openai.com/v1" };
+  if (usesOpenRouter(model)) return { name: "OpenRouter", apiKey: env.OPENROUTER_API_KEY, baseUrl: env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1" };
+  if (model.startsWith("deepseek-")) return { name: "DeepSeek", apiKey: env.DEEPSEEK_API_KEY, baseUrl: env.DEEPSEEK_BASE_URL || "https://api.deepseek.com" };
+  return { name: "OpenAI", apiKey: env.OPENAI_API_KEY, baseUrl: env.OPENAI_BASE_URL || "https://api.openai.com/v1" };
+}
+function providerNames(env, comparisonModel) {
+  const models = [env.INTERVIEWER_LIGHT_MODEL || DEFAULT_LIGHT_MODEL, env.INTERVIEWER_MODEL || DEFAULT_MODEL];
+  if (comparisonModel) models.push(comparisonModel);
+  return [...new Set(models.map((model) => providerOf(model, env).name))].sort();
 }
 const canUse = (model, env) => (usesOpenRouter(model) || Object.hasOwn(PRICES, model)) && Boolean(providerOf(model, env).apiKey);
 // The watcher is only offered when both of its models can be reached.
@@ -189,4 +194,4 @@ async function takeTurn(turn, { env, model = modelFor(turn, env), effort, person
   }
 }
 
-module.exports = { readTurn, buildRequest, canUse, isConfigured, modelFor, costOf, takeTurn };
+module.exports = { providerNames, readTurn, buildRequest, canUse, isConfigured, modelFor, costOf, takeTurn };

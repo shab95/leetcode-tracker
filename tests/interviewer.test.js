@@ -120,27 +120,43 @@ const start = (openai, extraEnv = {}) => startIsolatedHosted({ allowedEmails: "i
 async function signIn(hosted, options) {
   const { cookie } = await hosted.createSession(options);
   const me = await (await fetch(`${hosted.origin}/api/me`, { headers: { cookie, "x-forwarded-proto": "https" } })).json();
-  const headers = { "content-type": "application/json", origin: hosted.appOrigin, "x-forwarded-proto": "https", cookie, "x-tracker-session": me.sessionBinding };
+  const headers = { "content-type": "application/json", origin: hosted.appOrigin, "x-forwarded-proto": "https", cookie, "x-tracker-session": me.sessionBinding, "x-interviewer-providers": "OpenAI" };
   return {
+    headers,
     send: (body = turn, path = "") => fetch(`${hosted.origin}/api/interviewer${path}`, { method: "POST", headers, body: JSON.stringify(body) }),
     open: (path) => fetch(`${hosted.origin}${path}`, { headers: { cookie, "x-forwarded-proto": "https" } }),
     remove: () => fetch(`${hosted.origin}/api/account/delete`, { method: "POST", headers, body: JSON.stringify({ confirmation: "DELETE" }) }),
   };
 }
 
-test("the endpoint needs an account, counts the cost, and stops at its limits", async () => {
+test("the endpoint needs an account, counts the cost, and stops at its limits", async (t) => {
   const openai = await startFakeOpenAI();
+  t.after(() => openai.close());
   const hosted = await start(openai, { INTERVIEWER_ACCOUNT_MONTHLY_LIMIT_USD: "0.0005", INTERVIEWER_MONTHLY_LIMIT_USD: "0.01" });
+  t.after(() => hosted.close());
   const database = new DatabaseSync(hosted.sqlitePath);
   try {
     const signedOut = await fetch(`${hosted.origin}/api/interviewer`, { method: "POST", headers: { "content-type": "application/json", origin: hosted.appOrigin, "x-forwarded-proto": "https" }, body: JSON.stringify(turn) });
     assert.equal(signedOut.status, 401);
-    const { send } = await signIn(hosted, { id: 1 });
+    const { send, headers } = await signIn(hosted, { id: 1 });
+    const other = await signIn(hosted, { id: 2, email: "owner@example.test" });
+    const switched = await fetch(`${hosted.origin}/api/interviewer`, {
+      method: "POST", headers: { ...headers, cookie: other.headers.cookie }, body: JSON.stringify(turn),
+    });
+    assert.equal(switched.status, 409);
+    assert.equal((await switched.json()).code, "session_changed");
+    assert.equal(openai.looks.length, 0);
     const reason = async (body) => (await (await send(body)).json()).reason;
     assert.equal((await send({ ...turn, moment: "message" })).status, 400);
     assert.equal(await reason({ ...turn, slug: "not-a-problem" }), "problem");
     assert.equal(openai.looks.length, 0);
 
+    const stale = await fetch(`${hosted.origin}/api/interviewer`, {
+      method: "POST", headers: { ...headers, "x-interviewer-providers": "DeepSeek" }, body: JSON.stringify(turn),
+    });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).reason, "providers");
+    assert.equal(openai.looks.length, 0);
     // One look costs (1000 * 0.1 + 1000 * 0.01 + 100 * 0.5) / 1M = $0.00016.
     assert.equal((await (await send()).json()).doing, "Started a loop.");
     assert.equal(openai.looks[0].key, "Bearer synthetic-key");
@@ -156,7 +172,6 @@ test("the endpoint needs an account, counts the cost, and stops at its limits", 
 
     // This account has used its share, but others can go on until everyone's limit.
     assert.equal(await reason(), "limit");
-    const other = await signIn(hosted, { id: 2, email: "owner@example.test" });
     assert.equal((await other.send()).status, 200);
     database.exec("UPDATE interviewer_usage SET cost_micros = 10000 WHERE user_id = 1");
     assert.equal((await (await other.send()).json()).reason, "limit");
@@ -169,14 +184,35 @@ test("the endpoint needs an account, counts the cost, and stops at its limits", 
     assert.equal((await send()).status, 200);
   } finally {
     database.close();
-    await hosted.close();
-    await openai.close();
   }
 });
 
-test("saves a review without code, lets only its user rate it, and shows it to the owner alone", async () => {
+test("an explicit QA model comparison binds the override provider before sending", async (t) => {
+  const fake = await startFakeOpenAI();
+  t.after(() => fake.close());
+  const hosted = await start(fake, {
+    TRACKER_ENV: "qa", DEEPSEEK_API_KEY: "synthetic-deep", DEEPSEEK_BASE_URL: fake.origin,
+  });
+  t.after(() => hosted.close());
+  const { headers, send } = await signIn(hosted, { id: 1 });
+  const comparison = { ...turn, compare: { model: "deepseek-flash" } };
+  const stale = await send(comparison);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).reason, "providers");
+  assert.equal(fake.looks.length, 0);
+  const allowed = await fetch(`${hosted.origin}/api/interviewer`, {
+    method: "POST", headers: { ...headers, "x-interviewer-providers": "DeepSeek,OpenAI" }, body: JSON.stringify(comparison),
+  });
+  assert.equal(allowed.status, 200);
+  assert.equal((await allowed.json()).doing, "Started a loop.");
+  assert.equal(fake.looks[0].key, "Bearer synthetic-deep");
+});
+
+test("saves a review without code, lets only its user rate it, and shows it to the owner alone", async (t) => {
   const openai = await startFakeOpenAI();
+  t.after(() => openai.close());
   const hosted = await start(openai);
+  t.after(() => hosted.close());
   const database = new DatabaseSync(hosted.sqlitePath);
   try {
     const user = await signIn(hosted, { id: 1 });
@@ -204,8 +240,6 @@ test("saves a review without code, lets only its user rate it, and shows it to t
     assert.equal(database.prepare("SELECT count(*) AS count FROM interviewer_reviews").get().count, 0);
   } finally {
     database.close();
-    await hosted.close();
-    await openai.close();
   }
 });
 

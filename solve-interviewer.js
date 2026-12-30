@@ -4,7 +4,7 @@
 (function initSolveInterviewer(root) {
   "use strict";
 
-  const CONSENT_KEY = "leetcode-tracker.interviewer-consent.v3";
+  const CONSENT_KEY = "leetcode-tracker.interviewer-consent.v4";
   const OFF_KEY = "leetcode-tracker.interviewer-off.v1";
   const CHECK_EVERY_MS = 1_000;
   // Look at new code when the user pauses for a moment, or now and then while they keep typing.
@@ -26,10 +26,11 @@
     reviews: "You’ve reached today’s limit for reviews.",
     problem: "The watcher doesn’t know this problem yet. You can keep solving without it.",
     busy: "The watcher is busy. Try again in a few seconds.",
+    providers: "Watcher providers changed. Reload to review the updated disclosure before continuing.",
     session: "Your sign-in changed. Reload the page to continue.",
   };
   // These won't fix themselves, so the watcher stops until the user asks for a review.
-  const LASTING = new Set(["key", "credit", "limit", "turns", "problem", "session"]);
+  const LASTING = new Set(["key", "credit", "limit", "turns", "problem", "session", "providers"]);
 
   // How much text differs between two versions, ignoring spaces and the parts they share at both ends.
   function changedSize(before, after) {
@@ -42,9 +43,10 @@
     return Math.max(a.length, b.length) - start - end;
   }
 
-  function create({ el, button, saved, save, context, ask, rate, isVisible, isPaused, onChange }) {
+  function create({ el, button, saved, save, context, ask, rate, isVisible, isPaused, onChange, providers, consentScope }) {
     const state = Array.isArray(saved?.reviews) ? saved : { steps: [], reviews: [], open: !read(OFF_KEY) };
-    let started = read(CONSENT_KEY);
+    const consentKey = consentScope ? `${CONSENT_KEY}.${consentScope}.${providers.join("+")}` : null;
+    let started = consentKey ? read(consentKey) : false;
     let stopped = false;
     let closed = false;
     let lastActivity = Date.now();
@@ -62,9 +64,10 @@
     const hide = button("solve-icon", "", "close", "Close the watcher and stop watching");
     const start = button("solve-submit", "Turn on");
     const privacy = el("a", { href: "/privacy#watcher", target: "_blank", rel: "noreferrer", textContent: "Privacy" });
+    const routingNote = providers.includes("OpenRouter") ? " OpenRouter forwards requests to a model provider." : "";
     const intro = el("div", { className: "solve-watch-intro" },
       el("p", { textContent: "The watcher quietly follows your code, then reviews how you solved it. It never interrupts or gives hints." }),
-      el("p", { className: "solve-watch-note" }, "While it’s on, the problem, your code as it changes and your test results go to OpenAI. During the beta, Solve keeps the review and its notes for about 90 days to see if they help. Your code isn’t saved. ", privacy),
+      el("p", { className: "solve-watch-note" }, `While it’s on, the problem, your code as it changes and your test results go to ${providers.join(" and ")}.${routingNote} During the beta, Solve keeps reviews and notes in its hosted database for the operator to assess. Entries older than 90 days are removed on server startup or the next saved review, so they may remain longer. Notes or reviews may include code excerpts. Your editor draft stays in this browser tab. `, privacy),
       start);
     const waiting = el("p", { className: "solve-watch-note" });
     const reviews = el("div", { className: "solve-watch-reviews" });
@@ -220,7 +223,7 @@
 
     start.addEventListener("click", () => {
       started = true;
-      write(CONSENT_KEY, true);
+      if (consentKey) write(consentKey, true);
       touch();
       draw();
     });

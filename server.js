@@ -326,6 +326,7 @@ app.get("/api/env", (request, response) => {
     storageMode: IS_HOSTED ? "cloud" : "local",
     localTrackerDownloadEnabled: Boolean(localTrackerDownload),
     features: FEATURES,
+    interviewerProviders: FEATURES.interviewer ? Interviewer.providerNames(process.env) : [],
     releaseNotes: VISIBLE_RELEASE_NOTES[0] || null,
     pastReleaseNotes: VISIBLE_RELEASE_NOTES.slice(1),
   });
@@ -358,6 +359,9 @@ app.get("/api/me", (request, response) => {
     allowed: Boolean(request.user.is_allowed) && accountEmailAllowed(request.user.email),
     user: publicUser(request.user),
     sessionBinding: createSessionBinding(request.sessionID, request.user.id),
+    watcherConsentScope: FEATURES.interviewer && process.env.SESSION_SECRET
+      ? crypto.createHmac("sha256", process.env.SESSION_SECRET).update(`watcher-consent:${request.user.id}`).digest("hex")
+      : null,
   });
 });
 
@@ -677,8 +681,11 @@ app.post("/api/interviewer", requireFeature("interviewer"), requireAllowedUser, 
   const turn = Interviewer.readTurn(request.body, (slug) => problemsBySlug.get(slug));
   if (!turn) return response.status(400).json({ error: "Invalid watcher request", reason: "problem" });
   // QA only: sends the same moment to a chosen model, to compare them. Nothing is saved, and the daily limits don't apply.
-  const { model, effort } = (IS_QA && request.body.compare) || {};
-  if (model && !Interviewer.canUse(String(model), process.env)) return response.status(400).json({ error: "That model is not available" });
+  const { model: requestedModel, effort } = (IS_QA && request.body.compare) || {};
+  const model = requestedModel ? String(requestedModel) : undefined;
+  if (model && !Interviewer.canUse(model, process.env)) return response.status(400).json({ error: "That model is not available" });
+  const providers = Interviewer.providerNames(process.env, model).join(",");
+  if (request.get("X-Interviewer-Providers") !== providers) return response.status(409).json({ reason: "providers" });
   const userId = request.user.id;
   const stop = (status, reason) => response.status(status).json({ error: "The watcher is not available", reason });
   const today = new Date().toISOString().slice(0, 10);

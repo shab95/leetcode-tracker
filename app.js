@@ -607,6 +607,7 @@ let isPageUnloading = false;
 let lastRemoteStateRefreshAt = 0;
 let appEnv = { env: "prod", isQa: false, authRequired: false, storageMode: "local", features: { ...DEFAULT_FEATURES } };
 let currentUser = null;
+let watcherConsentScope = null;
 const dismissedReleaseNotes = new Set();
 let pendingReleaseNotes = false;
 let isHostedAllowed = true;
@@ -1416,6 +1417,7 @@ async function initApp() {
     return;
   }
   currentUser = sessionInfo.user || null;
+  watcherConsentScope = /^[a-f0-9]{64}$/.test(sessionInfo.watcherConsentScope || "") ? sessionInfo.watcherConsentScope : null;
   isHostedAllowed = !appEnv.authRequired || Boolean(sessionInfo.allowed);
   if (appEnv.authRequired && sessionInfo.authenticated &&
       (typeof sessionInfo.sessionBinding !== "string" || !sessionInfo.sessionBinding.trim())) {
@@ -2061,6 +2063,7 @@ function normalizeAppEnv(env) {
     personalInstance: env?.personalInstance,
     personalProfile: env?.personalProfile,
     personalCustomHome: env?.personalCustomHome,
+    interviewerProviders: Array.isArray(env?.interviewerProviders) ? env.interviewerProviders.filter((name) => ["OpenAI", "OpenRouter", "DeepSeek"].includes(name)).sort() : [],
     localTrackerDownloadEnabled: env?.localTrackerDownloadEnabled === true,
     publicSignupEnabled: env?.authRequired === true && env?.publicSignupEnabled === true,
     accountDeletionEnabled: env?.authRequired === true && env?.accountDeletionEnabled === true,
@@ -5839,6 +5842,7 @@ let solveEditorView = null;
 // The editor is large, so it loads only where the feature is on and an attempt has started.
 function renderSolveEditor(phase, pick) {
   if (!isFeatureEnabled("solveEditor")) return;
+  const providers = appEnv.interviewerProviders;
   solveEditorView = {
     phase,
     attemptId: practiceV2Runtime.attemptId || "",
@@ -5850,7 +5854,9 @@ function renderSolveEditor(phase, pick) {
     draftKey: solveEditorStorageKey(),
     page: els.dashboardView,
     container: els.practiceV2OpenLink.closest(".practice-v2-actions"),
-    askInterviewer: isFeatureEnabled("interviewer") ? askInterviewer : null,
+    askInterviewer: isFeatureEnabled("interviewer") && providers?.length ? (turn) => askInterviewer(turn, providers) : null,
+    interviewerProviders: providers,
+    watcherConsentScope,
     rateReview: rateInterviewerReview,
     onToggleTheme: () => els.themeShortcut?.click(),
     // A paused or reset timer replaces the time measured from start to finish. It can still be changed in Reflect.
@@ -5868,7 +5874,7 @@ function renderSolveEditor(phase, pick) {
     solveEditorAssets = Promise.all([
       load("link", { rel: "stylesheet", href: "/solve-editor.css?v=7" }),
       load("script", { src: "/solve-codemirror.js?v=2" }),
-      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=4" })] : []),
+      ...(isFeatureEnabled("interviewer") ? [load("script", { src: "/solve-interviewer.js?v=5" })] : []),
       load("script", { src: "/solve-editor.js?v=8" }),
     ]);
   }
@@ -5876,20 +5882,21 @@ function renderSolveEditor(phase, pick) {
   solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
 }
 
-const postToInterviewer = (path, body) => fetch(`/api/interviewer${path}`, {
+const postToInterviewer = (path, body, providers) => fetch(`/api/interviewer${path}`, {
   method: "POST",
-  headers: { "Content-Type": "application/json", "X-Tracker-Session": hostedSessionBinding },
+  headers: { "Content-Type": "application/json", "X-Tracker-Session": hostedSessionBinding, ...(providers ? { "X-Interviewer-Providers": providers.join(",") } : {}) },
   body: JSON.stringify(body),
 });
 
 // A lost rating isn't worth interrupting anyone for.
 const rateInterviewerReview = (id, useful) => postToInterviewer(`/reviews/${id}/useful`, { useful }).catch(() => {});
 
-async function askInterviewer(turn) {
+async function askInterviewer(turn, providers) {
   try {
-    const response = await postToInterviewer("", turn);
+    const response = await postToInterviewer("", turn, providers);
     const reply = await response.json();
     if (response.ok) return { ok: true, ...reply };
+    if (reply.reason === "providers") return { ok: false, reason: "providers" };
     return { ok: false, reason: response.status === 401 || response.status === 409 ? "session" : reply.reason };
   } catch {
     return { ok: false, reason: "unreachable" };
