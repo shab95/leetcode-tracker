@@ -35,11 +35,13 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-panes { display: grid; grid-template-columns: minmax(0, calc(var(--solve-statement) - 4px)) 8px minmax(0, 1fr); min-height: 0; padding: 0 8px 8px; }
 .solve-work { display: grid; grid-template-rows: minmax(0, calc(var(--solve-code) - 4px)) 8px minmax(0, 1fr); min-width: 0; min-height: 0; }
 .solve-left { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; }
-.solve-left.is-watched { grid-template-rows: minmax(0, 1fr) 0 auto; gap: 4px 0; }
-.solve-left.is-reviewed { grid-template-rows: minmax(0, calc(var(--solve-watch) - 4px)) 8px minmax(0, 1fr); gap: 0; }
+.solve-left.is-watched { grid-template-rows: minmax(0, 1fr) 8px auto; }
+.solve-left.is-watched.has-quiet-size { grid-template-rows: minmax(0, calc(var(--solve-quiet) - 4px)) 8px minmax(0, 1fr); }
+.solve-left.is-watched.is-reviewed { grid-template-rows: minmax(0, calc(var(--solve-watch) - 4px)) 8px minmax(0, 1fr); }
 .solve-left:not(.is-watched) > :not(.solve-statement),
-.solve-left:not(.is-reviewed) > .solve-splitter { display: none; }
-.solve-left.is-watched:not(.is-reviewed) > .solve-watch { grid-row: 3; max-height: 40vh; }
+.solve-left.is-reviewed > .solve-splitter-quiet,
+.solve-left:not(.is-reviewed) > .solve-splitter:not(.solve-splitter-quiet) { display: none; }
+.solve-left.is-watched:not(.is-reviewed, .has-quiet-size) > .solve-watch { max-height: 40vh; }
 .solve-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-strong); }
 .solve-pane-head { display: flex; flex: none; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
 .solve-language { margin: 0 auto 0 12px; color: var(--muted); font-weight: 400; }
@@ -97,8 +99,9 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-error { background: var(--tint-danger); color: var(--danger); }
 .solve-problem { margin: 0; color: var(--danger); }
 .solve-scroll:not(:has(h1)) > p { margin-top: 0; }
-.solve-verdict { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; color: var(--muted); }
+.solve-verdict { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; color: var(--muted); }
 .solve-verdict strong { font-size: 19px; }
+.solve-verdict button { margin-left: auto; }
 .solve-verdict.is-good strong { color: var(--easy); }
 .solve-verdict.is-bad strong { color: var(--danger); }
 .solve-stats { display: flex; gap: 10px; margin: 0 0 14px; }
@@ -129,3 +132,16 @@ html.solving-in-app { overflow: hidden; scrollbar-gutter: auto; }
 .solve-review ol { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
 .solve-review li { display: grid; grid-template-columns: 52px 1fr; }
 .solve-review li > span { color: var(--muted); font-size: 13px; line-height: 22px; font-variant-numeric: tabular-nums; }
+
+.solve-debug-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.solve-debug-bar strong { margin-right: 8px; font-weight: 600; }
+.solve-debug-bar input { flex: 1; min-width: 60px; max-width: 420px; margin: 0; padding: 0; accent-color: var(--accent); }
+.solve-debug-bar input:focus-visible { outline-offset: 4px; border-radius: 4px; }
+.solve-debug-count { min-width: 76px; margin-left: 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.solve-debug-where { margin: 0 0 10px; }
+.solve-debug-variables { display: grid; gap: 2px; margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.solve-debug-variables div { display: grid; grid-template-columns: minmax(80px, max-content) minmax(0, 1fr); gap: 14px; padding: 5px 10px; border-radius: 6px; }
+.solve-debug-variables div.is-changed { background: var(--tint-accent); }
+.solve-debug-variables dt { color: var(--muted); }
+.solve-debug-variables dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.solve-debug-end { margin: 12px 0 0; }

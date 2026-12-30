@@ -43,7 +43,7 @@
     return Math.max(a.length, b.length) - start - end;
   }
 
-  function create({ el, button, saved, save, context, ask, rate, isVisible, isPaused, onChange, providers, consentScope }) {
+  function create({ el, button, saved, save, context, ask, rate, isVisible, isPaused, onChange, onSuggestion, providers, consentScope }) {
     const state = Array.isArray(saved?.reviews) ? saved : { steps: [], reviews: [], open: !read(OFF_KEY) };
     const consentKey = consentScope ? `${CONSENT_KEY}.${consentScope}.${providers.join("+")}` : null;
     let started = consentKey ? read(consentKey) : false;
@@ -163,8 +163,8 @@
     }
 
     // After a submission this is the code that was sent, even if it has changed since.
-    async function review(code = context().code) {
-      if (reviewing || !canRequest()) return;
+    async function review(code = context().code, finishing = false) {
+      if (reviewing || !(finishing ? !closed && listening() : canRequest())) return;
       reviewing = true;
       pendingReviewCode = null;
       const requestedAt = generation;
@@ -176,15 +176,18 @@
       reviewing = false;
       if (closed) return;
       if (requestedAt !== generation) {
+        onSuggestion(null);
         draw();
         return;
       }
       if (reply.ok) {
         stopped = false;
-        const { id, summary, path, well, slowed, complexity, next } = reply;
-        state.reviews.push({ id, summary, path, well, slowed, complexity, next });
+        const { id, summary, path, well, slowed, complexity, next, suggestion } = reply;
+        state.reviews.push({ id, summary, path, well, slowed, complexity, next, suggestion });
+        state.reviewedCode = code;
         save();
       } else explain(reply.reason);
+      onSuggestion(reply.ok ? reply.suggestion : null);
       draw();
       if (reply.ok && canRequest()) reviews.lastElementChild.scrollIntoView({ block: "start" });
     }
@@ -249,6 +252,17 @@
           pendingReviewCode = code;
           void review(code);
         }
+      },
+      // At Finish: a draft for the Reflect step from the latest review, "waiting" while one is being written, or null.
+      finish() {
+        if (!listening()) return null;
+        if (reviewing) return "waiting";
+        const { code, statement } = context();
+        const last = state.reviews.at(-1);
+        if (last?.suggestion && changedSize(state.reviewedCode || "", code) < ENOUGH_NEW_CODE) return last.suggestion;
+        if (stopped || !state.steps.length || !code.trim() || !statement) return null;
+        void review(code, true);
+        return "waiting";
       },
       close() {
         closed = true;
