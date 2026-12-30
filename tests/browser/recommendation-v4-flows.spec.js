@@ -165,7 +165,7 @@ test("Other needs a note, and the note says Required", async ({ page }) => {
   await chooseFrom(page, "#practiceV2Blocker", "other");
   await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Required");
   await page.getByRole("button", { name: "Save rep" }).click();
-  await expect(page.locator("#practiceV2Error")).toContainText("what went wrong");
+  await expect(page.locator("#practiceV2Error")).toContainText("Add a few words about the problem");
 });
 
 test("the changelog leads with what changes for you, with the reasons folded away", async ({ page }) => {

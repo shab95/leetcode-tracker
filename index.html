@@ -8,7 +8,7 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=personal-note" />
+    <link rel="stylesheet" href="/styles.css?v=main-problem" />
     <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=3"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=8" />
@@ -469,18 +469,19 @@ answer = 4</pre>
                       <label><input type="checkbox" value="person" /> <span>Asked another person</span></label>
                     </div>
                   </fieldset>
-                  <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Select all that apply">
-                    <legend id="practiceV2BlockerLabel">What went wrong? <small>Required</small> <span class="ai-mark" data-ai-mark="trouble" hidden>AI suggestion</span></legend>
+                  <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Choose the main one">
+                    <legend id="practiceV2BlockerLabel">What was the main problem? <small>Required</small> <span class="ai-mark" data-ai-mark="trouble" hidden>AI suggestion</span></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2BlockerOptions" aria-labelledby="practiceV2BlockerLabel practiceV2BlockerValue">
-                      <span id="practiceV2BlockerValue">Select all that apply</span>
+                      <span id="practiceV2BlockerValue">Choose the main one</span>
                     </button>
                     <div class="multi-select-options" id="practiceV2BlockerOptions" popover>
-                      <label><input type="checkbox" value="no-start" /> <span>Didn’t know where to start</span></label>
-                      <label><input type="checkbox" value="wrong-approach" /> <span>Had an approach, but it was wrong or too slow</span></label>
-                      <label><input type="checkbox" value="missing-trick" /> <span>Needed a trick I didn’t know</span></label>
-                      <label><input type="checkbox" value="implementation" /> <span>Knew the approach, couldn’t get the code working</span></label>
-                      <label><input type="checkbox" value="time" /> <span>Took too long or ran out of time</span></label>
-                      <label><input type="checkbox" value="other" /> <span>Other (describe it in the note)</span></label>
+                      <p>If one problem caused another, pick the cause.</p>
+                      <label><input type="radio" name="practiceV2Blocker" value="no-start" /> <span>Finding an approach was hard</span></label>
+                      <label><input type="radio" name="practiceV2Blocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label>
+                      <label><input type="radio" name="practiceV2Blocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label>
+                      <label><input type="radio" name="practiceV2Blocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label>
+                      <label><input type="radio" name="practiceV2Blocker" value="time" /> <span>No real mistakes, it just took too long</span></label>
+                      <label><input type="radio" name="practiceV2Blocker" value="other" /> <span>Something else, like misreading the problem (describe it in the note)</span></label>
                     </div>
                   </fieldset>
                 </div>
@@ -712,16 +713,16 @@ answer = 4</pre>
                   </select>
                 </label>
                 <label>
-                  <span>What went wrong?</span>
+                  <span>What was the main problem?</span>
                   <select id="postGradeBlockerInput">
                     <option value="">Choose one</option>
                     <option value="none">Nothing went wrong</option>
-                    <option value="no-start">Didn’t know where to start</option>
-                    <option value="wrong-approach">Had an approach, but it was wrong or too slow</option>
-                    <option value="missing-trick">Needed a trick I didn’t know</option>
-                    <option value="implementation">Knew the approach, couldn’t get the code working</option>
-                    <option value="time">Took too long or ran out of time</option>
-                    <option value="other">Other (describe it in the note)</option>
+                    <option value="no-start">Finding an approach was hard</option>
+                    <option value="wrong-approach">My approach was wrong or not efficient enough</option>
+                    <option value="plan-steps">I had the right idea, but working out the exact steps was hard</option>
+                    <option value="implementation">I knew the steps, but getting the code right was hard</option>
+                    <option value="time">No real mistakes, it just took too long</option>
+                    <option value="other">Something else, like misreading the problem (describe it in the note)</option>
                   </select>
                 </label>
                 <label>
@@ -1807,18 +1808,19 @@ answer = 4</pre>
           </fieldset>
 
           <fieldset class="multi-select" id="backfillBlocker" data-placeholder="I don't remember">
-            <legend id="backfillBlockerLabel">What went wrong?</legend>
+            <legend id="backfillBlockerLabel">What was the main problem?</legend>
             <button class="multi-select-button" type="button" popovertarget="backfillBlockerOptions" aria-labelledby="backfillBlockerLabel backfillBlockerValue">
               <span id="backfillBlockerValue">I don't remember</span>
             </button>
             <div class="multi-select-options" id="backfillBlockerOptions" popover>
-              <label><input type="checkbox" value="unknown" /> <span>I don't remember</span></label>
-              <label><input type="checkbox" value="no-start" /> <span>Didn’t know where to start</span></label>
-              <label><input type="checkbox" value="wrong-approach" /> <span>Approach was wrong or too slow</span></label>
-              <label><input type="checkbox" value="missing-trick" /> <span>Needed a trick I didn’t know</span></label>
-              <label><input type="checkbox" value="implementation" /> <span>Couldn’t get the code working</span></label>
-              <label><input type="checkbox" value="time" /> <span>Took too long or ran out of time</span></label>
-              <label><input type="checkbox" value="other" /> <span>Other</span></label>
+              <p>If one problem caused another, pick the cause.</p>
+              <label><input type="radio" name="backfillBlocker" value="unknown" /> <span>I don't remember</span></label>
+              <label><input type="radio" name="backfillBlocker" value="no-start" /> <span>Finding an approach was hard</span></label>
+              <label><input type="radio" name="backfillBlocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label>
+              <label><input type="radio" name="backfillBlocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label>
+              <label><input type="radio" name="backfillBlocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label>
+              <label><input type="radio" name="backfillBlocker" value="time" /> <span>No real mistakes, it just took too long</span></label>
+              <label><input type="radio" name="backfillBlocker" value="other" /> <span>Something else, like misreading the problem</span></label>
             </div>
           </fieldset>
 
@@ -2146,6 +2148,6 @@ answer = 4</pre>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
     <script src="/new-user.js?v=2"></script>
-    <script src="/app.js?v=solve-13"></script>
+    <script src="/app.js?v=main-problem"></script>
   </body>
 </html>

@@ -5880,7 +5880,7 @@ function receiveWatcherSuggestion(attemptId, suggestion) {
   else renderPracticeV2Reflection();
 }
 
-const WATCHER_FIELD_NAMES = { trouble: "what went wrong", efficiency: "approach efficiency", note: "your note", slip: "minor friction" };
+const WATCHER_FIELD_NAMES = { trouble: "the main problem", efficiency: "approach efficiency", note: "your note", slip: "minor friction" };
 
 // Marks each answer that is still the watcher's, until the user picks their own.
 function markWatcherAnswers() {
@@ -6979,7 +6979,7 @@ function capturePracticeV2Reflection(event) {
   }
   drafts.nonIndependent = {
     ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", selectedChoices(els.practiceV2Assistance)),
-    ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", selectedChoices(els.practiceV2Blocker)),
+    blocker: selectedChoices(els.practiceV2Blocker)[0] || "",
   };
   drafts.independent.friction = els.practiceV2Friction?.value || "none";
   if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
@@ -7017,7 +7017,7 @@ function renderPracticeV2Reflection() {
     els.practiceV2SelectedGrade.dataset.grade = grade;
   }
   setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
-  setSelectedChoices(els.practiceV2Blocker, PRACTICE_V2_WORKFLOW.recordedChoices("blocker", drafts.nonIndependent));
+  setSelectedChoices(els.practiceV2Blocker, [drafts.nonIndependent.blocker]);
   if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
   if (els.practiceV2SolutionQuality) {
     els.practiceV2SolutionQuality.value = drafts.shared.solutionQuality || "";
@@ -9560,7 +9560,7 @@ function showColdCheckCompletion(problemId) {
   els.postGradeNote.hidden = false;
 }
 
-// "Other" needs a few words in the note, so the note stops saying Optional while it is chosen.
+// "Something else" needs a few words in the note, so the note stops saying Optional while it is chosen.
 function updatePracticeV2NoteRequirement() {
   const label = document.getElementById("practiceV2NoteRequirement");
   if (!label) return;
@@ -9582,7 +9582,7 @@ function getPostGradeAttemptMetadata() {
   }
 
   if (blocker === "other" && !String(els.postGradeNotesInput?.value || "").trim()) {
-    els.postGradeBenchmarkError.textContent = "Add a short note saying what went wrong when you choose Other.";
+    els.postGradeBenchmarkError.textContent = "Add a short note saying what the problem was when you choose Something else.";
     els.postGradeNotesInput?.focus();
     return null;
   }
@@ -10324,7 +10324,7 @@ function renderBackfillDialog(problem) {
 function updateBackfillNoteLabel() {
   if (!els.backfillNoteLabel) return;
   const needsNote = ["red", "yellow"].includes(els.backfillGrade?.value) && selectedChoices(els.backfillBlocker).includes("other");
-  els.backfillNoteLabel.textContent = needsNote ? "Note (required for Other)" : "Optional note";
+  els.backfillNoteLabel.textContent = needsNote ? "Note (required for Something else)" : "Optional note";
 }
 
 function updateBackfillReflectionFields() {
@@ -10505,7 +10505,7 @@ function placeMultiSelectOptions(group) {
   options.style.left = `${button.left}px`;
   options.style.maxHeight = "";
   const openAbove = options.offsetHeight > below && above > below;
-  options.style.maxHeight = `${Math.max(120, Math.min(352, openAbove ? above : below))}px`;
+  options.style.maxHeight = `${Math.max(120, Math.min(440, openAbove ? above : below))}px`;
   options.style.top = `${openAbove ? button.top - gap - options.offsetHeight : button.bottom + gap}px`;
 }
 
@@ -10522,6 +10522,12 @@ function setUpMultiSelect(group) {
     handleMultiSelectInput(event);
     // Longer answers can wrap and make the button taller.
     place();
+  });
+  // A question with one answer closes once it is picked, also when the same one is picked again.
+  options.addEventListener("click", (event) => {
+    if (event.target.type !== "radio") return;
+    close();
+    button.focus();
   });
   options.addEventListener("toggle", (event) => {
     const open = event.newState === "open";
@@ -10544,7 +10550,7 @@ function setUpMultiSelect(group) {
       event.preventDefault();
       inputs[(inputs.indexOf(event.target) + step + inputs.length) % inputs.length].focus();
     } else if (event.key === "Enter") {
-      // Enter in a checkbox would submit the form.
+      // Enter in a checkbox or radio button would submit the form.
       event.preventDefault();
       close();
       button.focus();
@@ -10558,15 +10564,16 @@ function setUpMultiSelect(group) {
 function blockerLabel(value) {
   return ({
     unknown: "Blocker not recorded",
-    "no-start": "Didn’t know where to start",
+    "no-start": "Finding an approach was hard",
     "wrong-approach": "Approach was wrong or too slow",
     "missing-trick": "Needed a trick",
+    "plan-steps": "Working out the exact steps was hard",
     other: "Other blocker",
     "getting-started": "Getting-started blocker",
     recognition: "Pattern recognition blocker",
     strategy: "Strategy blocker",
     optimization: "Optimal solution not found",
-    implementation: "Couldn’t get the code working",
+    implementation: "Getting the code right was hard",
     "syntax-api": "Syntax/API blocker",
     "edge-cases": "Edge-case blocker",
     time: "Took too long or ran out of time",
@@ -10763,7 +10770,7 @@ async function saveBackfillAttempt(event) {
     independent: { friction: draft.friction },
     nonIndependent: {
       ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", draft.assistance),
-      ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", draft.blocker),
+      blocker: draft.blocker[0] || "",
     },
   };
   const validation = PRACTICE_V2_WORKFLOW.validateReflection({

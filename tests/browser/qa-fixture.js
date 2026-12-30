@@ -33,12 +33,12 @@ async function readState(request, qaOrigin) {
   return response.json();
 }
 
-// Ticks answers in a multi-select dropdown, such as #practiceV2Blocker, by their saved values.
+// Picks answers in a dropdown, such as #practiceV2Assistance, by their saved values. One with a single answer closes by itself.
 async function chooseFrom(page, id, ...values) {
   const group = page.locator(id);
   await group.getByRole("button").click();
   for (const value of values) await group.locator(`input[value="${value}"]`).check();
-  await page.keyboard.press("Escape");
+  if (await group.locator(".multi-select-options").isVisible()) await page.keyboard.press("Escape");
   await expect(group.locator(".multi-select-options")).toBeHidden();
 }
 

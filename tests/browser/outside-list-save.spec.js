@@ -23,14 +23,14 @@ test("a rep on a problem outside the study lists saves after a reload", async ({
   await page.locator('[data-v2-grade="red"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await chooseFrom(page, "#practiceV2Assistance", "ai");
-  await chooseFrom(page, "#practiceV2Blocker", "missing-trick");
+  await chooseFrom(page, "#practiceV2Blocker", "plan-steps");
   await page.reload();
   await page.getByRole("button", { name: "Save rep" }).click();
   await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
 
   const saved = (await readState(request, qaOrigin)).problems.filter((problem) => problem.titleSlug === outside.slug);
   expect(saved).toHaveLength(1);
-  expect(saved[0].reviewHistory).toMatchObject([{ grade: "red", assistance: "ai", blocker: "missing-trick" }]);
+  expect(saved[0].reviewHistory).toMatchObject([{ grade: "red", assistance: "ai", blocker: "plan-steps" }]);
 });
 
 test("a problem outside the study lists can be marked familiar", async ({ page, request, qaOrigin }) => {

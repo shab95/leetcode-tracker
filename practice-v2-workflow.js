@@ -30,17 +30,18 @@
   ]);
   const SKIP_REASONS = Object.freeze([...BAD_PICK_REASONS, "mark-familiar"]);
   const ASSISTANCE = Object.freeze(["none", "hint", "solution", "editorial", "ai", "person"]);
-  // Why a red or yellow attempt went wrong. The answer decides what v4 serves next.
+  // The main problem in a red or yellow attempt. The answer decides what v4 serves next.
   const BLOCKERS = Object.freeze([
     "no-start",
     "wrong-approach",
-    "missing-trick",
+    "plan-steps",
     "implementation",
     "time",
     "other",
   ]);
   // `mainFirst` decides which of several answers fills the single field. Help: the most revealing kind.
-  // What went wrong: the answer that recommendation-engine.js v4MissRoute() follows up on soonest.
+  // The main problem is one answer now, but a few reps from December 2026 list several. For those it is
+  // the answer that recommendation-engine.js v4MissRoute() follows up on soonest.
   const MULTI_CHOICE = Object.freeze({
     assistance: {
       options: ASSISTANCE,
@@ -48,13 +49,14 @@
       listField: "assistanceTypes",
     },
     blocker: {
-      options: BLOCKERS,
+      options: ["no-start", "wrong-approach", "missing-trick", "implementation", "time", "other"],
       mainFirst: ["implementation", "time", "wrong-approach", "missing-trick", "no-start", "other"],
       listField: "blockerTypes",
     },
   });
-  // Answers recorded before December 2026. Still accepted; recommendation-engine.js v4MissRoute() maps them.
+  // Answers that are no longer offered. Still accepted; recommendation-engine.js v4MissRoute() maps them.
   const LEGACY_BLOCKERS = Object.freeze([
+    "missing-trick",
     "getting-started",
     "strategy",
     "optimization",
@@ -427,13 +429,12 @@
       grade: GRADES.includes(suggestion?.grade) ? suggestion.grade : "",
       why: String(suggestion?.why || ""),
       efficiency: SOLUTION_QUALITY.includes(suggestion?.efficiency) ? suggestion.efficiency : "",
-      trouble: BLOCKERS.filter((name) => name !== "other" && suggestion?.trouble?.includes?.(name)),
+      trouble: BLOCKERS.find((name) => name !== "other" && suggestion?.trouble?.includes?.(name)) || "",
       slip: String(suggestion?.slip || "none"),
       note: String(suggestion?.note || ""),
     };
-    // A long solve counts as trouble too. It stays out when the approach was the problem, because that is
-    // why it took long, and v4MissRoute() would follow up on the time instead.
-    if (overTarget && ["yellow", "green"].includes(next.grade) && next.trouble.every((name) => name === "implementation")) next.trouble.push("time");
+    // A clean solve that ran past the target: ready if the user calls it heavy friction instead.
+    if (overTarget && next.grade === "green") next.trouble = "time";
     if (before && Object.keys(next).every((key) => String(before[key]) === String(next[key]))) return current;
     const { shared, independent, nonIndependent } = current.reflectionDrafts;
     const filled = [];
@@ -442,7 +443,6 @@
       if (suggested !== blank) filled.push(field);
       return true;
     };
-    const chosenTrouble = recordedChoices("blocker", nonIndependent).join();
     return {
       ...current,
       provisionalGrade: current.phase === "grading" && fill("grade", current.provisionalGrade, "", next.grade) ? next.grade : current.provisionalGrade,
@@ -455,7 +455,7 @@
         independent: fill("slip", independent.friction, "none", next.slip) ? { friction: next.slip } : independent,
         nonIndependent: {
           ...nonIndependent,
-          ...(fill("trouble", chosenTrouble, "", next.trouble.join()) ? { blockerTypes: undefined, ...multiChoiceFields("blocker", next.trouble) } : {}),
+          ...(fill("trouble", nonIndependent.blocker, "", next.trouble) ? { blockerTypes: undefined, blocker: next.trouble } : {}),
         },
       }),
       watcherSuggestion: { ...next, filled },
@@ -549,9 +549,9 @@
         errors.assistance = "Choose whether you used help.";
       }
       if (!BLOCKERS.includes(blocker) && !LEGACY_BLOCKERS.includes(blocker) && !(historical && blocker === HISTORICAL_UNKNOWN)) {
-        errors.blocker = "Choose what went wrong.";
+        errors.blocker = "Choose the main problem.";
       } else if (recordedChoices("blocker", drafts.nonIndependent).includes("other") && !String(drafts.shared.note || "").trim()) {
-        errors.note = "Add a few words about what went wrong.";
+        errors.note = "Add a few words about the problem.";
       }
     }
     const approachDraft = normalizeApproachDraft({ ...draft?.shared, ...draft?.approach, ...(draft || {}) });

@@ -9775,7 +9775,7 @@ html[data-theme="dark"] :is(.app-workspace, dialog) select:not([multiple]):not([
   position: fixed;
   inset: auto;
   box-sizing: border-box;
-  max-height: 352px;
+  max-height: 440px;
   overflow: auto;
   margin: 0;
   padding: 5px;
@@ -9807,6 +9807,14 @@ html[data-theme="dark"] .multi-select-options {
 .multi-select-options label:is(:hover, :focus-within, :has(:checked)) {
   background: var(--workspace-hover);
   color: var(--workspace-accent);
+}
+
+.multi-select-options p {
+  margin: 0;
+  padding: 6px 9px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.35;
 }
 
 .multi-select-options input {

@@ -44,7 +44,12 @@ const REVIEWING = `You are a senior engineer who watched someone solve a coding 
   - result: "alone" if they reached an accepted solution by themselves without heavy trouble. Small slips, a syntax error or an edge case they fixed, and a slower solution that works are all still "alone". "friction" if it was accepted only after major debugging, repeated failed submissions or getting badly stuck. "unsolved" if nothing was accepted. "" if there is too little to judge.
   - why: the facts behind that result, in one sentence of at most 25 words.
   - efficiency: how the accepted code compares with the best time complexity expected in an interview for this problem: "expected" if it matches, "suboptimal" if a clearly faster approach exists but this isn't the plainest one, "brute-force" if it is the plainest one. "" if you aren't sure.
-  - trouble: only for "friction" and "unsolved", at most two of: "no-start" (didn't know where to start), "wrong-approach" (an approach that was wrong or too slow), "missing-trick" (needed a trick they didn't know), "implementation" (right approach, but couldn't get the code working). Otherwise an empty list.
+  - trouble: only for "friction" and "unsolved", the one main problem. If one problem caused another, choose the cause. Otherwise "".
+    "no-start": finding an approach was hard. They had none for a long time, or needed an idea they didn't have.
+    "wrong-approach": the approach itself was wrong or not efficient enough.
+    "plan-steps": the approach was right, but they hadn't worked out its exact steps: what the state or variable means, the transition, the base case, which way a boundary moves, when to stop.
+    "implementation": they knew the exact steps, but the code didn't do them.
+    To tell the last two apart, take the mistake that lasted longest or caused the most failed runs. If their code, comments or a trace had the rule right before the mistake, it is "implementation". If the fix changed the rule itself and nothing earlier shows it right, it is "plan-steps". If the fix only changed how the same rule is written, such as an index, the order of updates or a variable set in the wrong place, it is "implementation". Use "" if what you have doesn't show which.
   - slip: only for "alone", the one small thing that cost them time: "optimization", "implementation", "syntax-api" or "edge-cases". "none" if nothing did.
   - note: what they would write to themselves about this attempt, to read just before they try the problem again. Two or three short, plain sentences, at most 50 words, in the first person ("I").
     First say what they themselves got wrong or got stuck on, and what turned out to be right. Take the one or two mistakes in their thinking that lasted longest or caused the most failed runs, and show the exact thing with their own variable names or expressions, such as "I set count = 0 inside the loop, so every group had size 1. It belongs above the loop." Say it the way they would to a friend, never in general terms such as "the remaining work" or "the state". Only use a mistake that was really in their code or written plan, and leave out typos and syntax errors unless nothing else went wrong. If they did something well that saved them, such as a hand trace that exposed a bug, it can be in the note.
@@ -62,7 +67,7 @@ const string = { type: "string" };
 const oneOf = (values) => ({ type: "string", enum: values });
 // The same values as the Reflect step uses (practice-v2-workflow.js).
 const GRADES = { alone: "green", friction: "yellow", unsolved: "red" };
-const TROUBLE = ["no-start", "wrong-approach", "missing-trick", "implementation"];
+const TROUBLE = ["no-start", "wrong-approach", "plan-steps", "implementation"];
 const SLIPS = ["none", "optimization", "implementation", "syntax-api", "edge-cases"];
 // Reasoning counts toward maxOutputTokens, so it is far above the length of a reply.
 const WATCH = {
@@ -77,7 +82,7 @@ const REVIEW = {
     well: string, slowed: string, complexity: string, next: string,
     suggestion: object({
       result: oneOf(["alone", "friction", "unsolved", ""]), why: string, efficiency: oneOf(["expected", "suboptimal", "brute-force", ""]),
-      trouble: { type: "array", items: oneOf(TROUBLE) }, slip: oneOf(SLIPS), note: string,
+      trouble: oneOf([...TROUBLE, ""]), slip: oneOf(SLIPS), note: string,
     }),
   }),
 };
@@ -134,7 +139,7 @@ function suggest(turn, reply) {
   return {
     grade: fits ? grade : "", why: fits ? clip(reply.why, 250) : "",
     efficiency: solved && ["expected", "suboptimal", "brute-force"].includes(reply?.efficiency) ? reply.efficiency : "",
-    trouble: fits && grade !== "green" ? TROUBLE.filter((name) => reply.trouble?.includes?.(name)).slice(0, 2) : [],
+    trouble: fits && grade !== "green" ? TROUBLE.filter((name) => name === reply.trouble) : [],
     slip: fits && grade === "green" && SLIPS.includes(reply.slip) ? reply.slip : "none",
     note: clip(reply?.note, 450),
   };

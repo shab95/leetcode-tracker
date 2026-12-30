@@ -271,6 +271,22 @@ test("every non-code miss brings the original back once, about 21 days later", (
   }
 });
 
+test("not working out the exact steps repeats the problem soon only if it was never solved without a solution", () => {
+  const miss = (days, result, assistance = "none") => grade(daysBefore(days), result, { blocker: "plan-steps", assistance });
+  const pick = (history) => recommend([problem("group-anagrams", history)]);
+  for (const assistance of ["none", "hint", "ai"]) {
+    // Solved: a new problem in the topic first, the original after about 3 weeks.
+    assert.ok(pick([miss(2, "yellow", assistance)]).private.reasonCodes.includes("sibling-after-miss"));
+    assert.equal(isServedOrQueued([miss(20, "yellow", assistance)]), false);
+    assert.equal(pick([miss(21, "yellow", assistance)]).public.problemId, "group-anagrams");
+  }
+  assert.equal(pick([miss(1, "red")]).public.problemId, "group-anagrams");
+  for (const assistance of ["solution", "editorial"]) {
+    assert.equal(isServedOrQueued([miss(2, "yellow", assistance)]), false);
+    assert.equal(pick([miss(3, "yellow", assistance)]).public.problemId, "group-anagrams");
+  }
+});
+
 test("a fixed code bug joins the check-ins after one clean redo", () => {
   const schedule = engine.v4ProblemSchedule({ reviewHistory: [grade(daysBefore(16), "red", { blocker: "implementation" }), grade(daysBefore(14), "green")] }, TODAY, { launchDate: "" });
   assert.equal(schedule.lane, "long");

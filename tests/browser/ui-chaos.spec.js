@@ -140,7 +140,7 @@ async function exercisePractice({ page, request, qaOrigin }) {
   const grades = ["red", "yellow", "green"];
   const frictions = ["none", "implementation", "syntax-api", "edge-cases"];
   const assistances = ["hint", "solution", "editorial", "ai"];
-  const blockers = ["no-start", "wrong-approach", "missing-trick", "implementation", "time"];
+  const blockers = ["no-start", "wrong-approach", "plan-steps", "implementation", "time"];
   const energies = ["", "fresh", "mid", "tired"];
 
   let simMs = fixedTime.getTime();

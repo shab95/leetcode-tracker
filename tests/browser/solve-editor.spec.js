@@ -578,10 +578,10 @@ test.describe("with the watcher", () => {
     await expect(mark("efficiency")).toBeVisible();
   });
 
-  test("a long solve suggests that it took too long, and the mark goes when the user changes it", async ({ solve: { page, openai } }) => {
+  test("a long solve with code trouble suggests the trouble, and the mark goes when the user changes it", async ({ solve: { page, openai } }) => {
     await installEditorClock(page);
     openai.review = () => ({ summary: "Debugging took a while.", path: [], well: "", slowed: "", complexity: "", next: "",
-      suggestion: { result: "friction", why: "The code took several fixes.", efficiency: "optimal", trouble: ["implementation"], slip: "none", note: "Reverse in three parts." } });
+      suggestion: { result: "friction", why: "The code took several fixes.", efficiency: "optimal", trouble: "implementation", slip: "none", note: "Reverse in three parts." } });
     await begin(page);
     await page.getByRole("button", { name: "Turn on" }).click();
     for (let part = 0; part < 12; part += 1) {
@@ -595,18 +595,17 @@ test.describe("with the watcher", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     const blocker = page.locator("#practiceV2Blocker");
     await expect(blocker.locator("[data-ai-mark]")).toBeVisible();
-    await expect(blocker.locator("input:checked")).toHaveCount(2);
-    await expect(blocker.locator('input[value="time"]')).toBeChecked();
+    await expect(blocker.locator('input[value="implementation"]')).toBeChecked();
     expect(await hardToReadInAnyTheme(page, "suggested answers")).toEqual([]);
     await blocker.getByRole("button").click();
-    await blocker.getByRole("checkbox", { name: "Took too long or ran out of time" }).uncheck();
+    await blocker.getByRole("radio", { name: "No real mistakes, it just took too long" }).check();
     await expect(blocker.locator("[data-ai-mark]")).toBeHidden();
   });
 
   test("Finish without a review asks for one, and an answer chosen meanwhile stays", async ({ solve: { page, openai } }) => {
     await installEditorClock(page);
     openai.review = () => ({ summary: "You got stuck.", path: [], well: "", slowed: "", complexity: "", next: "",
-      suggestion: { result: "unsolved", why: "Nothing was accepted.", efficiency: "", trouble: ["no-start"], slip: "none", note: "" } });
+      suggestion: { result: "unsolved", why: "Nothing was accepted.", efficiency: "", trouble: "no-start", slip: "none", note: "" } });
     let release;
     const held = new Promise((resolve) => { release = resolve; });
     await page.route("**/api/interviewer", async (route) => {

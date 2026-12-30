@@ -1588,10 +1588,16 @@
   // Eligibility (cooldowns, Hard gate, familiarity, future rows) is shared with v3.
   // ---------------------------------------------------------------------------
   // Where a miss goes next, from the learner's "what went wrong" answer (old answers included).
-  // Only a code bug redoes the same problem soon; every other reason (including old and unknown
+  // A code bug redoes the same problem soon. So does not working out the exact steps, but only if the
+  // learner has never solved it without reading a solution. Every other reason (including old and unknown
   // answers such as "recognition", "explanation" or none) goes to a similar problem first.
   const V4_CODE_BLOCKERS = new Set(["implementation", "syntax-api", "edge-cases"]);
   const V4_TIME_BLOCKERS = new Set(["time", "time-management"]);
+  // A solve after reading a solution is like a red here: the learner has yet to write it on their own.
+  function v4PlanStepsRoute(attempt) {
+    const readSolution = ["solution", "editorial"].includes(attempt.assistance);
+    return attempt.grade === "red" || readSolution ? "redo" : "sibling";
+  }
   // A green with a brute-force solution is treated as "Had an approach, but it was wrong or too slow".
   function v4IsBruteForce(attempt) {
     return attempt?.grade === "green" && attempt.solutionQuality === "brute-force";
@@ -1611,6 +1617,7 @@
     const blocker = String(attempt.blocker || "");
     if (V4_CODE_BLOCKERS.has(blocker)) return "redo";
     if (V4_TIME_BLOCKERS.has(blocker)) return "time";
+    if (blocker === "plan-steps") return v4PlanStepsRoute(attempt);
     return "sibling";
   }
 
@@ -1686,7 +1693,8 @@
   // redos belong to the short schedule, even years later when replaying history.
   //   clean first solve      -> check-ins at 2 months, 4 months, 8 months, then doubling
   //                             (an Easy solved cleanly every time, drills aside, is retired)
-  //   miss (code bug)        -> redo in 1 day (red) or 3 days (yellow); one clean redo clears it
+  //   miss (code bug, or exact steps when it was not solved without a solution)
+  //                          -> redo in 1 day (red) or 3 days (yellow); one clean redo clears it
   //   miss (any other reason)-> the original returns once, ~21 days after the miss
   //   miss on a long check   -> once cleared, the ladder resumes one rung lower
   function v4ProblemSchedule(problem, today, { launchDate = V4_LAUNCH_DATE, spreadDays = V4_LAUNCH_SPREAD_DAYS } = {}) {

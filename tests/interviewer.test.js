@@ -256,8 +256,8 @@ test("a suggested grade never disagrees with LeetCode's verdict", async () => {
   const openai = await startFakeOpenAI();
   try {
     const env = { OPENAI_API_KEY: "k", OPENAI_BASE_URL: openai.origin };
-    const suggest = async (result, extra = {}) => {
-      openai.review = () => ({ summary: "s", path: [], well: "", slowed: "", complexity: "", next: "", suggestion: { result, why: "Because.", efficiency: "expected", trouble: ["implementation", "made-up"], slip: "edge-cases", note: "Check empty." } });
+    const suggest = async (result, extra = {}, trouble = "implementation") => {
+      openai.review = () => ({ summary: "s", path: [], well: "", slowed: "", complexity: "", next: "", suggestion: { result, why: "Because.", efficiency: "expected", trouble, slip: "edge-cases", note: "Check empty." } });
       return (await Interviewer.takeTurn(readTurn({ ...turn, moment: "review", ...extra }), { env })).reply.suggestion;
     };
     const solved = { result: "Run: Accepted", steps: [{ minute: 3, text: "Submission: Accepted, 5 of 5 passed" }] };
@@ -265,6 +265,8 @@ test("a suggested grade never disagrees with LeetCode's verdict", async () => {
     assert.deepEqual(await suggest("friction", solved), { grade: "yellow", why: "Because.", efficiency: "expected", trouble: ["implementation"], slip: "none", note: "Check empty." });
     assert.deepEqual(await suggest("alone"), { grade: "", why: "", efficiency: "", trouble: [], slip: "none", note: "Check empty." });
     assert.equal((await suggest("unsolved")).grade, "red");
+    assert.deepEqual((await suggest("friction", solved, "plan-steps")).trouble, ["plan-steps"]);
+    for (const unknown of ["", "made-up"]) assert.deepEqual((await suggest("friction", solved, unknown)).trouble, []);
     assert.equal((await suggest("unsolved", solved)).grade, "");
   } finally {
     await openai.close();

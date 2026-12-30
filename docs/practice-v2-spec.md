@@ -287,8 +287,10 @@ Reflection branches by grade:
 | Yellow | Time or `not tracked`, assistance classification, main blocker, approach efficiency | Assistance may be `none` when friction or time alone caused yellow; note |
 | Green | Time or `not tracked`, approach efficiency | Assistance is implicitly `none`; separate optional friction and note |
 
-Red/yellow blockers are: getting started, strategy, not finding the optimal solution,
-implementation, syntax/API, edge cases, complexity explanation, or time management. Green uses
+Red/yellow attempts record one main problem: finding an approach (`no-start`), an approach that was
+wrong or not efficient enough (`wrong-approach`), the exact steps (`plan-steps`), getting the code
+right (`implementation`), only time (`time`), or something else (`other`, with a note). Older answers
+are kept as saved. Green uses
 a separate optional `friction` field: none, optimization/efficiency, minor implementation
 friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management. A green save normalizes `assistance: "none"` and
 `blocker: null`; it never repurposes a failure blocker as a green value.
@@ -769,8 +771,8 @@ New optional fields on future real review-history entries:
   withinTimeBox: true, // null when time was not tracked
   assistance: "none", // normalized to none for green; with several kinds of help, the most revealing one
   assistanceTypes: ["hint", "ai"], // only when more than one kind of help was used; display only
-  blocker: null, // red/yellow blocker; null for green; with several, the one reviewed soonest, which sets the date
-  blockerTypes: ["wrong-approach", "implementation"], // only when more than one thing went wrong; display only
+  blocker: null, // red/yellow main problem; null for green
+  blockerTypes: ["wrong-approach", "implementation"], // only in some reps from December 2026 that list several; display only
   friction: "syntax", // optional green-only observation
   solutionQuality: "suboptimal", // expected, suboptimal, unknown, or not-applicable
   primarySkillIds: ["arrays-hashing"]

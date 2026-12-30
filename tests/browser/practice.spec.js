@@ -307,30 +307,32 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   }]);
 });
 
-test("a rep can record several kinds of help and things that went wrong", async ({ page, request, qaOrigin }) => {
+test("a rep can record several kinds of help and one main problem", async ({ page, request, qaOrigin }) => {
   await reflect(page, "red");
   const help = page.locator("#practiceV2Assistance");
   const helpButton = page.getByRole("button", { name: /^Assistance used/ });
-  const wrongButton = page.getByRole("button", { name: /^What went wrong\?/ });
+  const wrongButton = page.getByRole("button", { name: /^What was the main problem\?/ });
   await expect(helpButton).toHaveText("Select all that apply");
   await chooseFrom(page, "#practiceV2Assistance", "hint", "none");
   await expect(helpButton).toHaveText("None");
   await chooseFrom(page, "#practiceV2Assistance", "hint", "ai");
   await expect(helpButton).toHaveText("Hint or small nudge, Asked AI");
-  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach", "implementation");
+  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
+  await chooseFrom(page, "#practiceV2Blocker", "plan-steps");
+  await expect(wrongButton).toBeFocused();
   await page.reload();
   await expect(helpButton).toHaveText("Hint or small nudge, Asked AI");
-  await expect(wrongButton).toContainText("couldn’t get the code working");
+  await expect(wrongButton).toHaveText("I had the right idea, but working out the exact steps was hard");
   await expect(help.locator(".multi-select-options")).toBeHidden();
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
     grade: "red", assistance: "ai", assistanceTypes: ["hint", "ai"],
-    blocker: "implementation", blockerTypes: ["wrong-approach", "implementation"],
+    blocker: "plan-steps",
   }]);
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Open details for Contains Duplicate", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  for (const label of ["Used a hint", "Asked AI", "Approach was wrong or too slow"]) {
+  for (const label of ["Used a hint", "Asked AI", "Working out the exact steps was hard"]) {
     await expect(page.locator("#historyList")).toContainText(label);
   }
 });
