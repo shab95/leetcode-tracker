@@ -4,6 +4,7 @@ const { mkdtemp, rm } = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { startFakeOpenAI } = require("../helpers/fake-openai");
+const { skipSetupQuestions } = require("../helpers/import-tour");
 const { startIsolatedHosted } = require("../helpers/hosted-server");
 const { emptyState, startIsolatedQa } = require("../helpers/qa-server");
 const { hardToReadInAnyTheme } = require("../helpers/theme-contrast");
@@ -77,6 +78,7 @@ const test = plain.extend({
       }
       return route.fulfill({ response });
     });
+    if (interviewer) await skipSetupQuestions(context);
     const tab = await context.newPage();
     await tab.goto("https://leetcode.com/problemset/");
     const page = await context.newPage();

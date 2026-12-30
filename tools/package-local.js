@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const PUBLIC = [
-  'index.html', 'styles.css', 'themes.js', 'manifest.webmanifest', 'pwa-icon.svg', 'app.js',
+  'index.html', 'styles.css', 'themes.js', 'new-user.css', 'new-user.js', 'manifest.webmanifest', 'pwa-icon.svg', 'app.js',
   'solve-landing.css', 'solve-landing.js',
   'data/blind-75.js', 'data/neetcode-150.js', 'data/neetcode-250.js',
   'data/leetcode-catalog.js', 'catalog-memberships.js', 'data/approach-ladders.js',

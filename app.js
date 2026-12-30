@@ -11,6 +11,7 @@ const LEADERBOARD_TAB_KEY = "leetcode-tracker.show-leaderboard-tab.v1";
 const LEETCODE_IMPORT_SIGN_IN_KEY = "leetcode-tracker.resume-leetcode-import.v1";
 const SEEN_RELEASE_NOTES_KEY = "leetcode-tracker.seen-release.v1";
 const SEEN_IMPORT_TOUR_KEY = "leetcode-tracker.seen-import-tour.v1";
+const DISMISSED_SETUP_KEY = "leetcode-tracker.dismissed-setup.v1";
 const MEMORY_DETAIL_PROBLEMS = 5;
 const ACCOUNT_DELETED_NOTICE_KEY = "leetcode-tracker.account-deleted-notice.v1";
 const PERSONAL_SHELL = document.documentElement.hasAttribute("data-tracker-personal-shell");
@@ -659,6 +660,7 @@ let leaderboardViewMode = "weekly";
 let pendingLeetcodeImport = null;
 let importTourStep = 0;
 let importTourDismissed = false;
+let setupDismissed = false;
 let lastImportSummary = "";
 let savingLeetcodeImport = false;
 let leetcodeHistoryRemoved = false;
@@ -921,6 +923,8 @@ document.querySelector("#importTourPlayBtn")?.addEventListener("click", toggleIm
 for (const id of ["#importTourCloseBtn", "#importTourSkipBtn"]) {
   document.querySelector(id)?.addEventListener("click", closeImportTour);
 }
+document.querySelector("#setupGoalBtn")?.addEventListener("click", () => openNewUserSetup());
+document.querySelector("#setupGoalClearBtn")?.addEventListener("click", () => void clearSetupGoal());
 document.querySelector("#importTourStartBtn")?.addEventListener("click", () => {
   closeImportTour();
   openLeetcodeImportFromWorkspace();
@@ -2438,6 +2442,7 @@ function renderAppRoute() {
   if (isDataRoute) {
     updateLeetcodeImportStatus();
     syncLeaderboardTabPreference();
+    renderSetupGoal();
   }
   if (isChangelogRoute && els.changelogView) renderChangelog();
   if (route === "dashboard") {
@@ -2446,6 +2451,7 @@ function renderAppRoute() {
       else resumePendingColdBenchmark();
     }
     maybeShowReleaseNotes();
+    maybeShowNewUserSetup();
     maybeShowImportTour();
   }
 }
@@ -4061,6 +4067,7 @@ function renderMinimumPractice() {
       </li>
     `).join("");
   }
+  renderWeeklyTarget(activity);
   els.habitRhythm.textContent = `${habit.rhythmDays} ${habit.rhythmDays === 1 ? "day" : "days"}`;
   els.habitTitle.textContent = habit.todayComplete ? "Today’s goal complete" : "Today’s goal";
   els.habitCopy.textContent = habit.comeback
@@ -4082,9 +4089,11 @@ function renderFirstPracticeSetup() {
   const adaptivePractice = isFeatureEnabled("practiceV2");
   const firstRun = isFirstPracticeVisit();
   const ready = adaptivePractice ? practiceV2Runtime?.phase === "ready" : !activeAttempt && !coldGradeDraft;
-  els.firstPracticeSetup.hidden = isPersonalTracker() || !firstRun || !ready;
-  // A brand-new account has no rhythm or recent reps to show yet.
-  document.querySelector("#minimumPracticePanel").hidden = firstRun;
+  const experience = appEnv.authRequired ? setupAnswers()?.experience : "";
+  els.firstPracticeSetup.hidden = isPersonalTracker() || !firstRun || !ready || experience === "new";
+  // A brand-new account has no recent reps to show, and no rhythm unless it set a goal.
+  const goal = appEnv.authRequired ? setupAnswers() : null;
+  document.querySelector("#minimumPracticePanel").hidden = firstRun && !goal?.weeklyTarget && !goal?.targetDate;
   document.querySelector("#recentPracticePanel").hidden = firstRun;
   const shortcut = document.querySelector("#firstPracticeShortcut");
   if (shortcut) shortcut.hidden = els.firstPracticeSetup.hidden || (!canUseLeetcodeImport() && !appEnv.authRequired);
@@ -4102,7 +4111,7 @@ function renderFirstPracticeSetup() {
 
   const importNeedsComputer = leetcodeImportDeviceKind() !== "chrome";
   const canImport = canUseLeetcodeImport();
-  els.firstPracticeTitle.textContent = canImport ? "Already practicing on LeetCode?" : "Already know this problem?";
+  els.firstPracticeTitle.textContent = canImport ? (experience ? "Bring your LeetCode history" : "Already practicing on LeetCode?") : "Already know this problem?";
   if (canImport && importNeedsComputer) {
     els.firstPracticeCopy.textContent = useImportExposure()
       ? "Past submissions can help reduce repeats. To import, open Solve in Chrome on a computer."
@@ -4111,6 +4120,7 @@ function renderFirstPracticeSetup() {
     els.firstPracticeCopy.textContent = useImportExposure()
       ? "Past submissions help choose a starting level and reduce repeats."
       : "Bring your past submissions into your Library. You can start a rep anytime.";
+    if (isFeatureEnabled("solveEditor")) els.firstPracticeCopy.textContent += " The same Chrome extension submits your code to LeetCode.";
   } else {
     els.firstPracticeCopy.textContent = familiarTip;
   }
@@ -5740,6 +5750,8 @@ function renderPracticeV2({ focusStep = false } = {}) {
       : (phase === "ready" && !goalTarget && importedPickContext(publicPick))
         || (phase === "ready" && recommendation?.private?.reasonCodes?.includes("import-medium-assessment")
           ? "You’ve solved problems in this topic on LeetCode. Try a Medium to see what stuck." : "")
+        || (phase === "ready" && recommendation?.private?.reasonCodes?.includes("self-rated-medium")
+          ? "You said you can solve a Medium in this topic. See how this one goes." : "")
         || publicPick.publicReason || "";
     els.practiceV2AttemptTitle.textContent = publicPick.title;
     if (els.practiceV2AttemptGoalBanner) {
@@ -5838,6 +5850,7 @@ function renderPracticeV2({ focusStep = false } = {}) {
     }
   }
   maybeShowReleaseNotes();
+  maybeShowNewUserSetup();
   maybeShowImportTour();
 }
 
@@ -11693,6 +11706,7 @@ function leaveDeletedAccount({ notifyTabs = false } = {}) {
   try {
     localStorage.removeItem(practiceV2StorageKey());
     localStorage.removeItem(`${SEEN_IMPORT_TOUR_KEY}.${owner}`);
+    localStorage.removeItem(`${DISMISSED_SETUP_KEY}.${owner}`);
     const releaseNotesPrefix = `${SEEN_RELEASE_NOTES_KEY}.${owner}.`;
     Object.keys(localStorage).filter((key) => key.startsWith(releaseNotesPrefix))
       .forEach((key) => localStorage.removeItem(key));
@@ -11853,7 +11867,8 @@ function updateLeetcodeImportStatus() {
   els.leetcodeImportCardCopy.hidden = Boolean(saved) && !pending;
   els.leetcodeImportCardCopy.textContent = needsComputer
     ? "To import or rescan, open Solve in Chrome on a computer and use the free extension. Saved history is available here too."
-    : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can.";
+    : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can." +
+      (isFeatureEnabled("solveEditor") ? " The same Chrome extension submits your code to LeetCode when you solve here." : "");
   // Counted each time, so it stays right as reps are logged.
   const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
   els.leetcodeImportLogBtn.hidden = !loggable;
@@ -11875,14 +11890,160 @@ function importTourStorageKey() {
 
 function importTourSteps() {
   const steps = [
-    { scene: "install", title: "Add the Chrome extension", copy: "It’s free, and it only reads your LeetCode history when you ask it to." },
-    { scene: "scan", title: "Scan your LeetCode history", copy: "Open your LeetCode Progress page and choose Scan my history." },
-    { scene: "save", title: "Check it, then save", copy: "You see everything it found before anything is added to your account." },
+    { scene: "install", title: "Add the Chrome extension", copy: appEnv.isQa
+      ? "This is what people see in the Chrome Web Store. For QA, load the QA build instead. The import guide has the steps."
+      : "It’s free. Choose Add to Chrome, then Add extension when Chrome asks." },
+    { scene: "scan", title: "Scan your LeetCode history", copy: "On your LeetCode Progress page, open the extension from Chrome’s Extensions menu and choose Scan my history. Keep that tab open." },
+    { scene: "save", title: "Check it, then save", copy: "When the scan is done, choose Review in Solve. Nothing is added to your account until you choose Save import." },
   ];
   if (useImportExposure()) {
     steps.push({ scene: "pick", title: "Get picks that fit you", copy: "Your history helps set your starting level and cut down on repeats." });
   }
+  if (isFeatureEnabled("solveEditor")) {
+    steps.push({ scene: "submit", title: "Solve and submit from here", copy: "The same extension runs and submits your code to your LeetCode account. Chrome asks for your permission the first time." });
+  }
   return steps;
+}
+
+// Setup answers live with the training profile. Accounts that never answered have none.
+function setupAnswers() {
+  return window.NewUserSetup?.normalize(trainingProfile?.setup) || null;
+}
+
+function setupStorageKey() {
+  return `${DISMISSED_SETUP_KEY}.${coldWorkflowOwner()}`;
+}
+
+function hasGradedPractice() {
+  return sessions.some((entry) => isProperGrade(entry.grade)) || problems.some(hasProperGradeHistory);
+}
+
+// New accounts are asked once, right after signing in. Anyone who has graded a problem is never interrupted.
+function maybeShowNewUserSetup() {
+  if (setupDismissed || !window.NewUserSetup || !appEnv.authRequired || !isHostedAllowed || !authoritativeStateLoaded || sessionChanged ||
+      practicePlan.onboardingComplete || importMeta || setupAnswers()?.completedAt || hasGradedPractice() || getLeetcodeHistory().length ||
+      getCurrentRoute() !== "dashboard" || els.dashboardView.hidden || pendingLeetcodeImport ||
+      isLeetcodeImportEntry() || hasLeetcodeImportSignIn() || pendingNoteProblemId || activeAttempt || coldGradeDraft ||
+      !isFeatureEnabled("practiceV2") || practiceV2Runtime?.phase !== "ready" ||
+      loadJson(setupStorageKey(), false)) return;
+  openNewUserSetup();
+}
+
+function openNewUserSetup() {
+  if (!window.NewUserSetup || !authoritativeStateLoaded || sessionChanged || blockGoalChangeDuringRep()) return;
+  const returning = Boolean(setupAnswers()?.completedAt) || hasGradedPractice();
+  const imported = getLeetcodeHistory().length > 0;
+  const canImport = canUseLeetcodeImport() && !imported;
+  const topics = new Map();
+  for (const plan of STUDY_LISTS.neetcode250.problems) {
+    if (plan.difficulty === "Medium" && !topics.has(plan.topic)) topics.set(plan.topic, { id: PRACTICE_V2_ENGINE.skillIdFor(plan.topic), label: plan.topic });
+  }
+  const opened = window.NewUserSetup.open({
+    autoList: practiceScopeValue() === "auto",
+    today: toIsoDate(new Date()),
+    topics: [...topics.values()],
+    ask: returning ? ["goal", "weekly"] : [...(imported ? [] : ["experience"]), "goal", "weekly", "topics"],
+    answers: setupAnswers(),
+    returning,
+    canScan: canImport && leetcodeImportDeviceKind() === "chrome",
+    importElsewhere: canImport,
+    save: (answers) => saveSetup(answers, returning),
+    onclose(answers, { finished, failed }) {
+      // Being signed out closes every dialog, which isn't an answer.
+      if (returning || sessionChanged) return;
+      // After a failed save, ask again next time rather than lose the answers for good.
+      if (!answers && !failed) {
+        try {
+          localStorage.setItem(setupStorageKey(), "true");
+        } catch {
+          // Without browser storage the questions can appear again on the next visit.
+        }
+      }
+      if (answers?.experience === "new") rememberImportTour();
+      else if (finished && canImport && leetcodeImportDeviceKind() === "chrome") openImportTour();
+      // Someone who closed the questions shouldn't get another dialog straight away.
+      else importTourDismissed = true;
+    },
+  });
+  // Set now, because a save finishing as the dialog closes would open it again.
+  if (opened) setupDismissed = true;
+}
+
+// A rep is tied to the data it started from, so saving a goal in the middle would discard it.
+function blockGoalChangeDuringRep() {
+  if (!practiceV2Runtime || ["ready", "completed"].includes(practiceV2Runtime.phase)) return false;
+  document.querySelector("#setupGoalStatus").textContent = "Finish the rep you started, then change your goal.";
+  return true;
+}
+
+async function saveSetup(answers, returning) {
+  // Signing in starts a save of its own, so give that a moment to finish.
+  for (let waited = 0; remoteSavePendingCount > 0 && waited < 8000; waited += 100) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (blockTrackerMutationWhileSaving()) return { ok: false, message: "Your last change is still saving. Try again in a moment." };
+  const before = captureTrackerMutationState();
+  trainingProfile = { ...trainingProfile, setup: { ...answers, completedAt: new Date().toISOString() } };
+  if (!returning) {
+    const { studyList } = window.NewUserSetup.plan(answers, toIsoDate(new Date()));
+    if (studyList && practiceScopeValue() === "auto") practicePlan = { ...practicePlan, studyListScope: studyList };
+    if (practiceV2Runtime?.phase === "ready") {
+      practiceV2Runtime.recommendation = null;
+      practiceV2Runtime.recommendationDate = "";
+      practiceV2Runtime.skippedProblemIds = [];
+      practiceV2Runtime.rotationHistory = [];
+      practiceV2Runtime.actionNotice = "";
+    }
+  }
+  const result = await persist();
+  if (!result.ok) {
+    restoreTrackerMutationState(before);
+    return { ok: false, message: result.conflict
+      ? "Another tab or device changed your account. Reload the page and try again."
+      : "Your answers couldn’t be saved. Check your connection and try again." };
+  }
+  render();
+  renderSetupGoal();
+  return { ok: true };
+}
+
+async function clearSetupGoal() {
+  const status = document.querySelector("#setupGoalStatus");
+  const saved = setupAnswers();
+  if (!saved || blockGoalChangeDuringRep()) return;
+  const result = await saveSetup({ ...saved, goal: "", targetDate: "", weeklyTarget: 0 }, true);
+  status.textContent = result.ok ? "Goal removed." : result.message;
+  if (result.ok) document.querySelector("#setupGoalBtn").focus();
+}
+
+function renderSetupGoal() {
+  const card = document.querySelector("#setupGoalCard");
+  if (!card || !window.NewUserSetup) return;
+  card.hidden = !appEnv.authRequired;
+  const text = window.NewUserSetup.summary(setupAnswers(), toIsoDate(new Date()));
+  document.querySelector("#setupGoalSummary").textContent = text || "Set an interview date or a weekly target, and Practice keeps count.";
+  document.querySelector("#setupGoalBtn").textContent = text ? "Change goal" : "Set a goal";
+  document.querySelector("#setupGoalClearBtn").hidden = !text;
+  document.querySelector("#setupGoalStatus").textContent = "";
+}
+
+// People who picked a weekly target see problems done this week instead of practice days.
+function renderWeeklyTarget(activity) {
+  // The local tracker has no goal to change, even if a restored backup carries one.
+  const setup = appEnv.authRequired ? setupAnswers() : null;
+  const countdown = document.querySelector("#setupCountdown");
+  if (!countdown) return;
+  countdown.textContent = window.NewUserSetup?.countdown(setup, toIsoDate(new Date())) || "";
+  countdown.hidden = !countdown.textContent;
+  // A weekly target replaces the daily goal, and a streak means little before the first rep.
+  els.habitCopy.closest(".habit-copy").hidden = Boolean(setup?.weeklyTarget);
+  els.habitRhythm.closest(".habit-metrics").hidden = isFirstPracticeVisit();
+  if (!setup?.weeklyTarget) return;
+  const weekStart = toIsoDate(startOfWeekMonday(dateOnly(new Date())));
+  const done = activity.filter((entry) => isProperGrade(entry.grade) && normalizeDate(entry.date) >= weekStart).length;
+  els.habitWeek.textContent = done > setup.weeklyTarget
+    ? `${done} problems this week, goal met`
+    : `${done} of ${setup.weeklyTarget} ${setup.weeklyTarget === 1 ? "problem" : "problems"} this week`;
 }
 
 // New accounts see the walkthrough once, where they can act on it. It never opens over an import, a rep or another dialog.
@@ -11909,6 +12070,10 @@ function openImportTour() {
     button.append(document.createElement("i"));
     return button;
   }));
+  const answered = ["some", "lots"].includes(setupAnswers()?.experience);
+  document.querySelector("#importTourTitle").textContent = answered ? "Bring your LeetCode history" : "Already practicing on LeetCode?";
+  document.querySelector("#importTourIntro").textContent = answered && useImportExposure()
+    ? "Start at the right level and see fewer repeats. Here’s how it works." : "Bring your history with you. Here’s how it works.";
   els.importTourDialog.showModal();
   showImportTourStep(0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
@@ -11935,7 +12100,9 @@ function showImportTourStep(index, playing) {
 
 function setImportTourPlaying(playing) {
   els.importTourDialog.classList.toggle("is-playing", playing);
-  document.querySelector("#importTourPlayBtn").textContent = playing ? "Pause" : "Play";
+  const last = importTourStep === importTourSteps().length - 1;
+  document.querySelector("#importTourPlayBtn").textContent = playing ? "Pause" : last ? "Replay" : "Play";
+  document.querySelector("#importTourNextBtn").style.visibility = last ? "hidden" : "";
 }
 
 function advanceImportTour() {
@@ -12254,6 +12421,7 @@ function openLeetcodeImportReview(showGuide = false) {
   const account = document.querySelector("#accountLabel")?.textContent?.trim();
   els.leetcodeImportTitle.textContent = scan ? "Review your LeetCode import" : isGuide ? "Bring your LeetCode history" : "Saved LeetCode history";
   els.leetcodeImportGuide.hidden = !isGuide;
+  document.querySelector("#leetcodeImportSubmitNote").hidden = !isFeatureEnabled("solveEditor");
   if (isGuide) {
     const supported = leetcodeImportDeviceKind() === "chrome";
     document.querySelector("#leetcodeImportGuideIntro").hidden = !supported;

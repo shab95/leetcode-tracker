@@ -19,6 +19,15 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-30-goals",
+    label: "Practice toward a goal",
+    date: "December 30, 2026",
+    updates: [
+      hostedOnlyNote({ area: "Settings", title: "Set a goal", description: "Add an interview date or a number of problems a week in Settings. Practice counts your week and the days left." }),
+      withHostedFeatures(hostedOnlyNote({ area: "Import", title: "A truer walkthrough", description: "Watch how it works now follows the real steps, from adding the extension to saving your history." }), ["leetcodeImport"]),
+    ],
+  },
+  {
     id: "2026-12-28-themes",
     label: "Pick your colors",
     date: "December 28, 2026",

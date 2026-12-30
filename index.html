@@ -8,7 +8,8 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=settings1" />
+    <link rel="stylesheet" href="/styles.css?v=settings3" />
+    <link rel="stylesheet" href="/new-user.css?v=1" />
     <script src="/themes.js?v=2"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=6" />
     <script src="/solve-landing.js?v=3" defer></script>
@@ -997,6 +998,7 @@
           </div>
           <ol id="practiceWeekDays" class="practice-week" aria-label="Practice days this week"></ol>
           <p class="practice-week-total" id="habitWeek">0 of 4 practice days</p>
+          <p class="setup-countdown" id="setupCountdown" hidden></p>
           <div class="habit-copy">
             <h3 id="habitTitle">Today’s goal</h3>
             <p id="habitCopy">Log one attempt to complete today’s goal.</p>
@@ -1522,6 +1524,16 @@
                 <p>To stop the tracker, press <kbd>Ctrl</kbd> + <kbd>C</kbd> in its terminal. Run <code>node local-tracker.js</code> from the tracker folder to start it again. Keep the same data folder to pick up where you left off.</p>
                 <p>The terminal shows the active data folder. It contains <code>personal-state.json</code> and recent snapshots in <code>backups/</code>.</p>
               </details>
+            </article>
+
+            <article class="data-card setup-goal-card" id="setupGoalCard" data-hide-in-personal hidden>
+              <h3>Your goal</h3>
+              <p class="data-card-copy" id="setupGoalSummary"></p>
+              <div class="data-actions">
+                <button class="ghost-btn" id="setupGoalBtn" type="button">Set a goal</button>
+                <button class="text-btn" id="setupGoalClearBtn" type="button" hidden>Remove goal</button>
+              </div>
+              <small class="theme-status" id="setupGoalStatus" role="status"></small>
             </article>
 
             <article class="data-card theme-card">
@@ -2051,35 +2063,54 @@
           <div class="leetcode-import-mini-bar">Chrome Web Store</div>
           <div class="import-tour-listing">
             <img class="import-tour-logo" src="/pwa-icon.svg" width="38" height="38" alt="" />
-            <div><strong>Solve – LeetCode Import</strong><small>Free Chrome extension</small></div>
+            <div><strong>Solve – LeetCode Import</strong><small>Extension</small></div>
           </div>
-          <span class="import-tour-action"><b>Add to Chrome</b><b>Added ✓</b></span>
-          <i class="import-tour-pointer"></i>
+          <span class="import-tour-button">Add to Chrome</span>
+          <div class="import-tour-confirm">
+            <strong>Add “Solve – LeetCode Import”?</strong>
+            <div><span>Cancel</span><span class="import-tour-button" data-press>Add extension</span></div>
+          </div>
         </div>
-        <div class="import-tour-window" data-tour-scene="scan" hidden>
-          <div class="leetcode-import-mini-bar">LeetCode Progress</div>
+        <div class="import-tour-window import-tour-page" data-tour-scene="scan" hidden>
+          <div class="leetcode-import-mini-bar">leetcode.com/progress</div>
           <ul class="import-tour-rows">
-            <li>Two Sum <b>Accepted</b></li>
-            <li>Valid Anagram <b>Accepted</b></li>
-            <li>3Sum <b data-miss>Wrong Answer</b></li>
+            <li>Two Sum</li>
+            <li>LRU Cache</li>
+            <li>3Sum</li>
           </ul>
-          <div class="import-tour-scan"><span></span></div>
-          <small class="import-tour-status"><b>Scanning your history…</b><b>Scan finished ✓</b></small>
+          <div class="import-tour-popup">
+            <strong>Bring your LeetCode history</strong>
+            <span class="import-tour-button" data-press><b>Scan my history</b><b>Scanning…</b></span>
+            <p>Looking through your LeetCode history…</p>
+          </div>
         </div>
-        <div class="import-tour-window" data-tour-scene="save" hidden>
-          <div class="leetcode-import-mini-bar">Review your import</div>
-          <ul class="import-tour-rows">
-            <li>Two Sum <b>Solved</b></li>
-            <li>Valid Anagram <b>Solved</b></li>
-            <li>3Sum <b data-miss>Not solved yet</b></li>
-          </ul>
-          <span class="import-tour-action"><b>Save import</b><b>Saved ✓</b></span>
-          <i class="import-tour-pointer"></i>
+        <div class="import-tour-window import-tour-page" data-tour-scene="save" hidden>
+          <div class="leetcode-import-mini-bar">leetcode.com/progress</div>
+          <div class="import-tour-popup" data-leaves>
+            <strong>Bring your LeetCode history</strong>
+            <span class="import-tour-button" data-quiet>Scan again</span>
+            <p>Scanned 42 problems. Captured 126 submissions.</p>
+            <span class="import-tour-button" data-press>Review in Solve</span>
+          </div>
+          <div class="import-tour-review">
+            <strong>Review your LeetCode import</strong>
+            <div class="import-tour-counts"><span><b>42</b>Problems</span><span><b>126</b>Submission records</span><span><b>58</b>Accepted submissions</span><span><b>0</b>Summary only</span></div>
+            <span class="import-tour-button" data-press>Save import</span>
+          </div>
         </div>
         <div class="import-tour-window" data-tour-scene="pick" hidden>
-          <div class="leetcode-import-mini-bar">Your next rep</div>
-          <div class="import-tour-pick" data-old><strong>Two Sum</strong><small>You already solved this</small></div>
-          <div class="import-tour-pick" data-new><strong>Group Anagrams</strong><small>New to you · Medium</small></div>
+          <div class="leetcode-import-mini-bar">Practice</div>
+          <div class="import-tour-pick" data-old><strong>Two Sum</strong><small>In your LeetCode history</small></div>
+          <div class="import-tour-pick" data-new><small>Next rep</small><strong>Majority Element</strong><small>Easy · NeetCode 250</small></div>
+        </div>
+        <div class="import-tour-window" data-tour-scene="submit" hidden>
+          <div class="leetcode-import-mini-bar">Majority Element</div>
+          <pre class="import-tour-code">class Solution:
+  def majorityElement(self, nums):
+    count, pick = 0, None
+    for n in nums: …</pre>
+          <div class="import-tour-run"><span>Run</span><span class="import-tour-button" data-press>Submit</span></div>
+          <div class="import-tour-verdict"><strong>Accepted</strong><small>50 / 50 tests passed</small></div>
         </div>
       </div>
 
@@ -2115,6 +2146,7 @@
           <div id="leetcodeImportGuide" hidden>
             <p class="modal-copy" id="leetcodeImportGuideIntro">Already practicing on LeetCode? Bring your history over in three steps.</p>
             <p class="modal-copy" id="leetcodeImportDeviceNote" hidden>To scan your history, open Solve in desktop Chrome. The free Chrome extension works there. Your saved history will be available on this device too.</p>
+            <p class="modal-copy" id="leetcodeImportSubmitNote" hidden>The same extension also runs and submits your code to LeetCode when you solve a problem in Solve.</p>
             <ol class="leetcode-import-steps" id="leetcodeImportSteps" role="list">
               <li>
                 <div class="leetcode-import-illustration" aria-hidden="true">
@@ -2328,6 +2360,7 @@
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
-    <script src="/app.js?v=solve-4"></script>
+    <script src="/new-user.js?v=1"></script>
+    <script src="/app.js?v=solve-5"></script>
   </body>
 </html>

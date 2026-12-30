@@ -142,6 +142,8 @@ const PUBLIC_FILES = new Set([
   "/service-worker.js",
   "/styles.css",
   "/themes.js",
+  "/new-user.css",
+  "/new-user.js",
   "/solve-landing.css",
   "/solve-landing.js",
   "/data/blind-75.js",
