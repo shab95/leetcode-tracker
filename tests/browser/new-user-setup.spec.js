@@ -3,8 +3,8 @@ const { startIsolatedHosted } = require('../helpers/hosted-server');
 
 const PHONE = { viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' };
 
-async function openNew(browser, options = {}) {
-  const hosted = await startIsolatedHosted({ recommendationV4: true, extraEnv: { FEATURE_SOLVE_EDITOR: 'true' } });
+async function openNew(browser, options = {}, extraEnv = {}) {
+  const hosted = await startIsolatedHosted({ recommendationV4: true, extraEnv: { FEATURE_SOLVE_EDITOR: 'true', ...extraEnv } });
   const context = await browser.newContext(options);
   const [name, value] = (await hosted.createSession()).cookie.split('=');
   await context.addCookies([{ name, value, url: hosted.appOrigin, secure: true, httpOnly: true }]);
@@ -195,3 +195,25 @@ test('every question fits a phone, which hears where importing works', async ({ 
     await expect(tour).toBeHidden();
   } finally { await h.close(); }
 });
+
+for (const on of [false, true]) {
+  test(`submitting through the extension is ${on ? 'mentioned once its switch is on' : 'not promised while only the editor is on'}`, async ({ browser }) => {
+    const h = await openNew(browser, {}, on ? { FEATURE_EXTENSION_SUBMIT_COPY: 'true' } : {});
+    try {
+      const { page, setup, tour } = h;
+      const shown = expect.configure({ timeout: 5000 });
+      await setup.getByRole('button', { name: 'Close' }).click();
+      const copy = shown(page.locator('#firstPracticeCopy'));
+      await (on ? copy : copy.not).toContainText('submits your code');
+      await page.getByRole('button', { name: 'Watch how it works' }).click();
+      await expect(tour.locator('[data-tour-step]')).toHaveCount(on ? 5 : 4);
+      await page.locator('#importTourSkipBtn').click();
+      await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      const card = shown(page.locator('#leetcodeImportCard'));
+      await (on ? card : card.not).toContainText('submits your code');
+      await page.locator('#leetcodeImportReviewBtn').click();
+      await expect(page.locator('#leetcodeImportGuide')).toBeVisible();
+      await expect(page.locator('#leetcodeImportSubmitNote')).toBeVisible({ visible: on });
+    } finally { await h.close(); }
+  });
+}

@@ -4077,7 +4077,7 @@ function renderFirstPracticeSetup() {
     els.firstPracticeCopy.textContent = useImportExposure()
       ? "Past submissions help choose a starting level and reduce repeats."
       : "Bring your past submissions into your Library. You can start a rep anytime.";
-    if (isFeatureEnabled("solveEditor")) els.firstPracticeCopy.textContent += " The same Chrome extension submits your code to LeetCode.";
+    if (isFeatureEnabled("extensionSubmitCopy")) els.firstPracticeCopy.textContent += " The same Chrome extension submits your code to LeetCode.";
   } else {
     els.firstPracticeCopy.textContent = familiarTip;
   }
@@ -11843,7 +11843,7 @@ function updateLeetcodeImportStatus() {
   els.leetcodeImportCardCopy.textContent = needsComputer
     ? "To import or rescan, open Solve in Chrome on a computer and use the free extension. Saved history is available here too."
     : "Bring your LeetCode history so your next pick starts at the right level and avoids problems you’ve already solved when it can." +
-      (isFeatureEnabled("solveEditor") ? " The same Chrome extension submits your code to LeetCode when you solve here." : "");
+      (isFeatureEnabled("extensionSubmitCopy") ? " The same Chrome extension submits your code to LeetCode when you solve here." : "");
   // Counted each time, so it stays right as reps are logged.
   const loggable = saved && !pending && canReflectOnImport() ? recentImportSuggestions(importProfiles(getLeetcodeHistory())).length : 0;
   els.leetcodeImportLogBtn.hidden = !loggable;
@@ -11874,7 +11874,7 @@ function importTourSteps() {
   if (useImportExposure()) {
     steps.push({ scene: "pick", title: "Get picks that fit you", copy: "Your history helps set your starting level and cut down on repeats." });
   }
-  if (isFeatureEnabled("solveEditor")) {
+  if (isFeatureEnabled("extensionSubmitCopy")) {
     steps.push({ scene: "submit", title: "Solve and submit from here", copy: "The same extension runs and submits your code to your LeetCode account. Chrome asks for your permission the first time." });
   }
   return steps;
@@ -12396,7 +12396,7 @@ function openLeetcodeImportReview(showGuide = false) {
   const account = document.querySelector("#accountLabel")?.textContent?.trim();
   els.leetcodeImportTitle.textContent = scan ? "Review your LeetCode import" : isGuide ? "Bring your LeetCode history" : "Saved LeetCode history";
   els.leetcodeImportGuide.hidden = !isGuide;
-  document.querySelector("#leetcodeImportSubmitNote").hidden = !isFeatureEnabled("solveEditor");
+  document.querySelector("#leetcodeImportSubmitNote").hidden = !isFeatureEnabled("extensionSubmitCopy");
   if (isGuide) {
     const supported = leetcodeImportDeviceKind() === "chrome";
     document.querySelector("#leetcodeImportGuideIntro").hidden = !supported;
