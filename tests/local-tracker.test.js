@@ -108,7 +108,7 @@ test("personal launcher serves core features and scopes access to its loopback o
   assert.equal(environment.features.leetcodeImport, false);
   assert.equal(environment.features.phoneReminders, false);
   assert.equal(environment.dataDirectory, undefined);
-  assert.equal(environment.releaseNotes.id, "2026-12-28-themes");
+  assert.equal(environment.releaseNotes.id, "2026-12-31-clearer-reflection");
   const welcome = environment.pastReleaseNotes.find((release) => release.id === "2026-12-27-solve");
   assert.match(welcome.updates.find((update) => update.title === "Keep a copy of your practice").description, /active local folder/);
   assert.ok(!welcome.updates.some((update) => update.title === "Your account and privacy"));

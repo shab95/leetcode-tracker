@@ -2300,7 +2300,9 @@ function enqueueRemoteSave(write) {
 
 // A write can reach the server while its reply gets lost. Every save carries its
 // own id, so the app can ask the server whether that write is the one it holds.
+// The wait covers the upload too, so a big save gets longer, down to about 20 KB a second.
 const SAVE_REPLY_TIMEOUT_MS = 60000;
+const saveReplyTimeout = (body) => AbortSignal.timeout(SAVE_REPLY_TIMEOUT_MS + body.length / 20);
 const LOST_REPLY_CHECK_TIMEOUT_MS = 15000;
 const unconfirmedSaves = new Map(); // save id -> the revision it was sent on
 const unconfirmedQueues = new Map(); // queue updatedAt -> the revision it was sent on
@@ -2338,12 +2340,13 @@ function isAbandonedRequest(error) {
 async function postTrackerState(stateSnapshot) {
   const lastSaveId = crypto.randomUUID();
   const revision = currentRevision;
+  const body = JSON.stringify({ ...stateSnapshot, savedAt: new Date().toISOString(), revision, lastSaveId });
   try {
     const response = await trackerFetch(API_STATE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...stateSnapshot, savedAt: new Date().toISOString(), revision, lastSaveId }),
-      signal: AbortSignal.timeout(SAVE_REPLY_TIMEOUT_MS),
+      body,
+      signal: saveReplyTimeout(body),
     });
     if (response.status === 409) return { conflict: true };
     if (response.status === 413) return { tooLarge: true };
@@ -8530,7 +8533,7 @@ function v4CompletionCopy(completion, entry) {
     ? "Solved with brute force."
     : "Solved on your own.";
   const summary = slow && !bruteForce
-    ? "It counts as solved on your own. The wait before its next review doesn’t grow, and a similar problem will follow."
+    ? "It counts as solved on your own. Because it was slow, a similar problem will follow."
     : completion.grade === "yellow"
     ? "Saved as solved. A follow-up will help you practice the part that took extra work."
     : completion.grade === "red"
@@ -9966,9 +9969,8 @@ function historyEntryLabel(entry) {
 // A yellow says which kind it was, except an older one, which could be either.
 function gradedEntryLabel(entry) {
   if (STATE_V5.isSoloYellow(entry)) return "Solved alone, but slowly";
-  return entry?.grade === "yellow" && entry.gradingVersion >= 2 && !["", "unknown"].includes(entry.assistance || "")
-    ? "Solved with help"
-    : historyGradeLabel(entry?.grade);
+  if (entry?.grade !== "yellow" || !(entry.gradingVersion >= 2)) return historyGradeLabel(entry?.grade);
+  return ["", "unknown"].includes(entry.assistance || "") ? "Solved with help or slowly" : "Solved with help";
 }
 
 function historyStageSummary(entry) {
@@ -10534,7 +10536,7 @@ function updateBackfillDateHint() {
       isProperGrade(entry.grade) && normalizeDate(entry.date || entry.occurredAt || entry.completedAt) === date
     ));
     if (existing) {
-      message = `A ${historyGradeLabel(existing.grade).toLowerCase()} entry already exists on ${formatDate(date)}. Pick another date or delete it in History first.`;
+      message = `An attempt already exists on ${formatDate(date)} (${gradedEntryLabel(existing).toLowerCase()}). Pick another date or delete it in History first.`;
     }
   }
   els.backfillDateHint.textContent = message;
@@ -10811,8 +10813,9 @@ function setUpMultiSelect(group) {
       event.preventDefault();
       event.target.closest(".choice-row").querySelector(".term-tip").focus();
     } else if (event.key === "Enter" && !event.target.matches(".term-tip")) {
-      // Enter in a checkbox or radio button would submit the form.
+      // Enter in a checkbox or radio button would submit the form. A question with one answer picks it instead.
       event.preventDefault();
+      if (event.target.type === "radio" && !event.target.checked) return event.target.click();
       close();
       button.focus();
     } else if (event.key === "Tab") {
@@ -11043,6 +11046,7 @@ async function saveBackfillAttempt(event) {
     lockedTimeBoxMinutes: null,
     historical: true,
     requireTiming: false,
+    interviewTargetMinutes: targetMinutes(targetProblem.difficulty),
   });
   if (!validation.ok) {
     if (validation.errors?.note) els.backfillNote?.focus();
@@ -11137,7 +11141,7 @@ async function saveBackfillAttempt(event) {
   const statusText = [
     returnTo === "import"
       ? `Logged ${nextProblem.title} on ${formatDate(date)}: ${els.backfillGrade.selectedOptions[0].text}.`
-      : `Backfilled ${historyGradeLabel(grade).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
+      : `Backfilled ${gradedEntryLabel(entry).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
     graduationMessage,
   ].filter(Boolean).join(" ");
   if (els.gradeResult) els.gradeResult.textContent = statusText;
@@ -11171,7 +11175,7 @@ async function deleteHistoryEntry(entryKey) {
   const entry = (problem.reviewHistory || []).find((item) => historyEntryKey(item) === entryKey);
   if (!entry || !isProperGrade(entry.grade)) return;
 
-  if (!window.confirm(`Delete the ${historyGradeLabel(entry.grade).toLowerCase()} attempt from ${formatDate(entry.date)}?`)) {
+  if (!window.confirm(`Delete the attempt from ${formatDate(entry.date)} (${gradedEntryLabel(entry).toLowerCase()})?`)) {
     return;
   }
 

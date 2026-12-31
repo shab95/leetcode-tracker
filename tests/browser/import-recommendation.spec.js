@@ -369,6 +369,8 @@ test("grading Trees keeps an imported Arrays Medium available in the preview and
   // The first load saves the account; a grade is refused until that finishes.
   await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
   await page.evaluate(async (plan) => {
+    // The app's own buttons wait for a save that is still running too.
+    await earlierSavesDone();
     const { id } = addProblemFromPlan(plan);
     const result = await applyGrade(id, "green", {
       attemptContext: "practice-v2", attemptType: "new", suppressPostGradePrompt: true,

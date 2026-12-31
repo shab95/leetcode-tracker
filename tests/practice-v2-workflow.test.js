@@ -951,5 +951,5 @@ test("a yellow without help needs to have been slow", () => {
   assert.equal(check(45, "none"), "");
   assert.equal(check(10, "hint"), "");
   assert.equal(check("", "none"), "", "without a time, the user's word counts");
-  assert.equal(check(10, "none", { historical: true }), "");
+  assert.match(check(10, "none", { historical: true }), /within the 30 min target/, "a past attempt follows the same rule");
 });

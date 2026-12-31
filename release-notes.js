@@ -19,6 +19,18 @@ function withHostedFeatures(update, features, fallbackDescription) {
 // Prepend each user-facing release with a unique ID. Keep older entries for the changelog.
 module.exports = [
   {
+    id: "2026-12-31-clearer-reflection",
+    label: "Clearer answers when you reflect",
+    feature: "recommendationV4",
+    date: "December 31, 2026",
+    updates: [
+      { area: "Practice", title: "One main problem", description: "Pick the one thing that held you up. Each answer has an example. “Working out the exact steps” is new, and is separate from getting the code right." },
+      { area: "Practice", title: "Slow solves count as your own", description: "Solve it alone but well past the target time, and it still counts as solved on your own. Any hint counts as help. New problems and reviews share one target: 20, 30 or 45 minutes for Easy, Medium and Hard." },
+      { area: "Memory", title: "New Mediums solved alone", description: "See how many of your last 20 first tries at unfamiliar Mediums you solved without help, and how many within 30 minutes." },
+      { area: "Saving", title: "Safer saves on a bad connection", description: "If a reply gets lost, the app checks what was saved before you try again, so a rep isn’t recorded twice." },
+    ],
+  },
+  {
     id: "2026-12-30-goals",
     label: "Practice toward a goal",
     date: "December 30, 2026",

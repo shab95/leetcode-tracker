@@ -559,7 +559,7 @@
       const blocker = drafts.nonIndependent.blocker;
       if (!ASSISTANCE.includes(assistance) && !(historical && assistance === HISTORICAL_UNKNOWN)) {
         errors.assistance = "Choose whether you used help.";
-      } else if (normalizedGrade === "yellow" && assistance === "none" && !historical && elapsed != null &&
+      } else if (normalizedGrade === "yellow" && assistance === "none" && elapsed != null &&
           Number(interviewTargetMinutes) > 0 && elapsed <= Number(interviewTargetMinutes)) {
         errors.assistance = `You solved this without help within the ${interviewTargetMinutes} min target. Say what help you used, or change the grade to Solved independently and pick what was hard.`;
       }
