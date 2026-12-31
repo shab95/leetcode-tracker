@@ -8,11 +8,11 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=follow-ups-2" />
+    <link rel="stylesheet" href="/styles.css?v=several-reasons" />
     <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=3"></script>
-    <link rel="stylesheet" href="/solve-landing.css?v=8" />
-    <script src="/solve-landing.js?v=5" defer></script>
+    <link rel="stylesheet" href="/solve-landing.css?v=9" />
+    <script src="/solve-landing.js?v=6" defer></script>
   </head>
   <body>
     <section class="boot-fallback" id="bootFallback" aria-labelledby="bootFallbackTitle">
@@ -66,7 +66,9 @@
         <div class="story" data-story>
           <div class="story-stage" data-story-stage>
             <canvas class="story-canvas" data-story-canvas aria-hidden="true"></canvas>
+          </div>
 
+          <div class="scene-space">
             <div class="scene scene-pick" data-scene="0">
               <div class="scene-copy">
                 <!-- solve-app-only:begin -->
@@ -90,9 +92,9 @@
                 <button class="dial-spin" type="button" data-dial-spin>Choose another</button>
               </div>
             </div>
+          </div>
 
-            <span class="flying-title" data-flying-title aria-hidden="true" hidden>Koko Eating Bananas</span>
-
+          <div class="scene-space">
             <section class="scene scene-solve" data-scene="1" aria-labelledby="welcomeSolveTitle">
               <div class="scene-copy">
                 <h2 id="welcomeSolveTitle"><span data-with-submit hidden>Write it here, submit it to LeetCode</span><span data-without-submit>Solve it on LeetCode, then say how it went</span></h2>
@@ -122,8 +124,11 @@ answer = 4</pre>
                 </div>
                 <div class="mock-result" data-mock-result><strong>Accepted</strong> <span>Saved to your LeetCode profile</span></div>
               </div>
+              <span class="flying-title" data-flying-title aria-hidden="true" hidden>Koko Eating Bananas</span>
             </section>
+          </div>
 
+          <div class="scene-space">
             <section class="scene scene-return" data-scene="2" aria-labelledby="welcomeReturnTitle">
               <div class="scene-copy">
                 <h2 id="welcomeReturnTitle">How it went decides when you see it again</h2>
@@ -136,7 +141,9 @@ answer = 4</pre>
               </div>
               <p class="outcome-result" data-outcome-result role="status">Koko comes back in two months, then four months after that, then eight. In between, you work on other problems.</p>
             </section>
+          </div>
 
+          <div class="scene-space">
             <section class="scene scene-pace" data-scene="3" aria-labelledby="welcomePaceTitle">
               <div class="scene-copy">
                 <h2 id="welcomePaceTitle">Get real intuition from about <span class="pace-count"><span data-pace-low>225</span> to <span data-pace-high>260</span></span> different problems in six months</h2>
@@ -390,6 +397,7 @@ answer = 4</pre>
                 </label>
                 <label class="practice-v2-time-opt-out"><input id="practiceV2GradeOmitTime" type="checkbox" /> Don’t save elapsed time</label>
                 <p class="practice-v2-grade-timing" id="practiceV2GradeTiming" aria-live="polite" hidden></p>
+                <p class="practice-v2-grade-timing" id="practiceV2RecallTarget" hidden></p>
               </div>
               <p class="practice-v2-subcopy" id="practiceV2WatcherGrade" role="status" hidden></p>
               <div class="practice-v2-grades" role="radiogroup" aria-label="Attempt result">
@@ -408,7 +416,7 @@ answer = 4</pre>
                     <span class="practice-v2-grade-target" id="practiceV2YellowTimeHint" hidden></span>
                   </span>
                   <span>You used a hint or other help, or solved it alone but well past the target time.</span>
-                  <small>Next: record any help, your approach and the main problem.</small>
+                  <small>Next: record any help, your approach and what went wrong.</small>
                 </button>
                 <button type="button" data-v2-grade="green" role="radio" aria-checked="false">
                   <span class="practice-v2-grade-head">
@@ -471,19 +479,19 @@ answer = 4</pre>
                       <label><input type="checkbox" value="person" /> <span>Asked another person</span></label>
                     </div>
                   </fieldset>
-                  <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Choose the main one">
-                    <legend id="practiceV2BlockerLabel">What was the main problem? <small>Required</small> <span class="ai-mark" data-ai-mark="trouble" hidden>AI suggestion</span></legend>
+                  <fieldset class="multi-select" id="practiceV2Blocker" data-placeholder="Select all that apply">
+                    <legend id="practiceV2BlockerLabel">What went wrong? <small>Required</small> <span class="ai-mark" data-ai-mark="trouble" hidden>AI suggestion</span></legend>
                     <button class="multi-select-button" type="button" popovertarget="practiceV2BlockerOptions" aria-labelledby="practiceV2BlockerLabel practiceV2BlockerValue">
-                      <span id="practiceV2BlockerValue">Choose the main one</span>
+                      <span id="practiceV2BlockerValue">Select all that apply</span>
                     </button>
                     <div class="multi-select-options" id="practiceV2BlockerOptions" popover>
-                      <p>Think of the whole solve, however long it took. If one problem caused another, pick the cause.</p>
-                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="no-start" /> <span>Finding an approach was hard</span></label><button class="term-tip" type="button" data-term="problemApproach"></button></div>
-                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label><button class="term-tip" type="button" data-term="problemWrong"></button></div>
-                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label><button class="term-tip" type="button" data-term="problemSteps"></button></div>
-                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label><button class="term-tip" type="button" data-term="problemCode"></button></div>
-                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="time" /> <span>I was never stuck, just slow throughout</span></label><button class="term-tip" type="button" data-term="problemSlow"></button></div>
-                      <div class="choice-row"><label><input type="radio" name="practiceV2Blocker" value="other" /> <span>Something else, like misreading the problem (describe it in the note)</span></label><button class="term-tip" type="button" data-term="problemOther"></button></div>
+                      <p>Select all that apply. The first selected reason in this list guides your next practice.</p>
+                      <div class="choice-row"><label><input type="checkbox" value="no-start" /> <span>Finding an approach was hard</span></label><button class="term-tip" type="button" data-term="problemApproach"></button></div>
+                      <div class="choice-row"><label><input type="checkbox" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label><button class="term-tip" type="button" data-term="problemWrong"></button></div>
+                      <div class="choice-row"><label><input type="checkbox" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label><button class="term-tip" type="button" data-term="problemSteps"></button></div>
+                      <div class="choice-row"><label><input type="checkbox" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label><button class="term-tip" type="button" data-term="problemCode"></button></div>
+                      <div class="choice-row"><label><input type="checkbox" value="time" /> <span>I was never stuck, just slow throughout</span></label><button class="term-tip" type="button" data-term="problemSlow"></button></div>
+                      <div class="choice-row"><label><input type="checkbox" value="other" /> <span>Something else, like misreading the problem (describe it in the note)</span></label><button class="term-tip" type="button" data-term="problemOther"></button></div>
                     </div>
                   </fieldset>
                 </div>
@@ -1822,19 +1830,19 @@ answer = 4</pre>
           </fieldset>
 
           <fieldset class="multi-select" id="backfillBlocker" data-placeholder="I don't remember">
-            <legend id="backfillBlockerLabel">What was the main problem?</legend>
+            <legend id="backfillBlockerLabel">What went wrong?</legend>
             <button class="multi-select-button" type="button" popovertarget="backfillBlockerOptions" aria-labelledby="backfillBlockerLabel backfillBlockerValue">
               <span id="backfillBlockerValue">I don't remember</span>
             </button>
             <div class="multi-select-options" id="backfillBlockerOptions" popover>
-              <p>Think of the whole solve, however long it took. If one problem caused another, pick the cause.</p>
-              <label><input type="radio" name="backfillBlocker" value="unknown" /> <span>I don't remember</span></label>
-              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="no-start" /> <span>Finding an approach was hard</span></label><button class="term-tip" type="button" data-term="problemApproach"></button></div>
-              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label><button class="term-tip" type="button" data-term="problemWrong"></button></div>
-              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label><button class="term-tip" type="button" data-term="problemSteps"></button></div>
-              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label><button class="term-tip" type="button" data-term="problemCode"></button></div>
-              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="time" /> <span>I was never stuck, just slow throughout</span></label><button class="term-tip" type="button" data-term="problemSlow"></button></div>
-              <div class="choice-row"><label><input type="radio" name="backfillBlocker" value="other" /> <span>Something else, like misreading the problem</span></label><button class="term-tip" type="button" data-term="problemOther"></button></div>
+              <p>Select all that apply. The first selected reason in this list guides your next practice.</p>
+              <label><input type="checkbox" value="unknown" /> <span>I don't remember</span></label>
+              <div class="choice-row"><label><input type="checkbox" value="no-start" /> <span>Finding an approach was hard</span></label><button class="term-tip" type="button" data-term="problemApproach"></button></div>
+              <div class="choice-row"><label><input type="checkbox" value="wrong-approach" /> <span>My approach was wrong or not efficient enough</span></label><button class="term-tip" type="button" data-term="problemWrong"></button></div>
+              <div class="choice-row"><label><input type="checkbox" value="plan-steps" /> <span>I had the right idea, but working out the exact steps was hard</span></label><button class="term-tip" type="button" data-term="problemSteps"></button></div>
+              <div class="choice-row"><label><input type="checkbox" value="implementation" /> <span>I knew the steps, but getting the code right was hard</span></label><button class="term-tip" type="button" data-term="problemCode"></button></div>
+              <div class="choice-row"><label><input type="checkbox" value="time" /> <span>I was never stuck, just slow throughout</span></label><button class="term-tip" type="button" data-term="problemSlow"></button></div>
+              <div class="choice-row"><label><input type="checkbox" value="other" /> <span>Something else, like misreading the problem</span></label><button class="term-tip" type="button" data-term="problemOther"></button></div>
             </div>
           </fieldset>
 
@@ -2162,11 +2170,11 @@ answer = 4</pre>
     <script src="/state-v5.js?v=follow-ups-2"></script>
     <script src="/hard-learning-paths.js"></script>
     <script src="/recommendation-engine.js?v=rules-setting"></script>
-    <script src="/practice-v2-workflow.js?v=follow-ups-2"></script>
+    <script src="/practice-v2-workflow.js?v=several-reasons"></script>
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
     <script src="/new-user.js?v=2"></script>
-    <script src="/app.js?v=rules-setting"></script>
+    <script src="/app.js?v=several-reasons"></script>
   </body>
 </html>

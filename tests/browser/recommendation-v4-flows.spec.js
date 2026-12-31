@@ -40,7 +40,7 @@ async function finishRep(page, grade, { blocker = "", assistance = "solution", q
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   if (grade !== "green") {
     await chooseFrom(page, "#practiceV2Assistance", assistance);
-    await chooseFrom(page, "#practiceV2Blocker", blocker);
+    await chooseFrom(page, "#practiceV2Blocker", ...[blocker].flat());
   }
   if (grade !== "red") await page.locator("#practiceV2SolutionQuality").selectOption(quality);
   if (note) await page.locator("#practiceV2Note").fill(note);
@@ -59,6 +59,18 @@ test("wrong approach: a similar problem in 2 days, the original 3 weeks after th
   expect(await goToDay(page, 21)).toBe(first);
 });
 
+test("several reasons: the first one listed guides practice, whichever was clicked first", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: ["implementation", "wrong-approach"] });
+  // The code answer alone would bring it back the next day.
+  expect(await goToDay(page, 1)).not.toBe(first);
+  const dayTwo = await goToDay(page, 2);
+  expect(dayTwo).not.toBe(first);
+  expect(topicOf(dayTwo)).toBe(topicOf(first));
+  await logRep(page, "green");
+  expect(await goToDay(page, 21)).toBe(first);
+});
+
 test("code bug: the same problem the next day, then a check-in 2 months after the fix", async ({ page }) => {
   const first = await currentPick(page);
   await logRep(page, "red", { blocker: "implementation" });
@@ -72,6 +84,29 @@ test("code bug: the same problem the next day, then a check-in 2 months after th
   expect(between).not.toBe(first);
   await logRep(page, "green");
   expect(await goToDay(page, 61)).toBe(first);
+});
+
+test("a review is graded against the interview target, with the recall time only as information", async ({ page }) => {
+  const first = await currentPick(page);
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await expect(page.locator("#practiceV2GreenTimeHint")).toHaveText("Target: 20 min");
+  await expect(page.locator("#practiceV2RecallTarget")).toBeHidden();
+  await page.locator('[data-v2-grade="red"]').click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await chooseFrom(page, "#practiceV2Assistance", "solution");
+  await chooseFrom(page, "#practiceV2Blocker", "implementation");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2CompleteTitle")).toBeVisible();
+  expect(await goToDay(page, 1)).toBe(first);
+  await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await page.getByRole("button", { name: "I finished the attempt" }).click();
+  await page.locator("#practiceV2GradeElapsed").fill("18");
+  await expect(page.locator("#practiceV2GreenTimeHint")).toHaveText("Within 20 min target");
+  await expect(page.locator("#practiceV2RecallTarget")).toContainText("10 min or less is quick recall. This doesn’t affect your grade.");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.locator("#practiceV2GradeOmitTime").check();
+  await expect(page.locator("#practiceV2RecallTarget")).toBeHidden();
 });
 
 test("a first try has no earlier tries to list on the Done screen", async ({ page }) => {

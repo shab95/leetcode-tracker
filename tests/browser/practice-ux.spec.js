@@ -33,6 +33,7 @@ test('skip choices remain multi-selectable and describe the pick restored', asyn
   await expect(dialog.getByRole('status')).toBeVisible();
   await dialog.getByRole('button', { name: 'Skip problem' }).click();
   await expect(page.locator('#practiceV2ActionStatus')).toContainText(`return to ${previous}`);
+  await page.reload();
   await page.getByRole('button', { name: 'Restore previous pick' }).click();
   await expect(page.locator('#practiceV2ReadyTitle')).toHaveText(previous);
 });
@@ -141,3 +142,74 @@ test(`enlarged text reflows skip choices and reflection actions on a narrow phon
 });
 
 }
+
+test('finishing a rep does not create a restore action on the next rep or reload', async ({ page, request, qaOrigin }) => {
+  const completedTitle = await page.locator('#practiceV2ReadyTitle').innerText();
+  const completedId = await page.evaluate(() => practiceV2Runtime.recommendation.public.problemId);
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+  await page.getByRole('button', { name: 'Begin rep', exact: true }).click();
+  await page.getByRole('button', { name: 'I finished the attempt' }).click();
+  await page.locator('[data-v2-grade="green"]').click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.locator('#practiceV2SolutionQuality').selectOption('expected');
+  await page.getByRole('button', { name: 'Save rep' }).click();
+  await page.getByRole('button', { name: 'Do another rep' }).click();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+  const state = await (await request.get(`${qaOrigin}/api/state`)).json();
+  expect(state.problems.find(problem => problem.title === completedTitle).reviewHistory).toHaveLength(1);
+  expect(state.practiceV2Queue.rotationHistory).toEqual([]);
+  expect(state.practiceV2Queue.skippedProblemIds).toContain(completedId);
+});
+
+test('an unavailable previous pick leaves the current pick and history intact and removes the unusable action', async ({ page, request, qaOrigin }) => {
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Why choose another problem?' });
+  await dialog.getByRole('checkbox', { name: 'Wanted a different topic' }).check();
+  await dialog.getByRole('button', { name: 'Skip problem' }).click();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeVisible();
+  const currentTitle = await page.locator('#practiceV2ReadyTitle').innerText();
+  await page.evaluate(() => { practiceV2Runtime.rotationHistory.at(-1).problemId = 'no-longer-in-catalog'; });
+  const before = await (await request.get(`${qaOrigin}/api/state`)).json();
+  await page.getByRole('button', { name: 'Restore previous pick' }).click();
+  await expect(page.locator('#practiceV2ActionStatus')).toContainText('no longer available');
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+  await expect(page.locator('#practiceV2ReadyTitle')).toHaveText(currentTitle);
+  const after = await (await request.get(`${qaOrigin}/api/state`)).json();
+  expect(after.problems).toEqual(before.problems);
+  expect(after.practiceTelemetry).toEqual(before.practiceTelemetry);
+  await expect.poll(async () => (await (await request.get(`${qaOrigin}/api/state`)).json()).practiceV2Queue.rotationHistory).toEqual([]);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+});
+
+test('a previous day rotation cannot be restored after refreshing the recommendation', async ({ page }) => {
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Why choose another problem?' });
+  await dialog.getByRole('checkbox', { name: 'Wanted a different topic' }).check();
+  await dialog.getByRole('button', { name: 'Skip problem' }).click();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-06T17:00:00Z'));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+  await page.getByRole('button', { name: 'Refresh recommendation' }).click();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
+});
+
+test('a familiar mark can still be undone after the next day\'s refresh', async ({ page }) => {
+  const marked = await page.locator('#practiceV2ReadyTitle').innerText();
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Why choose another problem?' });
+  await dialog.getByRole('checkbox', { name: /Mark familiar for later review/ }).check();
+  await dialog.getByRole('button', { name: 'Skip and review later' }).click();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-06T17:00:00Z'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Refresh recommendation' }).click();
+  await page.getByRole('button', { name: 'Restore previous pick' }).click();
+  await expect(page.getByText(/Familiarity mark undone/)).toBeVisible();
+  await expect(page.locator('#practiceV2ReadyTitle')).toHaveText(marked);
+});

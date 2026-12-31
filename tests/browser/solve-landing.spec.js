@@ -26,13 +26,13 @@ function estimate(level, pace) {
   return `Get real intuition from about ${show(Math.floor(low / step) * step)} to ${show(Math.ceil(high / step) * step)} different problems in six months`;
 }
 const canSubmit = { FEATURE_SOLVE_EDITOR: "true", FEATURE_EXTENSION_SUBMIT_COPY: "true" };
-// Scrolls to a scene of the pinned story and waits until its change has finished.
+// Scrolls to the moment a scene has arrived.
 async function openScene(page, scene) {
   await page.locator("[data-story].is-live").waitFor();
+  await expect(page.locator("#welcomePace")).toBeEnabled(); // The drawing's data is here.
   await page.evaluate((number) => {
-    const story = document.querySelector("[data-story]");
-    const screen = (story.offsetHeight - document.querySelector("[data-story-stage]").offsetHeight) / 4;
-    window.scrollTo(0, story.offsetTop + [0, 1.6, 2.2, 3.7][number] * screen);
+    const space = document.querySelector(`[data-scene="${number}"]`).parentElement;
+    window.scrollTo(0, Math.ceil(window.scrollY + space.getBoundingClientRect().top) + (number ? 20 : 0));
   }, scene);
   const target = page.locator(`[data-scene="${scene}"]`);
   await expect(target).toHaveAttribute("data-active", "");
@@ -70,6 +70,8 @@ test("public Solve landing walks from a pick to six months of practice", async (
       window.timesInFlight = new Set();
       new MutationObserver(() => { if (!flying.hidden) window.timesInFlight.add(timer.textContent); }).observe(flying, { attributes: true });
     });
+    await page.evaluate(() => window.scrollTo(0, innerHeight * 0.2)); // The dial turns back to Koko first.
+    await page.waitForTimeout(900);
     await openScene(page, 1);
     expect(await page.evaluate(() => [...window.timesInFlight].at(-1))).toBe("01:00");
     await expect(page.locator("[data-flying-title]")).toBeHidden();

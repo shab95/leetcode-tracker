@@ -13,11 +13,13 @@ for (const flags of [
     const hosted = await startIsolatedHosted(flags);
     t.after(() => hosted.close());
     const env = await (await fetch(`${hosted.origin}/api/env`)).json();
-    const releases = [env.releaseNotes, ...env.pastReleaseNotes];
+    const all = [env.releaseNotes, ...env.pastReleaseNotes];
+    assert.equal(all[0].id === "2026-12-31-clearer-reflection", flags.recommendationV4);
+    const releases = flags.recommendationV4 ? all.slice(1) : all;
     assert.deepEqual(releases.slice(0, 6).map((release) => release.id).filter((id) => id.startsWith("2026-12-28")), [
       "2026-12-28-themes", "2026-12-28-clearer-practice", ...(flags.recommendationV4 ? ["2026-12-28-easier-picks"] : []), "2026-12-28-practice-progress", "2026-12-28-velocity",
     ]);
-    assert.equal(env.releaseNotes.id, "2026-12-30-goals");
+    assert.equal(releases[0].id, "2026-12-30-goals");
     const latestTitles = releases[2].updates.map((update) => update.title);
     assert.ok(latestTitles.includes("Save without losing your place"));
     assert.ok(latestTitles.includes("Get to your notes sooner"));

@@ -156,6 +156,10 @@ What each result does (reps saved with `gradingVersion: 2` or later; older reps 
 - Yellow with help: returns after about 3 weeks, or 1 to 3 days for a code problem.
 - Yellow without help but with a brute-force solution: treated like a brute-force green.
 
+The technique check for hard greens and the two-in-six limit below apply only while `FEATURE_FOLLOW_UP_RULES` is on:
+the default in QA, off in production. With it off, a hard green brings nothing extra, a miss or a slow solve
+brings a similar problem as before, and there is no limit (`V4_RELEASED_FOLLOW_UPS`).
+
 Which solves bring a similar new problem is one setting, `V4_FOLLOW_UPS` in `recommendation-engine.js`
 (or `v4FollowUps` in a call). At most two of any six new problems are follow-ups, misses included. One
 that has to wait keeps its place, and its technique is preferred when its topic comes up. Compare settings with `node tools/evaluate-recommendations.js`, which uses made-up

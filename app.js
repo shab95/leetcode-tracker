@@ -373,6 +373,7 @@ const els = {
   practiceV2CancelBtn: document.querySelector("#practiceV2CancelBtn"),
   practiceV2GradeElapsed: document.querySelector("#practiceV2GradeElapsed"),
   practiceV2GradeTiming: document.querySelector("#practiceV2GradeTiming"),
+  practiceV2RecallTarget: document.querySelector("#practiceV2RecallTarget"),
   practiceV2YellowTimeHint: document.querySelector("#practiceV2YellowTimeHint"),
   practiceV2GreenTimeHint: document.querySelector("#practiceV2GreenTimeHint"),
   practiceV2ContinueGradeBtn: document.querySelector("#practiceV2ContinueGradeBtn"),
@@ -2300,7 +2301,9 @@ function enqueueRemoteSave(write) {
 
 // A write can reach the server while its reply gets lost. Every save carries its
 // own id, so the app can ask the server whether that write is the one it holds.
+// The wait covers the upload too, so a big save gets longer, down to about 20 KB a second.
 const SAVE_REPLY_TIMEOUT_MS = 60000;
+const saveReplyTimeout = (body) => AbortSignal.timeout(SAVE_REPLY_TIMEOUT_MS + body.length / 20);
 const LOST_REPLY_CHECK_TIMEOUT_MS = 15000;
 const unconfirmedSaves = new Map(); // save id -> the revision it was sent on
 const unconfirmedQueues = new Map(); // queue updatedAt -> the revision it was sent on
@@ -2338,12 +2341,13 @@ function isAbandonedRequest(error) {
 async function postTrackerState(stateSnapshot) {
   const lastSaveId = crypto.randomUUID();
   const revision = currentRevision;
+  const body = JSON.stringify({ ...stateSnapshot, savedAt: new Date().toISOString(), revision, lastSaveId });
   try {
     const response = await trackerFetch(API_STATE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...stateSnapshot, savedAt: new Date().toISOString(), revision, lastSaveId }),
-      signal: AbortSignal.timeout(SAVE_REPLY_TIMEOUT_MS),
+      body,
+      signal: saveReplyTimeout(body),
     });
     if (response.status === 409) return { conflict: true };
     if (response.status === 413) return { tooLarge: true };
@@ -6049,7 +6053,7 @@ function receiveWatcherSuggestion(attemptId, suggestion) {
   else renderPracticeV2Reflection();
 }
 
-const WATCHER_FIELD_NAMES = { trouble: "the main problem", efficiency: "approach efficiency", note: "your note", slip: "what was hard" };
+const WATCHER_FIELD_NAMES = { trouble: "what went wrong", efficiency: "approach efficiency", note: "your note", slip: "what was hard" };
 
 // Marks each answer that is still the watcher's, until the user picks their own.
 function markWatcherAnswers() {
@@ -6714,6 +6718,8 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
 }
 
 async function restorePreviousPracticeV2Pick() {
+  if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  await earlierSavesDone();
   if (
     !practiceV2Runtime ||
     practiceV2Runtime.phase !== "ready" ||
@@ -6739,6 +6745,7 @@ async function restorePreviousPracticeV2Pick() {
       return changed ? normalizeProblem({ ...problem, reviewHistory, updatedAt: now }) : problem;
     });
     if (!found) {
+      stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
       restoreTrackerMutationState(stateBeforeMutation);
       practiceV2Runtime.actionNotice = "That familiarity event could not be restored safely.";
       persistPracticeV2Runtime();
@@ -6758,6 +6765,7 @@ async function restorePreviousPracticeV2Pick() {
       restoredAt,
     );
     if (!restoredTelemetry.found) {
+      stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
       restoreTrackerMutationState(stateBeforeMutation);
       practiceV2Runtime.actionNotice = "That Choose another event could not be restored safely.";
       persistPracticeV2Runtime();
@@ -6769,9 +6777,12 @@ async function restorePreviousPracticeV2Pick() {
   practiceV2Runtime = result.runtime;
   practiceV2Runtime.recommendation = getPracticeV2Recommendation({
     pinnedProblemId: previousAction.problemId,
+    allowExclusionReset: false,
   });
   practiceV2Runtime.recommendationDate = toIsoDate(new Date());
   if (practiceV2Runtime.recommendation?.public?.problemId !== previousAction.problemId) {
+    // Keep exclusions and saved history, but discard an undo chain that cannot be followed.
+    stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
     restoreTrackerMutationState(stateBeforeMutation);
     practiceV2Runtime.actionNotice = "That previous problem is no longer available. Your current pick was kept.";
     persistPracticeV2Runtime();
@@ -6779,6 +6790,7 @@ async function restorePreviousPracticeV2Pick() {
     return;
   }
   if (practiceV2Runtime.recommendation?.public?.problemId === currentProblemId) {
+    stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
     restoreTrackerMutationState(stateBeforeMutation);
     practiceV2Runtime.actionNotice = "The previous rotation also led to this problem, so nothing was restored.";
     persistPracticeV2Runtime();
@@ -6861,6 +6873,13 @@ function gradingTargetMinutesForRecommendation() {
   return targetMinutes(practiceV2Runtime?.recommendation?.public?.difficulty || practiceV2ProblemForRecommendation()?.difficulty);
 }
 
+// A quick time for a problem that was tried before. Shown only, never used for a grade or a review date.
+function recallTargetMinutes() {
+  const problem = practiceV2ProblemForRecommendation();
+  if (!problem || !latestProperGradeEntry(problem)) return null;
+  return { Easy: 10, Medium: 15, Hard: 20 }[practiceV2Runtime?.recommendation?.public?.difficulty || problem.difficulty] || null;
+}
+
 function targetMinutes(difficulty) {
   return { Easy: 20, Medium: 30, Hard: 45 }[difficulty] || 30;
 }
@@ -6877,10 +6896,10 @@ function isPracticeV2Slow() {
 }
 
 // "Just slow" is offered only for a solve past the target, or one without a recorded time. Once chosen it
-// stays in the list, so typing a new time can't clear the answer.
+// stays in the list, so typing a new time can't clear the answer, and unticking it keeps the focus there.
 function offerSlowAnswer(group, { grade, minutes, target }) {
   const input = group?.querySelector('input[value="time"]');
-  if (input) input.closest(".choice-row").hidden = !input.checked && !(grade === "yellow" && (!minutes || minutes > target));
+  if (input) input.closest(".choice-row").hidden = !input.checked && input !== document.activeElement && !(grade === "yellow" && (!minutes || minutes > target));
 }
 
 function capturePracticeV2GradeElapsed() {
@@ -7005,6 +7024,10 @@ function renderPracticeV2Grade() {
       els.practiceV2GradeTiming.textContent = "";
     }
   }
+  const recall = omitElapsedTime ? null : recallTargetMinutes();
+  els.practiceV2RecallTarget.hidden = !recall;
+  els.practiceV2RecallTarget.textContent = recall
+    ? `You’ve tried this before, so ${recall} min or less is quick recall. This doesn’t affect your grade.` : "";
   if (els.practiceV2ContinueGradeBtn) els.practiceV2ContinueGradeBtn.disabled = !grade || hasInvalidManual;
 }
 
@@ -7182,7 +7205,7 @@ function capturePracticeV2Reflection(event) {
   }
   drafts.nonIndependent = {
     ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", selectedChoices(els.practiceV2Assistance)),
-    blocker: selectedChoices(els.practiceV2Blocker)[0] || "",
+    ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", selectedChoices(els.practiceV2Blocker)),
   };
   drafts.independent.friction = els.practiceV2Friction?.value || "none";
   if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
@@ -7238,7 +7261,7 @@ function renderPracticeV2Reflection() {
     els.practiceV2SelectedGrade.dataset.grade = grade;
   }
   setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
-  setSelectedChoices(els.practiceV2Blocker, [drafts.nonIndependent.blocker]);
+  setSelectedChoices(els.practiceV2Blocker, PRACTICE_V2_WORKFLOW.recordedChoices("blocker", drafts.nonIndependent));
   offerSlowAnswer(els.practiceV2Blocker, { grade, minutes: practiceV2Minutes(), target: gradingTargetMinutesForRecommendation() });
   if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
   if (els.practiceV2SolutionQuality) {
@@ -8530,7 +8553,7 @@ function v4CompletionCopy(completion, entry) {
     ? "Solved with brute force."
     : "Solved on your own.";
   const summary = slow && !bruteForce
-    ? "It counts as solved on your own. The wait before its next review doesn’t grow, and a similar problem will follow."
+    ? "It counts as solved on your own. Because it was slow, a similar problem will follow."
     : completion.grade === "yellow"
     ? "Saved as solved. A follow-up will help you practice the part that took extra work."
     : completion.grade === "red"
@@ -9966,9 +9989,8 @@ function historyEntryLabel(entry) {
 // A yellow says which kind it was, except an older one, which could be either.
 function gradedEntryLabel(entry) {
   if (STATE_V5.isSoloYellow(entry)) return "Solved alone, but slowly";
-  return entry?.grade === "yellow" && entry.gradingVersion >= 2 && !["", "unknown"].includes(entry.assistance || "")
-    ? "Solved with help"
-    : historyGradeLabel(entry?.grade);
+  if (entry?.grade !== "yellow" || !(entry.gradingVersion >= 2)) return historyGradeLabel(entry?.grade);
+  return ["", "unknown"].includes(entry.assistance || "") ? "Solved with help or slowly" : "Solved with help";
 }
 
 function historyStageSummary(entry) {
@@ -10534,7 +10556,7 @@ function updateBackfillDateHint() {
       isProperGrade(entry.grade) && normalizeDate(entry.date || entry.occurredAt || entry.completedAt) === date
     ));
     if (existing) {
-      message = `A ${historyGradeLabel(existing.grade).toLowerCase()} entry already exists on ${formatDate(date)}. Pick another date or delete it in History first.`;
+      message = `An attempt already exists on ${formatDate(date)} (${gradedEntryLabel(existing).toLowerCase()}). Pick another date or delete it in History first.`;
     }
   }
   els.backfillDateHint.textContent = message;
@@ -10738,7 +10760,7 @@ function setSelectedChoices(group, values) {
     input.checked = values.includes(input.value);
     if (input.checked) labels.push(input.parentElement.textContent.trim());
   }
-  group.querySelector(".multi-select-button span").textContent = labels.join(", ") || group.dataset.placeholder;
+  group.querySelector(".multi-select-button span").textContent = labels.join(labels.some((label) => label.includes(",")) ? "; " : ", ") || group.dataset.placeholder;
 }
 
 function handleMultiSelectInput(event) {
@@ -10778,12 +10800,6 @@ function setUpMultiSelect(group) {
     // Longer answers can wrap and make the button taller.
     place();
   });
-  // A question with one answer closes once it is picked, also when the same one is picked again.
-  options.addEventListener("click", (event) => {
-    if (event.target.type !== "radio") return;
-    close();
-    button.focus();
-  });
   options.addEventListener("toggle", (event) => {
     const open = event.newState === "open";
     if (open) {
@@ -10806,12 +10822,12 @@ function setUpMultiSelect(group) {
       const current = event.target.closest(".choice-row")?.querySelector("input") || event.target;
       const offered = inputs.filter((input) => !input.closest("[hidden]"));
       offered[(offered.indexOf(current) + step + offered.length) % offered.length].focus();
-    } else if (event.key === "Tab" && !event.shiftKey && event.target.type === "radio" && event.target.closest(".choice-row")) {
+    } else if (event.key === "Tab" && !event.shiftKey && event.target.matches(".choice-row input")) {
       // Tab goes to the answer's example first.
       event.preventDefault();
       event.target.closest(".choice-row").querySelector(".term-tip").focus();
     } else if (event.key === "Enter" && !event.target.matches(".term-tip")) {
-      // Enter in a checkbox or radio button would submit the form.
+      // Enter in a checkbox would submit the form.
       event.preventDefault();
       close();
       button.focus();
@@ -11034,7 +11050,7 @@ async function saveBackfillAttempt(event) {
     independent: { friction: draft.friction },
     nonIndependent: {
       ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", draft.assistance),
-      blocker: draft.blocker[0] || "",
+      ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", draft.blocker),
     },
   };
   const validation = PRACTICE_V2_WORKFLOW.validateReflection({
@@ -11043,6 +11059,7 @@ async function saveBackfillAttempt(event) {
     lockedTimeBoxMinutes: null,
     historical: true,
     requireTiming: false,
+    interviewTargetMinutes: targetMinutes(targetProblem.difficulty),
   });
   if (!validation.ok) {
     if (validation.errors?.note) els.backfillNote?.focus();
@@ -11137,7 +11154,7 @@ async function saveBackfillAttempt(event) {
   const statusText = [
     returnTo === "import"
       ? `Logged ${nextProblem.title} on ${formatDate(date)}: ${els.backfillGrade.selectedOptions[0].text}.`
-      : `Backfilled ${historyGradeLabel(grade).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
+      : `Backfilled ${gradedEntryLabel(entry).toLowerCase()} for ${nextProblem.title} on ${formatDate(date)}.`,
     graduationMessage,
   ].filter(Boolean).join(" ");
   if (els.gradeResult) els.gradeResult.textContent = statusText;
@@ -11171,7 +11188,7 @@ async function deleteHistoryEntry(entryKey) {
   const entry = (problem.reviewHistory || []).find((item) => historyEntryKey(item) === entryKey);
   if (!entry || !isProperGrade(entry.grade)) return;
 
-  if (!window.confirm(`Delete the ${historyGradeLabel(entry.grade).toLowerCase()} attempt from ${formatDate(entry.date)}?`)) {
+  if (!window.confirm(`Delete the attempt from ${formatDate(entry.date)} (${gradedEntryLabel(entry).toLowerCase()})?`)) {
     return;
   }
 
@@ -13498,12 +13515,12 @@ const TERMS = {
   transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
   efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
   studyList: ["Study list progress", "How many problems on each list you’ve tried. Independent: you solved it cleanly on your own. Developing: you tried it in the period shown, but not cleanly on your own."],
-  // Examples for "What was the main problem?". The first four use the same problem, so they show the difference.
+  // Examples for "What went wrong?". The first four use the same problem, so they show the difference.
   problemApproach: ["Finding an approach was hard", "Example, merging overlapping ranges: you didn’t think of sorting them first, or only saw it after a long time or a hint."],
   problemWrong: ["My approach was wrong or not efficient enough", "Example, merging overlapping ranges: you compared every pair, which was too slow. Or you used a method that gives wrong answers and had to change it."],
   problemSteps: ["I had the right idea, but working out the exact steps was hard", "Example, merging overlapping ranges: you knew to sort first, but had to work out how to tell when two overlap, or where the merged range should end."],
   problemCode: ["I knew the steps, but getting the code right was hard", "Example, merging overlapping ranges: you could say every correct step before coding, but the code did something else, like using the wrong index or skipping the last range."],
-  problemSlow: ["I was never stuck, just slow throughout", "You had no real mistakes, but every part was a little slow and you went past the target time. If one part took most of the time, pick the answer for that part."],
+  problemSlow: ["I was never stuck, just slow throughout", "You had no real mistakes, but every part was a little slow and you went past the target time. If one part took most of the time, pick the answer for that part instead. This one can’t be combined with the others."],
   problemOther: ["Something else", "You misread the question, forgot syntax, were interrupted, or spent extra time cleaning up code that already worked. Write what happened in the note."],
   evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help. Needs repair: you couldn’t solve it."],
 };

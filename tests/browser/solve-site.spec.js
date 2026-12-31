@@ -89,3 +89,65 @@ test('reloading in the middle of the story stays there', async ({ page }) => {
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => Math.round(scrollY))).toBe(2240);
 });
+
+for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 900 } }], ['mobile', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
+  test(`${name}: scrolling fast right after a reload passes every scene, and none depends on an animation`, async ({ browser }) => {
+    const context = await browser.newContext(options);
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(url + '/');
+    // The page has its final height before the drawing's data arrives, so nothing moves under the reader.
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/solve-landing-data.js*', async route => { await gate; await route.continue(); });
+    await page.reload({ waitUntil: 'commit' });
+    await page.locator('[data-story].is-live').waitFor();
+    const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const height = await pageHeight();
+    const flick = direction => page.evaluate(async way => {
+      const scenes = [...document.querySelectorAll('[data-scene]')];
+      const seen = scenes.map(() => 0);
+      const end = () => (way > 0 ? scenes.at(-1).getBoundingClientRect().bottom < innerHeight * 0.5 : scrollY <= 0);
+      while (!end()) {
+        await new Promise(requestAnimationFrame);
+        const boxes = scenes.map(scene => scene.getBoundingClientRect());
+        boxes.forEach((box, index) => {
+          // Everything a scene says is readable whenever the scene is on screen.
+          if (getComputedStyle(scenes[index]).opacity !== '1') throw new Error(`Scene ${index} is hidden`);
+          if (index && box.top < boxes[index - 1].bottom - 1) throw new Error(`Scene ${index} overlaps the one before`);
+          seen[index] = Math.max(seen[index], (Math.min(innerHeight, box.bottom) - Math.max(0, box.top)) / innerHeight);
+        });
+        scrollBy({ top: way * innerHeight * 0.3, behavior: 'instant' });
+      }
+      return Math.min(...seen);
+    }, direction);
+    expect(await flick(1)).toBeGreaterThan(0.75);
+    // Partly past the last scene, where a reload once pulled the page back up.
+    await page.evaluate(() => window.scrollTo(0, document.querySelector('[data-story]').offsetHeight - innerHeight * 0.9));
+    const before = await page.evaluate(() => scrollY);
+    release();
+    await expect(page.locator('#welcomePace')).toBeEnabled();
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+    expect(await pageHeight()).toBe(height);
+    await page.reload();
+    await expect(page.locator('#welcomePace')).toBeEnabled();
+    expect(await page.evaluate(() => scrollY)).toBe(before);
+    expect(await flick(-1)).toBeGreaterThan(0.75);
+    expect(await flick(1)).toBeGreaterThan(0.75);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
+test('reloading at the very bottom stays there, also when the font arrives late', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url + '/');
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const before = await page.evaluate(() => scrollY);
+  await page.route('**/instrument-sans.woff2*', async route => { await new Promise(resolve => setTimeout(resolve, 600)); await route.continue(); });
+  await page.reload();
+  await expect.poll(() => page.evaluate(place => Math.abs(scrollY - place), before)).toBeLessThan(2);
+});

@@ -3,6 +3,9 @@ const { test, expect } = require("./qa-fixture");
 
 const stateUrl = "**/api/state";
 
+// A background read can still be running when a test ends and its server stops.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 // Lets one save reach the server and drops its reply. With offline, reads fail too until online().
 async function loseReply(page, { offline = false } = {}) {
   let lost = false;
