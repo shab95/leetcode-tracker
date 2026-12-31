@@ -157,7 +157,7 @@
     const bounds = story.getBoundingClientRect();
     if (bounds.top > -20) place = null;
     else if (bounds.bottom < window.innerHeight * 0.6) place = { after: bounds.bottom };
-    else if (live) place = { at: clamp(-bounds.top / (story.offsetHeight - scenes[0].offsetHeight)), scene: readScroll() };
+    else if (live) place = { at: -bounds.top / (story.offsetHeight - scenes[0].offsetHeight), scene: readScroll() };
     else place = { scene: Math.max(0, scenes.findLastIndex((scene) => scene.getBoundingClientRect().top < window.innerHeight * 0.4)) };
   }
   function returnToPlace(kept) {
@@ -531,7 +531,8 @@
       pen.restore();
     };
     const atKoko = dial.at === dial.to && !wrap(dial.at);
-    const flying = !still.matches && drawn > 0 && drawn < 1 && atKoko;
+    // On a phone the title would cross the next heading, so there it fades with the dial.
+    const flying = !still.matches && !view.narrow && drawn > 0 && drawn < 1 && atKoko;
     const dialShown = still.matches ? 1 : clamp(1 - drawn * 2.4);
     if (presence(3)) at(3, () => drawGraph(presence(3), grown, now));
     if (dialShown) at(0, () => { drawMinorTicks(dialShown); drawTitles(dialShown, !flying); });
@@ -559,7 +560,7 @@
         const lift = Math.sin(Math.PI * moved); // Faint on the way, because the marks pass behind the words.
         const turn = Math.atan2(Math.sin(2 * (b[2] - a[2])), Math.cos(2 * (b[2] - a[2]))) / 2;
         drawMark([mix(a[0], b[0], moved), mix(a[1] + below[scene], b[1] + below[scene + 1], moved), a[2] + turn * moved, mix(a[3], b[3], moved) + lift * 12, mix(a[4], b[4], moved),
-          lift ? blend(blend(a[5], b[5], moved), colors.ink, lift * 0.3) : moved ? b[5] : a[5], Math.max(mix(a[6], b[6], moved) * (1 - lift * 0.6), lift * 0.4)]);
+          lift ? blend(blend(a[5], b[5], moved), colors.ink, lift * 0.3) : moved ? b[5] : a[5], Math.max(mix(a[6], b[6], moved) * (1 - lift * 0.8), lift * (view.narrow ? 0.22 : 0.36))]);
       }
     }
     if (presence(3)) at(3, () => drawTotals(presence(3), grown));
@@ -873,7 +874,13 @@
     plan = data.levels[level][pace];
     rows = plan.rows;
     bindControls();
+    // This adds titles to a section further down. Someone already below it stays where they are.
+    const root = document.documentElement, passed = find("[data-history]").getBoundingClientRect().top < 0, closingAt = closing.getBoundingClientRect().top;
+    root.style.overflowAnchor = "none";
     buildHistory();
+    if (passed) window.scrollBy({ top: closing.getBoundingClientRect().top - closingAt, behavior: "instant" });
+    requestAnimationFrame(() => { root.style.overflowAnchor = ""; });
+    story.removeAttribute("data-loading");
     try { await document.fonts.load('560 40px "Instrument Sans"'); } catch { /* The fallback font is fine. */ }
     notePlace();
     const kept = place;
@@ -927,6 +934,7 @@
     story.classList.toggle("is-live", live);
     keepScroll();
     const stack = () => { notePlace(); story.classList.remove("is-live"); live = false; returnToPlace(place); };
+    story.setAttribute("data-loading", "");
     script.onload = () => { data = window.SOLVE_LANDING_DATA; if (data && pen) start(); else stack(); };
     script.onerror = stack;
     document.head.append(script);

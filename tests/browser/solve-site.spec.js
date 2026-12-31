@@ -123,12 +123,17 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
       return Math.min(...seen);
     }, direction);
     expect(await flick(1)).toBeGreaterThan(0.75);
+    // Partly past the last scene, where a reload once pulled the page back up.
+    await page.evaluate(() => window.scrollTo(0, document.querySelector('[data-story]').offsetHeight - innerHeight * 0.9));
     const before = await page.evaluate(() => scrollY);
     release();
     await expect(page.locator('#welcomePace')).toBeEnabled();
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => scrollY)).toBe(before);
     expect(await storyHeight()).toBe(height);
+    await page.reload();
+    await expect(page.locator('#welcomePace')).toBeEnabled();
+    expect(await page.evaluate(() => scrollY)).toBe(before);
     expect(await flick(-1)).toBeGreaterThan(0.75);
     expect(await flick(1)).toBeGreaterThan(0.75);
     expect(errors).toEqual([]);

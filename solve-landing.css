@@ -324,6 +324,20 @@ html[data-theme="dark"] .welcome-view {
   clip-path: inset(50%);
 }
 
+/* The drawing shows this title. Until its data is here, the text does. */
+.welcome-view .is-live[data-loading] .dial-title {
+  width: auto;
+  height: auto;
+  bottom: calc(100% + 2px);
+  white-space: nowrap;
+  clip-path: none;
+  color: var(--ink-1);
+  font-size: clamp(26px, 2.85vw, 46px);
+  font-weight: 560;
+  letter-spacing: -.033em;
+  line-height: 1.1;
+}
+
 .welcome-view .is-live .dial-reason {
   transition: opacity 180ms ease;
 }
