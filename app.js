@@ -373,6 +373,7 @@ const els = {
   practiceV2CancelBtn: document.querySelector("#practiceV2CancelBtn"),
   practiceV2GradeElapsed: document.querySelector("#practiceV2GradeElapsed"),
   practiceV2GradeTiming: document.querySelector("#practiceV2GradeTiming"),
+  practiceV2RecallTarget: document.querySelector("#practiceV2RecallTarget"),
   practiceV2YellowTimeHint: document.querySelector("#practiceV2YellowTimeHint"),
   practiceV2GreenTimeHint: document.querySelector("#practiceV2GreenTimeHint"),
   practiceV2ContinueGradeBtn: document.querySelector("#practiceV2ContinueGradeBtn"),
@@ -6864,6 +6865,13 @@ function gradingTargetMinutesForRecommendation() {
   return targetMinutes(practiceV2Runtime?.recommendation?.public?.difficulty || practiceV2ProblemForRecommendation()?.difficulty);
 }
 
+// A quick time for a problem that was tried before. Shown only, never used for a grade or a review date.
+function recallTargetMinutes() {
+  const problem = practiceV2ProblemForRecommendation();
+  if (!problem || !latestProperGradeEntry(problem)) return null;
+  return { Easy: 10, Medium: 15, Hard: 20 }[practiceV2Runtime?.recommendation?.public?.difficulty || problem.difficulty] || null;
+}
+
 function targetMinutes(difficulty) {
   return { Easy: 20, Medium: 30, Hard: 45 }[difficulty] || 30;
 }
@@ -7008,6 +7016,10 @@ function renderPracticeV2Grade() {
       els.practiceV2GradeTiming.textContent = "";
     }
   }
+  const recall = omitElapsedTime ? null : recallTargetMinutes();
+  els.practiceV2RecallTarget.hidden = !recall;
+  els.practiceV2RecallTarget.textContent = recall
+    ? `You’ve tried this before, so ${recall} min or less is quick recall. This doesn’t affect your grade.` : "";
   if (els.practiceV2ContinueGradeBtn) els.practiceV2ContinueGradeBtn.disabled = !grade || hasInvalidManual;
 }
 
