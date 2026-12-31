@@ -218,6 +218,14 @@ async function exercisePractice({ page, request, qaOrigin }) {
     const beginBtn = page.locator("#practiceV2BeginBtn");
     if (await beginBtn.isVisible() && await beginBtn.isEnabled()) {
       await beginBtn.click();
+      // When the day changed and nothing redrew the card since, Begin asks for a refresh first.
+      await expect(page.locator("#practiceV2FinishBtn, #practiceV2RefreshBtn").filter({ visible: true })).toHaveCount(1);
+      if (await refreshBtn.isVisible()) {
+        await expect(page.locator("#todayPanel")).toContainText("This is your previous pick.");
+        await refreshBtn.click();
+        await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
+        await beginBtn.click();
+      }
       await expect(page.locator("#practiceV2FinishBtn")).toBeVisible();
       await assertUiInvariants(page, `${stepLabel}-attempting`, serverErrors);
 
