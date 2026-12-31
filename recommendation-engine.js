@@ -1614,8 +1614,25 @@
   // The part of an own solve that was hard, as answered in Reflect. Small slips don't count.
   const V4_HARD_PARTS = new Set(["hard-approach", "hard-steps", "hard-code"]);
 
+  // When an own solve that was hard or slow brings a similar new problem (a miss always does):
+  //   hard, slow   "always", "recurring" (the technique also gave trouble on another problem lately),
+  //                "prefer" (lean towards the technique when its topic comes up anyway) or "never"
+  //   chain        whether trouble on a follow-up can bring another follow-up when it was solved alone
+  //   gap          how many new problems from other topics come first
+  //   share        the most follow-ups among the last six new problems (null: no limit)
+  //                A follow-up held back by gap or share isn't lost: when its topic comes up anyway, the
+  //                new problem uses the same technique.
+  //   missesExempt misses ignore gap and share
+  //   missesFirst  an own solve waits while a miss in another topic does
+  //   keepLevel    while a follow-up waits, its topic keeps the difficulty it asked for
+  //   stepDown     after this many missed new problems in a row, the topic's next one is easier, and its
+  //                Hards wait until a new problem there is solved alone (null: never)
+  const V4_FOLLOW_UPS = Object.freeze({ hard: "always", slow: "always", chain: true, gap: 0, share: null, missesExempt: false, missesFirst: false, keepLevel: false, stepDown: null });
+  const V4_RECURRING_DAYS = 60;
+  const V4_SHARE_WINDOW = 6;
+
   // What the next new problem in the topic should follow up on. A slow or hard solve isn't a miss,
-  // but it brings a similar problem too.
+  // but it can bring a similar problem too.
   function v4MissRoute(attempt) {
     if (v4IsBruteForce(attempt) || attempt?.solvedSlowly) return "sibling";
     if (v4IsCleanSolve(attempt || {}) && V4_HARD_PARTS.has(attempt.friction)) return "sibling";
@@ -1631,8 +1648,20 @@
     return problemKinds?.kindFor ? problemKinds.kindFor(candidate.slug) : "pattern";
   }
 
-  function v4TopicStates(evidence, today) {
+  function v4TroubleKind(attempt) {
+    if (!v4IsCleanSolve(attempt)) return "miss";
+    if (attempt.solvedSlowly) return "slow";
+    return V4_HARD_PARTS.has(attempt.friction) ? "hard" : "";
+  }
+
+  function v4TopicStates(evidence, today, rules = V4_FOLLOW_UPS) {
     const topics = new Map();
+    const trouble = []; // earlier attempts that weren't a plain clean solve
+    const freshLog = []; // new problems in order, and whether each was a follow-up
+    const techniqueOf = (attempt) => {
+      const pattern = evidence.transferBySlug?.get(attempt.titleKey);
+      return pattern && pattern.source !== "topic" ? `${attempt.skillId}:${pattern.id}` : "";
+    };
     const chronological = [...evidence.allAttemptsGlobal].sort(compareAttemptsChronologically);
     for (const attempt of chronological) {
       if (!attempt.skillId || dateDiffDays(attempt.date, today) < 0) continue;
@@ -1647,19 +1676,43 @@
         topic.stage = Math.max(0, topic.stage - 1);
       }
       topic.lastActivity = maxDate(topic.lastActivity, attempt.date);
+      const kind = v4TroubleKind(attempt);
+      const technique = techniqueOf(attempt);
+      const isFresh = attempt.practiceKind === "first" && !memoryCheck;
+      // A follow-up held back by a limit stays until a new problem uses its technique.
+      const stillHeld = isFresh && topic.pendingMiss?.ready === false && technique !== topic.pendingMiss.technique;
+      const wasFollowUp = isFresh && Boolean(topic.pendingMiss?.ready);
+      if (isFresh) {
+        freshLog.push({ skillId: attempt.skillId, followUp: wasFollowUp });
+        topic.lean = null;
+        topic.missRun = kind === "miss" ? (topic.missRun || 0) + 1 : 0;
+        topic.stepDownFrom = rules.stepDown && topic.missRun >= rules.stepDown ? attempt.difficulty : "";
+      }
+      const rule = kind === "miss" ? "always" : kind ? rules[kind] : "never";
+      const recurring = Boolean(technique) && trouble.some((item) => item.technique === technique && item.titleKey !== attempt.titleKey &&
+        dateDiffDays(item.date, attempt.date) <= V4_RECURRING_DAYS);
+      if (kind && technique) trouble.push({ technique, titleKey: attempt.titleKey, date: attempt.date });
+      const wanted = (rule === "always" || (rule === "recurring" && recurring)) && (rules.chain || kind === "miss" || !wasFollowUp);
+      if (rule === "prefer") topic.lean = { titleKey: attempt.titleKey, difficulty: attempt.difficulty };
       // A missed approach or time waits for a new problem in this topic; reviews of other
       // problems in between don't clear it.
       const route = v4MissRoute(attempt);
-      if (route === "sibling" || route === "time") {
-        topic.pendingMiss = { route, date: attempt.date, difficulty: attempt.difficulty, titleKey: attempt.titleKey };
-      } else if ((attempt.practiceKind === "first" && !memoryCheck) ||
+      if ((route === "sibling" || route === "time") && wanted) {
+        topic.pendingMiss = { route, kind, date: attempt.date, difficulty: attempt.difficulty, titleKey: attempt.titleKey, technique, position: freshLog.length };
+      } else if ((isFresh && !stillHeld) ||
         (topic.pendingMiss && attempt.titleKey === topic.pendingMiss.titleKey && v4IsCleanSolve(attempt))) {
         // Cleared by a new problem in the topic, or by solving the missed problem itself cleanly.
         topic.pendingMiss = null;
       }
       topics.set(attempt.skillId, topic);
+      v4ReleaseFollowUps(topics, freshLog, rules);
     }
     for (const topic of topics.values()) {
+      if (topic.pendingMiss && !topic.pendingMiss.ready) {
+        topic.heldFollowUp = topic.pendingMiss;
+        topic.keepLevel = rules.keepLevel ? topic.pendingMiss.difficulty : "";
+        topic.pendingMiss = null;
+      }
       topic.interval = V4_TOPIC_INTERVALS[topic.stage];
       topic.dueDate = addDaysDate(topic.lastActivity, topic.interval);
       if (topic.pendingMiss) {
@@ -1674,6 +1727,23 @@
       topic.stable = topic.stage >= V4_STABLE_TOPIC_STAGE;
     }
     return topics;
+  }
+
+  // A follow-up waits until enough unrelated new problems came first and the recent mix has room for it.
+  function v4ReleaseFollowUps(topics, freshLog, rules) {
+    const recent = freshLog.slice(1 - V4_SHARE_WINDOW).filter((item) => item.followUp).length;
+    const room = rules.share == null || (recent + 1) / V4_SHARE_WINDOW <= rules.share + 1e-9;
+    const missWaits = rules.missesFirst && [...topics.values()].some((topic) => topic.pendingMiss?.kind === "miss");
+    for (const [skillId, topic] of topics) {
+      const pending = topic.pendingMiss;
+      if (!pending) continue;
+      if (missWaits && pending.kind !== "miss") {
+        pending.ready = false;
+        continue;
+      }
+      const unrelated = freshLog.slice(pending.position).filter((item) => item.skillId !== skillId).length;
+      pending.ready = (rules.missesExempt && pending.kind === "miss") || (unrelated >= rules.gap && room);
+    }
   }
 
   function v4PreferredDifficulties(stage) {
@@ -2312,19 +2382,25 @@
       : pendingMiss
       ? [pendingMiss.difficulty, ...(pendingMiss.route === "time" ? [] : ["Easy", "Medium"]), ...v4PreferredDifficulties(stage)]
           .filter((value, index, list) => value && list.indexOf(value) === index)
+      : topics.get(topicId)?.keepLevel
+      ? [...new Set([topics.get(topicId).keepLevel, "Easy", "Medium", "Hard"])]
       : v4PreferredDifficulties(stage);
     if (pendingMiss && reason === "topic-due") reason = pendingMiss.route === "time" ? "same-topic-after-time" : "sibling-after-miss";
     const pool = byTopic.get(topicId);
     // Prefer the closest technique within the eligible topic. A requested
     // difficulty change wins; don't jump to Hard just to force a match.
-    const wanted = pendingMiss?.route === "sibling" && !tooEasy
-      ? evidence.transferBySlug.get(pendingMiss.titleKey) : null;
+    // A lean only chooses among equally suitable problems, so it may not find a match.
+    const held = topics.get(topicId)?.heldFollowUp;
+    const source = pendingMiss?.route === "sibling" ? pendingMiss : pendingMiss ? null
+      : held?.route === "sibling" ? held : topics.get(topicId)?.lean;
+    const wanted = source && !tooEasy ? evidence.transferBySlug.get(source.titleKey) : null;
     // Skip a match tried on LeetCode in the last week. It would only test short-term memory.
     const justTried = (item) => [1, 4].includes(exposure?.repeatRank.get(item.slug));
     const matches = wanted && wanted.source !== "topic"
       ? pool.filter((item) => item.transferPattern?.id === wanted.id && !justTried(item) && (easing
           ? item.difficulty === preferred[0]
-          : item.difficulty === pendingMiss.difficulty || item.difficulty === "Medium" && pendingMiss.difficulty === "Hard"))
+          : pendingMiss ? item.difficulty === source.difficulty || item.difficulty === "Medium" && source.difficulty === "Hard"
+          : item.difficulty === preferred[0]))
       : [];
     const nonBasic = (matches.length ? matches : pool).filter((item) => item.kind !== "basic");
     const fallback = matches.length ? matches : pool;
@@ -2620,6 +2696,16 @@
     };
   }
 
+  function v4Techniques(problems, catalog) {
+    const bySlug = new Map();
+    for (const problem of problems) {
+      const plan = findCatalogMatch(problem, catalog);
+      const pattern = practicePatterns?.describe(plan);
+      if (pattern) bySlug.set(candidateSlug(plan), pattern);
+    }
+    return bySlug;
+  }
+
   function addTransferEvidence(candidates, evidence, catalog, problems, today, now) {
     const bySlug = new Map();
     const mediums = new Map();
@@ -2654,7 +2740,9 @@
     const { core, overflow, catalog } = v4Catalogs(input.catalog, studyListScope);
     const scopedProblems = v4ScopedProblems(state.problems, studyListScope, core, overflow);
     const evidence = deriveV3Evidence(state, { today, now, catalog: input.catalog, studyListScope });
-    const topics = v4TopicStates(evidence, today);
+    // From every problem, so a chosen study list doesn't hide a technique practiced outside it.
+    evidence.transferBySlug = v4Techniques(state.problems, input.catalog);
+    const topics = v4TopicStates(evidence, today, { ...V4_FOLLOW_UPS, ...input.v4FollowUps });
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
     const hasPremium = v4HasPremium(state);
@@ -2691,6 +2779,9 @@
     const tooLong = skippedPick(input.tooLongProblemId);
     const tooHardSkips = v4TooHardSkips(state, today, now);
     const easeTopics = v4TopicsToEase(evidence, tooHardSkips, feedbackPick);
+    for (const [skillId, topic] of topics) {
+      if (topic.stepDownFrom && !easeTopics.has(skillId)) easeTopics.set(skillId, topic.stepDownFrom);
+    }
     const tooEasyPick = feedbackPick(input.tooEasyProblemId);
     const tooEasy = tooEasyPick ? { skillId: tooEasyPick.skillId, difficulty: tooEasyPick.difficulty } : null;
     // Long checks that were already overdue at launch are spread out at no more than ~1.5 a day.
@@ -2705,8 +2796,14 @@
       .map((candidate) => classifyV4Candidate(classifyV3Candidate(candidate, {
         evidence, today, now, includeFamiliarDeferred, catalog,
       }), topics, today, { launchDate, spreadDays, now }));
+    const isNew = (item) => item.eligible && item.v4Lane === "fresh";
+    const withEasier = new Set(considered.filter((item) => isNew(item) && item.difficulty !== "Hard").map((item) => item.skillId));
+    const pinned = (item) => Boolean(findPinnedCandidate([item], String(input.pinnedProblemId || input.pinnedRecommendationId || ""), V4_ALGORITHM_VERSION, today));
+    const tooSoonForHard = (item) => isNew(item) && item.difficulty === "Hard" && withEasier.has(item.skillId) &&
+      Boolean(topics.get(item.skillId)?.stepDownFrom) && !pinned(item);
     const scheduledCandidates = v4DropUnneededOverflow(v4DropLockedPremium(
       considered.filter((candidate) => candidate.eligible && candidate.v4Lane &&
+        !tooSoonForHard(candidate) &&
         (candidate.v4Lane !== "fresh" || !candidate.v4Overflow || String(candidate.id) === String(input.pinnedProblemId || "") ||
           v4CanOfferOverflow(candidate, studyListScope, pinnedSlug, input.openOutsidePicks === true))), catalog, hasPremium), accepted);
     const recycle = (anyTopic) => v4DropLockedPremium(
@@ -2810,6 +2907,10 @@
         taskType: winner.taskType,
         lane: winner.lane,
         v4Lane: winner.v4Lane,
+        followUp: winner.v4Lane !== "fresh" ? null
+          : topic?.pendingMiss ? { kind: topic.pendingMiss.kind, matched: Boolean(selection.matchedPattern) }
+          : selection.matchedPattern ? { kind: topic?.heldFollowUp?.kind || "lean", matched: true, held: true } : null,
+        outstandingFollowUps: [...topics.values()].filter((item) => item.pendingMiss || item.heldFollowUp).length,
         transferPattern: winner.transferPattern || null,
         problemKind: winner.kind,
         topic: topic ? { id: winner.skillId, stage: topic.stage, dueDate: topic.dueDate, overdueRatio: topic.overdueRatio } : { id: winner.skillId, stage: 0, started: false },
@@ -2915,10 +3016,9 @@
   // First tries at Mediums the learner had never seen: no earlier submission of any result on LeetCode,
   // no imported record and not marked familiar. A try is left out when it doesn't say whether help was
   // used (noHelpAnswer) or when its imported record is too incomplete to rule out an earlier try (unclear).
-  // unchecked counts the tries that are newer than the last import, so nothing could confirm they were new.
+  // unchecked counts the tries whose title wasn't imported afterwards, so nothing could confirm they were new.
   function unfamiliarMediums({ problems = [], importHistory = [], today = "", now = "", count = 20 } = {}) {
     const imported = new Map((Array.isArray(importHistory) ? importHistory : []).map((entry) => [candidateSlug({ slug: entry?.slug }), entry]));
-    const importedAt = Math.max(0, ...[...imported.values()].map((entry) => timestampValue(entry?.capturedAt) || 0));
     const tries = [];
     const noHelpAnswer = [];
     const unclear = [];
@@ -2931,20 +3031,29 @@
       if ((problem.reviewHistory || []).some((entry) => entry?.kind === "familiarity" && !entry.revokedAt && dateOf(entry) <= first.date)) continue;
       const history = imported.get(candidateSlug(problem));
       const startedAt = timestampValue(first.startedAt);
-      const isEarlier = (row) => row && (startedAt && timestampValue(row.at)
-        ? timestampValue(row.at) < startedAt : Boolean(row.date) && row.date < first.date);
-      if (history && [...(history.submissions || []), ...(history.activity || []), { date: history.lastSubmitted }].some(isEarlier)) continue;
+      const submissions = history ? history.submissions || [] : [];
+      const rows = history ? [...submissions, ...(history.activity || []),
+        ...(submissions.some((row) => row.date === history.lastSubmitted) ? [] : [{ date: history.lastSubmitted }])] : [];
+      // A day without a time can be this very try: past midnight, or in another time zone.
+      const timing = rows.map((row) => {
+        if (startedAt && timestampValue(row.at)) return timestampValue(row.at) < startedAt ? "earlier" : "";
+        if (!row.date || row.date >= first.date) return "";
+        return dateDiffDays(row.date, first.date) <= 2 ? "maybe" : "earlier";
+      });
+      if (timing.includes("earlier")) continue;
       if (!first.assistance || first.assistance === "unknown") {
         noHelpAnswer.push(first);
         continue;
       }
-      if (history && history.coverage && history.coverage !== "complete") {
+      if (timing.includes("maybe") || (history?.coverage && history.coverage !== "complete")) {
         unclear.push(first);
         continue;
       }
       const alone = first.grade === "green" && qualifiesAsIndependent(first);
       const minutes = Number(first.durationMinutes ?? first.elapsedMinutes) || 0;
-      const checked = importedAt > 0 && (startedAt ? startedAt <= importedAt : first.date < normalizeDate(new Date(importedAt)));
+      // Only this title's own record says anything about it. A scan can stop before reaching a title.
+      const importedAt = timestampValue(history?.capturedAt) || 0;
+      const checked = importedAt > 0 && (startedAt ? startedAt <= importedAt : first.date <= normalizeDate(new Date(importedAt)));
       tries.push({ attempt: first, alone, checked, timed: minutes > 0, within: minutes > 0 && minutes <= NEW_TIME_BOX.Medium });
     }
     const recent = tries.sort((a, b) => compareAttemptsNewestFirst(a.attempt, b.attempt)).slice(0, count);

@@ -189,14 +189,15 @@
   function nextStageForGrade(grade, currentStage, daysOverdue = 0, options = {}) {
     const stage = clampStage(currentStage);
     if (grade === "red") return 0;
-    if (grade === "yellow") return stage <= 1 || options.solvedAlone ? stage : stage - 1;
+    const bruteForce = options.solutionQuality === "brute-force" || options.approachTier === "brute-force";
+    if (grade === "yellow") {
+      if (options.solvedAlone) return bruteForce ? Math.min(stage, 1) : stage;
+      return stage <= 1 ? stage : stage - 1;
+    }
     if (grade === "green") {
       if (isExtremelyOverdue(stage, daysOverdue)) return stage;
       const upgraded = Math.min(stage + 1, STAGES.length - 1);
-      if (options.solutionQuality === "brute-force" || options.approachTier === "brute-force") {
-        return Math.min(upgraded, 1);
-      }
-      return upgraded;
+      return bruteForce ? Math.min(upgraded, 1) : upgraded;
     }
     return stage;
   }

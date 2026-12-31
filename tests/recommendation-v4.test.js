@@ -841,10 +841,79 @@ test("the new-Medium score says what it couldn't count or check", () => {
     problem("number-of-islands", [entry("2026-11-01")]),
   ];
   const importHistory = [
-    { slug: "two-sum", capturedAt: "2026-11-15T12:00:00.000Z", coverage: "complete", lastSubmitted: "2026-10-01" },
+    // A later scan that didn't reach 3Sum says nothing about it.
+    { slug: "two-sum", capturedAt: "2026-12-04T12:00:00.000Z", coverage: "complete", lastSubmitted: "2026-10-01" },
+    { slug: "group-anagrams", capturedAt: "2026-11-15T12:00:00.000Z", coverage: "complete", lastSubmitted: "2026-11-01", submissions: [{ date: "2026-11-01", at: "2026-11-01T14:50:00.000Z", accepted: true }] },
     // LeetCode reported more submissions than it listed, so an earlier try can't be ruled out.
     { slug: "number-of-islands", capturedAt: "2026-11-15T12:00:00.000Z", coverage: "partial", reportedSubmissions: 4, lastSubmitted: "2026-11-01", submissions: [] },
   ];
   assert.deepEqual(engine.unfamiliarMediums({ problems, importHistory, today: TODAY, now: NOW }),
     { tries: 2, alone: 2, timed: 2, within: 2, noHelpAnswer: 1, unclear: 1, unchecked: 1 });
+});
+
+test("a first try that ran past midnight still counts, and a day without a time stays unclear", () => {
+  const tried = problem("group-anagrams", [grade("2026-12-02", "green", { elapsedMinutes: 25, startedAt: "2026-12-01T23:35:00.000Z" })]);
+  const record = (submissions) => [{ slug: "group-anagrams", capturedAt: "2026-12-03T12:00:00.000Z", coverage: "complete", lastSubmitted: "2026-12-01", submissions }];
+  const score = (submissions) => {
+    const { tries, unclear, unchecked } = engine.unfamiliarMediums({ problems: [tried], importHistory: record(submissions), today: TODAY, now: NOW });
+    return [tries, unclear, unchecked];
+  };
+  assert.deepEqual(score([{ date: "2026-12-01", at: "2026-12-01T23:58:00.000Z", accepted: true }]), [1, 0, 0]);
+  assert.deepEqual(score([{ date: "2026-12-01", accepted: true }]), [0, 1, 0]);
+  assert.deepEqual(score([{ date: "2026-11-20", accepted: true }]), [0, 0, 0]);
+});
+
+function recommendWith(problems, v4FollowUps, catalog = CATALOG) {
+  return engine.recommendNextRepV4({
+    today: TODAY,
+    now: NOW,
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems },
+    catalog,
+    studyListScope: "neetcode250",
+    v4LaunchDate: "",
+    v4FollowUps,
+  }).private;
+}
+
+test("the follow-up rule can wait until the same technique has been hard twice", () => {
+  const hard = (date) => grade(date, "green", { friction: "hard-steps" });
+  const rule = { hard: "recurring", slow: "always" };
+  const followsUp = (problems, rules = rule) => recommendWith(problems, rules).reasonCodes.includes("sibling-after-miss");
+  const first = problem("group-anagrams", [hard("2026-12-01")]);
+  assert.equal(followsUp([first]), false);
+  assert.equal(followsUp([first], {}), true, "by default every hard part brings one");
+  assert.equal(followsUp([problem("valid-anagram", [hard("2026-11-20")]), first]), true);
+  assert.equal(followsUp([problem("valid-anagram", [hard("2026-08-20")]), first]), false, "long ago doesn't count");
+});
+
+test("a follow-up held back by the limit still shapes the next problem in that topic", () => {
+  const arrays = CATALOG.filter((item) => item.topic === planned("group-anagrams").topic);
+  const missed = [problem("group-anagrams", [grade("2026-12-01", "red", { assistance: "solution", blocker: "no-start" })])];
+  const open = recommendWith(missed, {}, arrays);
+  const held = recommendWith(missed, { share: 0 }, arrays);
+  assert.ok(open.reasonCodes.includes("sibling-after-miss"));
+  assert.ok(!held.reasonCodes.includes("sibling-after-miss"));
+  assert.equal(held.followUp?.held, true);
+  assert.equal(held.outstandingFollowUps, 1);
+  const after = (slug) => recommendWith([...missed, problem(slug, [grade("2026-12-02", "green")])], { share: 0 }, arrays);
+  assert.equal(after("product-of-array-except-self").outstandingFollowUps, 1, "another technique doesn't use it up");
+  assert.equal(after("valid-anagram").outstandingFollowUps, 0, "the same technique does");
+});
+
+test("stepping down after repeated misses never empties a topic", () => {
+  const arrays = CATALOG.filter((item) => item.topic === planned("group-anagrams").topic);
+  const mediums = (list) => list.filter((item) => item.difficulty === "Medium" && !item.extended && ProblemKinds.kindFor(item.slug) === "pattern");
+  const missed = mediums(arrays).slice(0, 2);
+  const solved = mediums(CATALOG).filter((item) => item.topic === "Two Pointers" || item.topic === "Sliding Window").slice(0, 6);
+  const problems = [
+    ...missed.map(({ slug }, index) => problem(slug, [grade(`2026-12-0${index + 1}`, "red", { assistance: "solution", blocker: "no-start" })])),
+    ...solved.map(({ slug }, index) => problem(slug, [grade(`2026-11-2${index}`, "green")])),
+  ];
+  const onlyHards = [...solved, ...arrays.filter((item) => item.difficulty === "Hard" || missed.includes(item))];
+  const pick = (catalog) => engine.recommendNextRepV4({
+    today: TODAY, now: NOW, catalog, studyListScope: "neetcode250", v4LaunchDate: "", v4FollowUps: { stepDown: 2 },
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems },
+  }).public;
+  assert.equal(pick(arrays).difficulty, "Easy");
+  assert.equal(pick(onlyHards)?.difficulty, "Hard", "a Hard is better than nothing");
 });

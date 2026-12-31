@@ -1027,6 +1027,7 @@ els.practiceV2SaveGoalToggle?.addEventListener("change", capturePracticeV2Reflec
   els.practiceV2Elapsed,
 ].forEach((control) => control?.addEventListener("input", capturePracticeV2Reflection));
 els.practiceV2Blocker?.addEventListener("input", updatePracticeV2NoteRequirement);
+[els.practiceV2Assistance, els.practiceV2SolutionQuality].forEach((control) => control?.addEventListener("input", updatePracticeV2GoalOutcome));
 els.toggleFiltersBtn?.addEventListener("click", toggleLibrarySecondaryFilters);
 els.solutionTabPanel?.addEventListener("click", handleDialogApproachOrGoalAction);
 document.querySelectorAll("[data-v2-grade]").forEach((button) => {
@@ -2015,8 +2016,8 @@ async function checkHostedSessionThenRefresh() {
   }
 }
 
-async function loadRemoteState() {
-  const response = await trackerFetch(API_STATE_URL, { cache: "no-store" });
+async function loadRemoteState(options = {}) {
+  const response = await trackerFetch(API_STATE_URL, { cache: "no-store", ...options });
   if (!response.ok) throw new Error("Tracker state unavailable");
   const state = await response.json();
   if (!state || !Array.isArray(state.problems)) throw new Error("Invalid tracker state");
@@ -2296,26 +2297,31 @@ function enqueueRemoteSave(write) {
 // A write can reach the server while its reply gets lost. Every save carries its
 // own id, so the app can ask the server whether that write is the one it holds.
 const SAVE_REPLY_TIMEOUT_MS = 60000;
-const unconfirmedSaves = new Map();
-let unconfirmedQueue = null;
+const LOST_REPLY_CHECK_TIMEOUT_MS = 15000;
+const unconfirmedSaves = new Map(); // save id -> the revision it was sent on
+const unconfirmedQueues = new Map(); // queue updatedAt -> the revision it was sent on
 
 function forgetUnconfirmedSaves() {
   unconfirmedSaves.clear();
-  unconfirmedQueue = null;
+  unconfirmedQueues.clear();
 }
 
 // True only when nothing else was written after the unconfirmed save.
 function holdsUnconfirmedSave(remoteState) {
   const revision = Number(remoteState?.revision || 0);
-  if (unconfirmedSaves.has(remoteState?.lastSaveId) && revision === unconfirmedSaves.get(remoteState.lastSaveId) + 1) return true;
-  return Boolean(unconfirmedQueue?.updatedAt)
-    && revision === unconfirmedQueue.revision + 1
-    && remoteState?.practiceV2Queue?.updatedAt === unconfirmedQueue.updatedAt;
+  return revision === unconfirmedSaves.get(remoteState?.lastSaveId) + 1
+    || revision === unconfirmedQueues.get(remoteState?.practiceV2Queue?.updatedAt) + 1;
+}
+
+function saveFailureText(saveResult, failed) {
+  return saveResult?.unconfirmed
+    ? "We couldn’t confirm that this was saved. Check your connection, then try again, or reload to see what was saved."
+    : failed;
 }
 
 async function readStateAfterLostReply() {
   try {
-    return await loadRemoteState();
+    return await loadRemoteState({ signal: AbortSignal.timeout(LOST_REPLY_CHECK_TIMEOUT_MS) });
   } catch {
     return null;
   }
@@ -2348,7 +2354,9 @@ async function postTrackerState(stateSnapshot) {
     if (remoteState.lastSaveId === lastSaveId && holdsUnconfirmedSave(remoteState)) {
       return { saved: { revision: remoteState.revision, savedAt: remoteState.savedAt } };
     }
-    return Number(remoteState.revision || 0) === revision || holdsUnconfirmedSave(remoteState) ? { failed: true } : { conflict: true };
+    // A request that timed out can still reach the server after this check.
+    if (Number(remoteState.revision || 0) === revision) return error?.name === "TimeoutError" ? { unconfirmed: true } : { failed: true };
+    return holdsUnconfirmedSave(remoteState) ? { failed: true } : { conflict: true };
   }
 }
 
@@ -2356,14 +2364,22 @@ async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
   setSaveStatus("saving", appEnv.authRequired ? "Saving to your cloud account..." : "Saving to local file...");
   try {
     let outcome = await postTrackerState(stateSnapshot);
-    if (outcome.conflict && (unconfirmedSaves.size || unconfirmedQueue)) {
+    if (outcome.conflict && (unconfirmedSaves.size || unconfirmedQueues.size)) {
       // The newer data may be this tab's own earlier save. That save was reported
       // as unconfirmed and undone here, so this one takes its place.
       const remoteState = await readStateAfterLostReply();
       if (isAbandonedRequest()) throw new Error("Session changed");
-      if (remoteState && holdsUnconfirmedSave(remoteState)) {
+      if (!remoteState) {
+        outcome = { unconfirmed: true };
+      } else if (holdsUnconfirmedSave(remoteState)) {
+        const revision = currentRevision;
         currentRevision = Number(remoteState.revision);
-        outcome = await postTrackerState(stateSnapshot);
+        try {
+          outcome = await postTrackerState(stateSnapshot);
+        } finally {
+          // This page never loaded that newer revision, so it only counts once the replacement is saved.
+          if (!outcome.saved) currentRevision = revision;
+        }
       }
     }
     if (outcome.conflict) {
@@ -4373,7 +4389,7 @@ async function addToRecoveryLane(id) {
     restoreTrackerMutationState(stateBeforeMutation);
     setRecoveryMessage(saveResult.conflict
       ? "Another tab or device changed your tracker. Reload before updating Recovery Lane."
-      : "Recovery Lane could not be updated because the save failed.");
+      : saveFailureText(saveResult, "Recovery Lane could not be updated because the save failed."));
     return;
   }
   render();
@@ -4395,7 +4411,7 @@ async function removeFromRecoveryLane(id, options = {}) {
     restoreTrackerMutationState(stateBeforeMutation);
     setRecoveryMessage(saveResult.conflict
       ? "Another tab or device changed your tracker. Reload before updating Recovery Lane."
-      : "Recovery Lane could not be updated because the save failed.");
+      : saveFailureText(saveResult, "Recovery Lane could not be updated because the save failed."));
     return;
   }
   render();
@@ -5272,8 +5288,7 @@ async function writeSharedPracticeV2Queue(queue) {
       if (!isPersonalTracker() && (response.status === 404 || response.status === 405)) {
         return performRemoteStateSave(buildTrackerStatePayload({ practiceV2Queue: queue }));
       }
-      if (isPersonalTracker()) setSaveStatus("warning", "Could not save the recommendation. Check the tracker terminal and reload.");
-      return { ok: false, conflict: false, revision: currentRevision };
+      throw new Error(`Recommendation save failed with ${response.status}`); // It may still have been stored.
     } else {
       const data = await response.json();
       lastServerSavedAt = data.savedAt || lastServerSavedAt;
@@ -5287,10 +5302,10 @@ async function writeSharedPracticeV2Queue(queue) {
     }
   } catch (error) {
     if (!isAbandonedRequest(error)) {
-      unconfirmedQueue = { revision, updatedAt: queue?.updatedAt || "" };
+      if (queue?.updatedAt) unconfirmedQueues.set(queue.updatedAt, revision);
       const remoteState = await readStateAfterLostReply();
       if (!isAbandonedRequest() && remoteState && holdsUnconfirmedSave(remoteState)
-        && remoteState.practiceV2Queue?.updatedAt === unconfirmedQueue.updatedAt) {
+        && queue?.updatedAt && remoteState.practiceV2Queue?.updatedAt === queue.updatedAt) {
         forgetUnconfirmedSaves();
         currentRevision = Number(remoteState.revision);
         lastServerSavedAt = remoteState.savedAt || lastServerSavedAt;
@@ -5441,9 +5456,17 @@ function restorePracticeV2Runtime() {
     if (!hasLocalWork) saved = null;
   }
   // The rep reached the server but its reply was lost, so there is nothing left to save.
-  const alreadySaved = ["grading", "reflecting", "saving"].includes(savedPhase) && saved?.attemptId
-    && problems.some((problem) => problem.reviewHistory?.some((entry) => entry.attemptId === saved.attemptId));
-  if (alreadySaved) {
+  const storedRep = problems.flatMap((problem) => problem.reviewHistory || [])
+    .find((entry) => entry.attemptId && entry.attemptId === (saved?.attemptId || saved?.completion?.attemptId));
+  let reloadNotice = "";
+  if (storedRep && ["attempting", "grading", "reflecting", "saving"].includes(savedPhase)) {
+    reloadNotice = saved.submittedAnswers === practiceV2Answers(saved)
+      ? "Your last rep was saved."
+      : "Your last rep was saved, but your latest changes may be missing. You can check it in Library.";
+  } else if (!storedRep && savedPhase === "completed" && saved?.completion?.attemptId) {
+    reloadNotice = "Your last rep is no longer in your history.";
+  }
+  if (reloadNotice) {
     hasLocalWork = false;
     saved = null;
   }
@@ -5455,7 +5478,7 @@ function restorePracticeV2Runtime() {
   if (!hasLocalWork && practiceV2Queue) {
     practiceV2Runtime = hydrateSharedPracticeV2Queue(practiceV2Runtime);
   }
-  if (alreadySaved) practiceV2Runtime.actionNotice = "Your last rep was saved.";
+  if (reloadNotice) practiceV2Runtime.actionNotice = reloadNotice;
   reconcilePracticeV2RuntimeRevision();
   const { phase, recommendation } = practiceV2Runtime;
   if (recommendation && (phase === "ready" || phase === "completed")) {
@@ -5509,6 +5532,10 @@ function reconcilePracticeV2RuntimeRevision() {
   }
 }
 
+function practiceV2Answers(runtime) {
+  return JSON.stringify([runtime.provisionalGrade, runtime.reflectionDrafts, runtime.approachDraft]);
+}
+
 function persistPracticeV2Runtime() {
   if (hostedAccountDeleted || !practiceV2Runtime || !isFeatureEnabled("practiceV2")) return;
   try {
@@ -5531,6 +5558,8 @@ function persistPracticeV2Runtime() {
       approachDraft: cloneState(practiceV2Runtime.approachDraft || {}),
       watcherSuggestion: cloneState(practiceV2Runtime.watcherSuggestion || null),
       watcherAnswered: cloneState(practiceV2Runtime.watcherAnswered || []),
+      watcherReview: latestWatcherSuggestion?.attemptId === practiceV2Runtime.attemptId ? cloneState(latestWatcherSuggestion) : null,
+      submittedAnswers: String(practiceV2Runtime.submittedAnswers || ""),
       recommendation: publicPracticeV2Recommendation(practiceV2Runtime.recommendation),
       recommendationDate: String(practiceV2Runtime.recommendationDate || ""),
       pendingStart: practiceV2Runtime.pendingStart ? { ...practiceV2Runtime.pendingStart } : null,
@@ -5995,6 +6024,7 @@ function renderSolveEditor(phase, pick) {
 let latestWatcherSuggestion = null;
 
 function applyLatestWatcherSuggestion() {
+  latestWatcherSuggestion ||= practiceV2Runtime?.watcherReview || null;
   if (!latestWatcherSuggestion || latestWatcherSuggestion.attemptId !== practiceV2Runtime?.attemptId) return;
   practiceV2Runtime = PRACTICE_V2_WORKFLOW.applyWatcherSuggestion(practiceV2Runtime, latestWatcherSuggestion.suggestion, { slow: isPracticeV2Slow() });
 }
@@ -7169,6 +7199,17 @@ function capturePracticeV2Reflection(event) {
   renderPracticeV2Reflection();
 }
 
+// A goal counts as reached when it was solved alone, slowly or not.
+function updatePracticeV2GoalOutcome() {
+  if (!els.practiceV2GoalOutcome || !practiceV2Runtime) return;
+  const { provisionalGrade: grade, reflectionDrafts: drafts, approachDraft } = practiceV2Runtime;
+  const alone = grade === "green" || (grade === "yellow" && drafts.nonIndependent.assistance === "none");
+  const canConfirm = alone && ["expected", "suboptimal"].includes(drafts.shared.solutionQuality);
+  const outcome = approachDraft?.goalOutcome || "";
+  els.practiceV2GoalOutcome.querySelector('option[value="achieved"]').disabled = !canConfirm;
+  els.practiceV2GoalOutcome.value = outcome === "achieved" && !canConfirm ? "" : outcome;
+}
+
 function renderPracticeV2Reflection() {
   if (!practiceV2Runtime) return;
   const saving = practiceV2Runtime.phase === "saving";
@@ -7253,11 +7294,7 @@ function renderPracticeV2Reflection() {
 
   if (els.practiceV2GoalOutcomeField) {
     els.practiceV2GoalOutcomeField.hidden = !goalContext;
-    if (els.practiceV2GoalOutcome) {
-      const canConfirm = grade === "green" && ["expected", "suboptimal"].includes(drafts.shared.solutionQuality);
-      els.practiceV2GoalOutcome.querySelector('option[value="achieved"]').disabled = !canConfirm;
-      els.practiceV2GoalOutcome.value = ad.goalOutcome === "achieved" && !canConfirm ? "" : ad.goalOutcome || "";
-    }
+    updatePracticeV2GoalOutcome();
     if (els.practiceV2GoalRevealHint) {
       els.practiceV2GoalRevealHint.textContent = goalContext?.techniqueHint
         ? `Hint revealed: ${goalContext.techniqueHint}`
@@ -7349,6 +7386,7 @@ async function savePracticeV2Rep(event) {
     lockedTimeBoxMinutes: null,
     autoElapsedMinutes: autoDuration?.elapsedMinutes ?? null,
     autoDurationSeconds: autoDuration?.durationSeconds ?? null,
+    interviewTargetMinutes: gradingTargetMinutesForRecommendation(),
   });
   if (!validation.ok) {
     els.practiceV2Error.textContent = Object.values(validation.errors)[0];
@@ -7407,6 +7445,9 @@ async function savePracticeV2Rep(event) {
   // device begin the now-stale Ready pick while this grade is being saved.
   practiceV2Queue = null;
   watcherSuggestionPendingFor = "";
+  // After two saves with different answers there is no telling which one was stored.
+  const answers = practiceV2Answers(practiceV2Runtime);
+  practiceV2Runtime.submittedAnswers = [answers, "", undefined].includes(practiceV2Runtime.submittedAnswers) ? answers : "several";
   practiceV2Runtime.phase = "saving";
   persistPracticeV2Runtime();
   renderPracticeV2();
@@ -8753,6 +8794,7 @@ function getBackfillSessionsForProblem(problem) {
       timeTracked: entry.timeTracked !== false,
       timingStatus: entry.timingStatus || "untracked",
       minutesOverTarget: entry.minutesOverTarget ?? null,
+      ...(entry.gradingVersion ? { gradingVersion: entry.gradingVersion } : {}),
       assistance: entry.assistance || (entry.grade === "green" ? "none" : "unknown"),
       ...(entry.assistanceTypes ? { assistanceTypes: entry.assistanceTypes } : {}),
       blocker: entry.grade === "green" ? null : entry.blocker || "unknown",
@@ -9028,10 +9070,11 @@ async function applyGrade(id, grade, undoContext = {}) {
   const approachTier = meta.approachTier || "";
   const solutionQuality = meta.solutionQuality || "";
 
+  const solvedAlone = grade === "green" || STATE_V5.isSoloYellow({ ...meta, grade });
   let resolvedGoalOutcome = "";
   if (goalContext?.id) {
     if (meta.goalOutcome === "skipped") resolvedGoalOutcome = "skipped";
-    else if (meta.goalOutcome === "achieved" && grade === "green" && ["expected", "suboptimal"].includes(solutionQuality)) {
+    else if (meta.goalOutcome === "achieved" && solvedAlone && ["expected", "suboptimal"].includes(solutionQuality)) {
       resolvedGoalOutcome = "achieved";
     } else {
       resolvedGoalOutcome = "in-progress";
@@ -9070,7 +9113,7 @@ async function applyGrade(id, grade, undoContext = {}) {
     const keepBaseline = Boolean(
       goalContext &&
       isAttempted(problem) &&
-      grade !== "green" &&
+      !solvedAlone &&
       (["alternative", "stretch"].includes(goalContext.goalType) || resolvedGoalOutcome === "in-progress")
     );
     preserveBaselineForGoal = keepBaseline;
@@ -9399,7 +9442,7 @@ async function undoLastGrade({ receipt = lastGradeUndo, suppressMessage = false 
     persistColdWorkflowSession();
     render();
     undoInFlight = false;
-    return { ok: false, reason: "Undo could not be saved, so the attempt was left unchanged." };
+    return { ok: false, reason: saveFailureText(saveResult, "Undo could not be saved, so the attempt was left unchanged.") };
   }
 
   if (lastGradeUndo?.historyEntryId === receipt.historyEntryId) lastGradeUndo = null;
@@ -9676,7 +9719,7 @@ async function savePostGradeNote() {
     if (els.gradeResult) {
       els.gradeResult.textContent = saveResult.conflict
         ? "Your note was not saved because another tab changed the tracker. Reload and try again."
-        : "Your note could not be saved. It is still here so you can try again.";
+        : saveFailureText(saveResult, "Your note could not be saved. It is still here so you can try again.");
     }
     return;
   }
@@ -9723,7 +9766,7 @@ async function finishColdGradeDraft() {
     showColdGradeDraftPrompt(problem);
     els.postGradeBenchmarkError.textContent = gradeResult.saveResult?.conflict
       ? "Another tab or device saved newer tracker data. Reload before finishing this cold check."
-      : "The cold check could not be saved. Your answers are still here so you can try again.";
+      : saveFailureText(gradeResult.saveResult, "The cold check could not be saved. Your answers are still here so you can try again.");
     return;
   }
   showColdCheckCompletion(problem.id);
@@ -10210,7 +10253,7 @@ async function handleDialogApproachOrGoalAction(event) {
     restoreTrackerMutationState(stateBeforeMutation);
     alert(saveResult.conflict
       ? "Another tab or device saved newer data. Reload before changing approaches or goals."
-      : "Could not save this change right now.");
+      : saveFailureText(saveResult, "Could not save this change right now."));
   } else {
     const notice = setGoalBtn
       ? "Scheduled 7-day recall goal."
@@ -11069,7 +11112,7 @@ async function saveBackfillAttempt(event) {
   if (!saveResult.ok) {
     const errorMessage = saveResult.conflict
       ? "Another tab or device saved newer data. Reload before adding this backfill."
-      : "The backfill could not be saved. Your entry is still in the form so you can try again.";
+      : saveFailureText(saveResult, "The backfill could not be saved. Your entry is still in the form so you can try again.");
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
     renderBackfillDialog(targetProblem);
@@ -11160,7 +11203,7 @@ async function deleteHistoryEntry(entryKey) {
   if (!saveResult.ok) {
     const errorMessage = saveResult.conflict
       ? "Another tab or device saved newer data. Reload before deleting this history entry."
-      : "The history entry could not be deleted because the save failed.";
+      : saveFailureText(saveResult, "The history entry could not be deleted because the save failed.");
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
     renderReviewSummary(problem);
@@ -11692,7 +11735,7 @@ async function saveProblem(event, { keepOpen = false } = {}) {
   if (!saveResult.ok) {
     const errorMessage = saveResult.conflict
       ? "Another tab or device saved newer data. Reload before saving this problem."
-      : "This problem could not be saved. The editor is still open so you can try again.";
+      : saveFailureText(saveResult, "This problem could not be saved. The editor is still open so you can try again.");
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
     setProblemDialogStatus(errorMessage);
@@ -11747,7 +11790,7 @@ async function deleteCurrentProblem() {
   if (!saveResult.ok) {
     const errorMessage = saveResult.conflict
       ? "Another tab or device saved newer data. Reload before deleting this problem."
-      : "This problem could not be deleted because the save failed.";
+      : saveFailureText(saveResult, "This problem could not be deleted because the save failed.");
     restoreTrackerMutationState(stateBeforeMutation);
     setProblemMutationBusy(false);
     setProblemDialogStatus(errorMessage);
@@ -12002,7 +12045,7 @@ function importJson(event) {
         if (isPersonalTracker() && sessionChanged) return;
         alert(saveResult.conflict
           ? "Another tab or device changed your tracker. Reload before importing this backup."
-          : "The backup was read, but its changes could not be saved.");
+          : saveFailureText(saveResult, "The backup was read, but its changes could not be saved."));
         return;
       }
       clearColdWorkflowSession();
@@ -12265,7 +12308,7 @@ async function saveSetup(answers, returning) {
     restoreTrackerMutationState(before);
     return { ok: false, message: result.conflict
       ? "Another tab or device changed your account. Reload the page and try again."
-      : "Your answers couldn’t be saved. Check your connection and try again." };
+      : saveFailureText(result, "Your answers couldn’t be saved. Check your connection and try again.") };
   }
   render();
   renderSetupGoal();

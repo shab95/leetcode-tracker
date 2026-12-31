@@ -154,6 +154,13 @@ What each result does (reps saved with `gradingVersion: 2` or later; older reps 
   (2 months after a first solve), a similar new problem follows, and an Easy stays in review.
 - Yellow with help: returns after about 3 weeks, or 1 to 3 days for a code problem.
 - Yellow without help but with a brute-force solution: treated like a brute-force green.
+
+Which solves bring a similar new problem is one setting, `V4_FOLLOW_UPS` in `recommendation-engine.js`
+(or `v4FollowUps` in a call). It can require a repeated difficulty, limit follow-ups among the last six
+new problems, or space them out. A follow-up held back by a limit still picks the technique when its
+topic comes up. Compare settings with `node tools/evaluate-recommendations.js`, which uses made-up
+learners. It measures workload and variety. It can't show whether follow-ups improve learning.
+
 Complexity readiness is recorded separately as `Not checked`, `Partial`, or `Explained`.
 `Partial` means the user understood the complexity but could not fully explain or derive it.
 Only `Explained` satisfies the legacy mastery checkbox. A complexity gap can therefore block

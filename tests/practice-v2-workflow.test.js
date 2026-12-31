@@ -941,3 +941,15 @@ test("late watcher suggestions respect explicit answers including defaults acros
   assert.deepEqual(next.watcherAnswered, []);
   assert.equal(workflow.applyWatcherSuggestion({ ...next, phase: "reflecting" }, proposal).reflectionDrafts.independent.friction, "syntax-api");
 });
+
+test("a yellow without help needs to have been slow", () => {
+  const check = (elapsedMinutes, assistance, extra = {}) => workflow.validateReflection({
+    grade: "yellow", interviewTargetMinutes: 30, ...extra,
+    draft: { shared: { elapsedMinutes, timeTracked: true, solutionQuality: "expected" }, nonIndependent: { assistance, blocker: "implementation" } },
+  }).errors?.assistance || "";
+  assert.match(check(10, "none"), /within the 30 min target/);
+  assert.equal(check(45, "none"), "");
+  assert.equal(check(10, "hint"), "");
+  assert.equal(check("", "none"), "", "without a time, the user's word counts");
+  assert.equal(check(10, "none", { historical: true }), "");
+});

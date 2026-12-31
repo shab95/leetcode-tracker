@@ -413,6 +413,7 @@
           approachDraft: freshAttempt.approachDraft,
           watcherSuggestion: null,
           watcherAnswered: [],
+          submittedAnswers: "",
           staleRevision: false,
         } : {}),
       },
@@ -516,6 +517,7 @@
     requireTiming = false,
     autoElapsedMinutes = null,
     autoDurationSeconds = null,
+    interviewTargetMinutes = null,
   }) {
     const normalizedGrade = GRADES.includes(grade) ? grade : "";
     const drafts = normalizeDrafts(draft);
@@ -557,6 +559,9 @@
       const blocker = drafts.nonIndependent.blocker;
       if (!ASSISTANCE.includes(assistance) && !(historical && assistance === HISTORICAL_UNKNOWN)) {
         errors.assistance = "Choose whether you used help.";
+      } else if (normalizedGrade === "yellow" && assistance === "none" && !historical && elapsed != null &&
+          Number(interviewTargetMinutes) > 0 && elapsed <= Number(interviewTargetMinutes)) {
+        errors.assistance = `You solved this without help within the ${interviewTargetMinutes} min target. Say what help you used, or change the grade to Solved independently and pick what was hard.`;
       }
       if (!BLOCKERS.includes(blocker) && !LEGACY_BLOCKERS.includes(blocker) && !(historical && blocker === HISTORICAL_UNKNOWN)) {
         errors.blocker = "Choose the main problem.";
