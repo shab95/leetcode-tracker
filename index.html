@@ -11,8 +11,8 @@
     <link rel="stylesheet" href="/styles.css?v=follow-ups-2" />
     <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=3"></script>
-    <link rel="stylesheet" href="/solve-landing.css?v=8" />
-    <script src="/solve-landing.js?v=5" defer></script>
+    <link rel="stylesheet" href="/solve-landing.css?v=9" />
+    <script src="/solve-landing.js?v=6" defer></script>
   </head>
   <body>
     <section class="boot-fallback" id="bootFallback" aria-labelledby="bootFallbackTitle">
@@ -66,7 +66,9 @@
         <div class="story" data-story>
           <div class="story-stage" data-story-stage>
             <canvas class="story-canvas" data-story-canvas aria-hidden="true"></canvas>
+          </div>
 
+          <div class="scene-space">
             <div class="scene scene-pick" data-scene="0">
               <div class="scene-copy">
                 <!-- solve-app-only:begin -->
@@ -90,9 +92,9 @@
                 <button class="dial-spin" type="button" data-dial-spin>Choose another</button>
               </div>
             </div>
+          </div>
 
-            <span class="flying-title" data-flying-title aria-hidden="true" hidden>Koko Eating Bananas</span>
-
+          <div class="scene-space">
             <section class="scene scene-solve" data-scene="1" aria-labelledby="welcomeSolveTitle">
               <div class="scene-copy">
                 <h2 id="welcomeSolveTitle"><span data-with-submit hidden>Write it here, submit it to LeetCode</span><span data-without-submit>Solve it on LeetCode, then say how it went</span></h2>
@@ -122,8 +124,11 @@ answer = 4</pre>
                 </div>
                 <div class="mock-result" data-mock-result><strong>Accepted</strong> <span>Saved to your LeetCode profile</span></div>
               </div>
+              <span class="flying-title" data-flying-title aria-hidden="true" hidden>Koko Eating Bananas</span>
             </section>
+          </div>
 
+          <div class="scene-space">
             <section class="scene scene-return" data-scene="2" aria-labelledby="welcomeReturnTitle">
               <div class="scene-copy">
                 <h2 id="welcomeReturnTitle">How it went decides when you see it again</h2>
@@ -136,7 +141,9 @@ answer = 4</pre>
               </div>
               <p class="outcome-result" data-outcome-result role="status">Koko comes back in two months, then four months after that, then eight. In between, you work on other problems.</p>
             </section>
+          </div>
 
+          <div class="scene-space">
             <section class="scene scene-pace" data-scene="3" aria-labelledby="welcomePaceTitle">
               <div class="scene-copy">
                 <h2 id="welcomePaceTitle">Get real intuition from about <span class="pace-count"><span data-pace-low>225</span> to <span data-pace-high>260</span></span> different problems in six months</h2>
