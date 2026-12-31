@@ -1611,8 +1611,14 @@
     return qualifiesAsIndependent(attempt) && !v4IsBruteForce(attempt);
   }
 
+  // The part of an own solve that was hard, as answered in Reflect. Small slips don't count.
+  const V4_HARD_PARTS = new Set(["hard-approach", "hard-steps", "hard-code"]);
+
+  // What the next new problem in the topic should follow up on. A slow or hard solve isn't a miss,
+  // but it brings a similar problem too.
   function v4MissRoute(attempt) {
-    if (v4IsBruteForce(attempt)) return "sibling";
+    if (v4IsBruteForce(attempt) || attempt?.solvedSlowly) return "sibling";
+    if (v4IsCleanSolve(attempt || {}) && V4_HARD_PARTS.has(attempt.friction)) return "sibling";
     if (!attempt || !["red", "yellow"].includes(attempt.grade)) return "";
     const blocker = String(attempt.blocker || "");
     if (V4_CODE_BLOCKERS.has(blocker)) return "redo";
@@ -1693,6 +1699,7 @@
   // redos belong to the short schedule, even years later when replaying history.
   //   clean first solve      -> check-ins at 2 months, 4 months, 8 months, then doubling
   //                             (an Easy solved cleanly every time, drills aside, is retired)
+  //   solved alone, slowly   -> the same gap again, or 2 months for a first solve
   //   miss (code bug, or exact steps when it was not solved without a solution)
   //                          -> redo in 1 day (red) or 3 days (yellow); one clean redo clears it
   //   miss (any other reason)-> the original returns once, ~21 days after the miss
@@ -1731,11 +1738,12 @@
       if (phase === "none") {
         phase = "ladder";
         // An old solve that still holds up has already lasted longer than the first gap.
-        rung = v4IsMemoryCheck(attempt) ? 1 : 0;
+        rung = v4IsMemoryCheck(attempt) && !attempt.solvedSlowly ? 1 : 0;
         lastClean = attempt.date;
       } else if (phase === "ladder") {
         // A check done well before it was due keeps the current gap instead of moving up.
-        if (dateDiffDays(lastClean, attempt.date) >= v4LongCheckDays(rung) / 2) rung += 1;
+        // So does a slow one.
+        if (!attempt.solvedSlowly && dateDiffDays(lastClean, attempt.date) >= v4LongCheckDays(rung) / 2) rung += 1;
         lastClean = attempt.date;
       } else {
         phase = "ladder";
@@ -1745,7 +1753,8 @@
     }
     // An Easy solved cleanly every time isn't worth a full re-solve later; it only returns if its
     // topic runs out of new problems.
-    if (phase === "ladder" && !isDrill && normalizeDifficulty(problem.difficulty) === "Easy" && attempts.every(v4IsCleanSolve)) {
+    if (phase === "ladder" && !isDrill && normalizeDifficulty(problem.difficulty) === "Easy" &&
+        attempts.every((attempt) => v4IsCleanSolve(attempt) && !attempt.solvedSlowly)) {
       return { lane: "long", taskType: "retention", interval: 0, dueDate: "2099-12-31", rung, spread: false, retired: true };
     }
     if (phase === "ladder") {
@@ -2903,6 +2912,37 @@
     };
   }
 
+  // First tries at Mediums the learner had never seen: no earlier submission of any result on LeetCode,
+  // no imported record and not marked familiar. Tries that don't say whether help was used are left out.
+  function unfamiliarMediums({ problems = [], importHistory = [], today = "", now = "", count = 20 } = {}) {
+    const imported = new Map((Array.isArray(importHistory) ? importHistory : []).map((entry) => [candidateSlug({ slug: entry?.slug }), entry]));
+    const tries = [];
+    for (const problem of problems) {
+      if (normalizeDifficulty(problem?.difficulty) !== "Medium") continue;
+      const first = properAttempts(problem, { throughDate: today, throughTimestamp: now })[0];
+      if (!first || !first.assistance || first.assistance === "unknown") continue;
+      const dateOf = (entry) => normalizeDate(entry.date || entry.occurredAt || entry.createdAt);
+      if (importedAttempts(problem).some((entry) => !dateOf(entry) || dateOf(entry) <= first.date)) continue;
+      if ((problem.reviewHistory || []).some((entry) => entry?.kind === "familiarity" && !entry.revokedAt && dateOf(entry) <= first.date)) continue;
+      const history = imported.get(candidateSlug(problem));
+      const startedAt = timestampValue(first.startedAt);
+      const isEarlier = (row) => row && (startedAt && timestampValue(row.at)
+        ? timestampValue(row.at) < startedAt : Boolean(row.date) && row.date < first.date);
+      if (history && [...(history.submissions || []), ...(history.activity || []), { date: history.lastSubmitted }].some(isEarlier)) continue;
+      const alone = first.grade === "green" && qualifiesAsIndependent(first);
+      const minutes = Number(first.durationMinutes ?? first.elapsedMinutes) || 0;
+      tries.push({ attempt: first, alone, timed: minutes > 0, within: minutes > 0 && minutes <= NEW_TIME_BOX.Medium });
+    }
+    const recent = tries.sort((a, b) => compareAttemptsNewestFirst(a.attempt, b.attempt)).slice(0, count);
+    const alone = recent.filter((item) => item.alone);
+    return {
+      tries: recent.length,
+      alone: alone.length,
+      timed: alone.filter((item) => item.timed).length,
+      within: alone.filter((item) => item.within).length,
+    };
+  }
+
   function summarizeStudyListEvidence(input = {}) {
     const today = normalizeDate(input.today) || normalizeDate(new Date());
     const now = normalizeTimestamp(input.now);
@@ -3197,10 +3237,17 @@
         ...entry,
         date: normalizeDate(entry.date || entry.occurredAt || entry.completedAt || entry.createdAt),
         taskType: String(entry.taskType || ""),
+        ...(isSoloYellow(entry) ? { grade: "green", solvedSlowly: true } : {}),
       }))
       .filter((entry) => entry.date)
       .filter((entry) => attemptIsWithinCutoff(entry, { throughDate, throughTimestamp }))
       .sort(compareAttemptsChronologically);
+  }
+
+  // Solved alone, but slowly: it earns the same credit as a clean solve, and only its review gap and
+  // follow-up differ. The same rule as in state-v5.js. Yellows saved before version 2 stay as they were.
+  function isSoloYellow(entry) {
+    return entry?.grade === "yellow" && Number(entry.gradingVersion) >= 2 && entry.assistance === "none";
   }
 
   function importedAttempts(problem = {}, options = {}) {
@@ -3803,6 +3850,7 @@
     deriveV2Evidence,
     deriveV3Evidence,
     summarizeStudyListEvidence,
+    unfamiliarMediums,
     buildCandidates,
     calculateFamiliarityTransition,
     familiarityEvents,

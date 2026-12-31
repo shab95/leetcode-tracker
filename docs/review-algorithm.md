@@ -97,7 +97,7 @@ cases, and explaining complexity.
 Attempt dates are date-only values based on the user's local browser calendar date, not
 UTC, so late-night practice should not accidentally become tomorrow's attempt.
 
-Default time boxes:
+Interview targets, the same for a new problem and a review (the "full ceiling" below):
 
 ```text
 Easy: 10-minute independent checkpoint, 20-minute full ceiling
@@ -107,14 +107,12 @@ Hard: 20-minute independent checkpoint, 45-minute full ceiling
 
 At the independent checkpoint, a user with no coherent approach should record the blocker
 and learn rather than continue an unproductive search. A user with a promising approach may
-continue up to the full attempt ceiling. Repair and retention reps may use a shorter ceiling;
-in that case the checkpoint is capped at the assigned ceiling. Neither landmark prevents the
+continue up to the full attempt ceiling. Neither landmark prevents the
 user from opening a solution or saving an honest result.
 
 The app may remind the user to use LeetCode's built-in stopwatch while solving. Practice V2
-asks for elapsed minutes or an explicit `I did not track it` choice during reflection. Time is
-speed evidence, not a solve grade: exceeding the target does not automatically turn an
-independent solve into a slow/hints result and never directly alters exact-title scheduling.
+asks for elapsed minutes or an explicit `I did not track it` choice during reflection. A
+solve that takes more than 25% longer than the target is suggested as yellow; the user decides.
 The legacy V0 flow does not require elapsed time.
 
 ### Practice V2 workflow
@@ -137,19 +135,25 @@ Completed appears only after persistence confirms the save. If a save fails or c
 cloud data, the reflection remains available and the app does not present the rep as completed.
 The reflection captures stopwatch evidence, assistance, blocker or friction, an optional note,
 complexity readiness, and approach efficiency as applicable. The locked time box is a coaching
-target, not a save gate. An independent solve may exceed it and remains independent when no
-meaningful help was used; the overrun is stored separately as speed evidence. Red and yellow require
+target, not a save gate. Red and yellow require
 time evidence, an assistance answer, and a blocker. An independent clean result normalizes
 assistance to none and clears blockers.
 
-The Reflect grade is based primarily on two observable signals: whether working code was reached and
-whether meaningful outside help was needed. Timing is a separate performance signal.
+The Reflect grade follows three observable signals: whether working code was reached, whether outside
+help was used, and whether the solve ran well past the interview target.
 `Could not solve` means no working solution was reached or the full answer was needed. `Solved with
-help or heavy friction` covers meaningful hints or help, major debugging, or substantial struggle.
-`Solved independently` means working code and important tests were completed without meaningful
-help. A small syntax/API mistake, edge-case correction, or modest time overrun can still be
-independent when the user resolves it alone; those details are captured as friction and timing
-evidence rather than rewriting the grade.
+help or slowly` covers any hint or help, and a solve without help that ran more than 25% past the
+target. `Solved independently` is everything else, even when part of it was hard.
+
+What each result does (reps saved with `gradingVersion: 2` or later; older reps keep their meaning):
+
+- Green: the next review gap grows (2, 4, then 8 months).
+- Green with a hard part (`friction` starting `hard-`): the same, and a similar new problem follows.
+  Small slips, such as syntax or an edge case, bring nothing extra.
+- Yellow without help: counts as solved alone everywhere. The review gap repeats instead of growing
+  (2 months after a first solve), a similar new problem follows, and an Easy stays in review.
+- Yellow with help: returns after about 3 weeks, or 1 to 3 days for a code problem.
+- Yellow without help but with a brute-force solution: treated like a brute-force green.
 Complexity readiness is recorded separately as `Not checked`, `Partial`, or `Explained`.
 `Partial` means the user understood the complexity but could not fully explain or derive it.
 Only `Explained` satisfies the legacy mastery checkbox. A complexity gap can therefore block
@@ -187,16 +191,14 @@ history row's saved review date and otherwise treats the derived date as untrust
 evidence, the problem's current `nextReview` remains authoritative; an older history row cannot
 silently override a legitimate schedule edit or recalculation.
 
-Practice V2 displays `Could not solve`, `Solved with help or heavy friction`, and
+Practice V2 displays `Could not solve`, `Solved with help or slowly`, and
 `Solved independently`. They map to the stored red, yellow, and green grades used by the
 exact-title scheduler. Legacy V0 and manual backfill may still display the older
 `Solved with hints / slow` and `Solved cleanly` labels for the same stored values.
 
 Use red when the user needed the solution or could not reach working code. Use yellow when the
-user needed meaningful help or got there with major debugging or substantial struggle. Use green
-when the user produced working code and tested important cases without meaningful help. An
-elapsed time above the target is stored honestly as a speed gap and does not automatically change
-the grade. Approach efficiency and complexity readiness remain separate signals.
+user needed a hint or other help, or solved it alone but ran well past the target time. Use green
+when the user produced working code and tested important cases without help. Approach efficiency and complexity readiness remain separate signals.
 
 The grade answers how independently the user completed the attempt. Learning-signal tags
 answer why the attempt was difficult. For example, wrong syntax, a language mistake, or a

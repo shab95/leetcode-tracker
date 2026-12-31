@@ -770,3 +770,64 @@ test("feedback never offers a harder problem than the one skipped, for any new p
     }
   }
 });
+
+const slow = (date, extra) => grade(date, "yellow", { assistance: "none", gradingVersion: 2, elapsedMinutes: 45, blocker: "time", ...extra });
+const schedule = (slug, history, today = TODAY) => engine.v4ProblemSchedule(problem(slug, history), today, { launchDate: "" });
+
+test("solved alone but slowly: the same review gap again, never longer or shorter", () => {
+  const due = (...history) => schedule("group-anagrams", history, "2027-06-01").dueDate;
+  assert.equal(due(slow("2026-01-01")), "2026-03-02", "first solve: 2 months");
+  const clean = [grade("2026-01-01", "green"), grade("2026-03-02", "green")];
+  assert.equal(due(...clean), "2026-06-30", "the second clean solve moves to 4 months");
+  assert.equal(due(clean[0], slow("2026-03-02")), "2026-05-01", "a slow one stays at 2 months");
+  assert.equal(due(...clean, slow("2026-06-30")), "2026-10-28", "and at 4 months");
+  assert.equal(due(...clean, grade("2026-06-30", "green")), "2027-02-25");
+});
+
+test("a slow solve keeps solo credit; help and older yellows don't change", () => {
+  const history = (entry) => ({ today: TODAY, now: NOW, catalog: CATALOG, entry });
+  const independent = (entry) => engine.summarizeStudyListEvidence({ ...history(), problems: [problem("group-anagrams", [entry])] }).independent;
+  assert.equal(independent(slow("2026-12-01")), 1);
+  assert.equal(independent(slow("2026-12-01", { assistance: "hint" })), 0);
+  assert.equal(independent(slow("2026-12-01", { gradingVersion: undefined })), 0);
+  assert.equal(schedule("group-anagrams", [slow("2026-12-01", { gradingVersion: undefined })]).dueDate, "2026-12-22");
+  assert.equal(schedule("group-anagrams", [slow("2026-12-01", { assistance: "hint" })]).dueDate, "2026-12-22");
+});
+
+test("a slow Easy stays in review, and a slow solve with brute force is still a miss", () => {
+  assert.equal(schedule("valid-anagram", [grade("2026-12-01", "green")]).retired, true);
+  assert.equal(schedule("valid-anagram", [slow("2026-12-01")]).dueDate, "2027-01-30");
+  assert.equal(schedule("group-anagrams", [slow("2026-12-01", { solutionQuality: "brute-force" })]).dueDate, "2026-12-22");
+});
+
+test("a slow solve or a green with a hard part brings a similar new problem; a small slip doesn't", () => {
+  const pick = (entry) => recommend([problem("group-anagrams", [entry])]).private;
+  for (const entry of [slow("2026-12-01"), ...["hard-approach", "hard-steps", "hard-code"].map((friction) => grade("2026-12-01", "green", { friction }))]) {
+    const next = pick(entry);
+    assert.equal(next.topic.id, "arrays-and-hashing", entry.friction || "slow");
+    assert.ok(next.reasonCodes.includes("sibling-after-miss"));
+  }
+  for (const friction of ["none", "implementation", "syntax-api"]) {
+    assert.ok(!pick(grade("2026-12-01", "green", { friction })).reasonCodes.includes("sibling-after-miss"), friction);
+  }
+  assert.equal(schedule("group-anagrams", [grade("2026-12-01", "green", { friction: "hard-steps" })]).dueDate, "2027-01-30", "the review date is a clean solve's");
+});
+
+test("the new-Medium score leaves out anything seen before", () => {
+  const slugs = ["group-anagrams", "top-k-frequent-elements", "3sum", "product-of-array-except-self", "longest-consecutive-sequence", "number-of-islands"];
+  const entry = (extra) => grade("2026-12-01", "green", { elapsedMinutes: 20, startedAt: "2026-12-01T14:30:00.000Z", ...extra });
+  const problems = [
+    problem(slugs[0], [entry()]),
+    problem(slugs[1], [{ grade: "imported", date: "2026-11-01" }, entry()]),
+    problem(slugs[2], [entry()]),
+    problem(slugs[3], [{ kind: "familiarity", date: "2026-11-20" }, entry()]),
+    problem(slugs[4], [slow("2026-12-01", { elapsedMinutes: undefined })]),
+    problem(slugs[5], [grade("2026-12-01", "red", { assistance: "solution" })]),
+  ];
+  const importHistory = [
+    // Its own accepted submission doesn't count as an earlier one; a failed one from before does.
+    { slug: slugs[0], lastSubmitted: "2026-12-01", submissions: [{ date: "2026-12-01", at: "2026-12-01T14:55:00.000Z", accepted: true }] },
+    { slug: slugs[2], lastSubmitted: "2026-12-01", submissions: [{ date: "2026-10-01", at: "2026-10-01T10:00:00.000Z", accepted: false }] },
+  ];
+  assert.deepEqual(engine.unfamiliarMediums({ problems, importHistory, today: TODAY, now: NOW }), { tries: 3, alone: 2, timed: 1, within: 1 });
+});

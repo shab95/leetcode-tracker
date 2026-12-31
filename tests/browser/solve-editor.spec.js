@@ -568,12 +568,12 @@ test.describe("with the watcher", () => {
     const mark = (name) => page.locator(`[data-ai-mark="${name}"]`);
     await expect(mark("note")).toBeVisible();
     await expect(mark("trouble")).toBeHidden();
-    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency, your note, and minor friction. Change anything that’s wrong before you save.");
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency, your note, and what was hard. Change anything that’s wrong before you save.");
     await expect(page.locator("#practiceV2Note")).toHaveValue("Look up the partner before storing the number.");
     await expect(page.locator("#practiceV2SolutionQuality")).toHaveValue("expected");
     await page.locator("#practiceV2Note").fill("My own words");
     await page.locator("#practiceV2Note").blur();
-    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency and minor friction. Change anything that’s wrong before you save.");
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency and what was hard. Change anything that’s wrong before you save.");
     await expect(mark("note")).toBeHidden();
     await expect(mark("efficiency")).toBeVisible();
   });
@@ -620,10 +620,10 @@ test.describe("with the watcher", () => {
     await expect(page.getByRole("button", { name: "Review now" })).toBeEnabled();
     await page.getByRole("button", { name: "Finish", exact: true }).click();
     await expect(page.locator("#practiceV2WatcherGrade")).toContainText("writing its suggestion");
-    await page.getByRole("radio", { name: /heavy friction/ }).click();
+    await page.getByRole("radio", { name: /help or slowly/ }).click();
     release();
     await expect(page.locator("#practiceV2WatcherGrade")).toContainText("suggested “Could not solve”. Nothing was accepted.");
-    await expect(page.getByRole("radio", { name: /heavy friction/ })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("radio", { name: /help or slowly/ })).toHaveAttribute("aria-checked", "true");
   });
 
   test("the watcher panel can be resized before and after a review", async ({ solve: { page } }) => {

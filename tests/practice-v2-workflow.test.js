@@ -873,20 +873,24 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   const suggestion = { grade: "yellow", why: "Three failed submissions.", efficiency: "expected", trouble: ["implementation"], slip: "none", note: "Sort first." };
   const grading = workflow.createRuntime({ phase: "grading", attemptId: "a" });
   const filled = workflow.applyWatcherSuggestion(grading, suggestion);
-  assert.equal(filled.provisionalGrade, "yellow");
+  assert.equal(filled.provisionalGrade, "green", "trouble on the way doesn't make a solve yellow");
+  assert.equal(filled.reflectionDrafts.independent.friction, "hard-code");
   assert.equal(filled.reflectionDrafts.shared.note, "Sort first.");
   assert.equal(filled.reflectionDrafts.shared.solutionQuality, "expected");
   assert.equal(filled.reflectionDrafts.nonIndependent.blocker, "implementation");
   assert.equal(filled.reflectionDrafts.nonIndependent.assistance, "", "only the user knows whether they had help");
-  assert.deepEqual(workflow.filledByWatcher(filled), ["trouble", "efficiency", "note"]);
+  assert.deepEqual(workflow.filledByWatcher(filled), ["slip", "efficiency", "note"]);
 
   // "It just took too long" is only for an attempt without real mistakes.
-  const blockersWhenLate = (change) => workflow.applyWatcherSuggestion(grading, { ...suggestion, ...change }, { overTarget: true }).reflectionDrafts.nonIndependent;
+  const blockersWhenLate = (change) => workflow.applyWatcherSuggestion(grading, { ...suggestion, ...change }, { slow: true }).reflectionDrafts.nonIndependent;
+  assert.equal(workflow.applyWatcherSuggestion(grading, { ...suggestion, grade: "green" }, { slow: true }).provisionalGrade, "yellow");
+  assert.equal(workflow.applyWatcherSuggestion(grading, { ...suggestion, grade: "red" }, { slow: true }).provisionalGrade, "red");
+  assert.deepEqual([[37.5, 30], [37.6, 30], [25, 20], [56.3, 45], [null, 30]].map((pair) => workflow.isSlowSolve(...pair)), [false, true, false, true, false]);
   assert.equal(blockersWhenLate({}).blocker, "implementation");
   assert.equal("blockerTypes" in blockersWhenLate({}), false);
   assert.equal(blockersWhenLate({ trouble: ["plan-steps"] }).blocker, "plan-steps");
   assert.equal(blockersWhenLate({ trouble: [] }).blocker, "", "an unsure watcher leaves the question to the user");
-  assert.equal(blockersWhenLate({ grade: "green", trouble: [] }).blocker, "time", "ready if the user picks heavy friction instead");
+  assert.equal(blockersWhenLate({ grade: "green", trouble: [] }).blocker, "", "slow is never filled in for the user");
   assert.equal(blockersWhenLate({ trouble: ["wrong-approach"] }).blocker, "wrong-approach");
   assert.equal(blockersWhenLate({ grade: "red", trouble: [] }).blocker, "");
 

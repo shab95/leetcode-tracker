@@ -172,10 +172,24 @@
     return Number(daysOverdue || 0) > Math.max(14, STAGES[safeStage].intervalDays * 3);
   }
 
+  // Yellow used to cover any struggle. Reps graded from version 2 on use it for help or a slow solve, so
+  // one without help was solved alone. Older yellows keep the meaning and dates they were saved with.
+  const GRADING_VERSION = 2;
+
+  function isSoloYellow(entry) {
+    return entry?.grade === "yellow" && Number(entry.gradingVersion) >= 2 && entry.assistance === "none";
+  }
+
+  function isIndependentAttempt(entry) {
+    if (isSoloYellow(entry)) return true;
+    return entry?.grade === "green" &&
+      !["hint", "solution", "editorial", "person", "ai"].includes(String(entry.assistance || "none").toLowerCase());
+  }
+
   function nextStageForGrade(grade, currentStage, daysOverdue = 0, options = {}) {
     const stage = clampStage(currentStage);
     if (grade === "red") return 0;
-    if (grade === "yellow") return stage <= 1 ? stage : stage - 1;
+    if (grade === "yellow") return stage <= 1 || options.solvedAlone ? stage : stage - 1;
     if (grade === "green") {
       if (isExtremelyOverdue(stage, daysOverdue)) return stage;
       const upgraded = Math.min(stage + 1, STAGES.length - 1);
@@ -330,11 +344,12 @@
         solutionQuality: attempt.solutionQuality,
         approachTier: attempt.approachTier,
         consecutiveRedRepair,
+        solvedAlone: isSoloYellow(attempt),
       });
       stage = transition.newStage;
       due = transition.nextReview;
       interval = transition.intervalDays;
-      streak = attempt.grade === "green" ? streak + 1 : 0;
+      streak = attempt.grade === "green" ? streak + 1 : isSoloYellow(attempt) ? streak : 0;
       last = attempt;
       if (options.updateEntries) {
         attempt.previousStage = transition.previousStage;
@@ -966,6 +981,9 @@
     dateDiffDays,
     clampStage,
     isExtremelyOverdue,
+    GRADING_VERSION,
+    isSoloYellow,
+    isIndependentAttempt,
     nextStageForGrade,
     getGradeTransition,
     isProperGrade,

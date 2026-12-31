@@ -440,7 +440,7 @@ test("passive time and the same rep survive grading reload, completion reload an
   await expect(page.locator("#practiceV2GradeTiming")).toBeVisible();
   await expect(page.locator("#practiceV2GradeTiming")).toContainText("6 min");
   await expect(page.locator("#practiceV2GreenTimeHint")).toContainText("Within 20 min target");
-  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Past 20 min target");
+  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Over 25 min");
   await page.locator('[data-v2-grade="green"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("button", { name: "Save rep" })).toBeVisible();
@@ -464,18 +464,23 @@ test("passive time and the same rep survive grading reload, completion reload an
 test("grading lets the user enter elapsed time against yellow and green target minutes and syncs to reflection", async ({ page, request, qaOrigin }) => {
   await page.getByRole("button", { name: "Begin rep", exact: true }).click();
   await page.getByRole("button", { name: "I finished the attempt" }).click();
-  await expect(page.locator("#practiceV2GreenTimeHint")).toContainText("Target: ≤ 20 min");
-  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Past 20 min target");
+  await expect(page.locator("#practiceV2GreenTimeHint")).toContainText("Target: 20 min");
+  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Over 25 min");
   await page.locator('[data-v2-grade="yellow"]').click();
   await page.locator("#practiceV2GradeElapsed").fill("250");
   await expect(page.locator("#practiceV2ContinueGradeBtn")).toBeDisabled();
   await page.locator("#practiceV2GradeElapsed").fill("25.25");
   await expect(page.locator("#practiceV2GradeTiming")).toContainText("25.25 min entered");
-  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Past 20 min target (+5.3 min)");
+  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Well past the 20 min target (+5.3 min)");
   await expect(page.locator("#practiceV2YellowTimeHint")).toHaveAttribute("data-pace-match", "true");
   await page.reload();
   await expect(page.locator("#practiceV2GradeElapsed")).toHaveValue("25.25");
-  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Past 20 min target (+5.3 min)");
+  await expect(page.locator("#practiceV2YellowTimeHint")).toContainText("Well past the 20 min target (+5.3 min)");
+  // Up to a quarter over the target still counts as on time.
+  await page.locator("#practiceV2GradeElapsed").fill("25");
+  await expect(page.locator("#practiceV2GreenTimeHint")).toHaveText("Close to the 20 min target");
+  await expect(page.locator("#practiceV2YellowTimeHint")).toHaveAttribute("data-pace-match", "false");
+  await page.locator("#practiceV2GradeElapsed").fill("25.25");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator("#practiceV2Elapsed")).toHaveValue("25.25");
   await page.getByRole("button", { name: "Change grade", exact: true }).click();

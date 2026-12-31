@@ -276,7 +276,7 @@ test("logging recent attempts shows how each one went, confirms the save and kee
   await page.locator("#backfillCancelBtn").click();
   await expect(notice).toHaveCount(0);
   await log("majority-element", "yellow", "implementation");
-  await expect(notice).toContainText(/Logged Majority Element on .*: Solved with help or heavy friction\. Next review: /);
+  await expect(notice).toContainText(/Logged Majority Element on .*: Solved with help or slowly\. Next review: /);
   await expect(row("majority-element")).toHaveCount(0);
   await log("valid-anagram", "green");
   await expect(notice).toContainText("Solved independently. No review needed.");

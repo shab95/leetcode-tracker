@@ -422,7 +422,13 @@
 
   // Drafts the grade and reflection from the watcher's review. It fills only what is blank or what an earlier
   // suggestion filled and the user hasn't touched (`filled` lists those), so it never replaces an answer the user gave. Nothing is saved until they confirm it.
-  function applyWatcherSuggestion(runtime, suggestion, { overTarget = false } = {}) {
+  // A solve past the interview target by more than a quarter counts as slow.
+  const isSlowSolve = (minutes, target) => Number(minutes) > 0 && Number(target) > 0 && Number(minutes) > Number(target) * 1.25;
+
+  // What was hard about an own solve, for each main problem the watcher can name.
+  const HARD_PARTS = Object.freeze({ "no-start": "hard-approach", "wrong-approach": "hard-approach", "plan-steps": "hard-steps", implementation: "hard-code" });
+
+  function applyWatcherSuggestion(runtime, suggestion, { slow = false } = {}) {
     const current = normalizeRuntime(runtime, { recoverInterruptedSave: false });
     const before = current.watcherSuggestion;
     const next = {
@@ -433,8 +439,12 @@
       slip: String(suggestion?.slip || "none"),
       note: String(suggestion?.note || ""),
     };
-    // A clean solve that ran past the target: ready if the user calls it heavy friction instead.
-    if (overTarget && next.grade === "green") next.trouble = "time";
+    // Trouble along the way doesn't make a solve yellow; needing a hint or a lot more time does.
+    // The watcher can't see hints, so the user still answers that.
+    if (next.grade === "yellow" || next.grade === "green") {
+      if (next.grade === "yellow") next.slip = HARD_PARTS[next.trouble] || next.slip;
+      next.grade = slow ? "yellow" : "green";
+    }
     if (before && Object.keys(next).every((key) => String(before[key]) === String(next[key]))) return current;
     const { shared, independent, nonIndependent } = current.reflectionDrafts;
     const filled = [];
@@ -764,6 +774,7 @@
     PHASES,
     SOLUTION_QUALITY,
     applyWatcherSuggestion,
+    isSlowSolve,
     answeredByUser,
     filledByWatcher,
     computeAutoAttemptDuration,

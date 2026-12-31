@@ -11512,6 +11512,10 @@ html[data-theme="dark"] .data-panel .data-card-label {
 }
 .memory-depth h3 { margin: 0; font-size: var(--text-md); font-weight: 500; }
 .memory-depth strong { font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.new-medium-result { text-align: right; }
+.new-medium-result strong,
+.new-medium-result small { display: block; }
+.new-medium-result small { color: var(--muted); font-size: var(--text-sm); }
 .memory-section-head h2,
 .memory-activity-head h2 { font-size: var(--text-xl); }
 .memory-priority-row { grid-template-columns: minmax(0, 1fr) auto; }

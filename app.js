@@ -4364,6 +4364,7 @@ function renderMemoryHealth() {
   renderMemoryStarter();
   const evidence = buildMemoryEvidenceModel();
   renderApproachDepthCard();
+  renderNewMediumScore();
 
   renderAttentionTopics(evidence);
   renderEvidenceChart(evidence);
@@ -4395,6 +4396,20 @@ function renderApproachDepthCard() {
     (!entry.solutionQuality && ["interview-alternative", "interview-optimal", "stretch"].includes(entry.approachTier))
   ));
   els.approachDepthCount.textContent = solvedProblems.length && !recorded.length ? "Not recorded yet" : `${efficient.length}/${recorded.length}`;
+}
+
+// How often a Medium you had never seen goes well: the closest thing here to an interview.
+function renderNewMediumScore() {
+  const now = new Date();
+  const score = PRACTICE_V2_ENGINE?.unfamiliarMediums?.({
+    problems, importHistory: trackerStateExtras.leetcodeImportHistory, today: toIsoDate(now), now: now.toISOString(),
+  });
+  document.querySelector("#newMediumScore").hidden = !score?.tries;
+  if (!score?.tries) return;
+  document.querySelector("#newMediumCount").textContent = `${score.alone}/${score.tries}`;
+  const untimed = score.alone - score.timed;
+  document.querySelector("#newMediumTime").textContent = score.alone
+    ? `${score.within} within 30 minutes${untimed ? ` · ${untimed} without a time` : ""}` : "";
 }
 
 function renderStudyListProgress() {
@@ -5874,20 +5889,29 @@ function renderSolveEditor(phase, pick) {
   solveEditorAssets.then(() => window.SolveEditor.render(solveEditorView), () => { solveEditorAssets = null; });
 }
 
+// Kept as the watcher wrote it, because the suggested grade also depends on the time, which the user can change.
+let latestWatcherSuggestion = null;
+
+function applyLatestWatcherSuggestion() {
+  if (!latestWatcherSuggestion || latestWatcherSuggestion.attemptId !== practiceV2Runtime?.attemptId) return;
+  practiceV2Runtime = PRACTICE_V2_WORKFLOW.applyWatcherSuggestion(practiceV2Runtime, latestWatcherSuggestion.suggestion, { slow: isPracticeV2Slow() });
+}
+
 // The watcher's review can arrive after Finish. It only drafts answers: the user still picks the grade and saves the rep.
 function receiveWatcherSuggestion(attemptId, suggestion) {
   if (practiceV2Runtime?.attemptId !== attemptId) return;
   watcherSuggestionPendingFor = suggestion === "waiting" ? attemptId : "";
   if (!["grading", "reflecting"].includes(practiceV2Runtime.phase)) return;
   if (suggestion && suggestion !== "waiting") {
-    practiceV2Runtime = PRACTICE_V2_WORKFLOW.applyWatcherSuggestion(practiceV2Runtime, suggestion, { overTarget: isPracticeV2OverTarget() });
+    latestWatcherSuggestion = { attemptId, suggestion };
+    applyLatestWatcherSuggestion();
     persistPracticeV2Runtime();
   }
   if (practiceV2Runtime.phase === "grading") renderPracticeV2Grade();
   else renderPracticeV2Reflection();
 }
 
-const WATCHER_FIELD_NAMES = { trouble: "the main problem", efficiency: "approach efficiency", note: "your note", slip: "minor friction" };
+const WATCHER_FIELD_NAMES = { trouble: "the main problem", efficiency: "approach efficiency", note: "your note", slip: "what was hard" };
 
 // Marks each answer that is still the watcher's, until the user picks their own.
 function markWatcherAnswers() {
@@ -6685,23 +6709,13 @@ function selectPracticeV2Grade(grade) {
   renderPracticeV2Grade();
 }
 
+// The time an interview gives, the same for a new problem and a review.
 function gradingTargetMinutesForRecommendation() {
-  const rec = practiceV2Runtime?.recommendation;
-  const explicitTimeBox = Number(rec?.public?.timeBoxMinutes);
-  if (Number.isFinite(explicitTimeBox) && explicitTimeBox >= 1) return Math.round(explicitTimeBox);
-  const problem = practiceV2ProblemForRecommendation();
-  const difficulty = rec?.public?.difficulty || problem?.difficulty || "Medium";
-  const normalized = ["Easy", "Medium", "Hard"].includes(difficulty) ? difficulty : "Medium";
-  const taskType = rec?.private?.taskType || "";
-  const isReview = taskType
-    ? ["repair", "retention"].includes(taskType)
-    : Boolean(problem && latestProperGradeEntry(problem));
-  return targetMinutes(normalized, isReview);
+  return targetMinutes(practiceV2Runtime?.recommendation?.public?.difficulty || practiceV2ProblemForRecommendation()?.difficulty);
 }
 
-function targetMinutes(difficulty, isReview) {
-  const targets = isReview ? { Easy: 10, Medium: 15, Hard: 20 } : { Easy: 20, Medium: 30, Hard: 45 };
-  return targets[difficulty] || targets.Medium;
+function targetMinutes(difficulty) {
+  return { Easy: 20, Medium: 30, Hard: 45 }[difficulty] || 30;
 }
 
 function practiceV2Minutes() {
@@ -6711,8 +6725,8 @@ function practiceV2Minutes() {
     PRACTICE_V2_WORKFLOW.computeAutoAttemptDuration(practiceV2Runtime.startedAt, practiceV2Runtime.attemptEndedAt).elapsedMinutes;
 }
 
-function isPracticeV2OverTarget() {
-  return practiceV2Minutes() > gradingTargetMinutesForRecommendation();
+function isPracticeV2Slow() {
+  return PRACTICE_V2_WORKFLOW.isSlowSolve(practiceV2Minutes(), gradingTargetMinutesForRecommendation());
 }
 
 // "Just slow" is offered only for a solve past the target, or one without a recorded time. Once chosen it
@@ -6728,6 +6742,7 @@ function capturePracticeV2GradeElapsed() {
   const raw = String(els.practiceV2GradeElapsed.value || "").trim();
   practiceV2Runtime.reflectionDrafts.shared.elapsedMinutes = raw;
   practiceV2Runtime.reflectionDrafts.shared.timeTracked = raw !== "";
+  applyLatestWatcherSuggestion();
   persistPracticeV2Runtime();
   renderPracticeV2Grade();
 }
@@ -6736,12 +6751,13 @@ function setPracticeV2OmitTime(event) {
   const phase = practiceV2Runtime?.phase;
   if (phase !== "grading" && phase !== "reflecting") return;
   practiceV2Runtime.reflectionDrafts.shared.omitElapsedTime = event.target.checked;
+  applyLatestWatcherSuggestion();
   persistPracticeV2Runtime();
   if (phase === "grading") renderPracticeV2Grade();
   else renderPracticeV2Reflection();
 }
 
-const practiceGradeLabel = (grade) => ({ red: "Could not solve", yellow: historyGradeLabel("yellow"), green: "Solved independently" })[grade] || "";
+const practiceGradeLabel = (grade) => ({ red: "Could not solve", yellow: "Solved with help or slowly", green: "Solved independently" })[grade] || "";
 
 function renderPracticeV2Grade() {
   const grade = practiceV2Runtime?.provisionalGrade || "";
@@ -6753,7 +6769,7 @@ function renderPracticeV2Grade() {
   if (practiceV2Runtime) markWatcherAnswers();
   const suggested = practiceV2Runtime?.watcherSuggestion;
   renderWatcherNote(els.practiceV2WatcherGrade, isWatcherSuggestionPending() ? "The AI watcher is writing its suggestion. You can also choose now."
-    : suggested?.grade ? `The AI watcher ${suggested.filled.includes("grade") ? "picked" : "suggested"} “${practiceGradeLabel(suggested.grade)}”. ${suggested.why}${suggested.filled.includes("grade") ? " It’s only a suggestion, so change it if that’s wrong." : ""}` : "");
+    : suggested?.grade ? `The AI watcher ${suggested.filled.includes("grade") ? "picked" : "suggested"} “${practiceGradeLabel(suggested.grade)}”. ${suggested.why}${suggested.grade === "yellow" && isPracticeV2Slow() ? " It took well past the target time." : ""}${suggested.filled.includes("grade") ? " It’s only a suggestion, so change it if that’s wrong." : ""}` : "");
   const omitElapsedTime = Boolean(practiceV2Runtime?.reflectionDrafts?.shared?.omitElapsedTime);
   const autoDuration = omitElapsedTime ? null : PRACTICE_V2_WORKFLOW?.computeAutoAttemptDuration?.(
     practiceV2Runtime?.startedAt,
@@ -6783,22 +6799,24 @@ function renderPracticeV2Grade() {
     els.practiceV2GreenTimeHint.hidden = !hasTimeBox;
     if (hasTimeBox) {
       const within = effectiveMinutes != null && effectiveMinutes <= timeBox;
-      els.practiceV2GreenTimeHint.dataset.paceMatch = within ? "true" : "false";
+      const slow = PRACTICE_V2_WORKFLOW.isSlowSolve(effectiveMinutes, timeBox);
+      els.practiceV2GreenTimeHint.dataset.paceMatch = effectiveMinutes != null && !slow ? "true" : "false";
       els.practiceV2GreenTimeHint.textContent = within
         ? `Within ${timeBox} min target`
-        : `Target: ≤ ${timeBox} min`;
+        : effectiveMinutes != null && !slow
+          ? `Close to the ${timeBox} min target`
+          : `Target: ${timeBox} min`;
     }
   }
 
   if (els.practiceV2YellowTimeHint) {
     els.practiceV2YellowTimeHint.hidden = !hasTimeBox;
     if (hasTimeBox) {
-      const overTarget = effectiveMinutes != null && effectiveMinutes > timeBox;
-      const overMinutes = overTarget ? Math.round((effectiveMinutes - timeBox) * 10) / 10 : 0;
-      els.practiceV2YellowTimeHint.dataset.paceMatch = overTarget ? "true" : "false";
-      els.practiceV2YellowTimeHint.textContent = overTarget && overMinutes > 0
-        ? `Past ${timeBox} min target (+${overMinutes} min)`
-        : `Past ${timeBox} min target`;
+      const slow = PRACTICE_V2_WORKFLOW.isSlowSolve(effectiveMinutes, timeBox);
+      els.practiceV2YellowTimeHint.dataset.paceMatch = slow ? "true" : "false";
+      els.practiceV2YellowTimeHint.textContent = slow
+        ? `Well past the ${timeBox} min target (+${Math.round((effectiveMinutes - timeBox) * 10) / 10} min)`
+        : `Over ${Math.floor(timeBox * 1.25)} min`;
     }
   }
 
@@ -7250,6 +7268,7 @@ async function savePracticeV2Rep(event) {
   const goalSuggestion = validation.metadata.saveGoalForRecall ? practiceV2GoalSuggestion() : null;
   const metadata = {
     ...validation.metadata,
+    gradingVersion: STATE_V5.GRADING_VERSION,
     saveGoalForRecall: Boolean(goalSuggestion),
     ...(validation.metadata.pickFeedback ? {
       pickFeedback: {
@@ -7317,6 +7336,8 @@ async function savePracticeV2Rep(event) {
     topic: savedProblem?.topic || "General",
     grade: practiceV2Runtime.provisionalGrade,
     assistance: savedEntry?.assistance || "",
+    friction: savedEntry?.friction || "",
+    solvedSlowly: STATE_V5.isSoloYellow(savedEntry),
     recommendationRationale: recommendation.private.rationale,
     nextReview: savedEntry?.nextReview || savedProblem?.nextReview || "",
     scheduleReason: gradeResult.preserveBaselineForGoal
@@ -7421,7 +7442,7 @@ function renderPastSolves(completion) {
     const minutes = Number(entry.durationMinutes || entry.elapsedMinutes);
     const independent = isIndependentHistoryEntry(entry);
     const key = entry.grade === "red" ? "repair" : independent ? "independent" : "assisted";
-    const label = entry.grade === "green" && !independent ? "Solved with help" : historyGradeLabel(entry.grade);
+    const label = entry.grade === "green" && !independent ? "Solved with help" : gradedEntryLabel(entry);
     const otherYear = String(entry.date).slice(0, 4) !== String(new Date().getFullYear());
     return `<li>
       <time datetime="${escapeAttr(entry.date)}">${escapeHtml(formatDate(entry.date, { includeYear: otherYear }))}</time>
@@ -8038,7 +8059,9 @@ function getProblemEvidenceSummary(problem) {
   const ageDays = date ? Math.max(0, Math.floor((dateOnly(new Date()) - parseIsoDate(date)) / 86400000)) : 0;
   const byGrade = {
     red: { key: "repair", label: "Needs repair" },
-    yellow: { key: "assisted", label: "Assisted" },
+    yellow: STATE_V5.isSoloYellow(latestGrade)
+      ? { key: "independent", label: "Independent" }
+      : { key: "assisted", label: "Assisted" },
     green: isIndependentHistoryEntry(latestGrade)
       ? { key: "independent", label: "Independent" }
       : { key: "assisted", label: "Assisted" },
@@ -8052,9 +8075,7 @@ function getProblemEvidenceSummary(problem) {
 }
 
 function isIndependentHistoryEntry(entry) {
-  if (entry?.grade !== "green") return false;
-  const assistance = String(entry.assistance || "none").toLowerCase();
-  return !["hint", "solution", "editorial", "person", "ai"].includes(assistance);
+  return STATE_V5.isIndependentAttempt(entry);
 }
 
 function latestProperGradeEntry(problem) {
@@ -8335,24 +8356,28 @@ function v4ReviewSummary(problem, dates = currentV4DueDates()) {
 
 // Done screen wording for v4: what was saved and when this problem returns, by its v4 lane.
 function v4CompletionCopy(completion, entry) {
-  const independent = completion.grade === "green" && !["hint", "solution", "editorial", "person", "ai"].includes(String(completion.assistance || "none"));
+  const slow = Boolean(completion.solvedSlowly);
+  const hard = String(completion.friction || "").startsWith("hard-");
+  const independent = slow || isIndependentHistoryEntry(completion);
   const bruteForce = completion.approachTier === "brute-force" || completion.solutionQuality === "brute-force";
   const title = completion.grade === "red"
     ? "Missed this time."
     : completion.grade === "yellow"
-    ? `${historyGradeLabel("yellow")}.`
+    ? slow ? "Solved alone, but slowly." : "Solved with help."
     : !independent
     ? "Solved with help."
     : bruteForce
     ? "Solved with brute force."
     : "Solved on your own.";
-  const summary = completion.grade === "yellow"
+  const summary = slow && !bruteForce
+    ? "It counts as solved on your own. The wait before its next review doesn’t grow, and a similar problem comes soon."
+    : completion.grade === "yellow"
     ? "Saved as solved. A follow-up will help you practice the part that took extra work."
     : completion.grade === "red"
     ? "Your attempt is saved. We’ll use it to plan your next review."
     : !independent || bruteForce
     ? "Saved. It counts as solved, but not yet cleanly."
-    : "Clean solve saved.";
+    : hard ? "Clean solve saved. A similar problem comes soon, because part of this one was hard." : "Clean solve saved.";
   const when = entry?.dueDate ? formatDate(entry.dueDate) : "";
   // Round the distance between local midnights so a clock change doesn't lose a day.
   const days = entry?.dueDate ? Math.round((parseIsoDate(entry.dueDate) - dateOnly(new Date())) / 86400000) : 0;
@@ -8927,6 +8952,7 @@ async function applyGrade(id, grade, undoContext = {}) {
       solutionQuality,
       approachTier,
       consecutiveRedRepair,
+      solvedAlone: STATE_V5.isSoloYellow({ ...meta, grade }),
     });
     const keepBaseline = Boolean(
       goalContext &&
@@ -9690,6 +9716,7 @@ function getGradeTransition({
   solutionQuality = "",
   approachTier = "",
   consecutiveRedRepair = false,
+  solvedAlone = false,
 } = {}) {
   const previousStage = clampStage(currentStage);
   const attempt = normalizeDate(attemptDate);
@@ -9712,7 +9739,7 @@ function getGradeTransition({
   }
 
   const daysOverdue = reviewDate ? getDaysOverdueOnDate(reviewDate, attempt) : 0;
-  const newStage = nextStageForGrade(grade, previousStage, daysOverdue, { solutionQuality, approachTier });
+  const newStage = nextStageForGrade(grade, previousStage, daysOverdue, { solutionQuality, approachTier, solvedAlone });
   let intervalDays = STAGES[newStage].intervalDays;
   if (grade === "red" && consecutiveRedRepair) {
     intervalDays = Math.max(intervalDays, 2);
@@ -9729,7 +9756,7 @@ function getGradeTransition({
     daysOverdue,
     heldForEarly: false,
     heldForOverdue,
-    greenStreak: grade === "green" ? Number(currentGreenStreak || 0) + 1 : 0,
+    greenStreak: grade === "green" ? Number(currentGreenStreak || 0) + 1 : solvedAlone ? Number(currentGreenStreak || 0) : 0,
   };
 }
 
@@ -9771,7 +9798,15 @@ function historyGradeLabel(grade) {
 
 function historyEntryLabel(entry) {
   if (entry?.kind === "familiarity") return entry.revokedAt ? "Marked familiar — undone" : "Marked familiar";
-  return historyGradeLabel(entry?.grade);
+  return gradedEntryLabel(entry);
+}
+
+// A yellow says which kind it was, except an older one, which could be either.
+function gradedEntryLabel(entry) {
+  if (STATE_V5.isSoloYellow(entry)) return "Solved alone, but slowly";
+  return entry?.grade === "yellow" && entry.gradingVersion >= 2 && !["", "unknown"].includes(entry.assistance || "")
+    ? "Solved with help"
+    : historyGradeLabel(entry?.grade);
 }
 
 function historyStageSummary(entry) {
@@ -9786,7 +9821,7 @@ function historyStageSummary(entry) {
   if (isFeatureEnabled("practiceV2")) {
     const evidence = entry.grade === "red"
       ? "Needs repair"
-      : entry.grade === "green" && isIndependentHistoryEntry(entry)
+      : isIndependentHistoryEntry(entry)
         ? "Independent evidence"
         : "Assisted evidence";
     const source = entry.backfilled ? "Manual backfill · " : "";
@@ -10375,10 +10410,8 @@ function updateBackfillNoteLabel() {
 
 function updateBackfillSlowAnswer() {
   const problem = currentBackfillProblem();
-  const date = normalizeDate(els.backfillDate?.value);
-  const isReview = (problem?.reviewHistory || []).some((entry) => isProperGrade(entry.grade) && normalizeDate(entry.date) < date);
   offerSlowAnswer(els.backfillBlocker, {
-    grade: els.backfillGrade?.value, minutes: Number(els.backfillElapsed?.value), target: targetMinutes(problem?.difficulty, isReview),
+    grade: els.backfillGrade?.value, minutes: Number(els.backfillElapsed?.value), target: targetMinutes(problem?.difficulty),
   });
 }
 
@@ -10659,6 +10692,9 @@ function frictionLabel(value) {
     "edge-cases": "Edge-case friction",
     explanation: "Explanation friction",
     "time-management": "Time-management friction",
+    "hard-approach": "Finding the approach was hard",
+    "hard-steps": "Working out the exact steps was hard",
+    "hard-code": "Getting the code right was hard",
   })[value] || "";
 }
 
@@ -10859,6 +10895,7 @@ async function saveBackfillAttempt(event) {
   const scheduledReview = shouldUseCurrentScheduleForBackfill(problem, date) ? problem.nextReview || "" : "";
   const entry = {
     ...validation.metadata,
+    gradingVersion: STATE_V5.GRADING_VERSION,
     date,
     recordedAt: now,
     createdAt: now,
@@ -11139,6 +11176,7 @@ function rebuildProblemFromHistory(problem) {
       solutionQuality: entry.solutionQuality,
       approachTier: entry.approachTier,
       consecutiveRedRepair,
+      solvedAlone: STATE_V5.isSoloYellow(entry),
     });
 
     stage = transition.newStage;
@@ -11344,7 +11382,7 @@ function renderPracticeV2ProblemEvidence(problem) {
   const latestOutcome = latest
     ? latest.grade === "red"
       ? "Could not solve"
-      : latest.grade === "green" && isIndependentHistoryEntry(latest)
+      : isIndependentHistoryEntry(latest)
         ? "Solved independently"
         : "Solved with help or friction"
     : isAttempted(problem)
@@ -11380,6 +11418,7 @@ function renderEvidenceGuidance({ problem, evidence, latest, skill }) {
     if (evidence?.stale && !isFeatureEnabled("recommendationV4")) next.push("Practice this problem again");
     if (latest.grade === "red") next.push("Repair the main blocker");
     if (latest.grade !== "red" && !isIndependentHistoryEntry(latest)) next.push("Solve it cleanly on your own");
+    if (STATE_V5.isSoloYellow(latest)) next.push("Solve it within the target time");
     if (latest.solutionQuality === "suboptimal") next.push("Improve time or auxiliary space");
     if (latest.solutionQuality === "unknown") next.push("Check your approach efficiency");
     if (skill?.independent && !skill.transferSupported) next.push(`Solve a ${skill.label} problem that Practice picks to test transfer`);
@@ -13284,7 +13323,8 @@ function escapeAttr(value) {
 // Short explanations of Solve's own words. A button with data-term shows one on hover, focus, tap or click.
 const TERMS = {
   rep: ["Graded rep", "One try at a problem that you rated when you finished."],
-  independent: ["Independent", "You solved it cleanly on your own, with no help and no big struggle."],
+  independent: ["Independent", "You solved it on your own, without help."],
+  newMedium: ["New Mediums solved alone", "Your last 20 first tries at Mediums you had never submitted on LeetCode, imported or marked familiar. Tries where you didn’t record whether you had help aren’t counted."],
   velocity: ["Velocity", "How many problems you get through in a week, averaged over the last 4 weeks."],
   newlyIndependent: ["Newly independent", "Problems you solved cleanly on your own for the first time."],
   review: ["Review", "Any rated try at a problem you’ve already tried before."],
@@ -13300,7 +13340,7 @@ const TERMS = {
   problemCode: ["I knew the steps, but getting the code right was hard", "Example, merging overlapping ranges: you could say every correct step before coding, but the code did something else, like using the wrong index or skipping the last range."],
   problemSlow: ["I was never stuck, just slow throughout", "You had no real mistakes, but every part was a little slow and you went past the target time. If one part took most of the time, pick the answer for that part."],
   problemOther: ["Something else", "You misread the question, forgot syntax, were interrupted, or spent extra time cleaning up code that already worked. Write what happened in the note."],
-  evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help or struggled a lot. Needs repair: you couldn’t solve it."],
+  evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help. Needs repair: you couldn’t solve it."],
 };
 
 (function setUpTermTips() {

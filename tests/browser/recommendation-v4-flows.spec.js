@@ -116,13 +116,24 @@ test("the Done screen lists the last 3 tries at this problem, newest first, with
 test("yellow keeps its solved label and gives a review window without promising a pick", async ({ page }) => {
   const first = await currentPick(page);
   await logRep(page, "yellow", { blocker: "wrong-approach", assistance: "hint" });
-  await expect(page.locator("#practiceV2CompleteTitle")).toHaveText("Solved with help or heavy friction.");
+  await expect(page.locator("#practiceV2CompleteTitle")).toHaveText("Solved with help.");
   await expect(page.locator("#practiceV2CompleteSummary")).not.toContainText(/miss|partly/i);
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Eligible for review from Dec 26");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 3 weeks");
   await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
   await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
   await expect(page.locator("#reviewSummaryStats")).toContainText("From Dec 26");
+});
+
+test("solved alone but slowly: credit kept, back after 2 months, and shown as its own result", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "yellow", { blocker: "time", assistance: "none" });
+  await expect(page.locator("#practiceV2CompleteTitle")).toHaveText("Solved alone, but slowly.");
+  await expect(page.locator("#practiceV2CompleteSummary")).toContainText("a similar problem comes soon");
+  await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Feb 3");
+  await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
+  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
+  await expect(page.locator("#reviewSummaryStats")).toContainText("Independent");
 });
 
 test("clean solve of an Easy: retired, not back after 2 months", async ({ page }) => {

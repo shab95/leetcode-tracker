@@ -262,8 +262,8 @@ Use three evidence-oriented choices:
 | Display label | Stored grade | Meaning |
 | --- | --- | --- |
 | Could not solve | `red` | Needed the core solution or did not reach working code |
-| Solved with help or heavy friction | `yellow` | Needed meaningful help, major debugging, or struggled substantially |
-| Solved independently | `green` | Working code and important tests completed without meaningful help |
+| Solved with help or slowly | `yellow` | Used a hint or other help, or solved it alone more than 25% past the interview target |
+| Solved independently | `green` | Working code and important tests completed without help, even if part of it was hard |
 
 A small syntax correction may still be green if it did not change the strategy and did not
 require meaningful assistance. An API or syntax issue that prevented working code or required
@@ -284,7 +284,7 @@ Reflection branches by grade:
 | Grade | Required | Optional or implied |
 | --- | --- | --- |
 | Red | Time or `not tracked`, assistance classification, main blocker | Note |
-| Yellow | Time or `not tracked`, assistance classification, main blocker, approach efficiency | Assistance may be `none` when friction or time alone caused yellow; note |
+| Yellow | Time or `not tracked`, assistance classification, main blocker, approach efficiency | Assistance may be `none` when time alone caused yellow; note |
 | Green | Time or `not tracked`, approach efficiency | Assistance is implicitly `none`; separate optional friction and note |
 
 Red/yellow attempts record one main problem: finding an approach (`no-start`), an approach that was
@@ -292,12 +292,11 @@ wrong or not efficient enough (`wrong-approach`), the exact steps (`plan-steps`)
 right (`implementation`), only time (`time`), or something else (`other`, with a note). Older answers
 are kept as saved. Green uses
 a separate optional `friction` field: none, optimization/efficiency, minor implementation
-friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management. A green save normalizes `assistance: "none"` and
+friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management, or a hard part (`hard-approach`, `hard-steps`, `hard-code`) that brings a similar problem. A green save normalizes `assistance: "none"` and
 `blocker: null`; it never repurposes a failure blocker as a green value.
 
-The locked time box is a target, not a grading gate. If tracked elapsed time exceeds it, the
-attempt may still be green when the user reached working code without meaningful help. Reflection
-shows the overrun and stores `timingStatus`, `minutesOverTarget`, and `timeBoxRatio` as separate
+The interview target (20, 30 or 45 minutes) is the same for new problems and reviews. A solve more than
+25% past it is suggested as yellow, but the user chooses. Reflection stores `timingStatus`, `minutesOverTarget`, and `timeBoxRatio` as separate
 speed evidence. This preserves an honest stopwatch value while allowing the plan to target speed
 later. Untracked green may establish independence, but never speed or timed-performance evidence.
 

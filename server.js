@@ -2377,9 +2377,7 @@ function buildLeaderboardStats(state, baselineDueCount, weekStart, weekEnd, toda
 }
 
 function isIndependentLeaderboardRep(session) {
-  if (session.grade !== "green") return false;
-  const assistance = String(session.assistance || "none").toLowerCase();
-  return !["hint", "solution", "editorial", "person", "ai"].includes(assistance);
+  return StateV5.isIndependentAttempt(session);
 }
 
 function latestActivityDate(sessions, fallbackDate) {
