@@ -30,7 +30,8 @@
   ]);
   const SKIP_REASONS = Object.freeze([...BAD_PICK_REASONS, "mark-familiar"]);
   const ASSISTANCE = Object.freeze(["none", "hint", "solution", "editorial", "ai", "person"]);
-  // The main problem in a red or yellow attempt. The answer decides what v4 serves next.
+  // What went wrong in a red or yellow attempt, in the order the form lists them. Several can apply:
+  // the first chosen one in this order is stored as `blocker`, which decides what v4 serves next.
   const BLOCKERS = Object.freeze([
     "no-start",
     "wrong-approach",
@@ -40,8 +41,8 @@
     "other",
   ]);
   // `mainFirst` decides which of several answers fills the single field. Help: the most revealing kind.
-  // The main problem is one answer now, but a few reps from December 2026 list several. For those it is
-  // the answer that recommendation-engine.js v4MissRoute() follows up on soonest.
+  // What went wrong: the first one listed. Reps saved before 2027 could follow another order, so the
+  // `blocker` of a saved rep is never worked out again.
   const MULTI_CHOICE = Object.freeze({
     assistance: {
       options: ASSISTANCE,
@@ -49,8 +50,8 @@
       listField: "assistanceTypes",
     },
     blocker: {
-      options: ["no-start", "wrong-approach", "missing-trick", "implementation", "time", "other"],
-      mainFirst: ["implementation", "time", "wrong-approach", "missing-trick", "no-start", "other"],
+      options: ["no-start", "wrong-approach", "missing-trick", "plan-steps", "implementation", "time", "other"],
+      mainFirst: BLOCKERS,
       listField: "blockerTypes",
     },
   });
@@ -186,7 +187,7 @@
       capacityMinutes: positiveNumber(value.capacityMinutes, 45),
       lockedTimeBoxMinutes: value.lockedTimeBoxMinutes == null ? null : positiveNumber(value.lockedTimeBoxMinutes, null),
       skippedProblemIds,
-      rotationHistory: normalizeRotationHistory(value.rotationHistory, skippedProblemIds),
+      rotationHistory: normalizeRotationHistory(value.rotationHistory),
       familiarOverrideProblemId: String(value.familiarOverrideProblemId || ""),
       actionNotice: String(value.actionNotice || ""),
       provisionalGrade: GRADES.includes(value.provisionalGrade) ? value.provisionalGrade : "",
@@ -265,9 +266,10 @@
 
     const previousAction = current.rotationHistory.at(-1);
     const rotationHistory = current.rotationHistory.slice(0, -1);
-    const skippedProblemIds = uniqueStrings(
-      rotationHistory.filter((action) => action.type === "choose-another").map((action) => action.problemId),
-    );
+    const stillSkipped = rotationHistory.some((action) => action.type === "choose-another" && action.problemId === previousAction.problemId);
+    const skippedProblemIds = previousAction.type === "choose-another" && !stillSkipped
+      ? current.skippedProblemIds.filter((id) => id !== previousAction.problemId)
+      : current.skippedProblemIds;
 
     return {
       ok: true,
@@ -564,7 +566,7 @@
         errors.assistance = `You solved this without help within the ${interviewTargetMinutes} min target. Say what help you used, or change the grade to Solved independently and pick what was hard.`;
       }
       if (!BLOCKERS.includes(blocker) && !LEGACY_BLOCKERS.includes(blocker) && !(historical && blocker === HISTORICAL_UNKNOWN)) {
-        errors.blocker = "Choose the main problem.";
+        errors.blocker = "Choose what went wrong.";
       } else if (recordedChoices("blocker", drafts.nonIndependent).includes("other") && !String(drafts.shared.note || "").trim()) {
         errors.note = "Add a few words about the problem.";
       }
@@ -658,7 +660,7 @@
       independent: { friction: String(value.independent?.friction || "none") },
       nonIndependent: {
         ...multiChoiceFields("assistance", recordedChoices("assistance", value.nonIndependent)),
-        ...multiChoiceFields("blocker", recordedChoices("blocker", value.nonIndependent)),
+        ...multiChoiceFields("blocker", offeredTogether(recordedChoices("blocker", value.nonIndependent))),
       },
     };
   }
@@ -674,18 +676,25 @@
     return { [field]: mainFirst.find((value) => known.includes(value)), [listField]: known };
   }
 
+  // Every answer in a rep, in the order the form lists them. A list without the rep's main answer is ignored.
   function recordedChoices(field, entry) {
-    const { listField } = MULTI_CHOICE[field];
+    const { options, listField } = MULTI_CHOICE[field];
     const main = String(entry?.[field] || "");
-    const fields = multiChoiceFields(field, Array.isArray(entry?.[listField]) ? entry[listField] : []);
-    if (fields[listField] && fields[field] === main) return fields[listField];
+    const list = Array.isArray(entry?.[listField]) ? entry[listField] : [];
+    if (options.includes(main) && list.includes(main)) return options.filter((value) => list.includes(value));
     return main ? [main] : [];
   }
 
-  // "None" and "I don't remember" can't be combined with other answers: the latest choice wins.
+  // A draft from an older version can combine answers that no longer go together.
+  function offeredTogether(blockers) {
+    const together = blockers.filter((value) => value !== "missing-trick" && value !== "time");
+    return together.length ? together : blockers.slice(0, 1);
+  }
+
+  // "None", "I don't remember" and "just slow throughout" can't be combined with other answers: the latest choice wins.
   function resolveExclusiveChoice(values = [], changed = "") {
     const chosen = uniqueStrings(values);
-    const standsAlone = (value) => value === "none" || value === HISTORICAL_UNKNOWN;
+    const standsAlone = (value) => ["none", "time", HISTORICAL_UNKNOWN].includes(value);
     if (chosen.includes(changed) && standsAlone(changed)) return [changed];
     const others = chosen.filter((value) => !standsAlone(value));
     return others.length ? others : chosen.slice(0, 1);
@@ -741,11 +750,9 @@
     return [...new Set((Array.isArray(values) ? values : []).filter(Boolean).map(String))];
   }
 
-  function normalizeRotationHistory(value, skippedProblemIds = []) {
-    if (!Array.isArray(value) || (value.length === 0 && skippedProblemIds.length > 0)) {
-      return skippedProblemIds.map((problemId) => ({ type: "choose-another", problemId }));
-    }
-    return value
+  function normalizeRotationHistory(value) {
+    if (!Array.isArray(value)) return [];
+    const actions = value
       .map((action) => ({
         type: action?.type === "familiarity" ? "familiarity" : "choose-another",
         problemId: String(action?.problemId || ""),
@@ -757,8 +764,12 @@
               ...(action?.telemetryEventId ? { telemetryEventId: String(action.telemetryEventId) } : {}),
               rotationOutcome: action?.rotationOutcome === "cycled" ? "cycled" : "rotated",
             }),
-      }))
-      .filter((action) => action.problemId && (action.type !== "familiarity" || action.familiarityEventId));
+      }));
+    // A missing event ID identifies an old synthetic or otherwise unsafe action.
+    // Nothing before it forms a reliable undo chain, but newer real actions still do.
+    const lastInvalid = actions.findLastIndex((action) => !action.problemId ||
+      !(action.type === "familiarity" ? action.familiarityEventId : action.telemetryEventId));
+    return actions.slice(lastInvalid + 1);
   }
 
   return Object.freeze({

@@ -40,7 +40,7 @@ async function finishRep(page, grade, { blocker = "", assistance = "solution", q
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   if (grade !== "green") {
     await chooseFrom(page, "#practiceV2Assistance", assistance);
-    await chooseFrom(page, "#practiceV2Blocker", blocker);
+    await chooseFrom(page, "#practiceV2Blocker", ...[blocker].flat());
   }
   if (grade !== "red") await page.locator("#practiceV2SolutionQuality").selectOption(quality);
   if (note) await page.locator("#practiceV2Note").fill(note);
@@ -56,6 +56,18 @@ test("wrong approach: a similar problem in 2 days, the original 3 weeks after th
   expect(topicOf(dayTwo)).toBe(topicOf(first));
   await logRep(page, "green");
   expect(await goToDay(page, 20)).not.toBe(first);
+  expect(await goToDay(page, 21)).toBe(first);
+});
+
+test("several reasons: the first one listed guides practice, whichever was clicked first", async ({ page }) => {
+  const first = await currentPick(page);
+  await logRep(page, "red", { blocker: ["implementation", "wrong-approach"] });
+  // The code answer alone would bring it back the next day.
+  expect(await goToDay(page, 1)).not.toBe(first);
+  const dayTwo = await goToDay(page, 2);
+  expect(dayTwo).not.toBe(first);
+  expect(topicOf(dayTwo)).toBe(topicOf(first));
+  await logRep(page, "green");
   expect(await goToDay(page, 21)).toBe(first);
 });
 
