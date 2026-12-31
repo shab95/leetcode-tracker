@@ -938,3 +938,104 @@ test("stepping down after repeated misses never empties a topic", () => {
   assert.equal(pick(arrays).difficulty, "Easy");
   assert.equal(pick(onlyHards)?.difficulty, "Hard", "a Hard is better than nothing");
 });
+
+// Two clean new Mediums in Arrays and Hashing, then whatever the test adds.
+const topicLevel = (problems, extra = {}) => next(problems, { ...ARRAYS, ...extra }).private.topic;
+const TWO_CLEAN = () => [
+  problem("group-anagrams", [grade("2026-10-20", "green")]),
+  problem("top-k-frequent-elements", [grade("2026-10-25", "green")]),
+];
+
+test("only a missed new Easy or Medium lowers a topic's difficulty; every miss still brings the topic back sooner", () => {
+  const before = topicLevel(TWO_CLEAN());
+  assert.deepEqual([before.stage, before.level], [2, 2]);
+
+  const review = TWO_CLEAN();
+  review[0].reviewHistory.push(grade("2026-11-10", "red", { blocker: "implementation" }));
+  const hard = [...TWO_CLEAN(), problem("first-missing-positive", [grade("2026-11-10", "red", { blocker: "implementation" })])];
+  const check = [...TWO_CLEAN(), problem("sort-colors", [grade("2026-11-10", "red", { blocker: "implementation", taskType: "memory-check" })])];
+  for (const [name, problems] of Object.entries({ review, hard, check })) {
+    const after = topicLevel(problems);
+    assert.deepEqual([after.stage, after.level], [1, 2], name);
+  }
+  const medium = [...TWO_CLEAN(), problem("sort-colors", [grade("2026-11-10", "red", { blocker: "implementation" })])];
+  const after = topicLevel(medium);
+  assert.deepEqual([after.stage, after.level], [1, 1]);
+});
+
+test("after a solved Medium, it takes two missed new problems in a row to go back to Easies", () => {
+  const miss = (slug, date) => problem(slug, [grade(date, "red", { blocker: "implementation" })]);
+  const solved = problem("group-anagrams", [grade("2026-10-20", "green")]);
+  assert.equal(topicLevel([solved, miss("sort-colors", "2026-10-25")]).level, 1);
+  assert.equal(topicLevel([solved, miss("sort-colors", "2026-10-25"), miss("encode-and-decode-strings", "2026-10-29")]).level, 0);
+  // A missed Hard in between neither counts nor resets the run.
+  assert.equal(topicLevel([solved, miss("sort-colors", "2026-10-25"), miss("first-missing-positive", "2026-10-27"), miss("encode-and-decode-strings", "2026-10-29")]).level, 0);
+  // Without a solved Medium, one miss is enough.
+  assert.equal(topicLevel([problem("contains-duplicate", [grade("2026-10-20", "green")]), miss("sort-colors", "2026-10-25")]).level, 0);
+});
+
+test("a missed review doesn't send the topic's next new problem back to an Easy", () => {
+  const problems = [problem("group-anagrams", [grade("2026-10-20", "green"), grade("2026-11-20", "red", { blocker: "implementation" }), grade("2026-11-22", "green")])];
+  const result = next(problems, ARRAYS);
+  assert.equal(result.private.v4Lane, "fresh");
+  assert.deepEqual([result.private.topic.stage, result.private.topic.level], [0, 1]);
+  assert.equal(result.public.difficulty, "Medium");
+});
+
+test("after a missed Hard with no other Hard left, a Medium comes before an Easy", () => {
+  const catalog = ["first-missing-positive", "contains-duplicate", "sort-colors", "design-hashset"].map(planned);
+  const result = next([problem("first-missing-positive", [grade("2026-12-01", "red", { blocker: "wrong-approach" })])], { catalog });
+  assert.equal(result.private.v4Lane, "fresh");
+  assert.equal(result.public.difficulty, "Medium");
+});
+
+const outsideOf = (topic, difficulty) => CATALOG.filter((item) => item.extended && !item.premium && item.topic === topic && item.difficulty === difficulty).slice(0, 5);
+const openPick = (problems, catalog, extra = {}) => engine.recommendNextRepV4({
+  today: TODAY, now: NOW, catalog, studyListScope: "auto", openOutsidePicks: true, v4LaunchDate: "",
+  state: { version: 5, problems, practiceTelemetry: [] }, ...extra,
+});
+const missedGraph = () => [problem("rotting-oranges", [grade("2026-11-20", "red", { blocker: "implementation" }), grade("2026-11-24", "green")])];
+
+test("one unseen Hard, or unused warm-ups, no longer keep out easier problems from outside the list", () => {
+  const easies = outsideOf("Graphs", "Easy");
+  const hard = planned("word-ladder");
+  const warmUp = CATALOG.find((item) => !item.extended && item.topic === "Graphs" && item.difficulty === "Easy");
+  assert.equal(ProblemKinds.kindFor(warmUp.slug), "basic");
+  const medium = planned("number-of-islands");
+  for (const rest of [[hard], [hard, warmUp, medium]]) {
+    const result = openPick(missedGraph(), [planned("rotting-oranges"), ...rest, ...easies]);
+    assert.equal(result.public.difficulty, "Easy");
+    assert.ok(result.private.reasonCodes.includes("v4-overflow"));
+  }
+});
+
+test("the study list still comes first when a topic opens, has an Easy left or isn't at the Easy level", () => {
+  const easies = outsideOf("Graphs", "Easy");
+  const medium = planned("number-of-islands");
+  const opening = openPick([], [medium, ...easies]);
+  assert.equal(opening.public.problemId, "planned-number-of-islands");
+  const steady = openPick([problem("rotting-oranges", [grade("2026-11-20", "green")])], [planned("rotting-oranges"), medium, ...easies]);
+  assert.equal(steady.public.problemId, "planned-number-of-islands");
+
+  const trees = ["diameter-of-binary-tree", "balanced-binary-tree"].map(planned);
+  const listEasy = openPick([problem(trees[0].slug, [grade("2026-11-20", "red", { blocker: "implementation" }), grade("2026-11-24", "green")])],
+    [...trees, ...outsideOf("Trees", "Easy")]);
+  assert.equal(listEasy.public.problemId, `planned-${trees[1].slug}`);
+});
+
+test("a topic at the Hard level still gets the list's last Hard before outside problems", () => {
+  const solved = ["rotting-oranges", "number-of-islands", "clone-graph"];
+  const problems = solved.map((slug, index) => problem(slug, [grade(`2026-10-${10 + index}`, "green")]));
+  const catalog = [...solved, "word-ladder"].map(planned).concat(outsideOf("Graphs", "Medium"));
+  const result = openPick(problems, catalog);
+  assert.equal(result.private.topic.level, 3);
+  assert.equal(result.public.problemId, "planned-word-ladder");
+});
+
+test("Too hard brings an Easy from outside the list when the topic has none", () => {
+  const catalog = ["rotting-oranges", "number-of-islands"].map(planned).concat(outsideOf("Graphs", "Easy"));
+  const problems = [problem("rotting-oranges", [grade("2026-11-20", "green")])];
+  const id = openPick(problems, catalog).public.problemId;
+  const easier = openPick(problems, catalog, { skippedProblemIds: [id], tooHardProblemId: id });
+  assert.equal(easier.public.difficulty, "Easy");
+});

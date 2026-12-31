@@ -17,6 +17,7 @@ const POLICIES = {
   A: { hard: "always", slow: "always" },
   B: { hard: "recurring", slow: "always" },
   C: { hard: "prefer", slow: "prefer" },
+  released: { hard: "never", slow: "always" }, // what production uses
 };
 // Suffixes add spacing and limits: g2 = two unrelated problems first, s2 = at most 2 of the last 6 new
 // problems, n = no chains, m = misses go first, k = a waiting topic keeps its difficulty, d2 = easier
@@ -261,6 +262,7 @@ function measure(log, due) {
     "even topics": Math.round(effective * 10) / 10,
     "largest topic %": Math.round(1000 * Math.max(0, ...freshTopics) / fresh.length) / 10,
     techniques: count(fresh, "technique").size,
+    "Mediums solved alone": fresh.filter((item) => item.difficulty === "Medium" && item.alone).length,
     "Easy %": share(fresh.filter((item) => item.difficulty === "Easy"), fresh),
     "Medium %": share(fresh.filter((item) => item.difficulty === "Medium"), fresh),
     "Hard %": share(fresh.filter((item) => item.difficulty === "Hard"), fresh),

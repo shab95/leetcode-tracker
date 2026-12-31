@@ -1630,6 +1630,7 @@
   const V4_FOLLOW_UPS = Object.freeze({ hard: "recurring", slow: "always", chain: false, gap: 0, share: 1 / 3, missesExempt: false, missesFirst: false, keepLevel: false, stepDown: null });
   // What production uses today: only a miss or a slow solve brings a similar problem, without a limit.
   const V4_RELEASED_FOLLOW_UPS = Object.freeze({ ...V4_FOLLOW_UPS, hard: "never", chain: true, share: null });
+  const V4_HARD_LEVEL = 3; // from here a topic's Hards come before its Easies
   const V4_RECURRING_DAYS = 60;
   const V4_SHARE_WINDOW = 6;
 
@@ -1656,6 +1657,24 @@
     return V4_HARD_PARTS.has(attempt.friction) ? "hard" : "";
   }
 
+  // A topic's stage sets when it returns; its level sets how hard its next new problem is. Both go up
+  // after a clean first solve. Any miss lowers the stage, but only a missed new Easy or Medium lowers
+  // the level: a missed Hard, review or memory check doesn't show that Mediums are out of reach.
+  // Once a Medium or Hard was solved cleanly in the topic, going back to Easies takes two misses in a row.
+  function v4UpdateLevel(topic, attempt) {
+    if (attempt.practiceKind !== "first") return;
+    if (v4IsCleanSolve(attempt)) {
+      topic.level = Math.min(V4_TOPIC_INTERVALS.length - 1, topic.level + 1);
+      topic.newMissBefore = false;
+      if (attempt.difficulty !== "Easy") topic.solvedMedium = true;
+      return;
+    }
+    if (v4IsMemoryCheck(attempt) || attempt.difficulty === "Hard") return;
+    const floor = topic.solvedMedium && !topic.newMissBefore ? Math.min(1, topic.level) : 0;
+    topic.level = Math.max(floor, topic.level - 1);
+    topic.newMissBefore = true;
+  }
+
   function v4TopicStates(evidence, today, rules = V4_FOLLOW_UPS) {
     const topics = new Map();
     const trouble = []; // earlier attempts that weren't a plain clean solve
@@ -1667,7 +1686,7 @@
     const chronological = [...evidence.allAttemptsGlobal].sort(compareAttemptsChronologically);
     for (const attempt of chronological) {
       if (!attempt.skillId || dateDiffDays(attempt.date, today) < 0) continue;
-      const topic = topics.get(attempt.skillId) || { stage: 0, freshCount: 0, lastActivity: "" };
+      const topic = topics.get(attempt.skillId) || { stage: 0, level: 0, freshCount: 0, lastActivity: "" };
       const memoryCheck = v4IsMemoryCheck(attempt);
       if (attempt.practiceKind === "first") {
         if (!memoryCheck) topic.freshCount += 1;
@@ -1677,6 +1696,7 @@
       } else if (!v4IsCleanSolve(attempt)) {
         topic.stage = Math.max(0, topic.stage - 1);
       }
+      v4UpdateLevel(topic, attempt);
       topic.lastActivity = maxDate(topic.lastActivity, attempt.date);
       const kind = v4TroubleKind(attempt);
       const technique = techniqueOf(attempt);
@@ -1748,9 +1768,9 @@
     }
   }
 
-  function v4PreferredDifficulties(stage) {
-    if (stage <= 0) return ["Easy", "Medium", "Hard"];
-    if (stage <= 2) return ["Medium", "Easy", "Hard"];
+  function v4PreferredDifficulties(level) {
+    if (level <= 0) return ["Easy", "Medium", "Hard"];
+    if (level < V4_HARD_LEVEL) return ["Medium", "Easy", "Hard"];
     return ["Medium", "Hard", "Easy"];
   }
 
@@ -2040,15 +2060,29 @@
 
   // New overflow problems only for topics with no core problems left. An import can also use up one
   // level of a topic: someone who solved every Medium there gets other Mediums, never extra Hards.
-  function v4DropUnneededOverflow(candidates, accepted = new Set()) {
+  // Core problems the topic isn't ready for, or that the picker avoids, don't hold back easier ones:
+  // - Only Hards left: other Easies and Mediums come first until the topic reaches the Hard level.
+  // - No Easy left except warm-ups: other Easies come in once the topic needs an Easy, because of
+  //   misses or because the learner asked for something easier. Opening a topic stays on the list.
+  function v4DropUnneededOverflow(candidates, accepted, topics, askedEasier) {
     const core = candidates.filter((item) => item.v4Lane === "fresh" && !item.v4Overflow);
     const coreTopics = new Set(core.map((item) => item.skillId));
     const level = (item) => `${item.skillId}|${item.difficulty}`;
-    const unseenLevels = new Set(core.filter((item) => !accepted.has(item.slug)).map(level));
-    const unseenTopics = new Set(core.filter((item) => !accepted.has(item.slug)).map((item) => item.skillId));
+    const unseen = core.filter((item) => !accepted.has(item.slug));
+    const unseenLevels = new Set(unseen.map(level));
+    const unseenTopics = new Set(unseen.map((item) => item.skillId));
+    const belowHard = new Set(unseen.filter((item) => item.difficulty !== "Hard").map((item) => item.skillId));
+    const realEasies = new Set(unseen.filter((item) => item.difficulty === "Easy" && item.kind !== "basic").map((item) => item.skillId));
     const solvedLevels = new Set(core.filter((item) => accepted.has(item.slug)).map(level));
-    const needed = (item) => !coreTopics.has(item.skillId) || (item.difficulty !== "Hard" &&
-      (!unseenTopics.has(item.skillId) || (solvedLevels.has(level(item)) && !unseenLevels.has(level(item)))));
+    const needed = (item) => {
+      const { skillId, difficulty } = item;
+      if (!coreTopics.has(skillId)) return true;
+      if (difficulty === "Hard") return false;
+      const topic = topics.get(skillId);
+      if (!unseenTopics.has(skillId) || (solvedLevels.has(level(item)) && !unseenLevels.has(level(item)))) return true;
+      if (!belowHard.has(skillId) && (topic?.level ?? 0) < V4_HARD_LEVEL) return true;
+      return difficulty === "Easy" && !realEasies.has(skillId) && (topic?.level === 0 || askedEasier.has(skillId));
+    };
     return candidates.filter((item) => item.v4Lane !== "fresh" || !item.v4Overflow || needed(item));
   }
 
@@ -2372,7 +2406,7 @@
     // difficulty estimate for this topic only.
     const mediumRule = !topics.has(topicId) && byTopic.get(topicId).some((item) => item.difficulty === "Medium" && !item.v4Recycled)
       ? exposure?.mediumStart.get(topicId) || (selfRated?.has(topicId) ? "self-rated" : "") : "";
-    const stage = topics.get(topicId)?.stage ?? (mediumRule ? 1 : 0);
+    const topicLevel = topics.get(topicId)?.level ?? (mediumRule ? 1 : 0);
     const pendingMiss = topics.get(topicId)?.pendingMiss || null;
     const harderThan = { Easy: ["Medium", "Hard", "Easy"], Medium: ["Hard", "Medium", "Easy"], Hard: ["Hard", "Medium", "Easy"] };
     const easierThan = { Easy: ["Easy", "Medium", "Hard"], Medium: ["Easy", "Medium", "Hard"], Hard: ["Medium", "Easy", "Hard"] };
@@ -2382,11 +2416,11 @@
       : easing
       ? easierThan[easing]
       : pendingMiss
-      ? [pendingMiss.difficulty, ...(pendingMiss.route === "time" ? [] : ["Easy", "Medium"]), ...v4PreferredDifficulties(stage)]
+      ? [pendingMiss.difficulty, ...(pendingMiss.route === "time" ? [] : pendingMiss.difficulty === "Hard" ? ["Medium", "Easy"] : ["Easy", "Medium"]), ...v4PreferredDifficulties(topicLevel)]
           .filter((value, index, list) => value && list.indexOf(value) === index)
       : topics.get(topicId)?.keepLevel
       ? [...new Set([topics.get(topicId).keepLevel, "Easy", "Medium", "Hard"])]
-      : v4PreferredDifficulties(stage);
+      : v4PreferredDifficulties(topicLevel);
     if (pendingMiss && reason === "topic-due") reason = pendingMiss.route === "time" ? "same-topic-after-time" : "sibling-after-miss";
     const pool = byTopic.get(topicId);
     // Prefer the closest technique within the eligible topic. A requested
@@ -2807,7 +2841,7 @@
       considered.filter((candidate) => candidate.eligible && candidate.v4Lane &&
         !tooSoonForHard(candidate) &&
         (candidate.v4Lane !== "fresh" || !candidate.v4Overflow || String(candidate.id) === String(input.pinnedProblemId || "") ||
-          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug, input.openOutsidePicks === true))), catalog, hasPremium), accepted);
+          v4CanOfferOverflow(candidate, studyListScope, pinnedSlug, input.openOutsidePicks === true))), catalog, hasPremium), accepted, topics, new Set([...easeTopics.keys(), ...(tooHard ? [tooHard.skillId] : [])]));
     const recycle = (anyTopic) => v4DropLockedPremium(
       v4RecycleForExhaustedTopics(considered, scheduledCandidates, topics, today, anyTopic), catalog, hasPremium);
     const recycled = recycle(false);
@@ -2915,7 +2949,7 @@
         outstandingFollowUps: [...topics.values()].filter((item) => item.pendingMiss || item.heldFollowUp).length,
         transferPattern: winner.transferPattern || null,
         problemKind: winner.kind,
-        topic: topic ? { id: winner.skillId, stage: topic.stage, dueDate: topic.dueDate, overdueRatio: topic.overdueRatio } : { id: winner.skillId, stage: 0, started: false },
+        topic: topic ? { id: winner.skillId, stage: topic.stage, level: topic.level, dueDate: topic.dueDate, overdueRatio: topic.overdueRatio } : { id: winner.skillId, stage: 0, level: 0, started: false },
         experience: winner.experience,
         primarySkillIds: [winner.skillId],
         patternId: winner.patternId,
