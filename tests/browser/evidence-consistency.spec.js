@@ -53,6 +53,7 @@ test.describe("Manual backfill evidence", () => {
     await page.getByRole("button", { name: "Log past attempt" }).click();
     await page.locator("#backfillGrade").selectOption("green");
     await expect(page.locator("#backfillFriction")).toHaveValue("unknown");
+    await expect(page.locator("#backfillFriction optgroup").first()).toHaveAttribute("label", /^Hard part: if it keeps happening/);
     await page.getByRole("button", { name: "Add past attempt" }).click();
     await expect(page.locator("#historyList")).toContainText("Friction not recorded");
     const state = await readState(request, qaOrigin);

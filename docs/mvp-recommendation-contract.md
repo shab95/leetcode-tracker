@@ -39,6 +39,8 @@ Set `FEATURE_LEETCODE_IMPORT` to false. Picks go back to grades only, the import
 
 `reviewedOutsidePicks` is off by default, in QA as in production. With it on, new problems outside the study lists need a record in `data/catalog-review.js`. With it off, production offers the same outside problems it does today. It is visible in `/api/env`.
 
+`followUpRules` (`FEATURE_FOLLOW_UP_RULES`) is on in QA and off in production until the owner approves the new follow-up rules. Off keeps production's rules: a miss or a slow solve brings a similar problem, without a limit. Grading, review dates and saving work the same either way.
+
 ## Known limits
 
 - Someone who has solved everything on offer gets repeats, labelled as such. This comes sooner with `reviewedOutsidePicks` on, since few outside problems have a reviewed record, and at once on a fixed study list with it on.

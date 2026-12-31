@@ -1628,6 +1628,8 @@
   //   stepDown     after this many missed new problems in a row, the topic's next one is easier, and its
   //                Hards wait until a new problem there is solved alone (null: never)
   const V4_FOLLOW_UPS = Object.freeze({ hard: "recurring", slow: "always", chain: false, gap: 0, share: 1 / 3, missesExempt: false, missesFirst: false, keepLevel: false, stepDown: null });
+  // What production uses today: only a miss or a slow solve brings a similar problem, without a limit.
+  const V4_RELEASED_FOLLOW_UPS = Object.freeze({ ...V4_FOLLOW_UPS, hard: "never", chain: true, share: null });
   const V4_RECURRING_DAYS = 60;
   const V4_SHARE_WINDOW = 6;
 
@@ -2742,7 +2744,7 @@
     const evidence = deriveV3Evidence(state, { today, now, catalog: input.catalog, studyListScope });
     // From every problem, so a chosen study list doesn't hide a technique practiced outside it.
     evidence.transferBySlug = v4Techniques(state.problems, input.catalog);
-    const topics = v4TopicStates(evidence, today, { ...V4_FOLLOW_UPS, ...input.v4FollowUps });
+    const topics = v4TopicStates(evidence, today, { ...(input.releasedFollowUps ? V4_RELEASED_FOLLOW_UPS : V4_FOLLOW_UPS), ...input.v4FollowUps });
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
     const hasPremium = v4HasPremium(state);

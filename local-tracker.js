@@ -67,6 +67,7 @@ const FEATURES = Object.freeze({
   recommendationV3: true,
   recommendationV4: true,
   reviewedOutsidePicks: false,
+  followUpRules: false,
   practiceFocus: true,
   listProgress: true,
   recoveryLane: true,

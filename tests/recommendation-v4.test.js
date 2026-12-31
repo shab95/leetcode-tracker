@@ -879,6 +879,18 @@ function recommendWith(problems, v4FollowUps, catalog = CATALOG) {
   }).private;
 }
 
+test("the released follow-up rules stay available until the new ones are approved", () => {
+  const pick = (problems, more) => engine.recommendNextRepV4({ today: TODAY, now: NOW, catalog: CATALOG, studyListScope: "neetcode250", v4LaunchDate: "",
+    state: { version: 5, trainingProfile: { studyListScope: "neetcode250" }, problems }, ...more }).private.reasonCodes.includes("sibling-after-miss");
+  const hard = [problem("valid-anagram", [grade("2026-11-28", "green", { friction: "hard-steps" })]), problem("group-anagrams", [grade("2026-12-01", "green", { friction: "hard-steps" })])];
+  assert.equal(pick(hard), true);
+  assert.equal(pick(hard, { releasedFollowUps: true }), false, "a hard solve brings nothing");
+  const missed = ["group-anagrams", "top-k-frequent-elements", "product-of-array-except-self"].map((slug, index) =>
+    problem(slug, [grade(`2026-11-${28 + index}`, "red", { blocker: "no-start" })]));
+  assert.equal(pick(missed), false);
+  assert.equal(pick(missed, { releasedFollowUps: true }), true, "no limit");
+});
+
 test("follow-ups need recent trouble and take at most two of six new problems", () => {
   const hard = (date) => grade(date, "green", { friction: "hard-steps" });
   const followsUp = (problems, rules) => recommendWith(problems, rules).reasonCodes.includes("sibling-after-miss");

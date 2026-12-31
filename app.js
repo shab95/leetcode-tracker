@@ -53,6 +53,7 @@ const DEFAULT_FEATURES = {
   recommendationV3: true,
   recommendationV4: false,
   reviewedOutsidePicks: false,
+  followUpRules: false,
   memoryChecks: false,
   solveEditor: false,
   interviewer: false,
@@ -2200,6 +2201,9 @@ function renderAuthState(sessionInfo) {
     els.accountMenu.hidden = !appEnv.authRequired || !sessionInfo.user;
     els.accountLabel.textContent = sessionInfo.user?.email || "";
   }
+  document.querySelectorAll("[data-hard-part]").forEach((group) => {
+    group.label = isFeatureEnabled("followUpRules") ? "Hard part: if it keeps happening, brings a similar problem" : "Hard part";
+  });
   if (els.leaderboardNavLink) els.leaderboardNavLink.hidden = !canShowLeaderboardTab() || !showApp;
   if (els.pactsNavLink) els.pactsNavLink.hidden = !canUseFriendPulse() || !showApp;
 }
@@ -5396,6 +5400,7 @@ function restorePrivatePracticeV2Recommendation(publicRecommendation, runtime = 
     memoryChecks: isFeatureEnabled("memoryChecks"),
     catalog: practiceV2Catalog(),
     openOutsidePicks: !isFeatureEnabled("reviewedOutsidePicks"),
+    releasedFollowUps: !isFeatureEnabled("followUpRules"),
     studyListScope: startScope || practiceScopeValue(),
     capacityMinutes: runtime?.capacityMinutes,
     today: resumingAttempt ? runtime.recommendationDate || toIsoDate(at) : toIsoDate(at),
@@ -5667,6 +5672,7 @@ function getPracticeV2Recommendation({
     useImportExposure: useImportExposure(),
     memoryChecks: isFeatureEnabled("memoryChecks"),
     openOutsidePicks: !isFeatureEnabled("reviewedOutsidePicks"),
+    releasedFollowUps: !isFeatureEnabled("followUpRules"),
     catalog: practiceV2Catalog(),
     studyListScope: practiceScopeValue(),
     capacityMinutes: practiceV2Runtime.capacityMinutes,
@@ -8531,7 +8537,7 @@ function v4CompletionCopy(completion, entry) {
     ? "Your attempt is saved. We’ll use it to plan your next review."
     : !independent || bruteForce
     ? "Saved. It counts as solved, but not yet cleanly."
-    : hard ? "Clean solve saved. If this technique is hard again, a similar problem will follow." : "Clean solve saved.";
+    : hard && isFeatureEnabled("followUpRules") ? "Clean solve saved. If this technique is hard again, a similar problem will follow." : "Clean solve saved.";
   const when = entry?.dueDate ? formatDate(entry.dueDate) : "";
   // Round the distance between local midnights so a clock change doesn't lose a day.
   const days = entry?.dueDate ? Math.round((parseIsoDate(entry.dueDate) - dateOnly(new Date())) / 86400000) : 0;
