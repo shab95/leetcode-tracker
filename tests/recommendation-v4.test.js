@@ -1039,3 +1039,28 @@ test("Too hard brings an Easy from outside the list when the topic has none", ()
   const easier = openPick(problems, catalog, { skippedProblemIds: [id], tooHardProblemId: id });
   assert.equal(easier.public.difficulty, "Easy");
 });
+
+test("several reasons for one miss lower a topic's level once, and the first one listed picks the follow-up", () => {
+  const workflow = require("../practice-v2-workflow.js");
+  const saved = (reasons) => {
+    const { ok, metadata } = workflow.validateReflection({
+      grade: "red",
+      draft: { shared: {}, independent: {}, nonIndependent: { assistance: "solution", ...workflow.multiChoiceFields("blocker", reasons) } },
+    });
+    assert.equal(ok, true);
+    return metadata;
+  };
+  const several = saved(["implementation", "plan-steps", "wrong-approach"]);
+  assert.deepEqual([several.blocker, several.blockerTypes.length], ["wrong-approach", 3]);
+
+  const missed = (reasons, slug = "sort-colors", first = TWO_CLEAN()) =>
+    next([...first, problem(slug, [grade("2026-12-01", "red", saved(reasons))])], ARRAYS);
+  for (const reasons of [["wrong-approach"], ["implementation", "plan-steps", "wrong-approach"], ["plan-steps", "no-start"]]) {
+    const { stage, level } = missed(reasons).private.topic;
+    assert.deepEqual([stage, level], [1, 1], reasons.join());
+    // A missed Hard keeps the level however many reasons it has.
+    assert.equal(missed(reasons, "first-missing-positive").private.topic.level, 2, reasons.join());
+  }
+  assert.equal(slugOf(missed(["implementation", "wrong-approach"])), slugOf(missed(["wrong-approach"])));
+  assert.equal(slugOf(missed(["implementation"])), "sort-colors");
+});
