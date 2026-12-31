@@ -829,5 +829,22 @@ test("the new-Medium score leaves out anything seen before", () => {
     { slug: slugs[0], lastSubmitted: "2026-12-01", submissions: [{ date: "2026-12-01", at: "2026-12-01T14:55:00.000Z", accepted: true }] },
     { slug: slugs[2], lastSubmitted: "2026-12-01", submissions: [{ date: "2026-10-01", at: "2026-10-01T10:00:00.000Z", accepted: false }] },
   ];
-  assert.deepEqual(engine.unfamiliarMediums({ problems, importHistory, today: TODAY, now: NOW }), { tries: 3, alone: 2, timed: 1, within: 1 });
+  assert.deepEqual(engine.unfamiliarMediums({ problems, importHistory, today: TODAY, now: NOW }), { tries: 3, alone: 2, timed: 1, within: 1, noHelpAnswer: 0, unclear: 0, unchecked: 3 });
+});
+
+test("the new-Medium score says what it couldn't count or check", () => {
+  const entry = (date, extra) => grade(date, "green", { elapsedMinutes: 20, startedAt: `${date}T14:30:00.000Z`, ...extra });
+  const problems = [
+    problem("group-anagrams", [entry("2026-11-01")]),
+    problem("3sum", [entry("2026-12-01")]),
+    problem("top-k-frequent-elements", [entry("2026-12-01", { assistance: "unknown" })]),
+    problem("number-of-islands", [entry("2026-11-01")]),
+  ];
+  const importHistory = [
+    { slug: "two-sum", capturedAt: "2026-11-15T12:00:00.000Z", coverage: "complete", lastSubmitted: "2026-10-01" },
+    // LeetCode reported more submissions than it listed, so an earlier try can't be ruled out.
+    { slug: "number-of-islands", capturedAt: "2026-11-15T12:00:00.000Z", coverage: "partial", reportedSubmissions: 4, lastSubmitted: "2026-11-01", submissions: [] },
+  ];
+  assert.deepEqual(engine.unfamiliarMediums({ problems, importHistory, today: TODAY, now: NOW }),
+    { tries: 2, alone: 2, timed: 2, within: 2, noHelpAnswer: 1, unclear: 1, unchecked: 1 });
 });

@@ -85,6 +85,7 @@ test("the Done screen lists the last 3 tries at this problem, newest first, with
   await logRep(page, "red", { blocker: "implementation" });
   expect(await goToDay(page, 1)).toBe(first);
   await page.getByRole("button", { name: "Begin rep", exact: true }).click();
+  await expect(page.getByRole("button", { name: "I finished the attempt" })).toBeVisible();
   // Older tries, as if this problem had been practiced for months.
   const older = [
     { date: "2025-07-01", grade: "red", assistance: "solution", durationMinutes: 20 },

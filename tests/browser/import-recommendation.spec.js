@@ -399,6 +399,7 @@ test("a date-only record next to a graded rep is not offered as a missed rep", a
   const plans = loadStudyCatalog().catalog.filter((plan) => ["two-sum", "valid-anagram"].includes(plan.slug));
   await expect(page.locator("#saveStatus")).toHaveAttribute("data-status", "saved");
   const day = await page.evaluate(async (plan) => {
+    await earlierSavesDone();
     const { id } = addProblemFromPlan(plan);
     const result = await applyGrade(id, "green", {
       attemptContext: "practice-v2", attemptType: "new", suppressPostGradePrompt: true,
@@ -444,4 +445,35 @@ test("Save import pressed during a slow save goes through when that save finishe
   await page.evaluate(() => window.finishEarlierSave());
   await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
   expect((await readState(page)).leetcodeImportHistory).toHaveLength(1);
+});
+
+test("an import whose reply was lost can be saved again without a duplicate", async ({ page }) => {
+  await openScanRecords(page, [{ problem: problems[0], timestamp: yesterday() }]);
+  // The write happens, then the page never hears back, and the next read fails too.
+  await page.evaluate(() => {
+    const realFetch = window.fetch;
+    let step = 0;
+    window.fetch = async (input, options) => {
+      const isState = new URL(input, location.origin).pathname === "/api/state";
+      if (isState && step === 0 && options?.method === "POST") {
+        await realFetch(input, options);
+        step = 1;
+        throw new TypeError("Failed to fetch");
+      }
+      if (isState && step === 1) {
+        step = 2;
+        throw new TypeError("Failed to fetch");
+      }
+      return realFetch(input, options);
+    };
+  });
+  await page.locator("#applyLeetcodeImportBtn").click();
+  await expect(page.locator("#leetcodeImportDialog")).toContainText("couldn’t confirm that the import was saved");
+  const { revision, leetcodeImportHistory } = await readState(page);
+  expect(leetcodeImportHistory).toHaveLength(1);
+  await page.locator("#applyLeetcodeImportBtn").click();
+  await expect(page.locator("#leetcodeImportDialog")).toBeHidden();
+  const after = await readState(page);
+  expect(after.leetcodeImportHistory).toHaveLength(1);
+  expect(after.revision).toBe(revision + 1);
 });

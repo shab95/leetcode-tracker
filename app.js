@@ -1597,6 +1597,7 @@ function extractTrackerStateExtras(state) {
     "trainingProfile",
     "practicePlan",
     "exportedAt",
+    "lastSaveId",
   ]);
   return Object.fromEntries(
     Object.entries(state || {})
@@ -2292,31 +2293,97 @@ function enqueueRemoteSave(write) {
   return operation;
 }
 
-async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
-  const payload = {
-    ...stateSnapshot,
-    savedAt: new Date().toISOString(),
-    revision: currentRevision,
-  };
+// A write can reach the server while its reply gets lost. Every save carries its
+// own id, so the app can ask the server whether that write is the one it holds.
+const SAVE_REPLY_TIMEOUT_MS = 60000;
+const unconfirmedSaves = new Map();
+let unconfirmedQueue = null;
 
-  setSaveStatus("saving", appEnv.authRequired ? "Saving to your cloud account..." : "Saving to local file...");
+function forgetUnconfirmedSaves() {
+  unconfirmedSaves.clear();
+  unconfirmedQueue = null;
+}
+
+// True only when nothing else was written after the unconfirmed save.
+function holdsUnconfirmedSave(remoteState) {
+  const revision = Number(remoteState?.revision || 0);
+  if (unconfirmedSaves.has(remoteState?.lastSaveId) && revision === unconfirmedSaves.get(remoteState.lastSaveId) + 1) return true;
+  return Boolean(unconfirmedQueue?.updatedAt)
+    && revision === unconfirmedQueue.revision + 1
+    && remoteState?.practiceV2Queue?.updatedAt === unconfirmedQueue.updatedAt;
+}
+
+async function readStateAfterLostReply() {
+  try {
+    return await loadRemoteState();
+  } catch {
+    return null;
+  }
+}
+
+function isAbandonedRequest(error) {
+  return isPageUnloading || error?.name === "AbortError" || sessionChanged;
+}
+
+async function postTrackerState(stateSnapshot) {
+  const lastSaveId = crypto.randomUUID();
+  const revision = currentRevision;
   try {
     const response = await trackerFetch(API_STATE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...stateSnapshot, savedAt: new Date().toISOString(), revision, lastSaveId }),
+      signal: AbortSignal.timeout(SAVE_REPLY_TIMEOUT_MS),
     });
-    if (response.status === 409) {
+    if (response.status === 409) return { conflict: true };
+    if (response.status === 413) return { tooLarge: true };
+    if (!response.ok) throw new Error("Save failed");
+    return { saved: await response.json() };
+  } catch (error) {
+    if (isAbandonedRequest(error)) throw error;
+    unconfirmedSaves.set(lastSaveId, revision);
+    const remoteState = await readStateAfterLostReply();
+    if (isAbandonedRequest()) throw error;
+    if (!remoteState) return { unconfirmed: true };
+    if (remoteState.lastSaveId === lastSaveId && holdsUnconfirmedSave(remoteState)) {
+      return { saved: { revision: remoteState.revision, savedAt: remoteState.savedAt } };
+    }
+    return Number(remoteState.revision || 0) === revision || holdsUnconfirmedSave(remoteState) ? { failed: true } : { conflict: true };
+  }
+}
+
+async function performRemoteStateSave(stateSnapshot, onImportSaved = null) {
+  setSaveStatus("saving", appEnv.authRequired ? "Saving to your cloud account..." : "Saving to local file...");
+  try {
+    let outcome = await postTrackerState(stateSnapshot);
+    if (outcome.conflict && (unconfirmedSaves.size || unconfirmedQueue)) {
+      // The newer data may be this tab's own earlier save. That save was reported
+      // as unconfirmed and undone here, so this one takes its place.
+      const remoteState = await readStateAfterLostReply();
+      if (isAbandonedRequest()) throw new Error("Session changed");
+      if (remoteState && holdsUnconfirmedSave(remoteState)) {
+        currentRevision = Number(remoteState.revision);
+        outcome = await postTrackerState(stateSnapshot);
+      }
+    }
+    if (outcome.conflict) {
       setSaveStatus("warning", "Another tab or device saved newer tracker data. Reload before saving again.");
       return { ok: false, conflict: true, revision: currentRevision };
     }
-    if (response.status === 413) {
+    if (outcome.tooLarge) {
       setSaveStatus("warning", "This save exceeds the tracker’s size limit.");
       return { ok: false, tooLarge: true, revision: currentRevision };
     }
-    if (!response.ok) throw new Error("Save failed");
+    if (outcome.unconfirmed) {
+      setSaveStatus("warning", isPersonalTracker()
+        ? "Couldn’t confirm this save. Check that the local tracker is running, then try again. It won’t be saved twice."
+        : "Couldn’t confirm this save. Check your connection, then try again. It won’t be saved twice.");
+      return { ok: false, conflict: false, unconfirmed: true, revision: currentRevision };
+    }
+    if (outcome.failed) throw new Error("Save failed");
 
-    const result = await response.json();
+    const result = outcome.saved;
+    forgetUnconfirmedSaves();
     lastServerSavedAt = result.savedAt || new Date().toISOString();
     const wasCurrent = !isPracticeV2RuntimeStale();
     currentRevision = Number(result.revision || currentRevision);
@@ -4410,6 +4477,14 @@ function renderNewMediumScore() {
   const untimed = score.alone - score.timed;
   document.querySelector("#newMediumTime").textContent = score.alone
     ? `${score.within} within 30 minutes${untimed ? ` · ${untimed} without a time` : ""}` : "";
+  const leftOut = [
+    score.noHelpAnswer && `${score.noHelpAnswer} without a help answer`,
+    score.unclear && `${score.unclear} with incomplete history`,
+  ].filter(Boolean).join(", ");
+  document.querySelector("#newMediumGaps").textContent = [
+    leftOut && `Left out: ${leftOut}`,
+    score.unchecked && `${score.unchecked === score.tries ? "None" : `${score.tries - score.unchecked} of ${score.tries}`} checked against an import`,
+  ].filter(Boolean).join(" · ");
 }
 
 function renderStudyListProgress() {
@@ -5177,15 +5252,17 @@ function syncSharedPracticeV2Queue() {
 }
 
 async function writeSharedPracticeV2Queue(queue) {
+  const revision = currentRevision;
   if (isPersonalTracker() && !sessionChanged) setSaveStatus("saving", "Saving to local file...");
   try {
     const response = await trackerFetch(API_PRACTICE_QUEUE_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        revision: currentRevision,
+        revision,
         practiceV2Queue: queue,
       }),
+      signal: AbortSignal.timeout(SAVE_REPLY_TIMEOUT_MS),
     });
     if (response.status === 409) {
       if (isPersonalTracker()) setSaveStatus("warning", "Another tab saved newer tracker data. Reload before saving again.");
@@ -5208,7 +5285,23 @@ async function writeSharedPracticeV2Queue(queue) {
       }
       return { ok: true, revision: currentRevision };
     }
-  } catch {
+  } catch (error) {
+    if (!isAbandonedRequest(error)) {
+      unconfirmedQueue = { revision, updatedAt: queue?.updatedAt || "" };
+      const remoteState = await readStateAfterLostReply();
+      if (!isAbandonedRequest() && remoteState && holdsUnconfirmedSave(remoteState)
+        && remoteState.practiceV2Queue?.updatedAt === unconfirmedQueue.updatedAt) {
+        forgetUnconfirmedSaves();
+        currentRevision = Number(remoteState.revision);
+        lastServerSavedAt = remoteState.savedAt || lastServerSavedAt;
+        if (isPersonalTracker()) setSavedStatus(lastServerSavedAt);
+        if (practiceV2Runtime?.phase === "ready") {
+          practiceV2Runtime.expectedRevision = currentRevision;
+          practiceV2Runtime.staleRevision = false;
+        }
+        return { ok: true, revision: currentRevision };
+      }
+    }
     if (isPersonalTracker() && !sessionChanged && !isPageUnloading) {
       setSaveStatus("warning", "Could not save the recommendation. Check that the local tracker is running and reload.");
     }
@@ -5347,6 +5440,13 @@ function restorePracticeV2Runtime() {
     hasLocalWork = Boolean(recordedGrade || recordedStart);
     if (!hasLocalWork) saved = null;
   }
+  // The rep reached the server but its reply was lost, so there is nothing left to save.
+  const alreadySaved = ["grading", "reflecting", "saving"].includes(savedPhase) && saved?.attemptId
+    && problems.some((problem) => problem.reviewHistory?.some((entry) => entry.attemptId === saved.attemptId));
+  if (alreadySaved) {
+    hasLocalWork = false;
+    saved = null;
+  }
   if (!hasLocalWork && appEnv.authRequired && !practiceV2Queue) saved = null;
   practiceV2Runtime = PRACTICE_V2_WORKFLOW.normalizeRuntime(saved || {
     capacityMinutes: Number(trainingProfile.defaultSessionMinutes || 45),
@@ -5355,6 +5455,7 @@ function restorePracticeV2Runtime() {
   if (!hasLocalWork && practiceV2Queue) {
     practiceV2Runtime = hydrateSharedPracticeV2Queue(practiceV2Runtime);
   }
+  if (alreadySaved) practiceV2Runtime.actionNotice = "Your last rep was saved.";
   reconcilePracticeV2RuntimeRevision();
   const { phase, recommendation } = practiceV2Runtime;
   if (recommendation && (phase === "ready" || phase === "completed")) {
@@ -5432,6 +5533,7 @@ function persistPracticeV2Runtime() {
       watcherAnswered: cloneState(practiceV2Runtime.watcherAnswered || []),
       recommendation: publicPracticeV2Recommendation(practiceV2Runtime.recommendation),
       recommendationDate: String(practiceV2Runtime.recommendationDate || ""),
+      pendingStart: practiceV2Runtime.pendingStart ? { ...practiceV2Runtime.pendingStart } : null,
       completion: sanitizePracticeV2Completion(practiceV2Runtime.completion),
       undoReceipt: practiceV2Runtime.undoReceipt ? cloneState(practiceV2Runtime.undoReceipt) : null,
     };
@@ -6071,7 +6173,9 @@ function rollbackFailedPracticeV2Mutation(stateBeforeMutation, saveResult, { con
   restoreTrackerMutationState(stateBeforeMutation);
   // Navigation/reload aborts should not persist an error banner into localStorage.
   if (!saveResult?.aborted) {
-    practiceV2Runtime.actionNotice = saveResult?.conflict ? conflictMessage : failureMessage;
+    practiceV2Runtime.actionNotice = saveResult?.unconfirmed
+      ? "We couldn’t confirm that this was saved. Check your connection, then try again. It won’t be recorded twice."
+      : saveResult?.conflict ? conflictMessage : failureMessage;
     persistPracticeV2Runtime();
   }
   renderPracticeV2();
@@ -6113,12 +6217,18 @@ async function beginPracticeV2Rep() {
     renderPracticeV2();
     return;
   }
-  const stateBeforeMutation = captureTrackerMutationState();
   const recommendation = cloneState(practiceV2Runtime.recommendation);
-  const attemptId = crypto.randomUUID();
+  // Pressing Begin again after a lost reply is the same start, even after a reload.
+  const today = toIsoDate(new Date());
+  const pending = practiceV2Runtime.pendingStart;
+  const attemptId = pending?.problemId === recommendation.public.problemId && pending.date === today
+    ? pending.attemptId : crypto.randomUUID();
+  practiceV2Runtime.pendingStart = { attemptId, problemId: recommendation.public.problemId, date: today };
+  persistPracticeV2Runtime();
+  const stateBeforeMutation = captureTrackerMutationState();
   const now = new Date().toISOString();
   practiceTelemetry = PRACTICE_V2_WORKFLOW.retainPracticeTelemetry([
-    ...practiceTelemetry,
+    ...practiceTelemetry.filter((event) => event.kind !== "practice-started" || event.attemptId !== attemptId),
     {
       id: crypto.randomUUID(),
       kind: "practice-started",
@@ -6146,6 +6256,7 @@ async function beginPracticeV2Rep() {
     });
     return;
   }
+  practiceV2Runtime.pendingStart = null;
   practiceV2Runtime.attemptId = attemptId;
   practiceV2Runtime.startedAt = now;
   practiceV2Runtime.attemptEndedAt = "";
@@ -6835,23 +6946,23 @@ function renderPracticeV2Grade() {
       els.practiceV2GradeTiming.dataset.timingState = over > 0 ? "over" : "within";
       if (validManual) {
         els.practiceV2GradeTiming.textContent = over > 0
-          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target (passive · helps you choose)`
-          : `${effectiveMinutes} min entered · within ${timeBox} min target (passive · does not affect scheduling)`;
+          ? `${effectiveMinutes} min entered · ${over} min over the ${timeBox} min target`
+          : `${effectiveMinutes} min entered · within ${timeBox} min target`;
       } else {
         els.practiceV2GradeTiming.textContent = over > 0
-          ? `Attempt time: ${effectiveMinutes} min · ${over} min over ${timeBox} min target (passive · does not affect scheduling)`
-          : `Attempt time: ${effectiveMinutes} min · target time box ${timeBox} min (passive · does not affect scheduling)`;
+          ? `Attempt time: ${effectiveMinutes} min · ${over} min over ${timeBox} min target`
+          : `Attempt time: ${effectiveMinutes} min · target ${timeBox} min`;
       }
     } else if (effectiveMinutes != null) {
       els.practiceV2GradeTiming.hidden = false;
       els.practiceV2GradeTiming.dataset.timingState = "neutral";
       els.practiceV2GradeTiming.textContent = validManual
-        ? `${effectiveMinutes} min entered (passive · does not affect scheduling)`
-        : `Attempt time: ${effectiveMinutes} min (passive · does not affect scheduling)`;
+        ? `${effectiveMinutes} min entered`
+        : `Attempt time: ${effectiveMinutes} min`;
     } else if (hasTimeBox) {
       els.practiceV2GradeTiming.hidden = false;
       els.practiceV2GradeTiming.dataset.timingState = "neutral";
-      els.practiceV2GradeTiming.textContent = `Target time box: ${timeBox} min — enter your minutes above to check your pace.`;
+      els.practiceV2GradeTiming.textContent = `Target: ${timeBox} min. Enter your minutes above to check your pace.`;
     } else {
       els.practiceV2GradeTiming.hidden = true;
       els.practiceV2GradeTiming.dataset.timingState = "";
@@ -7134,7 +7245,7 @@ function renderPracticeV2Reflection() {
       ? "Elapsed time will be left blank for this rep."
       : autoDuration?.elapsedMinutes != null
       ? `Auto-captured ${autoDuration.elapsedMinutes} min · optional override`
-      : "Optional · does not affect scheduling";
+      : "Optional";
   }
   if (els.practiceV2ApproachTitle) els.practiceV2ApproachTitle.value = ad.approachTitle || "";
   if (els.practiceV2ApproachTime) els.practiceV2ApproachTime.value = ad.timeComplexity || "";
@@ -7317,7 +7428,9 @@ async function savePracticeV2Rep(event) {
     if (gradeResult.saveResult?.conflict) practiceV2Runtime.staleRevision = true;
     els.practiceV2Error.textContent = gradeResult.saveResult?.conflict
       ? "Another tab or device saved newer tracker data after this rep started. Copy any notes you want to keep, then choose a fresh recommendation."
-      : "This rep could not be saved. Your reflection is still here so you can try again.";
+      : gradeResult.saveResult?.unconfirmed
+        ? "We couldn’t confirm that this rep was saved. Your reflection is still here. Check your connection, then save again. It won’t be recorded twice."
+        : "This rep could not be saved. Your reflection is still here so you can try again.";
     persistPracticeV2Runtime();
     renderPracticeV2();
     return;
@@ -12660,6 +12773,7 @@ async function removeLeetcodeHistory() {
     if (pendingLeetcodeImport) openLeetcodeImportReview();
     let message = "Could not remove the imported history. Please try again.";
     if (result.conflict) message = "Another tab saved changes. Reload Settings and try again.";
+    if (result.unconfirmed) message = "We couldn’t confirm that the history was removed. Check your connection, then try again.";
     if (otherTab) message = "You have a rep open in another Solve tab. Finish it there, then reload this page. Don’t need that rep? Close that tab, then try again.";
     setLeetcodeImportError(message);
     els.leetcodeImportBody.scrollTop = 0;
@@ -12718,6 +12832,7 @@ async function applyLeetcodeProgressImport() {
     els.applyLeetcodeImportBtn.disabled = false;
     let message = "Could not save the import. The scan is still available.";
     if (result.conflict) message = "Another tab saved changes. Reload Settings and reopen the scan.";
+    if (result.unconfirmed) message = "We couldn’t confirm that the import was saved. Check your connection, then save again. Nothing is added twice.";
     if (result.tooLarge) message = "This import exceeds the tracker’s save limit. The scan is still available.";
     setLeetcodeImportError(message);
     els.leetcodeImportBody.scrollTop = 0;
@@ -13324,7 +13439,7 @@ function escapeAttr(value) {
 const TERMS = {
   rep: ["Graded rep", "One try at a problem that you rated when you finished."],
   independent: ["Independent", "You solved it on your own, without help."],
-  newMedium: ["New Mediums solved alone", "Your last 20 first tries at Mediums you had never submitted on LeetCode, imported or marked familiar. Tries where you didn’t record whether you had help aren’t counted."],
+  newMedium: ["New Mediums solved alone", "Your last 20 first tries at Mediums you had never submitted on LeetCode, imported or marked familiar. Tries where you didn’t say whether you had help, or whose imported history is incomplete, aren’t counted. A try is checked when an import made after it shows no earlier submission."],
   velocity: ["Velocity", "How many problems you get through in a week, averaged over the last 4 weeks."],
   newlyIndependent: ["Newly independent", "Problems you solved cleanly on your own for the first time."],
   review: ["Review", "Any rated try at a problem you’ve already tried before."],

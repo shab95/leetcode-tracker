@@ -2913,14 +2913,19 @@
   }
 
   // First tries at Mediums the learner had never seen: no earlier submission of any result on LeetCode,
-  // no imported record and not marked familiar. Tries that don't say whether help was used are left out.
+  // no imported record and not marked familiar. A try is left out when it doesn't say whether help was
+  // used (noHelpAnswer) or when its imported record is too incomplete to rule out an earlier try (unclear).
+  // unchecked counts the tries that are newer than the last import, so nothing could confirm they were new.
   function unfamiliarMediums({ problems = [], importHistory = [], today = "", now = "", count = 20 } = {}) {
     const imported = new Map((Array.isArray(importHistory) ? importHistory : []).map((entry) => [candidateSlug({ slug: entry?.slug }), entry]));
+    const importedAt = Math.max(0, ...[...imported.values()].map((entry) => timestampValue(entry?.capturedAt) || 0));
     const tries = [];
+    const noHelpAnswer = [];
+    const unclear = [];
     for (const problem of problems) {
       if (normalizeDifficulty(problem?.difficulty) !== "Medium") continue;
       const first = properAttempts(problem, { throughDate: today, throughTimestamp: now })[0];
-      if (!first || !first.assistance || first.assistance === "unknown") continue;
+      if (!first) continue;
       const dateOf = (entry) => normalizeDate(entry.date || entry.occurredAt || entry.createdAt);
       if (importedAttempts(problem).some((entry) => !dateOf(entry) || dateOf(entry) <= first.date)) continue;
       if ((problem.reviewHistory || []).some((entry) => entry?.kind === "familiarity" && !entry.revokedAt && dateOf(entry) <= first.date)) continue;
@@ -2929,17 +2934,32 @@
       const isEarlier = (row) => row && (startedAt && timestampValue(row.at)
         ? timestampValue(row.at) < startedAt : Boolean(row.date) && row.date < first.date);
       if (history && [...(history.submissions || []), ...(history.activity || []), { date: history.lastSubmitted }].some(isEarlier)) continue;
+      if (!first.assistance || first.assistance === "unknown") {
+        noHelpAnswer.push(first);
+        continue;
+      }
+      if (history && history.coverage && history.coverage !== "complete") {
+        unclear.push(first);
+        continue;
+      }
       const alone = first.grade === "green" && qualifiesAsIndependent(first);
       const minutes = Number(first.durationMinutes ?? first.elapsedMinutes) || 0;
-      tries.push({ attempt: first, alone, timed: minutes > 0, within: minutes > 0 && minutes <= NEW_TIME_BOX.Medium });
+      const checked = importedAt > 0 && (startedAt ? startedAt <= importedAt : first.date < normalizeDate(new Date(importedAt)));
+      tries.push({ attempt: first, alone, checked, timed: minutes > 0, within: minutes > 0 && minutes <= NEW_TIME_BOX.Medium });
     }
     const recent = tries.sort((a, b) => compareAttemptsNewestFirst(a.attempt, b.attempt)).slice(0, count);
     const alone = recent.filter((item) => item.alone);
+    // Once the window is full, only gaps from the same stretch of time matter.
+    const since = recent.length === count ? recent.at(-1).attempt.date : "";
+    const inWindow = (list) => list.filter((attempt) => attempt.date >= since).length;
     return {
       tries: recent.length,
       alone: alone.length,
       timed: alone.filter((item) => item.timed).length,
       within: alone.filter((item) => item.within).length,
+      noHelpAnswer: inWindow(noHelpAnswer),
+      unclear: inWindow(unclear),
+      unchecked: recent.filter((item) => !item.checked).length,
     };
   }
 

@@ -11512,7 +11512,10 @@ html[data-theme="dark"] .data-panel .data-card-label {
 }
 .memory-depth h3 { margin: 0; font-size: var(--text-md); font-weight: 500; }
 .memory-depth strong { font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
-.new-medium-result { text-align: right; }
+.memory-depth#newMediumScore { flex-wrap: wrap; }
+#newMediumGaps { flex: 1 0 100%; color: var(--muted); font-size: var(--text-sm); }
+#newMediumGaps:empty { display: none; }
+.new-medium-result { margin-left: auto; text-align: right; }
 .new-medium-result strong,
 .new-medium-result small { display: block; }
 .new-medium-result small { color: var(--muted); font-size: var(--text-sm); }

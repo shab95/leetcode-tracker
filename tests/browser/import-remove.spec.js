@@ -148,7 +148,7 @@ function countStatePosts(page) {
 }
 
 // Everything a removal must leave alone.
-const untouched = ({ leetcodeImportHistory, revision, savedAt, practiceV2Queue, ...rest }) => rest;
+const untouched = ({ leetcodeImportHistory, revision, savedAt, lastSaveId, practiceV2Queue, ...rest }) => rest;
 
 // Graded accounts see What's new again after a reload.
 async function reload(page) {
