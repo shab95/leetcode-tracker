@@ -119,6 +119,19 @@ test('closing the questions saves nothing and does not ask again', async ({ brow
   } finally { await h.close(); }
 });
 
+test('a refresh while the questions close does not open the walkthrough', async ({ browser }) => {
+  const h = await openNew(browser);
+  try {
+    const { page, setup, tour } = h;
+    await page.evaluate(() => {
+      document.querySelector('#newUserSetup').close();
+      window.maybeShowImportTour();
+    });
+    await expect(setup).toHaveCount(0);
+    await expect(tour).toBeHidden();
+  } finally { await h.close(); }
+});
+
 test('a failed save keeps the answers and can be retried', async ({ browser }) => {
   const h = await openNew(browser);
   try {

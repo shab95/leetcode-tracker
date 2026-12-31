@@ -12356,7 +12356,8 @@ function renderWeeklyTarget(activity) {
 
 // New accounts see the walkthrough once, where they can act on it. It never opens over an import, a rep or another dialog.
 function maybeShowImportTour() {
-  if (importTourDismissed || !canUseLeetcodeImport() || leetcodeImportDeviceKind() !== "chrome" || !isHostedAllowed || !isFirstPracticeVisit() ||
+  // The setup questions stay in the page for a moment after closing. How they were closed decides about the walkthrough.
+  if (importTourDismissed || document.querySelector("#newUserSetup") || !canUseLeetcodeImport() || leetcodeImportDeviceKind() !== "chrome" || !isHostedAllowed || !isFirstPracticeVisit() ||
       getCurrentRoute() !== "dashboard" || els.dashboardView.hidden || pendingLeetcodeImport ||
       isLeetcodeImportEntry() || hasLeetcodeImportSignIn() || pendingNoteProblemId || activeAttempt || coldGradeDraft ||
       (isFeatureEnabled("practiceV2") && practiceV2Runtime?.phase !== "ready") ||
