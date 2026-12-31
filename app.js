@@ -8524,14 +8524,14 @@ function v4CompletionCopy(completion, entry) {
     ? "Solved with brute force."
     : "Solved on your own.";
   const summary = slow && !bruteForce
-    ? "It counts as solved on your own. The wait before its next review doesn’t grow, and a similar problem comes soon."
+    ? "It counts as solved on your own. The wait before its next review doesn’t grow, and a similar problem will follow."
     : completion.grade === "yellow"
     ? "Saved as solved. A follow-up will help you practice the part that took extra work."
     : completion.grade === "red"
     ? "Your attempt is saved. We’ll use it to plan your next review."
     : !independent || bruteForce
     ? "Saved. It counts as solved, but not yet cleanly."
-    : hard ? "Clean solve saved. A similar problem comes soon, because part of this one was hard." : "Clean solve saved.";
+    : hard ? "Clean solve saved. If this technique is hard again, a similar problem will follow." : "Clean solve saved.";
   const when = entry?.dueDate ? formatDate(entry.dueDate) : "";
   // Round the distance between local midnights so a clock change doesn't lose a day.
   const days = entry?.dueDate ? Math.round((parseIsoDate(entry.dueDate) - dateOnly(new Date())) / 86400000) : 0;

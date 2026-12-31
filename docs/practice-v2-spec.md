@@ -292,7 +292,7 @@ wrong or not efficient enough (`wrong-approach`), the exact steps (`plan-steps`)
 right (`implementation`), only time (`time`), or something else (`other`, with a note). Older answers
 are kept as saved. Green uses
 a separate optional `friction` field: none, optimization/efficiency, minor implementation
-friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management, or a hard part (`hard-approach`, `hard-steps`, `hard-code`) that brings a similar problem. A green save normalizes `assistance: "none"` and
+friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management, or a hard part (`hard-approach`, `hard-steps`, `hard-code`) that brings a similar problem when the technique keeps giving trouble. A green save normalizes `assistance: "none"` and
 `blocker: null`; it never repurposes a failure blocker as a green value.
 
 The interview target (20, 30 or 45 minutes) is the same for new problems and reviews. A solve more than

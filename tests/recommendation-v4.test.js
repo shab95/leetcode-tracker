@@ -800,15 +800,19 @@ test("a slow Easy stays in review, and a slow solve with brute force is still a 
   assert.equal(schedule("group-anagrams", [slow("2026-12-01", { solutionQuality: "brute-force" })]).dueDate, "2026-12-22");
 });
 
-test("a slow solve or a green with a hard part brings a similar new problem; a small slip doesn't", () => {
-  const pick = (entry) => recommend([problem("group-anagrams", [entry])]).private;
-  for (const entry of [slow("2026-12-01"), ...["hard-approach", "hard-steps", "hard-code"].map((friction) => grade("2026-12-01", "green", { friction }))]) {
-    const next = pick(entry);
-    assert.equal(next.topic.id, "arrays-and-hashing", entry.friction || "slow");
-    assert.ok(next.reasonCodes.includes("sibling-after-miss"));
+test("a slow solve or a repeated hard part brings a similar new problem; a small slip doesn't", () => {
+  const next = (entry, earlier = []) => recommend([...earlier, problem("group-anagrams", [entry])]).private;
+  const followsUp = (...args) => next(...args).reasonCodes.includes("sibling-after-miss");
+  const before = [problem("valid-anagram", [grade("2026-11-20", "green", { friction: "hard-steps" })])];
+  assert.equal(followsUp(slow("2026-12-01")), true);
+  assert.equal(next(slow("2026-12-01")).topic.id, "arrays-and-hashing");
+  for (const friction of ["hard-approach", "hard-steps", "hard-code"]) {
+    const hard = grade("2026-12-01", "green", { friction });
+    assert.equal(followsUp(hard), false, `${friction} once`);
+    assert.equal(followsUp(hard, before), true, `${friction} again`);
   }
   for (const friction of ["none", "implementation", "syntax-api"]) {
-    assert.ok(!pick(grade("2026-12-01", "green", { friction })).reasonCodes.includes("sibling-after-miss"), friction);
+    assert.equal(followsUp(grade("2026-12-01", "green", { friction }), before), false, friction);
   }
   assert.equal(schedule("group-anagrams", [grade("2026-12-01", "green", { friction: "hard-steps" })]).dueDate, "2027-01-30", "the review date is a clean solve's");
 });
@@ -875,15 +879,20 @@ function recommendWith(problems, v4FollowUps, catalog = CATALOG) {
   }).private;
 }
 
-test("the follow-up rule can wait until the same technique has been hard twice", () => {
+test("follow-ups need recent trouble and take at most two of six new problems", () => {
   const hard = (date) => grade(date, "green", { friction: "hard-steps" });
-  const rule = { hard: "recurring", slow: "always" };
-  const followsUp = (problems, rules = rule) => recommendWith(problems, rules).reasonCodes.includes("sibling-after-miss");
-  const first = problem("group-anagrams", [hard("2026-12-01")]);
-  assert.equal(followsUp([first]), false);
-  assert.equal(followsUp([first], {}), true, "by default every hard part brings one");
-  assert.equal(followsUp([problem("valid-anagram", [hard("2026-11-20")]), first]), true);
-  assert.equal(followsUp([problem("valid-anagram", [hard("2026-08-20")]), first]), false, "long ago doesn't count");
+  const followsUp = (problems, rules) => recommendWith(problems, rules).reasonCodes.includes("sibling-after-miss");
+  const last = problem("group-anagrams", [hard("2026-12-01")]);
+  assert.equal(followsUp([problem("valid-anagram", [hard("2026-08-20")]), last]), false, "long ago doesn't count");
+  assert.equal(followsUp([last], { hard: "always" }), true, "the rule can be changed");
+
+  // Three misses in a row in one topic: the second and third were follow-ups, so the next one waits.
+  const missed = ["group-anagrams", "top-k-frequent-elements", "product-of-array-except-self"].map((slug, index) =>
+    problem(slug, [grade(`2026-11-${28 + index}`, "red", { assistance: "solution", blocker: "no-start" })]));
+  assert.equal(followsUp(missed.slice(0, 2)), true);
+  assert.equal(followsUp(missed), false);
+  assert.equal(followsUp(missed, { share: null }), true);
+  assert.ok(recommendWith(missed).outstandingFollowUps >= 1, "it still waits");
 });
 
 test("a follow-up held back by the limit still shapes the next problem in that topic", () => {

@@ -1620,14 +1620,14 @@
   //   chain        whether trouble on a follow-up can bring another follow-up when it was solved alone
   //   gap          how many new problems from other topics come first
   //   share        the most follow-ups among the last six new problems (null: no limit)
-  //                A follow-up held back by gap or share isn't lost: when its topic comes up anyway, the
-  //                new problem uses the same technique.
+  //                A follow-up held back by gap or share isn't lost: it waits for a turn or for a new
+  //                problem with its technique, which is preferred when the topic comes up anyway.
   //   missesExempt misses ignore gap and share
   //   missesFirst  an own solve waits while a miss in another topic does
   //   keepLevel    while a follow-up waits, its topic keeps the difficulty it asked for
   //   stepDown     after this many missed new problems in a row, the topic's next one is easier, and its
   //                Hards wait until a new problem there is solved alone (null: never)
-  const V4_FOLLOW_UPS = Object.freeze({ hard: "always", slow: "always", chain: true, gap: 0, share: null, missesExempt: false, missesFirst: false, keepLevel: false, stepDown: null });
+  const V4_FOLLOW_UPS = Object.freeze({ hard: "recurring", slow: "always", chain: false, gap: 0, share: 1 / 3, missesExempt: false, missesFirst: false, keepLevel: false, stepDown: null });
   const V4_RECURRING_DAYS = 60;
   const V4_SHARE_WINDOW = 6;
 

@@ -130,7 +130,7 @@ test("solved alone but slowly: credit kept, back after 2 months, and shown as it
   const first = await currentPick(page);
   await logRep(page, "yellow", { blocker: "time", assistance: "none" });
   await expect(page.locator("#practiceV2CompleteTitle")).toHaveText("Solved alone, but slowly.");
-  await expect(page.locator("#practiceV2CompleteSummary")).toContainText("a similar problem comes soon");
+  await expect(page.locator("#practiceV2CompleteSummary")).toContainText("a similar problem will follow");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Feb 3");
   await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
   await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();

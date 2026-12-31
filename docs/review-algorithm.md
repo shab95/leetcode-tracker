@@ -148,7 +148,8 @@ target. `Solved independently` is everything else, even when part of it was hard
 What each result does (reps saved with `gradingVersion: 2` or later; older reps keep their meaning):
 
 - Green: the next review gap grows (2, 4, then 8 months).
-- Green with a hard part (`friction` starting `hard-`): the same, and a similar new problem follows.
+- Green with a hard part (`friction` starting `hard-`): the same. A similar new problem follows when the
+  technique also gave trouble on another problem in the last 60 days, and this solve wasn't itself a follow-up.
   Small slips, such as syntax or an edge case, bring nothing extra.
 - Yellow without help: counts as solved alone everywhere. The review gap repeats instead of growing
   (2 months after a first solve), a similar new problem follows, and an Easy stays in review.
@@ -156,9 +157,8 @@ What each result does (reps saved with `gradingVersion: 2` or later; older reps 
 - Yellow without help but with a brute-force solution: treated like a brute-force green.
 
 Which solves bring a similar new problem is one setting, `V4_FOLLOW_UPS` in `recommendation-engine.js`
-(or `v4FollowUps` in a call). It can require a repeated difficulty, limit follow-ups among the last six
-new problems, or space them out. A follow-up held back by a limit still picks the technique when its
-topic comes up. Compare settings with `node tools/evaluate-recommendations.js`, which uses made-up
+(or `v4FollowUps` in a call). At most two of any six new problems are follow-ups, misses included. One
+that has to wait keeps its place, and its technique is preferred when its topic comes up. Compare settings with `node tools/evaluate-recommendations.js`, which uses made-up
 learners. It measures workload and variety. It can't show whether follow-ups improve learning.
 
 Complexity readiness is recorded separately as `Not checked`, `Partial`, or `Explained`.
