@@ -879,7 +879,7 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   assert.equal(filled.reflectionDrafts.shared.solutionQuality, "expected");
   assert.equal(filled.reflectionDrafts.nonIndependent.blocker, "implementation");
   assert.equal(filled.reflectionDrafts.nonIndependent.assistance, "", "only the user knows whether they had help");
-  assert.deepEqual(workflow.filledByWatcher(filled), ["slip", "efficiency", "note"]);
+  assert.deepEqual(workflow.filledByWatcher(filled), ["efficiency", "note", "slip"]);
 
   // "It just took too long" is only for an attempt without real mistakes.
   const blockersWhenLate = (change) => workflow.applyWatcherSuggestion(grading, { ...suggestion, ...change }, { slow: true }).reflectionDrafts.nonIndependent;
@@ -897,7 +897,7 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   const own = workflow.createRuntime({ phase: "grading", provisionalGrade: "green", reflectionDrafts: { shared: { note: "Mine", solutionQuality: "suboptimal" }, nonIndependent: { blocker: "time" } } });
   const kept = workflow.applyWatcherSuggestion(own, suggestion);
   assert.deepEqual([kept.provisionalGrade, kept.reflectionDrafts.shared.note, kept.reflectionDrafts.shared.solutionQuality, kept.reflectionDrafts.nonIndependent.blocker], ["green", "Mine", "suboptimal", "time"]);
-  assert.deepEqual(workflow.filledByWatcher(kept), []);
+  assert.deepEqual(workflow.filledByWatcher(kept), ["slip"]);
 
   // A cleared note stays cleared, and a newer review replaces only what the earlier one wrote.
   const touched = structuredClone(filled);

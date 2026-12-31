@@ -28,6 +28,7 @@ const {
   createEmptyState,
   migrateStateToV5,
   projectActivitySessions: getActivitySessions,
+  isIndependentAttempt,
 } = require("./state-v5.js");
 const Interviewer = require("./interviewer.js");
 const InterviewerReviews = require("./interviewer-reviews.js");
@@ -2377,7 +2378,7 @@ function buildLeaderboardStats(state, baselineDueCount, weekStart, weekEnd, toda
 }
 
 function isIndependentLeaderboardRep(session) {
-  return StateV5.isIndependentAttempt(session);
+  return isIndependentAttempt(session);
 }
 
 function latestActivityDate(sessions, fallbackDate) {
