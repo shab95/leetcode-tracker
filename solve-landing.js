@@ -860,6 +860,11 @@
       const visit = performance.getEntriesByType("navigation")[0]?.type;
       if (saved && ["reload", "back_forward"].includes(visit)) {
         window.scrollTo({ top: saved, behavior: "instant" });
+        // The page is a little shorter until its font is here. That matters only at the very bottom.
+        const reached = window.scrollY;
+        if (reached < saved - 1) document.fonts.load('450 16px "Instrument Sans"').then(() => {
+          if (Math.abs(window.scrollY - reached) < 2) window.scrollTo({ top: saved, behavior: "instant" });
+        }).catch(() => {});
       }
       sessionStorage.removeItem(key);
       // The browser restores late, when everything has loaded. By then someone may have scrolled on.

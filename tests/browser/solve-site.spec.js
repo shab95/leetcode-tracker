@@ -140,3 +140,14 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
     await context.close();
   });
 }
+
+test('reloading at the very bottom stays there, also when the font arrives late', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url + '/');
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const before = await page.evaluate(() => scrollY);
+  await page.route('**/instrument-sans.woff2*', async route => { await new Promise(resolve => setTimeout(resolve, 600)); await route.continue(); });
+  await page.reload();
+  await expect.poll(() => page.evaluate(place => Math.abs(scrollY - place), before)).toBeLessThan(2);
+});
