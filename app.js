@@ -6310,7 +6310,6 @@ async function refreshPracticeV2Recommendation() {
   const stateBeforeMutation = captureTrackerMutationState();
   const today = toIsoDate(new Date());
   practiceV2Runtime.recommendation = getPracticeV2Recommendation({ resetExclusions: true });
-  practiceV2Runtime.rotationHistory = [];
   practiceV2Runtime.recommendationDate = today;
   practiceV2Runtime.actionNotice = "";
   stageSharedPracticeV2Queue();
@@ -6897,10 +6896,10 @@ function isPracticeV2Slow() {
 }
 
 // "Just slow" is offered only for a solve past the target, or one without a recorded time. Once chosen it
-// stays in the list, so typing a new time can't clear the answer.
+// stays in the list, so typing a new time can't clear the answer, and unticking it keeps the focus there.
 function offerSlowAnswer(group, { grade, minutes, target }) {
   const input = group?.querySelector('input[value="time"]');
-  if (input) input.closest(".choice-row").hidden = !input.checked && !(grade === "yellow" && (!minutes || minutes > target));
+  if (input) input.closest(".choice-row").hidden = !input.checked && input !== document.activeElement && !(grade === "yellow" && (!minutes || minutes > target));
 }
 
 function capturePracticeV2GradeElapsed() {

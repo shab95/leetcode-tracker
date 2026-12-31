@@ -198,3 +198,18 @@ test('a previous day rotation cannot be restored after refreshing the recommenda
   await page.reload();
   await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeHidden();
 });
+
+test('a familiar mark can still be undone after the next day\'s refresh', async ({ page }) => {
+  const marked = await page.locator('#practiceV2ReadyTitle').innerText();
+  await page.getByRole('button', { name: 'Choose another', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Why choose another problem?' });
+  await dialog.getByRole('checkbox', { name: /Mark familiar for later review/ }).check();
+  await dialog.getByRole('button', { name: 'Skip and review later' }).click();
+  await expect(page.getByRole('button', { name: 'Restore previous pick' })).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-06T17:00:00Z'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Refresh recommendation' }).click();
+  await page.getByRole('button', { name: 'Restore previous pick' }).click();
+  await expect(page.getByText(/Familiarity mark undone/)).toBeVisible();
+  await expect(page.locator('#practiceV2ReadyTitle')).toHaveText(marked);
+});

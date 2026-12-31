@@ -392,6 +392,22 @@ test("just slow stands alone: choosing it clears the other reasons, and the othe
   expect(saved).not.toHaveProperty("blockerTypes");
 });
 
+test("unticking just slow keeps the keyboard focus in the list, even when it is no longer offered", async ({ page }) => {
+  await reflect(page, "yellow", new Date(fixedTime.getTime() + 31 * 60_000));
+  await chooseFrom(page, "#practiceV2Blocker", "time");
+  await page.locator("#practiceV2Elapsed").fill("5");
+  await page.locator("#practiceV2Blocker .multi-select-button").press("ArrowDown");
+  const slow = page.locator('#practiceV2Blocker input[value="time"]');
+  await expect(slow).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(slow).not.toBeChecked();
+  await expect(slow).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('#practiceV2Blocker input[value="other"]')).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.locator("#practiceV2Blocker .choice-row:visible")).toHaveCount(5);
+});
+
 test("a rep can record several kinds of help and several reasons", async ({ page, request, qaOrigin }) => {
   await reflect(page, "red");
   const help = page.locator("#practiceV2Assistance");

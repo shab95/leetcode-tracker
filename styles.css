@@ -11646,6 +11646,7 @@ html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-o
 html[data-theme="dark"] :is(.memory-period button[aria-pressed="true"], .theme-options input:checked + span) { background: var(--workspace-hover); }
 /* One thin chevron for every dropdown and expandable line. */
 .multi-select-button::after {
+  flex: none;
   width: 7px;
   height: 7px;
   margin: -4px 3px 0 0;

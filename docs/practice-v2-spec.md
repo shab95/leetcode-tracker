@@ -772,7 +772,7 @@ New optional fields on future real review-history entries:
   assistance: "none", // normalized to none for green; with several kinds of help, the most revealing one
   assistanceTypes: ["hint", "ai"], // only when more than one kind of help was used; display only
   blocker: null, // first listed reason for red/yellow; null for green
-  blockerTypes: ["wrong-approach", "implementation"], // only in some reps from December 2026 that list several; display only
+  blockerTypes: ["wrong-approach", "implementation"], // only when several were chosen; for display and later analysis
   friction: "syntax", // optional green-only observation
   solutionQuality: "suboptimal", // expected, suboptimal, unknown, or not-applicable
   primarySkillIds: ["arrays-hashing"]
