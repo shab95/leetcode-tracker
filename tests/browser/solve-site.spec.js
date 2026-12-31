@@ -103,8 +103,8 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
     await page.route('**/solve-landing-data.js*', async route => { await gate; await route.continue(); });
     await page.reload({ waitUntil: 'commit' });
     await page.locator('[data-story].is-live').waitFor();
-    const storyHeight = () => page.evaluate(() => document.querySelector('[data-story]').offsetHeight);
-    const height = await storyHeight();
+    const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const height = await pageHeight();
     const flick = direction => page.evaluate(async way => {
       const scenes = [...document.querySelectorAll('[data-scene]')];
       const seen = scenes.map(() => 0);
@@ -130,7 +130,7 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
     await expect(page.locator('#welcomePace')).toBeEnabled();
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => scrollY)).toBe(before);
-    expect(await storyHeight()).toBe(height);
+    expect(await pageHeight()).toBe(height);
     await page.reload();
     await expect(page.locator('#welcomePace')).toBeEnabled();
     expect(await page.evaluate(() => scrollY)).toBe(before);

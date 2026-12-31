@@ -30,6 +30,16 @@
     ["Minimum Window Substring", "New to you"],
     ["3Sum", "You ran out of time three weeks ago"],
   ];
+  // Shown as solved problems further down. They are written here so that section has its full height from the start.
+  const HISTORY = [
+    "Two Sum", "Asteroid Collision", "Maximum Frequency Stack", "Path with Minimum Effort", "Zigzag Conversion", "Top K Frequent Elements",
+    "Course Schedule II", "LRU Cache", "Reconstruct Itinerary", "Trapping Rain Water", "Merge Two Sorted Lists", "Unique Paths",
+    "Baseball Game", "Swim in Rising Water", "Compare Version Numbers", "Daily Temperatures", "Max Area of Island", "Pow(x, n)",
+    "Combinations", "Move Zeroes", "Number of Islands", "Rotting Oranges", "First Missing Positive", "Valid Palindrome",
+    "Valid Palindrome II", "Word Search", "Redundant Connection", "Design Twitter", "Sqrt(x)", "Majority Element", "Sort Colors",
+    "Coin Change II", "Unique Paths II", "Reverse String", "Design HashSet", "Insert Interval", "Set Matrix Zeroes", "Merge K Sorted Lists",
+    "Koko Eating Bananas", "Design HashMap", "Reverse Bits", "Course Schedule IV", "Counting Bits", "Defuse the Bomb",
+  ];
   // Days until each return, as the picker schedules them for this kind of problem.
   const OUTCOMES = {
     clean: {
@@ -783,10 +793,9 @@
   function buildHistory() {
     const holder = find("[data-history]");
     const list = find("[data-history-titles]");
-    const titles = data.titles.map(([title]) => title).filter((title) => title.length < 25).slice(0, 139);
-    const items = Array.from({ length: innerWidth <= 860 ? 24 : 44 }, (_, index) => {
+    const items = HISTORY.slice(0, innerWidth <= 860 ? 24 : 44).map((title) => {
       const item = document.createElement("span");
-      item.textContent = titles[index * 29 % titles.length];
+      item.textContent = title;
       list.append(item, " ");
       return item;
     });
@@ -874,12 +883,6 @@
     plan = data.levels[level][pace];
     rows = plan.rows;
     bindControls();
-    // This adds titles to a section further down. Someone already below it stays where they are.
-    const root = document.documentElement, passed = find("[data-history]").getBoundingClientRect().top < 0, closingAt = closing.getBoundingClientRect().top;
-    root.style.overflowAnchor = "none";
-    buildHistory();
-    if (passed) window.scrollBy({ top: closing.getBoundingClientRect().top - closingAt, behavior: "instant" });
-    requestAnimationFrame(() => { root.style.overflowAnchor = ""; });
     story.removeAttribute("data-loading");
     try { await document.fonts.load('560 40px "Instrument Sans"'); } catch { /* The fallback font is fine. */ }
     notePlace();
@@ -923,15 +926,19 @@
 
   // Signed-in visitors never see the landing page, so its data loads only when it is shown.
   let started = false;
-  function check() {
+  async function check() {
     if (started || landing.hidden) return;
     started = true;
+    // Safari can run this before the styles are here, and without them every measurement is wrong.
+    const pending = [...document.querySelectorAll("link[rel=stylesheet]")].filter((link) => !link.sheet);
+    await Promise.all(pending.map((link) => new Promise((done) => { link.onload = link.onerror = done; window.setTimeout(done, 5000); })));
     const script = document.createElement("script");
     script.src = landing.dataset.landingData;
     // The page takes its final shape before anyone can scroll. The drawing follows once its data is here.
     story.classList.add("is-live");
     live = measure();
     story.classList.toggle("is-live", live);
+    buildHistory();
     keepScroll();
     const stack = () => { notePlace(); story.classList.remove("is-live"); live = false; returnToPlace(place); };
     story.setAttribute("data-loading", "");
