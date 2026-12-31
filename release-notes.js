@@ -24,7 +24,7 @@ module.exports = [
     feature: "recommendationV4",
     date: "December 31, 2026",
     updates: [
-      { area: "Practice", title: "One main problem", description: "Pick the one thing that held you up. Each answer has an example. “Working out the exact steps” is new, and is separate from getting the code right." },
+      { area: "Practice", title: "Clearer reasons for what went wrong", description: "Select every reason that applies. The first one in the list guides your next practice. Each has an example, and “working out the exact steps” is new and separate from getting the code right." },
       { area: "Practice", title: "Slow solves count as your own", description: "Solve it alone but well past the target time, and it still counts as solved on your own. Any hint counts as help. New problems and reviews share one target: 20, 30 or 45 minutes for Easy, Medium and Hard. Reviews also show a quick recall time, just for your information." },
       { area: "Memory", title: "New Mediums solved alone", description: "See how many of your last 20 first tries at unfamiliar Mediums you solved without help, and how many within 30 minutes." },
       { area: "Saving", title: "Safer saves on a bad connection", description: "If a reply gets lost, the app checks what was saved before you try again, so a rep isn’t recorded twice." },

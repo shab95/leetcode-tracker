@@ -186,6 +186,35 @@ test.describe("Manual backfill evidence", () => {
     expect(savedProblem.reviewHistory.some((entry) => entry.date === "2026-12-04" && entry.solutionQuality === "brute-force")).toBe(true);
   });
 
+  test("a past attempt keeps every reason, with the first one listed guiding practice", async ({ page, request, qaOrigin }) => {
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await page.getByRole("button", { name: `Log attempt for ${problem.title}` }).click();
+    await page.locator("#backfillDate").fill("2026-12-01");
+    await page.locator("#backfillGrade").selectOption("yellow");
+    await page.locator("#backfillSolutionQuality").selectOption("expected");
+    await chooseFrom(page, "#backfillAssistance", "hint");
+    const checked = page.locator("#backfillBlocker input:checked");
+    const values = () => checked.evaluateAll((inputs) => inputs.map((input) => input.value));
+    await chooseFrom(page, "#backfillBlocker", "implementation", "time");
+    expect(await values()).toEqual(["time"]);
+    await chooseFrom(page, "#backfillBlocker", "other", "unknown");
+    expect(await values()).toEqual(["unknown"]);
+    await chooseFrom(page, "#backfillBlocker", "other", "implementation", "wrong-approach");
+    expect(await values()).toEqual(["wrong-approach", "implementation", "other"]);
+    // A new grade keeps them.
+    await page.locator("#backfillGrade").selectOption("red");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+    await expect(page.locator("#backfillError")).toContainText("Add a few words");
+    await page.locator("#backfillNote").fill("Misread the limits");
+    await page.getByRole("button", { name: "Add past attempt" }).click();
+    await expect(page.locator("#backfillDialog")).toBeHidden();
+    const saved = { blocker: "wrong-approach", blockerTypes: ["wrong-approach", "implementation", "other"] };
+    await page.reload();
+    const state = await readState(request, qaOrigin);
+    expect(state.problems[0].reviewHistory).toMatchObject([saved]);
+    expect(state.sessions).toMatchObject([saved]);
+  });
+
   test("a past yellow without help has to be slow, and every message names it the same way", async ({ page, request, qaOrigin }) => {
     await page.getByRole("link", { name: "Library", exact: true }).click();
     await page.getByRole("button", { name: `Log attempt for ${problem.title}` }).click();
@@ -196,10 +225,10 @@ test.describe("Manual backfill evidence", () => {
     await page.locator("#backfillAssistance .multi-select-button").click();
     await page.locator('#backfillAssistance input[value="none"]').check();
     await page.keyboard.press("Escape");
-    // Enter picks the highlighted answer.
     await page.locator("#backfillBlocker .multi-select-button").press("ArrowDown");
     await expect(page.locator('#backfillBlocker input[value="unknown"]')).toBeFocused();
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
     await page.keyboard.press("Enter");
     await expect(page.locator("#backfillBlockerValue")).toHaveText("Finding an approach was hard");
     await expect(page.locator("#backfillBlockerOptions")).toBeHidden();

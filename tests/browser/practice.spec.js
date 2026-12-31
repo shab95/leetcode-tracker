@@ -307,7 +307,7 @@ test("a failed save keeps the reflection and a retry records one attempt", async
   }]);
 });
 
-test("each main problem has an example that opens by hover and keyboard without choosing or closing", async ({ page }) => {
+test("each reason has an example that opens by hover and keyboard without choosing or closing", async ({ page }) => {
   await reflect(page, "yellow");
   const group = page.locator("#practiceV2Blocker");
   const options = group.locator(".multi-select-options");
@@ -334,6 +334,9 @@ test("each main problem has an example that opens by hover and keyboard without 
   await page.keyboard.press("ArrowDown");
   await expect(options.locator('input[value="wrong-approach"]')).toBeFocused();
   await page.keyboard.press("Space");
+  // It stays open for more answers, and Enter closes it.
+  await expect(options).toBeVisible();
+  await page.keyboard.press("Enter");
   await expect(options).toBeHidden();
   await expect(group.locator(".multi-select-button")).toHaveText("My approach was wrong or not efficient enough");
 });
@@ -369,35 +372,70 @@ test("just slow is offered only for a solve past the target or without a time", 
   await page.locator('[data-v2-grade="red"]').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(row).toHaveAttribute("hidden");
-  await expect(page.locator("#practiceV2Blocker .multi-select-button")).toHaveText("Choose the main one");
+  await expect(page.locator("#practiceV2Blocker .multi-select-button")).toHaveText("Select all that apply");
 });
 
-test("a rep can record several kinds of help and one main problem", async ({ page, request, qaOrigin }) => {
+test("just slow stands alone: choosing it clears the other reasons, and the other way around", async ({ page, request, qaOrigin }) => {
+  await reflect(page, "yellow", new Date(fixedTime.getTime() + 31 * 60_000));
+  const checked = page.locator("#practiceV2Blocker input:checked");
+  const values = () => checked.evaluateAll((inputs) => inputs.map((input) => input.value));
+  await chooseFrom(page, "#practiceV2Blocker", "no-start", "other", "time");
+  expect(await values()).toEqual(["time"]);
+  await chooseFrom(page, "#practiceV2Blocker", "implementation", "wrong-approach");
+  expect(await values()).toEqual(["wrong-approach", "implementation"]);
+  await chooseFrom(page, "#practiceV2Blocker", "time");
+  await chooseFrom(page, "#practiceV2Assistance", "none");
+  await page.locator(efficiency).selectOption("expected");
+  await saveRep(page);
+  const [saved] = recordedAttempts(await readState(request, qaOrigin));
+  expect(saved.blocker).toBe("time");
+  expect(saved).not.toHaveProperty("blockerTypes");
+});
+
+test("a rep can record several kinds of help and several reasons", async ({ page, request, qaOrigin }) => {
   await reflect(page, "red");
   const help = page.locator("#practiceV2Assistance");
   const helpButton = page.getByRole("button", { name: /^Assistance used/ });
-  const wrongButton = page.getByRole("button", { name: /^What was the main problem\?/ });
+  const wrongButton = page.getByRole("button", { name: /^What went wrong\?/ });
   await expect(helpButton).toHaveText("Select all that apply");
   await chooseFrom(page, "#practiceV2Assistance", "hint", "none");
   await expect(helpButton).toHaveText("None");
   await chooseFrom(page, "#practiceV2Assistance", "hint", "ai");
   await expect(helpButton).toHaveText("Hint or small nudge, Asked AI");
-  await chooseFrom(page, "#practiceV2Blocker", "wrong-approach");
-  await chooseFrom(page, "#practiceV2Blocker", "plan-steps");
+  await expect(wrongButton).toHaveText("Select all that apply");
+  // Clicked from the bottom up: the first one in the list still comes first.
+  await chooseFrom(page, "#practiceV2Blocker", "other", "implementation", "plan-steps");
   await expect(wrongButton).toBeFocused();
+  await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Required");
+  await page.getByRole("button", { name: "Save rep" }).click();
+  await expect(page.locator("#practiceV2Error")).toContainText("Add a few words");
+  await wrongButton.click();
+  await expect(page.locator("#practiceV2BlockerOptions p")).toHaveText("Select all that apply. The first selected reason in this list guides your next practice.");
+  await page.locator('#practiceV2Blocker input[value="other"]').uncheck();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#practiceV2NoteRequirement")).toHaveText("Optional");
+  const reasons = "I had the right idea, but working out the exact steps was hard; I knew the steps, but getting the code right was hard";
   await page.reload();
   await expect(helpButton).toHaveText("Hint or small nudge, Asked AI");
-  await expect(wrongButton).toHaveText("I had the right idea, but working out the exact steps was hard");
+  await expect(wrongButton).toHaveText(reasons);
   await expect(help.locator(".multi-select-options")).toBeHidden();
   await saveRep(page);
   expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
     grade: "red", assistance: "ai", assistanceTypes: ["hint", "ai"],
-    blocker: "plan-steps",
+    blocker: "plan-steps", blockerTypes: ["plan-steps", "implementation"],
+  }]);
+  // Undo brings every answer back, and saving again can change them.
+  await page.getByRole("button", { name: "Undo this rep" }).click();
+  await expect(wrongButton).toHaveText(reasons);
+  await chooseFrom(page, "#practiceV2Blocker", "no-start");
+  await saveRep(page);
+  expect(recordedAttempts(await readState(request, qaOrigin))).toMatchObject([{
+    blocker: "no-start", blockerTypes: ["no-start", "plan-steps", "implementation"],
   }]);
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("button", { name: "Open details for Contains Duplicate", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
-  for (const label of ["Used a hint", "Asked AI", "Working out the exact steps was hard"]) {
+  for (const label of ["Used a hint", "Asked AI", "Finding an approach was hard", "Working out the exact steps was hard", "Getting the code right was hard"]) {
     await expect(page.locator("#historyList")).toContainText(label);
   }
 });

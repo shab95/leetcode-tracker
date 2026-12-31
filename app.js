@@ -6053,7 +6053,7 @@ function receiveWatcherSuggestion(attemptId, suggestion) {
   else renderPracticeV2Reflection();
 }
 
-const WATCHER_FIELD_NAMES = { trouble: "the main problem", efficiency: "approach efficiency", note: "your note", slip: "what was hard" };
+const WATCHER_FIELD_NAMES = { trouble: "what went wrong", efficiency: "approach efficiency", note: "your note", slip: "what was hard" };
 
 // Marks each answer that is still the watcher's, until the user picks their own.
 function markWatcherAnswers() {
@@ -6310,6 +6310,7 @@ async function refreshPracticeV2Recommendation() {
   const stateBeforeMutation = captureTrackerMutationState();
   const today = toIsoDate(new Date());
   practiceV2Runtime.recommendation = getPracticeV2Recommendation({ resetExclusions: true });
+  practiceV2Runtime.rotationHistory = [];
   practiceV2Runtime.recommendationDate = today;
   practiceV2Runtime.actionNotice = "";
   stageSharedPracticeV2Queue();
@@ -6718,6 +6719,8 @@ async function chooseAnotherPracticeV2Rep(recommendationId, feedback, clock) {
 }
 
 async function restorePreviousPracticeV2Pick() {
+  if (practiceV2QueueSyncInFlight && !(await displayedPickSurvivesQueueSave())) return;
+  await earlierSavesDone();
   if (
     !practiceV2Runtime ||
     practiceV2Runtime.phase !== "ready" ||
@@ -6743,6 +6746,7 @@ async function restorePreviousPracticeV2Pick() {
       return changed ? normalizeProblem({ ...problem, reviewHistory, updatedAt: now }) : problem;
     });
     if (!found) {
+      stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
       restoreTrackerMutationState(stateBeforeMutation);
       practiceV2Runtime.actionNotice = "That familiarity event could not be restored safely.";
       persistPracticeV2Runtime();
@@ -6762,6 +6766,7 @@ async function restorePreviousPracticeV2Pick() {
       restoredAt,
     );
     if (!restoredTelemetry.found) {
+      stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
       restoreTrackerMutationState(stateBeforeMutation);
       practiceV2Runtime.actionNotice = "That Choose another event could not be restored safely.";
       persistPracticeV2Runtime();
@@ -6773,9 +6778,12 @@ async function restorePreviousPracticeV2Pick() {
   practiceV2Runtime = result.runtime;
   practiceV2Runtime.recommendation = getPracticeV2Recommendation({
     pinnedProblemId: previousAction.problemId,
+    allowExclusionReset: false,
   });
   practiceV2Runtime.recommendationDate = toIsoDate(new Date());
   if (practiceV2Runtime.recommendation?.public?.problemId !== previousAction.problemId) {
+    // Keep exclusions and saved history, but discard an undo chain that cannot be followed.
+    stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
     restoreTrackerMutationState(stateBeforeMutation);
     practiceV2Runtime.actionNotice = "That previous problem is no longer available. Your current pick was kept.";
     persistPracticeV2Runtime();
@@ -6783,6 +6791,7 @@ async function restorePreviousPracticeV2Pick() {
     return;
   }
   if (practiceV2Runtime.recommendation?.public?.problemId === currentProblemId) {
+    stateBeforeMutation.practiceV2Runtime.rotationHistory = [];
     restoreTrackerMutationState(stateBeforeMutation);
     practiceV2Runtime.actionNotice = "The previous rotation also led to this problem, so nothing was restored.";
     persistPracticeV2Runtime();
@@ -7197,7 +7206,7 @@ function capturePracticeV2Reflection(event) {
   }
   drafts.nonIndependent = {
     ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", selectedChoices(els.practiceV2Assistance)),
-    blocker: selectedChoices(els.practiceV2Blocker)[0] || "",
+    ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", selectedChoices(els.practiceV2Blocker)),
   };
   drafts.independent.friction = els.practiceV2Friction?.value || "none";
   if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
@@ -7253,7 +7262,7 @@ function renderPracticeV2Reflection() {
     els.practiceV2SelectedGrade.dataset.grade = grade;
   }
   setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
-  setSelectedChoices(els.practiceV2Blocker, [drafts.nonIndependent.blocker]);
+  setSelectedChoices(els.practiceV2Blocker, PRACTICE_V2_WORKFLOW.recordedChoices("blocker", drafts.nonIndependent));
   offerSlowAnswer(els.practiceV2Blocker, { grade, minutes: practiceV2Minutes(), target: gradingTargetMinutesForRecommendation() });
   if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
   if (els.practiceV2SolutionQuality) {
@@ -10752,7 +10761,7 @@ function setSelectedChoices(group, values) {
     input.checked = values.includes(input.value);
     if (input.checked) labels.push(input.parentElement.textContent.trim());
   }
-  group.querySelector(".multi-select-button span").textContent = labels.join(", ") || group.dataset.placeholder;
+  group.querySelector(".multi-select-button span").textContent = labels.join(labels.some((label) => label.includes(",")) ? "; " : ", ") || group.dataset.placeholder;
 }
 
 function handleMultiSelectInput(event) {
@@ -10792,12 +10801,6 @@ function setUpMultiSelect(group) {
     // Longer answers can wrap and make the button taller.
     place();
   });
-  // A question with one answer closes once it is picked, also when the same one is picked again.
-  options.addEventListener("click", (event) => {
-    if (event.target.type !== "radio") return;
-    close();
-    button.focus();
-  });
   options.addEventListener("toggle", (event) => {
     const open = event.newState === "open";
     if (open) {
@@ -10820,14 +10823,13 @@ function setUpMultiSelect(group) {
       const current = event.target.closest(".choice-row")?.querySelector("input") || event.target;
       const offered = inputs.filter((input) => !input.closest("[hidden]"));
       offered[(offered.indexOf(current) + step + offered.length) % offered.length].focus();
-    } else if (event.key === "Tab" && !event.shiftKey && event.target.type === "radio" && event.target.closest(".choice-row")) {
+    } else if (event.key === "Tab" && !event.shiftKey && event.target.matches(".choice-row input")) {
       // Tab goes to the answer's example first.
       event.preventDefault();
       event.target.closest(".choice-row").querySelector(".term-tip").focus();
     } else if (event.key === "Enter" && !event.target.matches(".term-tip")) {
-      // Enter in a checkbox or radio button would submit the form. A question with one answer picks it instead.
+      // Enter in a checkbox would submit the form.
       event.preventDefault();
-      if (event.target.type === "radio" && !event.target.checked) return event.target.click();
       close();
       button.focus();
     } else if (event.key === "Tab") {
@@ -11049,7 +11051,7 @@ async function saveBackfillAttempt(event) {
     independent: { friction: draft.friction },
     nonIndependent: {
       ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", draft.assistance),
-      blocker: draft.blocker[0] || "",
+      ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", draft.blocker),
     },
   };
   const validation = PRACTICE_V2_WORKFLOW.validateReflection({
@@ -13514,12 +13516,12 @@ const TERMS = {
   transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
   efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
   studyList: ["Study list progress", "How many problems on each list you’ve tried. Independent: you solved it cleanly on your own. Developing: you tried it in the period shown, but not cleanly on your own."],
-  // Examples for "What was the main problem?". The first four use the same problem, so they show the difference.
+  // Examples for "What went wrong?". The first four use the same problem, so they show the difference.
   problemApproach: ["Finding an approach was hard", "Example, merging overlapping ranges: you didn’t think of sorting them first, or only saw it after a long time or a hint."],
   problemWrong: ["My approach was wrong or not efficient enough", "Example, merging overlapping ranges: you compared every pair, which was too slow. Or you used a method that gives wrong answers and had to change it."],
   problemSteps: ["I had the right idea, but working out the exact steps was hard", "Example, merging overlapping ranges: you knew to sort first, but had to work out how to tell when two overlap, or where the merged range should end."],
   problemCode: ["I knew the steps, but getting the code right was hard", "Example, merging overlapping ranges: you could say every correct step before coding, but the code did something else, like using the wrong index or skipping the last range."],
-  problemSlow: ["I was never stuck, just slow throughout", "You had no real mistakes, but every part was a little slow and you went past the target time. If one part took most of the time, pick the answer for that part."],
+  problemSlow: ["I was never stuck, just slow throughout", "You had no real mistakes, but every part was a little slow and you went past the target time. If one part took most of the time, pick the answer for that part instead. This one can’t be combined with the others."],
   problemOther: ["Something else", "You misread the question, forgot syntax, were interrupted, or spent extra time cleaning up code that already worked. Write what happened in the note."],
   evidence: ["Latest result", "How your last rated try went. Independent: solved cleanly on your own. Assisted: you needed help. Needs repair: you couldn’t solve it."],
 };

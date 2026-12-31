@@ -472,7 +472,7 @@ test("several answers keep one main value plus the full list", () => {
     ...workflow.multiChoiceFields("blocker", ["implementation", "wrong-approach"]),
   };
   assert.deepEqual(several, {
-    assistance: "ai", assistanceTypes: ["hint", "ai"], blocker: "implementation", blockerTypes: ["wrong-approach", "implementation"],
+    assistance: "ai", assistanceTypes: ["hint", "ai"], blocker: "wrong-approach", blockerTypes: ["wrong-approach", "implementation"],
   });
   assert.deepEqual(workflow.createRuntime({ reflectionDrafts: { nonIndependent: several } }).reflectionDrafts.nonIndependent, several);
   const saved = validate(several).metadata;
@@ -482,27 +482,81 @@ test("several answers keep one main value plus the full list", () => {
     assert.equal("assistanceTypes" in metadata || "blockerTypes" in metadata, false);
   }
   assert.equal(validate(several, "green").metadata.blocker, null);
-  const withOther = workflow.multiChoiceFields("blocker", ["other", "time"]);
+  const withOther = workflow.multiChoiceFields("blocker", ["other", "implementation"]);
   assert.ok(validate(withOther).errors.note);
   assert.equal(validate(withOther, "yellow", "Lost focus").ok, true);
 });
 
-test("in older reps with several things that went wrong, the soonest review decides the date", () => {
-  const offeredThen = ["no-start", "wrong-approach", "missing-trick", "implementation", "time", "other"];
-  const { v4ProblemSchedule } = require("../recommendation-engine");
-  for (const grade of ["red", "yellow"]) {
-    const dueDate = (blocker) => v4ProblemSchedule({
-      title: "3Sum", titleSlug: "3sum", difficulty: "Medium",
-      reviewHistory: [{ id: "miss", grade, date: "2026-12-20", occurredAt: "2026-12-20T16:00:00Z", assistance: "hint", ...blocker }],
-    }, "2026-12-20").dueDate;
-    for (const first of offeredThen) {
-      for (const second of offeredThen) {
-        const soonest = [dueDate({ blocker: first }), dueDate({ blocker: second })].sort()[0];
-        assert.equal(dueDate(workflow.multiChoiceFields("blocker", [first, second])), soonest, `${first} + ${second}`);
+// Every way to answer "What went wrong?": any mix of the five reasons, or just slow on its own.
+const listedReasons = ["no-start", "wrong-approach", "plan-steps", "implementation", "other"];
+const reasonAnswers = [["time"], ...Array.from({ length: 31 }, (_, index) => listedReasons.filter((_reason, bit) => (index + 1) & (1 << bit)))];
+const inEveryOrder = (values) => values.length < 2 ? [values]
+  : values.flatMap((value) => inEveryOrder(values.filter((other) => other !== value)).map((rest) => [value, ...rest]));
+const { v4ProblemSchedule } = require("../recommendation-engine");
+const missedOn = (grade, answers) => ({
+  title: "3Sum", titleSlug: "3sum", difficulty: "Medium",
+  reviewHistory: [{ id: "miss", grade, date: "2026-12-20", occurredAt: "2026-12-20T16:00:00Z", ...answers }],
+});
+
+test("every mix of reasons is saved in full, and the highest one listed guides scheduling in any click order", () => {
+  assert.deepEqual(workflow.BLOCKERS, ["no-start", "wrong-approach", "plan-steps", "implementation", "time", "other"]);
+  for (const answer of reasonAnswers) {
+    const expected = answer.length > 1 ? { blocker: answer[0], blockerTypes: answer } : { blocker: answer[0] };
+    for (const order of inEveryOrder(answer)) {
+      const clicked = order.reduce((chosen, value) => workflow.resolveExclusiveChoice([...chosen, value], value), ["time"]);
+      assert.deepEqual(workflow.multiChoiceFields("blocker", clicked), expected, order.join(" > "));
+    }
+    for (const grade of ["red", "yellow"]) {
+      for (const assistance of ["hint", "solution"]) {
+        const { ok, metadata } = workflow.validateReflection({
+          grade, draft: draft({ shared: { note: "Misread it" }, nonIndependent: { assistance, ...expected } }),
+        });
+        assert.equal(ok, true);
+        assert.deepEqual([metadata.blocker, metadata.blockerTypes], [answer[0], expected.blockerTypes]);
+        assert.deepEqual(workflow.recordedChoices("blocker", metadata), answer);
+        const alone = v4ProblemSchedule(missedOn(grade, { assistance, blocker: answer[0] }), "2026-12-20");
+        assert.deepEqual(v4ProblemSchedule(missedOn(grade, { assistance, ...expected }), "2026-12-20"), alone, `${grade} ${answer}`);
       }
     }
+    const note = workflow.validateReflection({ grade: "yellow", draft: draft({ shared: { note: " " }, nonIndependent: { assistance: "hint", ...expected } }) }).errors.note;
+    assert.equal(Boolean(note), answer.includes("other"), `note for ${answer}`);
   }
-  assert.equal(workflow.multiChoiceFields("blocker", ["wrong-approach", "time"]).blocker, "time");
+});
+
+test("the first reason listed decides when a missed problem comes back", () => {
+  const days = (grade, reasons, assistance = "hint") => {
+    const { dueDate } = v4ProblemSchedule(missedOn(grade, { assistance, ...workflow.multiChoiceFields("blocker", reasons) }), "2026-12-20");
+    return (Date.parse(dueDate) - Date.parse("2026-12-20")) / 86_400_000;
+  };
+  assert.deepEqual([days("red", ["implementation"]), days("yellow", ["implementation"])], [1, 3]);
+  assert.deepEqual([days("red", ["other", "implementation"]), days("yellow", ["other", "implementation"])], [1, 3]);
+  assert.deepEqual([days("red", ["implementation", "no-start"]), days("yellow", ["implementation", "wrong-approach"])], [21, 21]);
+  assert.deepEqual([days("red", ["implementation", "plan-steps"]), days("yellow", ["implementation", "plan-steps"])], [1, 21]);
+  assert.equal(days("yellow", ["implementation", "plan-steps"], "solution"), 3);
+  assert.equal(days("yellow", ["time"]), 21);
+});
+
+test("reps saved with the older order of reasons keep their answers and dates", () => {
+  // Saved before "exact steps" existed: the code problem came first, and slow could be one of several.
+  for (const [blocker, blockerTypes] of [
+    ["implementation", ["no-start", "implementation"]],
+    ["time", ["wrong-approach", "missing-trick", "time"]],
+    ["wrong-approach", ["no-start", "wrong-approach", "missing-trick", "other"]],
+  ]) {
+    assert.deepEqual(workflow.recordedChoices("blocker", { blocker, blockerTypes }), blockerTypes);
+    for (const grade of ["red", "yellow"]) {
+      const saved = missedOn(grade, { assistance: "hint", blocker, blockerTypes });
+      const before = structuredClone(saved);
+      assert.deepEqual(v4ProblemSchedule(saved, "2026-12-20"), v4ProblemSchedule(missedOn(grade, { assistance: "hint", blocker }), "2026-12-20"));
+      assert.deepEqual(saved, before);
+    }
+  }
+  // An unsaved draft follows today's rules instead.
+  const reopened = (nonIndependent) => workflow.createRuntime({ reflectionDrafts: { nonIndependent } }).reflectionDrafts.nonIndependent;
+  assert.deepEqual(reopened({ blocker: "time", blockerTypes: ["no-start", "missing-trick", "implementation", "time"] }),
+    { assistance: "", blocker: "no-start", blockerTypes: ["no-start", "implementation"] });
+  assert.deepEqual(reopened({ blocker: "time", blockerTypes: ["other", "time"] }), { assistance: "", blocker: "other" });
+  assert.deepEqual(reopened({ blocker: "missing-trick" }), { assistance: "", blocker: "missing-trick" });
 });
 
 test("saved answers read back from old single values and ignore a list that disagrees", () => {
@@ -513,6 +567,7 @@ test("saved answers read back from old single values and ignore a list that disa
   assert.deepEqual(help({ assistance: "hint", assistanceTypes: "ai" }), ["hint"]);
   assert.deepEqual(help({}), []);
   assert.deepEqual(workflow.recordedChoices("blocker", { blocker: "strategy" }), ["strategy"]);
+  assert.deepEqual(workflow.recordedChoices("blocker", { blocker: "strategy", blockerTypes: ["strategy", "time"] }), ["strategy"]);
   assert.deepEqual(workflow.recordedChoices("blocker", { blocker: null }), []);
 });
 
@@ -524,6 +579,8 @@ test("None and I don't remember can't be combined with other answers", () => {
   assert.deepEqual(resolve(["unknown", "time"], "time"), ["time"]);
   assert.deepEqual(resolve(["unknown", "time"], "unknown"), ["unknown"]);
   assert.deepEqual(resolve([], "hint"), []);
+  assert.deepEqual(resolve(["no-start", "other", "time"], "time"), ["time"]);
+  assert.deepEqual(resolve(["time", "other"], "other"), ["other"]);
 });
 
 test("independent evidence normalizes assistance and blockers away", () => {
@@ -952,4 +1009,31 @@ test("a yellow without help needs to have been slow", () => {
   assert.equal(check(10, "hint"), "");
   assert.equal(check("", "none"), "", "without a time, the user's word counts");
   assert.match(check(10, "none", { historical: true }), /within the 30 min target/, "a past attempt follows the same rule");
+});
+
+test("completed exclusions never become restore actions, including previously synthesized entries", () => {
+  for (const rotationHistory of [undefined, [], [{ type: "choose-another", problemId: "completed", rotationOutcome: "rotated" }]]) {
+    const runtime = workflow.normalizeRuntime({ skippedProblemIds: ["completed"], rotationHistory });
+    assert.deepEqual(runtime.rotationHistory, []);
+    assert.deepEqual(runtime.skippedProblemIds, ["completed"]);
+    assert.equal(workflow.restorePreviousPick(runtime).ok, false);
+  }
+});
+
+test("restoring a real rotation preserves unrelated completed exclusions", () => {
+  const result = workflow.restorePreviousPick(workflow.createRuntime({
+    skippedProblemIds: ["completed", "skipped"],
+    rotationHistory: [{ type: "choose-another", problemId: "skipped", telemetryEventId: "event" }],
+  }));
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.runtime.skippedProblemIds, ["completed"]);
+});
+
+test("an invalid undo entry breaks only the earlier part of the undo chain", () => {
+  const runtime = workflow.normalizeRuntime({ rotationHistory: [
+    { type: "choose-another", problemId: "old", telemetryEventId: "old-event" },
+    { type: "choose-another", problemId: "synthetic" },
+    { type: "choose-another", problemId: "new", telemetryEventId: "new-event" },
+  ] });
+  assert.deepEqual(runtime.rotationHistory.map(action => action.problemId), ["new"]);
 });
