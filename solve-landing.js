@@ -853,6 +853,16 @@
     });
   }
 
+  // The text takes other room until its font is here, so the page can have been shorter, or stacked, when the
+  // position was restored. Unless the reader has scrolled since, this goes to the exact place again.
+  let restored = null;
+  function restoreAgain() {
+    if (!restored || Math.abs(window.scrollY - restored.reached) > 2) return false;
+    window.scrollTo({ top: restored.saved, behavior: "instant" });
+    restored.reached = window.scrollY;
+    if (live) drawn = readScroll();
+    return true;
+  }
   function keepScroll() {
     const key = "solve.landing.scroll";
     try {
@@ -860,11 +870,7 @@
       const visit = performance.getEntriesByType("navigation")[0]?.type;
       if (saved && ["reload", "back_forward"].includes(visit)) {
         window.scrollTo({ top: saved, behavior: "instant" });
-        // The page is a little shorter until its font is here. That matters only at the very bottom.
-        const reached = window.scrollY;
-        if (reached < saved - 1) document.fonts.load('450 16px "Instrument Sans"').then(() => {
-          if (Math.abs(window.scrollY - reached) < 2) window.scrollTo({ top: saved, behavior: "instant" });
-        }).catch(() => {});
+        restored = { saved, reached: window.scrollY };
       }
       sessionStorage.removeItem(key);
       // The browser restores late, when everything has loaded. By then someone may have scrolled on.
@@ -876,6 +882,14 @@
     } catch { /* Without storage the browser's own restoring has to do. */ }
   }
 
+  // Fits the page to the window or the text again, with the reader at the same place.
+  function refitTo(shape) {
+    notePlace();
+    const kept = place;
+    if (rows) layout();
+    else shape();
+    if (!restoreAgain()) returnToPlace(kept);
+  }
   async function start() {
     colors = readColors(landing);
     closeColors = readColors(closing);
@@ -889,11 +903,8 @@
     rows = plan.rows;
     bindControls();
     story.removeAttribute("data-loading");
-    try { await document.fonts.load('560 40px "Instrument Sans"'); } catch { /* The fallback font is fine. */ }
-    notePlace();
-    const kept = place;
-    layout();
-    returnToPlace(kept);
+    await fontReady;
+    refitTo();
     nextAuto = performance.now() + 2600;
     // The stage ignores a phone's toolbar sliding away, so that doesn't disturb a scene.
     const sizeNow = () => `${landing.clientWidth}x${live ? scenes[0].clientHeight : window.innerHeight}`;
@@ -930,7 +941,7 @@
   find(".welcome-brand").addEventListener("click", () => window.scrollTo(0, 0));
 
   // Signed-in visitors never see the landing page, so its data loads only when it is shown.
-  let started = false;
+  let started = false, failed = false, fontReady;
   async function check() {
     if (started || landing.hidden) return;
     started = true;
@@ -939,13 +950,24 @@
     await Promise.all(pending.map((link) => new Promise((done) => { link.onload = link.onerror = done; window.setTimeout(done, 5000); })));
     const script = document.createElement("script");
     script.src = landing.dataset.landingData;
-    // The page takes its final shape before anyone can scroll. The drawing follows once its data is here.
-    story.classList.add("is-live");
-    live = measure();
-    story.classList.toggle("is-live", live);
+    // The page takes its shape before anyone can scroll. The drawing follows once its data is here.
+    const shape = () => {
+      story.classList.add("is-live");
+      live = measure();
+      story.classList.toggle("is-live", live);
+    };
+    shape();
     buildHistory();
     keepScroll();
-    const stack = () => { notePlace(); story.classList.remove("is-live"); live = false; returnToPlace(place); };
+    const settle = () => {
+      if (failed) return;
+      refitTo(shape);
+      restored = null;
+    };
+    // The drawing waits a moment for the font. A slower font still gets everything measured again.
+    const arrived = document.fonts.load('560 40px "Instrument Sans"').catch(() => {}).then(settle);
+    fontReady = Promise.race([arrived, new Promise((done) => { window.setTimeout(done, 1500); })]);
+    const stack = () => { failed = true; notePlace(); story.classList.remove("is-live"); live = false; returnToPlace(place); };
     story.setAttribute("data-loading", "");
     script.onload = () => { data = window.SOLVE_LANDING_DATA; if (data && pen) start(); else stack(); };
     script.onerror = stack;

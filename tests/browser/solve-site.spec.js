@@ -151,3 +151,28 @@ test('reloading at the very bottom stays there, also when the font arrives late'
   await page.reload();
   await expect.poll(() => page.evaluate(place => Math.abs(scrollY - place), before)).toBeLessThan(2);
 });
+
+for (const [name, delay] of [['', 0], [' late', 3000]]) test(`reloading keeps the place when the text is too wide to fit until the font arrives${name}`, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.route('**/solve-landing.css*', async route => {
+    const css = fs.readFileSync(path.join(temp, 'site/solve-landing.css'), 'utf8');
+    await route.fulfill({ contentType: 'text/css', body: css.replace('"Instrument Sans", system-ui, sans-serif', '"Instrument Sans", monospace') });
+  });
+  let held = false;
+  const waiting = [];
+  await page.route('**/instrument-sans.woff2*', async route => { if (held) await new Promise(resolve => waiting.push(resolve)); await route.continue(); });
+  await page.goto(url + '/');
+  await page.locator('[data-story].is-live').waitFor();
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  await page.evaluate(() => window.scrollTo(0, 2300));
+  held = true;
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-history-titles] span').first()).toBeAttached();
+  expect(await page.locator('[data-story]').getAttribute('class')).toBe('story'); // It doesn't fit yet.
+  await expect.poll(() => waiting.length).toBeGreaterThan(0);
+  await page.waitForTimeout(delay);
+  held = false;
+  waiting.forEach(resolve => resolve());
+  await page.locator('[data-story].is-live').waitFor();
+  await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBe(2300);
+});
