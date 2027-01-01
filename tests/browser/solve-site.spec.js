@@ -111,10 +111,12 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
       const end = () => (way > 0 ? scenes.at(-1).getBoundingClientRect().bottom < innerHeight * 0.5 : scrollY <= 0);
       while (!end()) {
         await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame); // The page has drawn this position.
         const boxes = scenes.map(scene => scene.getBoundingClientRect());
         boxes.forEach((box, index) => {
-          // Everything a scene says is readable whenever the scene is on screen.
-          if (getComputedStyle(scenes[index]).opacity !== '1') throw new Error(`Scene ${index} is hidden`);
+          // A scene softens while the next one comes in, but it is readable whenever most of it is on screen.
+          const share = (Math.min(innerHeight, box.bottom) - Math.max(0, box.top)) / innerHeight;
+          if (share > 0.75 && Number(getComputedStyle(scenes[index].querySelector('.scene-copy')).opacity) < 0.9) throw new Error(`Scene ${index} is hidden`);
           if (index && box.top < boxes[index - 1].bottom - 1) throw new Error(`Scene ${index} overlaps the one before`);
           seen[index] = Math.max(seen[index], (Math.min(innerHeight, box.bottom) - Math.max(0, box.top)) / innerHeight);
         });
@@ -140,6 +142,61 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
     await context.close();
   });
 }
+
+test('the drawing ends with the story and never covers the sections below', async ({ page }) => {
+  await page.setViewportSize({ width: 975, height: 1060 });
+  await page.goto(url + '/');
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  const past = share => page.evaluate(part => {
+    const story = document.querySelector('[data-story]');
+    window.scrollTo(0, story.offsetTop + story.offsetHeight - innerHeight * (1 - part));
+  }, share);
+  const overhang = async () => {
+    await page.waitForTimeout(200);
+    return page.evaluate(() => {
+      const story = document.querySelector('[data-story]');
+      if (!story.classList.contains('is-live')) throw new Error('The scenes are stacked');
+      return document.querySelector('[data-story-stage]').getBoundingClientRect().bottom - story.getBoundingClientRect().bottom;
+    });
+  };
+  for (const share of [0, 0.4, 0.9, 1.5]) {
+    await past(share);
+    expect(await overhang()).toBeLessThan(1);
+  }
+  await past(0.6);
+  await page.reload();
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  expect(await overhang()).toBeLessThan(1);
+  for (const width of [1120, 840, 1280]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await overhang()).toBeLessThan(1);
+  }
+});
+
+test('the change between two scenes never runs backwards while the reader goes on down', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(url + '/');
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  await page.evaluate(() => {
+    const title = document.querySelector('[data-flying-title]');
+    window.flight = [];
+    const look = () => { if (!title.hidden) window.flight.push(title.getBoundingClientRect().left); requestAnimationFrame(look); };
+    look();
+  });
+  // Small scrolls with a rest after each one, as with a trackpad.
+  for (let swipe = 0; swipe < 9; swipe += 1) {
+    for (let turn = 0; turn < 8; turn += 1) {
+      await page.mouse.wheel(0, 20);
+      await page.waitForTimeout(16);
+    }
+    await page.waitForTimeout(260);
+  }
+  const flight = await page.evaluate(() => window.flight);
+  expect(flight.length).toBeGreaterThan(20);
+  expect(flight[0] - flight.at(-1)).toBeGreaterThan(50);
+  const back = flight.slice(1).reduce((sum, left, index) => sum + Math.max(0, left - flight[index]), 0);
+  expect(back).toBeLessThan(2);
+});
 
 test('reloading at the very bottom stays there, also when the font arrives late', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

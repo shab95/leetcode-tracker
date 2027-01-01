@@ -36,7 +36,7 @@ async function openScene(page, scene) {
   }, scene);
   const target = page.locator(`[data-scene="${scene}"]`);
   await expect(target).toHaveAttribute("data-active", "");
-  await expect(target).toHaveCSS("opacity", "1");
+  await expect(target.locator(".scene-copy")).toHaveCSS("opacity", "1");
 }
 const fitsAcross = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
@@ -176,10 +176,10 @@ test("the keyboard moves through scenes that are not on screen yet", async ({ pa
     await page.getByRole("button", { name: "Choose another" }).focus();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("radio", { name: "Solved it on my own" })).toBeFocused();
-    await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
+    await expect(page.locator('[data-scene="2"] .scene-copy')).toHaveCSS("opacity", "1");
     await page.keyboard.press("Tab");
     await expect(page.locator("#welcomePace")).toBeFocused();
-    await expect(page.locator('[data-scene="3"]')).toHaveCSS("opacity", "1");
+    await expect(page.locator('[data-scene="3"] .scene-copy')).toHaveCSS("opacity", "1");
   } finally {
     await hosted.close();
   }
@@ -206,7 +206,7 @@ test("reloading or coming back from the research keeps your place, and rotating 
     await expect(page.getByRole("heading", { name: "How it went decides when you see it again" })).toBeInViewport();
     await expect(page.locator("[data-mock-title]")).toHaveCSS("opacity", "1");
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('[data-scene="2"]')).toHaveCSS("opacity", "1");
+    await expect(page.locator('[data-scene="2"] .scene-copy')).toHaveCSS("opacity", "1");
   } finally {
     await hosted.close();
   }
