@@ -53,7 +53,7 @@ test("hosted NC250 import, real rep and rescan preserve evidence", async ({ page
     await expect(page.locator("#accountLabel")).toHaveText("invited@example.test");
     const env = await page.evaluate(async () => (await fetch("/api/env")).json());
     expect(env).toMatchObject({ isQa: false, features: { leetcodeImport: true, recommendationV4: true, memoryChecks: true, reviewedOutsidePicks: false, followUpRules: false } });
-    await expect(page.locator("#practiceV2Friction optgroup").first()).toHaveAttribute("label", "Hard part");
+    await expect(page.locator("#practiceV2Friction [data-hard-part-hint]")).toHaveJSProperty("hidden", true);
     await expect(page.getByLabel("Practice scope")).toHaveValue("auto");
 
     const timestamp = Math.floor(Date.now() / 1000) - 60 * 86400;

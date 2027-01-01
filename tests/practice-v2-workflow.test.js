@@ -936,7 +936,7 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   assert.equal(filled.reflectionDrafts.shared.solutionQuality, "expected");
   assert.equal(filled.reflectionDrafts.nonIndependent.blocker, "implementation");
   assert.equal(filled.reflectionDrafts.nonIndependent.assistance, "", "only the user knows whether they had help");
-  assert.deepEqual(workflow.filledByWatcher(filled), ["efficiency", "note", "slip"]);
+  assert.deepEqual(workflow.filledByWatcher(filled), ["efficiency", "note", "hard"]);
 
   // "It just took too long" is only for an attempt without real mistakes.
   const blockersWhenLate = (change) => workflow.applyWatcherSuggestion(grading, { ...suggestion, ...change }, { slow: true }).reflectionDrafts.nonIndependent;
@@ -954,7 +954,7 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   const own = workflow.createRuntime({ phase: "grading", provisionalGrade: "green", reflectionDrafts: { shared: { note: "Mine", solutionQuality: "suboptimal" }, nonIndependent: { blocker: "time" } } });
   const kept = workflow.applyWatcherSuggestion(own, suggestion);
   assert.deepEqual([kept.provisionalGrade, kept.reflectionDrafts.shared.note, kept.reflectionDrafts.shared.solutionQuality, kept.reflectionDrafts.nonIndependent.blocker], ["green", "Mine", "suboptimal", "time"]);
-  assert.deepEqual(workflow.filledByWatcher(kept), ["slip"]);
+  assert.deepEqual(workflow.filledByWatcher(kept), ["hard"]);
 
   // A cleared note stays cleared, and a newer review replaces only what the earlier one wrote.
   const touched = structuredClone(filled);
@@ -969,6 +969,29 @@ test("the watcher's suggestion fills blanks, never replaces an answer, and is go
   assert.equal(workflow.transition({ ...filled, phase: "ready" }, "begin").runtime.watcherSuggestion, null);
   // Later in Reflect the grade is already chosen.
   assert.equal(workflow.applyWatcherSuggestion({ ...own, phase: "reflecting", provisionalGrade: "red" }, suggestion).provisionalGrade, "red");
+});
+
+test("an own solve can have a hard part and a small slip, and the hard part stays the one scheduling reads", () => {
+  const saved = (friction, smallSlip) => {
+    const { metadata } = workflow.validateReflection({ grade: "green", draft: {
+      shared: { solutionQuality: "expected" }, independent: workflow.frictionFields(friction, smallSlip),
+    } });
+    return { friction: metadata.friction, ...("smallSlip" in metadata ? { smallSlip: metadata.smallSlip } : {}) };
+  };
+  assert.deepEqual(saved("none", "none"), { friction: "none" });
+  assert.deepEqual(saved("hard-steps", "none"), { friction: "hard-steps" });
+  assert.deepEqual(saved("none", "syntax-api"), { friction: "syntax-api" });
+  assert.deepEqual(saved("hard-steps", "syntax-api"), { friction: "hard-steps", smallSlip: "syntax-api" });
+  assert.deepEqual(saved("unknown", "none"), { friction: "unknown" });
+  assert.deepEqual(workflow.recordedFriction({ friction: "hard-code" }), { hardPart: "hard-code", smallSlip: "none" });
+  assert.deepEqual(workflow.recordedFriction({ friction: "edge-cases" }), { hardPart: "none", smallSlip: "edge-cases" });
+
+  // Answering one question leaves the watcher free to fill in the other.
+  const runtime = workflow.createRuntime({ phase: "reflecting", provisionalGrade: "green", reflectionDrafts: { independent: { friction: "edge-cases" } } });
+  workflow.answeredByUser(runtime, "slip");
+  const filled = workflow.applyWatcherSuggestion(runtime, { grade: "yellow", trouble: ["implementation"], slip: "none" });
+  assert.deepEqual(filled.reflectionDrafts.independent, { friction: "hard-code", smallSlip: "edge-cases" });
+  assert.deepEqual(workflow.filledByWatcher(filled), ["hard"]);
 });
 
 test("late watcher suggestions respect explicit answers including defaults across resume and retries", () => {

@@ -52,8 +52,9 @@ test.describe("Manual backfill evidence", () => {
     await page.getByRole("tab", { name: "History", exact: true }).click();
     await page.getByRole("button", { name: "Log past attempt" }).click();
     await page.locator("#backfillGrade").selectOption("green");
-    await expect(page.locator("#backfillFriction")).toHaveValue("unknown");
-    await expect(page.locator("#backfillFriction optgroup").first()).toHaveAttribute("label", /^Hard part: if it keeps happening/);
+    await expect(page.locator("#backfillFriction input:checked")).toHaveValue("unknown");
+    await expect(page.locator("#backfillSlip")).toHaveValue("unknown");
+    await expect(page.locator("#backfillFriction [data-hard-part-hint]")).toHaveJSProperty("hidden", false);
     await page.getByRole("button", { name: "Add past attempt" }).click();
     await expect(page.locator("#historyList")).toContainText("Friction not recorded");
     const state = await readState(request, qaOrigin);
@@ -71,7 +72,7 @@ test.describe("Manual backfill evidence", () => {
     await chooseFrom(page, "#backfillAssistance", "hint");
     await chooseFrom(page, "#backfillBlocker", "wrong-approach");
     await page.locator("#backfillGrade").selectOption("green");
-    await page.locator("#backfillFriction").selectOption("implementation");
+    await page.locator("#backfillSlip").selectOption("implementation");
     await page.locator("#backfillSolutionQuality").selectOption("expected");
     await page.getByRole("button", { name: "Add past attempt" }).click();
     await expect(page.locator("#historyList")).toContainText("Implementation friction");
@@ -88,7 +89,7 @@ test.describe("Manual backfill evidence", () => {
     await page.locator("#backfillDate").fill("2026-12-03");
     await page.locator("#backfillGrade").selectOption("green");
     await page.locator("#backfillSolutionQuality").selectOption("suboptimal");
-    await page.locator("#backfillFriction").selectOption("optimization");
+    await page.locator("#backfillSlip").selectOption("optimization");
     await page.locator("#backfillGrade").selectOption("red");
     await page.getByRole("button", { name: "Add past attempt" }).click();
     await expect(page.locator("#historyList .history-row")).toHaveCount(2);
@@ -486,7 +487,8 @@ test.describe("Past attempt unknown friction", () => {
       await page.getByRole("button", { name: `Log attempt for ${problem.title}`, exact: true }).click();
       await page.locator("#backfillDate").fill("2026-12-01");
       await page.locator("#backfillGrade").selectOption("green");
-      await page.locator("#backfillFriction").selectOption(friction);
+      await chooseFrom(page, "#backfillFriction", friction);
+      await page.locator("#backfillSlip").selectOption(friction);
       await page.locator("#backfillSolutionQuality").selectOption("expected");
       await page.getByRole("button", { name: "Add past attempt" }).click();
       await expect(page.locator("#backfillDialog")).toBeHidden();

@@ -9413,7 +9413,7 @@ html[data-theme="dark"] #todayPanel .practice-v2-progress .complete span {
 .practice-v2-optional-grid {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   align-items: start;
   gap: 12px;
 }

@@ -568,12 +568,12 @@ test.describe("with the watcher", () => {
     const mark = (name) => page.locator(`[data-ai-mark="${name}"]`);
     await expect(mark("note")).toBeVisible();
     await expect(mark("trouble")).toBeHidden();
-    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency, your note, and what was hard. Change anything that’s wrong before you save.");
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency, your note, and a small slip. Change anything that’s wrong before you save.");
     await expect(page.locator("#practiceV2Note")).toHaveValue("Look up the partner before storing the number.");
     await expect(page.locator("#practiceV2SolutionQuality")).toHaveValue("expected");
     await page.locator("#practiceV2Note").fill("My own words");
     await page.locator("#practiceV2Note").blur();
-    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency and what was hard. Change anything that’s wrong before you save.");
+    await expect(page.locator("#practiceV2WatcherReflection")).toHaveText("The AI watcher suggested approach efficiency and a small slip. Change anything that’s wrong before you save.");
     await expect(mark("note")).toBeHidden();
     await expect(mark("efficiency")).toBeVisible();
   });

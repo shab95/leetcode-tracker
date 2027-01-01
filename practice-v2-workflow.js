@@ -191,7 +191,7 @@
       familiarOverrideProblemId: String(value.familiarOverrideProblemId || ""),
       actionNotice: String(value.actionNotice || ""),
       provisionalGrade: GRADES.includes(value.provisionalGrade) ? value.provisionalGrade : "",
-      watcherAnswered: ["grade", "note", "efficiency", "slip", "trouble"].filter((field) => Array.isArray(value.watcherAnswered) && value.watcherAnswered.includes(field)),
+      watcherAnswered: ["grade", "note", "efficiency", "hard", "slip", "trouble"].filter((field) => Array.isArray(value.watcherAnswered) && value.watcherAnswered.includes(field)),
       reflectionDrafts: normalizeDrafts(value.reflectionDrafts),
     });
   }
@@ -439,17 +439,19 @@
       why: String(suggestion?.why || ""),
       efficiency: SOLUTION_QUALITY.includes(suggestion?.efficiency) ? suggestion.efficiency : "",
       trouble: BLOCKERS.find((name) => name !== "other" && suggestion?.trouble?.includes?.(name)) || "",
+      hard: "none",
       slip: String(suggestion?.slip || "none"),
       note: String(suggestion?.note || ""),
     };
     // Trouble along the way doesn't make a solve yellow; needing a hint or a lot more time does.
     // The watcher can't see hints, so the user still answers that.
     if (next.grade === "yellow" || next.grade === "green") {
-      if (next.grade === "yellow") next.slip = HARD_PARTS[next.trouble] || next.slip;
+      if (next.grade === "yellow") next.hard = HARD_PARTS[next.trouble] || "none";
       next.grade = slow ? "yellow" : "green";
     }
     if (before && Object.keys(next).every((key) => String(before[key]) === String(next[key]))) return current;
     const { shared, independent, nonIndependent } = current.reflectionDrafts;
+    const { hardPart, smallSlip } = recordedFriction(independent);
     const filled = [];
     const fill = (field, value, blank, suggested) => {
       if (current.watcherAnswered.includes(field) || (value !== blank && !before?.filled.includes(field))) return false;
@@ -465,7 +467,10 @@
           note: fill("note", shared.note, "", next.note) ? next.note : shared.note,
           solutionQuality: !current.approachDraft.ladderTierKey && fill("efficiency", shared.solutionQuality, "", next.efficiency) ? next.efficiency : shared.solutionQuality,
         },
-        independent: fill("slip", independent.friction, "none", next.slip) ? { friction: next.slip } : independent,
+        independent: frictionFields(
+          fill("hard", hardPart, "none", next.hard) ? next.hard : hardPart,
+          fill("slip", smallSlip, "none", next.slip) ? next.slip : smallSlip,
+        ),
         nonIndependent: {
           ...nonIndependent,
           ...(fill("trouble", nonIndependent.blocker, "", next.trouble) ? { blockerTypes: undefined, blocker: next.trouble } : {}),
@@ -477,7 +482,7 @@
 
   // The user answered this one, even if they chose what was suggested.
   function answeredByUser(runtime, field) {
-    if (!["grade", "note", "efficiency", "slip", "trouble"].includes(field)) return;
+    if (!["grade", "note", "efficiency", "hard", "slip", "trouble"].includes(field)) return;
     runtime.watcherAnswered = [...new Set([...(runtime.watcherAnswered || []), field])];
     const suggestion = runtime.watcherSuggestion;
     if (suggestion) suggestion.filled = suggestion.filled.filter((name) => name !== field);
@@ -493,6 +498,7 @@
       grade !== "green" && has("trouble") && "trouble",
       grade !== "red" && has("efficiency") && "efficiency",
       has("note") && "note",
+      grade === "green" && has("hard") && "hard",
       grade === "green" && has("slip") && "slip",
     ].filter(Boolean);
   }
@@ -607,7 +613,7 @@
         minutesOverTarget: timing.minutesOverTarget,
         timeBoxRatio: timing.ratio,
         ...(normalizedGrade === "green" ? { assistance: "none", blocker: null } : drafts.nonIndependent),
-        friction: normalizedGrade === "green" ? drafts.independent.friction || "none" : null,
+        ...(normalizedGrade === "green" ? drafts.independent : { friction: null }),
         note: String(drafts.shared.note || "").trim(),
         complexityStatus: drafts.shared.complexityStatus,
         complexityKnown: drafts.shared.complexityStatus === "explained",
@@ -657,12 +663,30 @@
             ? HISTORICAL_UNKNOWN
             : "",
       },
-      independent: { friction: String(value.independent?.friction || "none") },
+      independent: frictionFields(...Object.values(recordedFriction(value.independent))),
       nonIndependent: {
         ...multiChoiceFields("assistance", recordedChoices("assistance", value.nonIndependent)),
         ...multiChoiceFields("blocker", offeredTogether(recordedChoices("blocker", value.nonIndependent))),
       },
     };
+  }
+
+  // An own solve can have a hard part and a small slip. `friction` holds one value, so scheduling and older
+  // versions keep reading it as before: the hard part when there is one. `smallSlip` is added only when both were chosen.
+  function frictionFields(hardPart = "none", smallSlip = "none") {
+    const answered = (value) => value !== "none" && value !== HISTORICAL_UNKNOWN;
+    if (answered(hardPart)) return { friction: hardPart, ...(answered(smallSlip) ? { smallSlip } : {}) };
+    if (answered(smallSlip)) return { friction: smallSlip };
+    return { friction: [hardPart, smallSlip].includes(HISTORICAL_UNKNOWN) ? HISTORICAL_UNKNOWN : "none" };
+  }
+
+  // Both answers of a rep, also one saved when only one could be chosen.
+  function recordedFriction(entry) {
+    const friction = String(entry?.friction || "none");
+    if (friction === HISTORICAL_UNKNOWN) return { hardPart: friction, smallSlip: friction };
+    return friction.startsWith("hard-")
+      ? { hardPart: friction, smallSlip: String(entry.smallSlip || "none") }
+      : { hardPart: "none", smallSlip: friction };
   }
 
   // A rep can have several kinds of help and several things that went wrong. `assistance` and `blocker` each
@@ -776,6 +800,8 @@
     APPROACH_TIERS,
     ASSISTANCE,
     multiChoiceFields,
+    frictionFields,
+    recordedFriction,
     recordedChoices,
     resolveExclusiveChoice,
     BLOCKERS,

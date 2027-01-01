@@ -547,22 +547,28 @@ answer = 4</pre>
                     <textarea id="practiceV2Note" rows="2" placeholder="What tripped you up, and what to check first next time"></textarea>
                   </label>
                   <div class="practice-v2-optional-grid">
-                    <label id="practiceV2FrictionField" hidden>
-                      <span>Was anything hard? <small>Optional</small> <span class="ai-mark" data-ai-mark="slip" hidden>AI suggestion</span></span>
-                      <select id="practiceV2Friction">
+                    <fieldset class="multi-select" id="practiceV2Friction" data-placeholder="No" hidden>
+                      <legend id="practiceV2FrictionLabel">Was anything hard? <small>Optional</small> <span class="ai-mark" data-ai-mark="hard" hidden>AI suggestion</span></legend>
+                      <button class="multi-select-button" type="button" popovertarget="practiceV2FrictionOptions" aria-labelledby="practiceV2FrictionLabel practiceV2FrictionValue">
+                        <span id="practiceV2FrictionValue">No</span>
+                      </button>
+                      <div class="multi-select-options" id="practiceV2FrictionOptions" popover>
+                        <p>Choose the hardest part. Leave time out: it already counts in your grade, and grading a solve as slow brings a similar problem.<span data-hard-part-hint hidden> So does a technique that keeps being hard.</span></p>
+                        <label><input type="radio" name="hardPart" value="none" /> <span>No</span></label>
+                        <div class="choice-row"><label><input type="radio" name="hardPart" value="hard-approach" /> <span>Finding the approach</span></label><button class="term-tip" type="button" data-term="hardApproach"></button></div>
+                        <div class="choice-row"><label><input type="radio" name="hardPart" value="hard-steps" /> <span>Working out the exact steps</span></label><button class="term-tip" type="button" data-term="hardSteps"></button></div>
+                        <div class="choice-row"><label><input type="radio" name="hardPart" value="hard-code" /> <span>Getting the code right</span></label><button class="term-tip" type="button" data-term="hardCode"></button></div>
+                      </div>
+                    </fieldset>
+                    <label id="practiceV2SlipField" hidden>
+                      <span>Any small slip? <small>Optional</small> <span class="ai-mark" data-ai-mark="slip" hidden>AI suggestion</span></span>
+                      <select id="practiceV2Slip">
                         <option value="none">No</option>
-                        <optgroup label="Hard part" data-hard-part>
-                          <option value="hard-approach">Finding the approach</option>
-                          <option value="hard-steps">Working out the exact steps</option>
-                          <option value="hard-code">Getting the code right</option>
-                        </optgroup>
-                        <optgroup label="Small slip">
-                          <option value="optimization">Optimization / efficiency</option>
-                          <option value="implementation">Small coding slip</option>
-                          <option value="syntax-api">Syntax or API recall</option>
-                          <option value="edge-cases">Edge-case cleanup</option>
-                          <option value="explanation">Complexity explanation</option>
-                        </optgroup>
+                        <option value="optimization">Optimization / efficiency</option>
+                        <option value="implementation">Small coding slip</option>
+                        <option value="syntax-api">Syntax or API recall</option>
+                        <option value="edge-cases">Edge-case cleanup</option>
+                        <option value="explanation">Complexity explanation</option>
                       </select>
                     </label>
                     <label class="practice-v2-complexity">
@@ -1846,16 +1852,26 @@ answer = 4</pre>
             </div>
           </fieldset>
 
-          <label class="field" id="backfillFrictionField" hidden>
-            <span>What took extra effort?</span>
-            <select id="backfillFriction">
+          <fieldset class="multi-select" id="backfillFriction" data-placeholder="No" hidden>
+            <legend id="backfillFrictionLabel">Was anything hard?</legend>
+            <button class="multi-select-button" type="button" popovertarget="backfillFrictionOptions" aria-labelledby="backfillFrictionLabel backfillFrictionValue">
+              <span id="backfillFrictionValue">No</span>
+            </button>
+            <div class="multi-select-options" id="backfillFrictionOptions" popover>
+              <p>Choose the hardest part. Leave time out: it already counts in your grade, and grading a solve as slow brings a similar problem.<span data-hard-part-hint hidden> So does a technique that keeps being hard.</span></p>
+              <label><input type="radio" name="backfillHardPart" value="unknown" /> <span>I don’t remember</span></label>
+              <label><input type="radio" name="backfillHardPart" value="none" /> <span>No</span></label>
+              <div class="choice-row"><label><input type="radio" name="backfillHardPart" value="hard-approach" /> <span>Finding the approach</span></label><button class="term-tip" type="button" data-term="hardApproach"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillHardPart" value="hard-steps" /> <span>Working out the exact steps</span></label><button class="term-tip" type="button" data-term="hardSteps"></button></div>
+              <div class="choice-row"><label><input type="radio" name="backfillHardPart" value="hard-code" /> <span>Getting the code right</span></label><button class="term-tip" type="button" data-term="hardCode"></button></div>
+            </div>
+          </fieldset>
+
+          <label class="field" id="backfillSlipField" hidden>
+            <span>Any small slip?</span>
+            <select id="backfillSlip">
               <option value="unknown">I don’t remember</option>
-              <option value="none">Nothing significant</option>
-              <optgroup label="Hard part" data-hard-part>
-                <option value="hard-approach">Finding the approach</option>
-                <option value="hard-steps">Working out the exact steps</option>
-                <option value="hard-code">Getting the code right</option>
-              </optgroup>
+              <option value="none">No</option>
               <option value="syntax-api">Syntax / API</option>
               <option value="implementation">Implementation</option>
               <option value="edge-cases">Edge cases</option>
@@ -2170,7 +2186,7 @@ answer = 4</pre>
     <script src="/state-v5.js?v=follow-ups-2"></script>
     <script src="/hard-learning-paths.js"></script>
     <script src="/recommendation-engine.js?v=rules-setting"></script>
-    <script src="/practice-v2-workflow.js?v=several-reasons"></script>
+    <script src="/practice-v2-workflow.js?v=hard-part-and-slip"></script>
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>

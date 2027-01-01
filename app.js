@@ -155,8 +155,9 @@ const els = {
   backfillElapsed: document.querySelector("#backfillElapsed"),
   backfillAssistance: document.querySelector("#backfillAssistance"),
   backfillBlocker: document.querySelector("#backfillBlocker"),
-  backfillFrictionField: document.querySelector("#backfillFrictionField"),
+  backfillSlipField: document.querySelector("#backfillSlipField"),
   backfillFriction: document.querySelector("#backfillFriction"),
+  backfillSlip: document.querySelector("#backfillSlip"),
   backfillApproachGroup: document.querySelector("#backfillApproachGroup"),
   backfillLadderPicker: document.querySelector("#backfillLadderPicker"),
   backfillSolutionQualityField: document.querySelector("#backfillSolutionQualityField"),
@@ -390,8 +391,9 @@ const els = {
   practiceV2GoalRevealHint: document.querySelector("#practiceV2GoalRevealHint"),
   practiceV2Assistance: document.querySelector("#practiceV2Assistance"),
   practiceV2Blocker: document.querySelector("#practiceV2Blocker"),
-  practiceV2FrictionField: document.querySelector("#practiceV2FrictionField"),
+  practiceV2SlipField: document.querySelector("#practiceV2SlipField"),
   practiceV2Friction: document.querySelector("#practiceV2Friction"),
+  practiceV2Slip: document.querySelector("#practiceV2Slip"),
   practiceV2LadderPicker: document.querySelector("#practiceV2LadderPicker"),
   practiceV2SolutionQualityField: document.querySelector("#practiceV2SolutionQualityField"),
   practiceV2SolutionQuality: document.querySelector("#practiceV2SolutionQuality"),
@@ -717,6 +719,7 @@ document.querySelectorAll(".multi-select").forEach(setUpMultiSelect);
   els.backfillAssistance,
   els.backfillBlocker,
   els.backfillFriction,
+  els.backfillSlip,
   els.backfillComplexity,
   els.backfillApproachTitle,
   els.backfillApproachTime,
@@ -1020,6 +1023,7 @@ els.practiceV2SaveGoalToggle?.addEventListener("change", capturePracticeV2Reflec
   els.practiceV2Assistance,
   els.practiceV2Blocker,
   els.practiceV2Friction,
+  els.practiceV2Slip,
   els.practiceV2SolutionQuality,
   els.practiceV2ApproachTitle,
   els.practiceV2ApproachTime,
@@ -2202,9 +2206,7 @@ function renderAuthState(sessionInfo) {
     els.accountMenu.hidden = !appEnv.authRequired || !sessionInfo.user;
     els.accountLabel.textContent = sessionInfo.user?.email || "";
   }
-  document.querySelectorAll("[data-hard-part]").forEach((group) => {
-    group.label = isFeatureEnabled("followUpRules") ? "Hard part: if it keeps happening, brings a similar problem" : "Hard part";
-  });
+  document.querySelectorAll("[data-hard-part-hint]").forEach((hint) => { hint.hidden = !isFeatureEnabled("followUpRules"); });
   if (els.leaderboardNavLink) els.leaderboardNavLink.hidden = !canShowLeaderboardTab() || !showApp;
   if (els.pactsNavLink) els.pactsNavLink.hidden = !canUseFriendPulse() || !showApp;
 }
@@ -6053,7 +6055,7 @@ function receiveWatcherSuggestion(attemptId, suggestion) {
   else renderPracticeV2Reflection();
 }
 
-const WATCHER_FIELD_NAMES = { trouble: "what went wrong", efficiency: "approach efficiency", note: "your note", slip: "what was hard" };
+const WATCHER_FIELD_NAMES = { trouble: "what went wrong", efficiency: "approach efficiency", note: "your note", hard: "what was hard", slip: "a small slip" };
 
 // Marks each answer that is still the watcher's, until the user picks their own.
 function markWatcherAnswers() {
@@ -7180,7 +7182,7 @@ function capturePracticeV2Reflection(event) {
   if (els.practiceV2Error) els.practiceV2Error.textContent = "";
   const drafts = practiceV2Runtime.reflectionDrafts;
   const ad = practiceV2Runtime.approachDraft || (practiceV2Runtime.approachDraft = {});
-  const answered = event?.target && [["note", els.practiceV2Note], ["efficiency", els.practiceV2SolutionQuality], ["slip", els.practiceV2Friction], ["trouble", els.practiceV2Blocker]]
+  const answered = event?.target && [["note", els.practiceV2Note], ["efficiency", els.practiceV2SolutionQuality], ["hard", els.practiceV2Friction], ["slip", els.practiceV2Slip], ["trouble", els.practiceV2Blocker]]
     .find(([, control]) => control?.contains(event.target));
   if (answered) PRACTICE_V2_WORKFLOW.answeredByUser(practiceV2Runtime, answered[0]);
   drafts.shared.note = els.practiceV2Note?.value || "";
@@ -7207,7 +7209,7 @@ function capturePracticeV2Reflection(event) {
     ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", selectedChoices(els.practiceV2Assistance)),
     ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", selectedChoices(els.practiceV2Blocker)),
   };
-  drafts.independent.friction = els.practiceV2Friction?.value || "none";
+  drafts.independent = PRACTICE_V2_WORKFLOW.frictionFields(selectedChoices(els.practiceV2Friction)[0], els.practiceV2Slip?.value || "none");
   if (els.practiceV2ApproachTitle) ad.approachTitle = els.practiceV2ApproachTitle.value;
   if (els.practiceV2ApproachTime) ad.timeComplexity = els.practiceV2ApproachTime.value;
   if (els.practiceV2ApproachSpace) ad.spaceComplexity = els.practiceV2ApproachSpace.value;
@@ -7263,7 +7265,9 @@ function renderPracticeV2Reflection() {
   setSelectedChoices(els.practiceV2Assistance, PRACTICE_V2_WORKFLOW.recordedChoices("assistance", drafts.nonIndependent));
   setSelectedChoices(els.practiceV2Blocker, PRACTICE_V2_WORKFLOW.recordedChoices("blocker", drafts.nonIndependent));
   offerSlowAnswer(els.practiceV2Blocker, { grade, minutes: practiceV2Minutes(), target: gradingTargetMinutesForRecommendation() });
-  if (els.practiceV2Friction) els.practiceV2Friction.value = drafts.independent.friction;
+  const { hardPart, smallSlip } = PRACTICE_V2_WORKFLOW.recordedFriction(drafts.independent);
+  setSelectedChoices(els.practiceV2Friction, [hardPart]);
+  if (els.practiceV2Slip) els.practiceV2Slip.value = smallSlip;
   if (els.practiceV2SolutionQuality) {
     els.practiceV2SolutionQuality.value = drafts.shared.solutionQuality || "";
   }
@@ -7337,7 +7341,8 @@ function renderPracticeV2Reflection() {
   if (els.practiceV2Assistance) els.practiceV2Assistance.hidden = independent;
   if (els.practiceV2Blocker) els.practiceV2Blocker.hidden = independent;
   updatePracticeV2NoteRequirement();
-  if (els.practiceV2FrictionField) els.practiceV2FrictionField.hidden = !independent;
+  if (els.practiceV2Friction) els.practiceV2Friction.hidden = !independent;
+  if (els.practiceV2SlipField) els.practiceV2SlipField.hidden = !independent;
   const outcomeGroup = document.getElementById("practiceV2OutcomeGroup");
   if (outcomeGroup) outcomeGroup.hidden = independent && !goalContext;
   if (els.practiceV2SolutionQualityField) {
@@ -7354,6 +7359,7 @@ function renderPracticeV2Reflection() {
     els.practiceV2Assistance,
     els.practiceV2Blocker,
     els.practiceV2Friction,
+    els.practiceV2Slip,
     els.practiceV2SolutionQuality,
     els.practiceV2SaveGoalToggle,
     els.practiceV2ApproachTitle,
@@ -8829,6 +8835,7 @@ function getBackfillSessionsForProblem(problem) {
       blocker: entry.grade === "green" ? null : entry.blocker || "unknown",
       ...(entry.blockerTypes ? { blockerTypes: entry.blockerTypes } : {}),
       friction: entry.grade === "green" ? entry.friction || "none" : null,
+      ...(entry.smallSlip ? { smallSlip: entry.smallSlip } : {}),
       solutionQuality: entry.solutionQuality || "unknown",
       approachTier: entry.approachTier || "",
       ladderTierKey: entry.ladderTierKey || "",
@@ -10450,6 +10457,7 @@ function defaultBackfillDraft(problem = null) {
     assistance: ["unknown"],
     blocker: ["unknown"],
     friction: "unknown",
+    slip: "unknown",
     solutionQuality: "unknown",
     approachTier: "",
     ladderTierKey: "",
@@ -10470,7 +10478,8 @@ function captureBackfillDraft() {
     timeTracked: elapsed !== "",
     assistance: selectedChoices(els.backfillAssistance),
     blocker: selectedChoices(els.backfillBlocker),
-    friction: els.backfillFriction?.value || "unknown",
+    friction: selectedChoices(els.backfillFriction)[0] || "unknown",
+    slip: els.backfillSlip?.value || "unknown",
     solutionQuality: els.backfillSolutionQuality?.value || "unknown",
     approachTier: backfillDraft?.approachTier || "",
     ladderTierKey: backfillDraft?.ladderTierKey || "",
@@ -10574,7 +10583,8 @@ function renderBackfillDialog(problem) {
   els.backfillElapsed.value = backfillDraft.elapsedMinutes;
   setSelectedChoices(els.backfillAssistance, backfillDraft.assistance);
   setSelectedChoices(els.backfillBlocker, backfillDraft.blocker);
-  els.backfillFriction.value = backfillDraft.friction;
+  setSelectedChoices(els.backfillFriction, [backfillDraft.friction]);
+  els.backfillSlip.value = backfillDraft.slip;
   els.backfillSolutionQuality.value = backfillDraft.solutionQuality;
   if (els.backfillApproachTitle) els.backfillApproachTitle.value = backfillDraft.approachTitle || "";
   if (els.backfillApproachTime) els.backfillApproachTime.value = backfillDraft.timeComplexity || "";
@@ -10613,7 +10623,8 @@ function updateBackfillReflectionFields() {
   }
   updateBackfillSlowAnswer();
   updateBackfillNoteLabel();
-  if (els.backfillFrictionField) els.backfillFrictionField.hidden = grade !== "green";
+  if (els.backfillFriction) els.backfillFriction.hidden = grade !== "green";
+  if (els.backfillSlipField) els.backfillSlipField.hidden = grade !== "green";
   if (els.backfillApproachGroup) els.backfillApproachGroup.hidden = !hasWorkingSolution;
   if (els.backfillSolutionQualityField) els.backfillSolutionQualityField.hidden = !hasWorkingSolution;
   if (hasWorkingSolution) {
@@ -10631,7 +10642,7 @@ function renderAttemptMetadata(entry, problem = null) {
     const context = entry.backfilled
       ? "Manual backfill"
       : practiceTaskTypeLabel(entry.taskType) || (entry.attemptContext === "cold" ? "Assessment" : "Honest rep");
-    const support = entry.grade === "green" ? [frictionLabel(entry.friction)] : choiceLabels("assistance", entry);
+    const support = entry.grade === "green" ? frictionLabels(entry) : choiceLabels("assistance", entry);
     const tierLabel = entry.approachTier ? approachTierLabel(entry.approachTier) : "";
     const approachLabel = entry.approachTitle && entry.approachTitle !== tierLabel ? entry.approachTitle : "";
     const goalChip = entry.goalOutcome === "achieved"
@@ -10797,6 +10808,8 @@ function setUpMultiSelect(group) {
   };
   group.addEventListener("input", (event) => {
     handleMultiSelectInput(event);
+    // With a single answer, choosing it is all there is to do here.
+    if (event.target.type === "radio") return close();
     // Longer answers can wrap and make the button taller.
     place();
   });
@@ -10874,6 +10887,10 @@ function frictionLabel(value) {
     "hard-steps": "Working out the exact steps was hard",
     "hard-code": "Getting the code right was hard",
   })[value] || "";
+}
+
+function frictionLabels(entry) {
+  return [frictionLabel(entry.friction), frictionLabel(entry.smallSlip)].filter(Boolean);
 }
 
 function solutionQualityLabel(value) {
@@ -11047,7 +11064,7 @@ async function saveBackfillAttempt(event) {
       timeComplexity: draft.timeComplexity,
       spaceComplexity: draft.spaceComplexity,
     },
-    independent: { friction: draft.friction },
+    independent: PRACTICE_V2_WORKFLOW.frictionFields(draft.friction, draft.slip),
     nonIndependent: {
       ...PRACTICE_V2_WORKFLOW.multiChoiceFields("assistance", draft.assistance),
       ...PRACTICE_V2_WORKFLOW.multiChoiceFields("blocker", draft.blocker),
@@ -11555,7 +11572,7 @@ function renderPracticeV2ProblemEvidence(problem) {
   const elapsed = latest?.durationMinutes || latest?.elapsedMinutes;
   const support = latest
     ? latest.grade === "green"
-      ? frictionLabel(latest.friction) || assistanceLabel(latest.assistance) || "No meaningful friction"
+      ? frictionLabels(latest).join(" · ") || assistanceLabel(latest.assistance) || "No meaningful friction"
       : [...choiceLabels("assistance", latest), ...choiceLabels("blocker", latest)].join(" · ") || "Not recorded"
     : "Not recorded";
   const latestOutcome = latest
@@ -13515,6 +13532,10 @@ const TERMS = {
   transfer: ["Transfer", "You know the idea, not just one answer: in the last 30 days you solved two or more problems in this topic on your own, including one Solve picked to test it. These come up in Practice by themselves."],
   efficient: ["Efficient solutions", "All time. Of the solved problems where you recorded efficiency, how many reached the time and space complexity an interviewer expects."],
   studyList: ["Study list progress", "How many problems on each list you’ve tried. Independent: you solved it cleanly on your own. Developing: you tried it in the period shown, but not cleanly on your own."],
+  // Examples for "Was anything hard?", about a problem solved alone in about the target time.
+  hardApproach: ["Finding the approach", "Example, merging overlapping ranges: you thought of sorting them first without help, but only after trying other ideas."],
+  hardSteps: ["Working out the exact steps", "Example, merging overlapping ranges: you soon knew to sort first, but had to work out how to tell when two overlap, or where the merged range should end."],
+  hardCode: ["Getting the code right", "Example, merging overlapping ranges: you could say every correct step before coding, but it took real debugging, like fixing a wrong index or a skipped last range."],
   // Examples for "What went wrong?". The first four use the same problem, so they show the difference.
   problemApproach: ["Finding an approach was hard", "Example, merging overlapping ranges: you didn’t think of sorting them first, or only saw it after a long time or a hint."],
   problemWrong: ["My approach was wrong or not efficient enough", "Example, merging overlapping ranges: you compared every pair, which was too slow. Or you used a method that gives wrong answers and had to change it."],

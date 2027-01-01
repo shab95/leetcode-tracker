@@ -292,8 +292,8 @@ wrong or not efficient enough (`wrong-approach`), the exact steps (`plan-steps`)
 right (`implementation`), only time (`time`, never with another reason), or something else (`other`,
 with a note). The first selected reason in that order is saved as `blocker` and guides scheduling; when
 there are several, `blockerTypes` lists them all. Saved attempts keep their `blocker`. Green uses
-a separate optional `friction` field: none, optimization/efficiency, minor implementation
-friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management, or a hard part (`hard-approach`, `hard-steps`, `hard-code`) that brings a similar problem when the technique keeps giving trouble. A green save normalizes `assistance: "none"` and
+two optional questions. `friction` holds the hard part when there is one, otherwise the small slip: none, optimization/efficiency, minor implementation
+friction, syntax/API recall, edge-case cleanup, complexity explanation, or time management, or a hard part (`hard-approach`, `hard-steps`, `hard-code`) that brings a similar problem when the technique keeps giving trouble. `smallSlip` is added only when both were answered, and never affects scheduling. A green save normalizes `assistance: "none"` and
 `blocker: null`; it never repurposes a failure blocker as a green value.
 
 The interview target (20, 30 or 45 minutes) is the same for new problems and reviews. A solve more than

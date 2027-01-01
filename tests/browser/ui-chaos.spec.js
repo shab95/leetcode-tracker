@@ -263,7 +263,8 @@ async function exercisePractice({ page, request, qaOrigin }) {
         const isOffered = blocker !== "time" || await page.locator("#practiceV2Blocker .choice-row:not([hidden]) input[value=time]").count();
         await chooseFrom(page, "#practiceV2Blocker", isOffered ? blocker : "wrong-approach", ...(rng() < 0.5 ? ["plan-steps", "no-start"] : []));
       } else {
-        await page.locator("#practiceV2Friction").selectOption(pickOne(rng, frictions));
+        await chooseFrom(page, "#practiceV2Friction", pickOne(rng, ["none", "hard-approach", "hard-steps", "hard-code"]));
+        await page.locator("#practiceV2Slip").selectOption(pickOne(rng, frictions));
       }
 
       if (grade !== "red") {
