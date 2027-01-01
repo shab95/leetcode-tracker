@@ -230,6 +230,7 @@ html[data-theme="dark"] .welcome-view {
 /* Every scene has its own stretch of the page, so scrolling fast can never skip one. It pauses at the
    top for a moment (--pause) and then scrolls on. Only the canvas behind the scenes stays in place. */
 .welcome-view .story.is-live {
+  position: relative;
   margin-top: calc(-1 * var(--header));
 }
 
@@ -266,6 +267,10 @@ html[data-theme="dark"] .welcome-view {
   height: 100svh;
   box-sizing: border-box;
   padding-block: calc(var(--header) + 12px) 24px;
+}
+
+.welcome-view .is-live .scene > :not(.flying-title, .chart-tip) {
+  opacity: var(--shown, 1);
 }
 
 /* Scene 1: the dial */
