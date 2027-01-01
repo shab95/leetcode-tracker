@@ -56,6 +56,18 @@
     },
   };
   const TYPING = 2600, QUICK_TYPING = 1100, OPENING = 2400;
+  // The story stays in place while the reader scrolls through it. All of this is in window heights: how long each
+  // scene stays, how long a change between two takes, how much everything keeps moving per height scrolled, and how
+  // long the last scene takes to pick up the speed of the page again.
+  const STAYS = [0.1, 0.7, 0.7, 0.65], SWAP = 0.5, DRIFT = 0.1, TRAVEL = 0.1, LEAVE = 0.3;
+  const STARTS = STAYS.map((_, scene) => STAYS.slice(0, scene).reduce((sum, stay) => sum + stay + SWAP, 0));
+  const LENGTH = STARTS[3] + STAYS[3];
+  // Where each scene sits exactly as it is laid out. Before that it is a little lower, after that a little higher.
+  const MIDDLES = [0, STARTS[1] + STAYS[1] / 2, STARTS[2] + STAYS[2] / 2, STARTS[3] + 0.2];
+  // How far the last scene has moved up when the story ends. The next section closes that gap.
+  const TUCK = DRIFT * (LENGTH - MIDDLES[3]) + LEAVE * (1 - DRIFT) / 2;
+  // A change plays by itself in this many milliseconds. Scrolling on pushes it along, so it never falls behind.
+  const CHANGE = 1000;
 
   const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
   const mix = (from, to, amount) => from + (to - from) * amount;
@@ -67,12 +79,13 @@
 
   let pen = canvas.getContext("2d");
   let data, colors, view, rows, live = false;
-  // Where the scenes are now, as the browser scrolled them: how far each one sits below the top of the stage, how
-  // much of its pause has passed, and all of that as one number (1.5 is halfway from the second to the third).
-  let below = [0, 0, 0, 0], paused = [0, 0, 0, 0], position = 0;
-  // Where the drawing is. It changes in the middle of the way between two scenes, and
-  // never runs backwards unless the reader does (heading is 1 on the way down and -1 on the way up).
-  let drawn = 0, scrolledAt = 0, heading = 1;
+  // How far the reader has scrolled into the story, in window heights. From that: how far each scene sits below the
+  // top of the stage, how much of its stay has passed, and the scene as one number (1.5 is halfway from the second
+  // to the third).
+  let reached = 0, below = [0, 0, 0, 0], paused = [0, 0, 0, 0], position = 0;
+  // What is shown. It runs ahead of the scroll once a change has begun, and turns back only when the
+  // reader does (heading is 1 on the way down and -1 on the way up, turned is where that was last clear).
+  let drawn = 0, heading = 1, turned = 0;
   let frame = 0, lastTime = 0, awakeUntil = 0, visible = false;
   let slots = [], dial = { at: 0, from: 0, to: 0, start: 0, length: 0 }, pickIndex = 0, autoLeft = PICKS.length, nextAuto = 0, drag = null;
   let outcome = "clean", outcomeStart = 0, sceneStart = 0, landedAt = 0, graphStart = 0, place = null;
@@ -142,22 +155,33 @@
       copyEnd < height - 16 && box.y + box.h < height && code.scrollWidth <= code.clientWidth + 1 &&
       box.y >= 64 && parseFloat(getComputedStyle(document.documentElement).fontSize) < 24;
   }
+  // Scenes that fit the window play on one stage. With reduced motion they follow each other down the page.
+  function shape() {
+    story.classList.add("is-live");
+    story.classList.toggle("is-pinned", !still.matches);
+    live = measure();
+    if (!live) story.classList.remove("is-live", "is-pinned");
+    if (live) jumpHere();
+    else for (const scene of scenes) { scene.style.transform = ""; scene.style.removeProperty("--shown"); }
+  }
+  // Shows what belongs to this scroll position at once.
+  function jumpHere() {
+    drawn = readScroll();
+    if (!still.matches) drawn = position;
+    turned = reached;
+    readScroll();
+    placeScenes();
+  }
   function layout() {
     const wasLive = live;
-    story.classList.add("is-live");
-    live = measure();
-    story.classList.toggle("is-live", live);
+    shape();
     if (live) {
       settleRows();
       if (!wasLive) {
-        readScroll();
-        drawn = Math.round(position);
         landedAt = graphStart = 0;
       }
       wake();
     } else {
-      stage.style.position = stage.style.top = "";
-      for (const scene of scenes) scene.style.removeProperty("--shown");
       for (const item of [find("[data-dial-pick]"), find("[data-mock-title]")]) item.removeAttribute("style");
       find("[data-flying-title]").hidden = true;
       showRange(range);
@@ -180,7 +204,7 @@
     else if (live) top = kept.at === undefined ? sceneTop(kept.scene) : story.offsetTop + kept.at * (story.offsetHeight - scenes[0].offsetHeight);
     else top = window.scrollY + scenes[kept.scene].getBoundingClientRect().top - 72;
     if (Math.abs(top - window.scrollY) > 2) window.scrollTo({ top, behavior: "instant" });
-    if (live) drawn = readScroll();
+    if (live) jumpHere();
   }
   function settleRows() {
     tall = tallest();
@@ -241,8 +265,8 @@
     return Math.round(dial.at) + best;
   }
 
-  // The parts of the drawing that belong to one scene only: labels, arcs, dots.
-  const presence = (scene) => (still.matches ? 1 : clamp((0.7 - Math.abs(drawn - scene)) / 0.4));
+  // One scene's words leave before the next scene's arrive, so they never cross.
+  const presence = (scene) => (still.matches ? 1 : clamp((drawn > scene ? 0.44 - (drawn - scene) : 0.56 - (scene - drawn)) / 0.24));
 
   /* Where every mark belongs in each scene: x, y, angle, length, width, color, alpha */
 
@@ -544,13 +568,12 @@
       pen.restore();
     };
     const atKoko = dial.at === dial.to && !wrap(dial.at);
-    // On a phone the title would cross the next heading, so there it fades with the dial.
-    const flying = !still.matches && !view.narrow && drawn > 0 && drawn < 1 && atKoko;
-    const dialShown = still.matches ? 1 : clamp(1 - drawn * 2.4);
+    const flying = !still.matches && drawn > 0 && drawn < 1 && atKoko;
+    const dialShown = still.matches ? 1 : clamp(1 - drawn * 4);
     if (presence(3)) at(3, () => drawGraph(presence(3), grown, now));
     if (dialShown) at(0, () => { drawMinorTicks(dialShown); drawTitles(dialShown, !flying); });
     movePickedTitle(flying ? drawn / 0.9 : null);
-    find("[data-dial-pick]").style.opacity = still.matches ? 1 : clamp(1 - drawn * 4);
+    find("[data-dial-pick]").style.opacity = still.matches ? 1 : clamp(1 - drawn * 7);
     find("[data-mock-title]").style.opacity = flying ? 0 : 1;
 
     const scene = Math.min(2, Math.floor(drawn));
@@ -570,10 +593,10 @@
       for (let index = 0; index < MARKS; index += 1) {
         const moved = ease(clamp(between * 1.45 - scatter[index] * 0.45));
         const a = from(index), b = to(index);
-        const lift = Math.sin(Math.PI * moved); // Faint on the way, because the marks pass behind the words.
+        const lift = Math.sin(Math.PI * moved);
         const turn = Math.atan2(Math.sin(2 * (b[2] - a[2])), Math.cos(2 * (b[2] - a[2]))) / 2;
         drawMark([mix(a[0], b[0], moved), mix(a[1] + below[scene], b[1] + below[scene + 1], moved), a[2] + turn * moved, mix(a[3], b[3], moved) + lift * 12, mix(a[4], b[4], moved),
-          lift ? blend(blend(a[5], b[5], moved), colors.ink, lift * 0.45) : moved ? b[5] : a[5], Math.max(mix(a[6], b[6], moved) * (1 - lift * 0.8), lift * (view.narrow ? 0.22 : 0.62))]);
+          blend(blend(a[5], b[5], moved), colors.ink, lift * 0.75), Math.max(mix(a[6], b[6], moved), lift)]);
       }
     }
     if (presence(3)) at(3, () => drawTotals(presence(3), grown));
@@ -617,32 +640,49 @@
 
   /* The loop runs only while something moves */
 
+  // Returns the scene that belongs to the scroll position.
   function readScroll() {
-    const height = scenes[0].clientHeight;
-    const frame = story.getBoundingClientRect();
-    const top = Math.min(Math.max(frame.top, 0), frame.bottom - stage.offsetHeight);
-    below = scenes.map((scene) => scene.getBoundingClientRect().top - top);
-    paused = spaces.map((space) => clamp(-space.getBoundingClientRect().top / (space.offsetHeight - height)));
-    position = below.slice(1).reduce((sum, distance) => sum + clamp(1 - distance / height), 0);
+    const height = scenes[0].clientHeight, top = story.getBoundingClientRect().top;
+    if (still.matches) {
+      below = scenes.map((scene) => scene.getBoundingClientRect().top - stage.getBoundingClientRect().top);
+      position = below.slice(1).reduce((sum, distance) => sum + clamp(1 - distance / height), 0);
+      return Math.round(position);
+    }
+    reached = clamp(-top / height, 0, LENGTH);
+    const scene = STARTS.findLastIndex((start) => reached >= start);
+    position = scene + span(reached, STARTS[scene] + STAYS[scene], STARTS[scene] + STAYS[scene] + SWAP);
+    paused = STAYS.map((stay, index) => span(reached, STARTS[index], STARTS[index] + stay));
+    // Everything moves up a little with every bit of scrolling, so the page never seems to stop. At the end the
+    // last scene gathers speed until it moves with the page.
+    const leaving = Math.max(0, reached - LENGTH + LEAVE);
+    below = MIDDLES.map((middle, index) => -height * (DRIFT * (reached - middle) + TRAVEL * clamp(drawn - index, -1, 1) + (index === 3 ? (1 - DRIFT) * leaving ** 2 / (2 * LEAVE) : 0)));
     return Math.round(position);
   }
-  // Between two scenes both of them move with the page, so the canvas does too. Were it pinned, the drawing would
-  // trail the words by a frame and shiver. While a scene pauses, the canvas is pinned with it.
-  function anchorStage() {
-    const moves = live && !still.matches && position % 1 > 0.001;
-    stage.style.position = moves ? "absolute" : "";
-    stage.style.top = moves ? `${-story.getBoundingClientRect().top}px` : "";
+  function placeScenes() {
+    const active = Math.round(still.matches ? position : drawn);
+    scenes.forEach((scene, index) => {
+      scene.toggleAttribute("data-active", index === active);
+      scene.style.setProperty("--shown", presence(index).toFixed(3));
+      scene.style.transform = still.matches ? "" : `translateY(${below[index].toFixed(2)}px)`;
+    });
   }
-  // How far the drawing should be for a scroll position: still at first, then changing, then still again.
-  const change = (at) => Math.floor(at) + span(at % 1, 0.22, 0.86);
-  function drawingGoal(resting) {
-    const from = Math.floor(position), part = position - from, wanted = change(position);
-    // If the reader stops on the way, the change goes on to its end instead of hanging in the air or turning back.
-    if (heading > 0) return resting && part > 0.35 ? from + 1 : Math.max(wanted, Math.min(drawn, Math.ceil(position)));
-    return resting && part < 0.65 ? from : Math.min(wanted, Math.max(drawn, from));
+  // A change begins as soon as the reader is clearly on the way to the next scene, and then plays to its end.
+  function play(passed) {
+    if (heading > 0 ? reached > turned : reached < turned) turned = reached;
+    else if (Math.abs(reached - turned) > 0.04) { heading = -heading; turned = reached; }
+    const from = Math.floor(position), part = position - from;
+    const goal = !part ? position : heading > 0 ? (part > 0.12 ? from + 1 : position) : part < 0.88 ? from : position;
+    const step = passed / CHANGE;
+    let next = Math.abs(goal - drawn) <= step ? goal : drawn + Math.sign(goal - drawn) * step;
+    const behind = (position - next) * Math.sign(goal - drawn);
+    // However fast the reader scrolls, this stays close enough that a scene is fully readable during its whole stay.
+    if (behind > 0) next = clamp(mix(next, position, 1 - Math.exp(-passed / 90)), position - 0.3, position + 0.18);
+    drawn = Math.abs(goal - next) < 0.002 ? goal : next;
+    return drawn !== goal;
   }
   // The scroll position at which a scene has arrived.
-  const sceneTop = (scene) => Math.ceil(window.scrollY + spaces[scene].getBoundingClientRect().top) + (scene ? 2 : 0);
+  const sceneTop = (scene) => (still.matches ? Math.ceil(window.scrollY + spaces[scene].getBoundingClientRect().top) + (scene ? 2 : 0)
+    : Math.ceil(window.scrollY + story.getBoundingClientRect().top + STARTS[scene] * scenes[0].clientHeight) + (scene ? 2 : 0));
   function wake(length = 0) {
     awakeUntil = Math.max(awakeUntil, performance.now() + length);
     if (!frame && visible && live) {
@@ -650,28 +690,18 @@
       frame = requestAnimationFrame(tick);
     }
   }
-  // Catches up softly and at a limited speed, so one turn of a mouse wheel never makes the marks leap.
-  function follow(from, to, passed) {
-    const gap = to - from;
-    const limit = passed / 620 * Math.max(1, Math.abs(gap) * 2);
-    return from + clamp(gap * (1 - Math.exp(-passed / 110)), -limit, limit);
-  }
   function tick(now) {
     frame = 0;
     if (!live) return;
     const passed = clamp(now - lastTime, 0, 100);
     lastTime = now;
-    const earlier = position;
-    const active = readScroll();
-    if (Math.abs(position - earlier) > 0.0005) heading = Math.sign(position - earlier);
-    anchorStage();
+    readScroll();
     // The story follows Koko, so the dial turns back to it on the way out.
     if (position > 0.02 && drawn < 1 && !drag && wrap(dial.to)) returnToKoko();
-    const resting = now - scrolledAt > 140;
-    const goal = drawingGoal(resting);
     const before = drawn;
-    drawn = still.matches ? active : follow(drawn, goal, passed);
-    if (Math.abs(drawn - goal) < 0.002) drawn = goal;
+    const changing = still.matches ? false : play(passed);
+    if (still.matches) drawn = Math.round(position);
+    else readScroll(); // Places the scenes for what is shown now.
     if (position > 0 && position < 1 && heading > 0 && drawn < 0.1) landedAt = Number.MAX_SAFE_INTEGER; // Not yet.
     if (before < 0.95 && drawn >= 0.95) landedAt = now;
     if (before < 2.5 && drawn >= 2.5) graphStart = now;
@@ -709,17 +739,11 @@
     }
 
     draw(now);
-    scenes.forEach((scene, index) => {
-      scene.toggleAttribute("data-active", index === active);
-      // One scene softens as the next comes in. This follows the scroll alone, never a clock, so a scene that is
-      // mostly on screen is always readable.
-      const away = position - index;
-      scene.style.setProperty("--shown", still.matches ? 1 : (1 - 0.88 * (away > 0 ? span(away, 0.28, 0.72) : span(-away, 0.4, 0.8))).toFixed(3));
-    });
+    placeScenes();
     if (position < 2.7) find("[data-chart-tip]").hidden = true;
 
     const waiting = autoLeft > 0 && !still.matches && position < 0.02;
-    if (moving || !resting || (!still.matches && drawn !== goal) || now < awakeUntil || dial.to !== dial.at || (drawn > 1.4 && drawn < 2.6 && now < outcomeStart + 3000) || now < paceStart + 1000 || (now >= landedAt && now < landedAt + TYPING + 50) || now < graphStart + OPENING + 50) wake();
+    if (moving || changing || now < awakeUntil || dial.to !== dial.at || (drawn > 1.4 && drawn < 2.6 && now < outcomeStart + 3000) || now < paceStart + 1000 || (now >= landedAt && now < landedAt + TYPING + 50) || now < graphStart + OPENING + 50) wake();
     else if (waiting) window.setTimeout(wake, Math.max(0, nextAuto - now) + 20);
   }
 
@@ -894,7 +918,7 @@
     if (!restored || Math.abs(window.scrollY - restored.reached) > 2) return false;
     window.scrollTo({ top: restored.saved, behavior: "instant" });
     restored.reached = window.scrollY;
-    if (live) drawn = readScroll();
+    if (live) jumpHere();
     return true;
   }
   function keepScroll() {
@@ -917,7 +941,7 @@
   }
 
   // Fits the page to the window or the text again, with the reader at the same place.
-  function refitTo(shape) {
+  function refitAll() {
     notePlace();
     const kept = place;
     if (rows) layout();
@@ -938,7 +962,7 @@
     bindControls();
     story.removeAttribute("data-loading");
     await fontReady;
-    refitTo();
+    refitAll();
     nextAuto = performance.now() + 2600;
     // The stage ignores a phone's toolbar sliding away, so that doesn't disturb a scene.
     const sizeNow = () => `${landing.clientWidth}x${live ? scenes[0].clientHeight : window.innerHeight}`;
@@ -957,7 +981,7 @@
     // The sign-in notes appear after the page has loaded.
     new MutationObserver(() => { const kept = place; layout(); returnToPlace(kept); }).observe(scenes[0].querySelector(".scene-copy"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
     new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); }).observe(story);
-    window.addEventListener("scroll", () => { scrolledAt = performance.now(); notePlace(); wake(200); turnClose(); }, { passive: true });
+    window.addEventListener("scroll", () => { notePlace(); wake(200); turnClose(); }, { passive: true });
     still.addEventListener("change", layout);
     new MutationObserver(() => { colors = readColors(landing); closeColors = readColors(closing); wake(); turnClose(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
@@ -985,23 +1009,23 @@
     const script = document.createElement("script");
     script.src = landing.dataset.landingData;
     // The page takes its shape before anyone can scroll. The drawing follows once its data is here.
-    const shape = () => {
-      story.classList.add("is-live");
-      live = measure();
-      story.classList.toggle("is-live", live);
-    };
+    story.style.setProperty("--length", LENGTH + 1);
+    story.style.setProperty("--tuck", TUCK);
+    spaces.forEach((space, scene) => space.style.setProperty("--from", STARTS[scene]));
     shape();
+    // Until the drawing is here, the scenes follow the scroll by themselves.
+    window.addEventListener("scroll", () => { if (live && !rows) jumpHere(); }, { passive: true });
     buildHistory();
     keepScroll();
     const settle = () => {
       if (failed) return;
-      refitTo(shape);
+      refitAll();
       restored = null;
     };
     // The drawing waits a moment for the font. A slower font still gets everything measured again.
     const arrived = document.fonts.load('560 40px "Instrument Sans"').catch(() => {}).then(settle);
     fontReady = Promise.race([arrived, new Promise((done) => { window.setTimeout(done, 1500); })]);
-    const stack = () => { failed = true; notePlace(); story.classList.remove("is-live"); live = false; returnToPlace(place); };
+    const stack = () => { failed = true; notePlace(); live = false; story.classList.remove("is-live", "is-pinned"); for (const scene of scenes) { scene.style.transform = ""; scene.style.removeProperty("--shown"); } returnToPlace(place); };
     story.setAttribute("data-loading", "");
     script.onload = () => { data = window.SOLVE_LANDING_DATA; if (data && pen) start(); else stack(); };
     script.onerror = stack;

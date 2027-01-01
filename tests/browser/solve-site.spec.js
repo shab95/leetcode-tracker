@@ -109,22 +109,18 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
       const scenes = [...document.querySelectorAll('[data-scene]')];
       const seen = scenes.map(() => 0);
       const end = () => (way > 0 ? scenes.at(-1).getBoundingClientRect().bottom < innerHeight * 0.5 : scrollY <= 0);
-      while (!end()) {
+      for (;;) {
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame); // The page has drawn this position.
-        const boxes = scenes.map(scene => scene.getBoundingClientRect());
-        boxes.forEach((box, index) => {
-          // A scene softens while the next one comes in, but it is readable whenever most of it is on screen.
-          const share = (Math.min(innerHeight, box.bottom) - Math.max(0, box.top)) / innerHeight;
-          if (share > 0.75 && Number(getComputedStyle(scenes[index].querySelector('.scene-copy')).opacity) < 0.9) throw new Error(`Scene ${index} is hidden`);
-          if (index && box.top < boxes[index - 1].bottom - 1) throw new Error(`Scene ${index} overlaps the one before`);
-          seen[index] = Math.max(seen[index], (Math.min(innerHeight, box.bottom) - Math.max(0, box.top)) / innerHeight);
-        });
+        const shown = scenes.map(scene => Number(getComputedStyle(scene.querySelector('.scene-copy')).opacity));
+        if (shown.filter(Boolean).length > 1) throw new Error(`Scenes cross: ${shown}`);
+        shown.forEach((opacity, index) => { seen[index] = Math.max(seen[index], opacity); });
+        if (end()) break;
         scrollBy({ top: way * innerHeight * 0.3, behavior: 'instant' });
       }
       return Math.min(...seen);
     }, direction);
-    expect(await flick(1)).toBeGreaterThan(0.75);
+    expect(await flick(1)).toBeGreaterThan(0.95);
     // Partly past the last scene, where a reload once pulled the page back up.
     await page.evaluate(() => window.scrollTo(0, document.querySelector('[data-story]').offsetHeight - innerHeight * 0.9));
     const before = await page.evaluate(() => scrollY);
@@ -136,8 +132,8 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
     await page.reload();
     await expect(page.locator('#welcomePace')).toBeEnabled();
     expect(await page.evaluate(() => scrollY)).toBe(before);
-    expect(await flick(-1)).toBeGreaterThan(0.75);
-    expect(await flick(1)).toBeGreaterThan(0.75);
+    expect(await flick(-1)).toBeGreaterThan(0.95);
+    expect(await flick(1)).toBeGreaterThan(0.95);
     expect(errors).toEqual([]);
     await context.close();
   });
@@ -171,6 +167,29 @@ test('the drawing ends with the story and never covers the sections below', asyn
     await page.setViewportSize({ width, height: 1000 });
     expect(await overhang()).toBeLessThan(1);
   }
+});
+
+test('every bit of scrolling through the story moves something', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(url + '/');
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  const longestStop = await page.evaluate(async () => {
+    const story = document.querySelector('[data-story]'), scenes = [...document.querySelectorAll('[data-scene]')];
+    const look = () => scenes.map(scene => [scene.getBoundingClientRect().top, Number(getComputedStyle(scene.querySelector('.scene-copy')).opacity)]);
+    let before = look(), stop = 0, longest = 0;
+    while (story.getBoundingClientRect().bottom > innerHeight * 0.6) {
+      scrollBy({ top: 20, behavior: 'instant' });
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      const now = look();
+      const moved = Math.max(...now.map(([top, opacity], index) => Math.max(opacity ? Math.abs(top - before[index][0]) : 0, 20 * Math.abs(opacity - before[index][1]))));
+      stop = moved < 1 ? stop + 20 : 0;
+      longest = Math.max(longest, stop);
+      before = now;
+    }
+    return longest;
+  });
+  expect(longestStop).toBeLessThanOrEqual(40);
 });
 
 test('the change between two scenes never runs backwards while the reader goes on down', async ({ page }) => {

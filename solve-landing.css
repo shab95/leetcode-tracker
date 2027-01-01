@@ -227,8 +227,8 @@ html[data-theme="dark"] .welcome-view {
   display: none;
 }
 
-/* Every scene has its own stretch of the page, so scrolling fast can never skip one. It pauses at the
-   top for a moment (--pause) and then scrolls on. Only the canvas behind the scenes stays in place. */
+/* With reduced motion every scene has its own stretch of the page. It pauses at the top for a moment (--pause)
+   and then scrolls on. */
 .welcome-view .story.is-live {
   position: relative;
   margin-top: calc(-1 * var(--header));
@@ -273,6 +273,31 @@ html[data-theme="dark"] .welcome-view {
   height: 100svh;
   box-sizing: border-box;
   padding-block: calc(var(--header) + 12px) 24px;
+}
+
+/* The scenes share one place on the screen and change into each other there. The script moves and fades them
+   with the scroll and sets --length and --tuck. */
+.welcome-view .story.is-pinned {
+  height: calc(100vh * var(--length));
+  height: calc(100svh * var(--length));
+  margin-bottom: calc(-100vh * var(--tuck));
+  margin-bottom: calc(-100svh * var(--tuck));
+}
+
+.welcome-view .is-pinned .story-stage {
+  height: 100vh;
+  height: 100svh;
+}
+
+.welcome-view .is-pinned .scene-space {
+  position: absolute;
+  height: auto;
+  inset: 0;
+  pointer-events: none;
+}
+
+.welcome-view .is-pinned .scene[data-active] {
+  pointer-events: auto;
 }
 
 .welcome-view .is-live .scene > :not(.flying-title, .chart-tip) {

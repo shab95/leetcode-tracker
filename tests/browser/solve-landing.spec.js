@@ -31,8 +31,9 @@ async function openScene(page, scene) {
   await page.locator("[data-story].is-live").waitFor();
   await expect(page.locator("#welcomePace")).toBeEnabled(); // The drawing's data is here.
   await page.evaluate((number) => {
-    const space = document.querySelector(`[data-scene="${number}"]`).parentElement;
-    window.scrollTo(0, Math.ceil(window.scrollY + space.getBoundingClientRect().top) + (number ? 20 : 0));
+    const scene = document.querySelector(`[data-scene="${number}"]`), space = scene.parentElement;
+    const start = space.closest(".is-pinned") ? scene.clientHeight * space.style.getPropertyValue("--from") : 0;
+    window.scrollTo(0, Math.ceil(window.scrollY + space.getBoundingClientRect().top + start) + (number ? 20 : 0));
   }, scene);
   const target = page.locator(`[data-scene="${scene}"]`);
   await expect(target).toHaveAttribute("data-active", "");
