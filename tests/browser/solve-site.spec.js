@@ -143,6 +143,36 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
   });
 }
 
+test('the drawing ends with the story and never covers the sections below', async ({ page }) => {
+  await page.setViewportSize({ width: 975, height: 1060 });
+  await page.goto(url + '/');
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  const past = share => page.evaluate(part => {
+    const story = document.querySelector('[data-story]');
+    window.scrollTo(0, story.offsetTop + story.offsetHeight - innerHeight * (1 - part));
+  }, share);
+  const overhang = async () => {
+    await page.waitForTimeout(200);
+    return page.evaluate(() => {
+      const story = document.querySelector('[data-story]');
+      if (!story.classList.contains('is-live')) throw new Error('The scenes are stacked');
+      return document.querySelector('[data-story-stage]').getBoundingClientRect().bottom - story.getBoundingClientRect().bottom;
+    });
+  };
+  for (const share of [0, 0.4, 0.9, 1.5]) {
+    await past(share);
+    expect(await overhang()).toBeLessThan(1);
+  }
+  await past(0.6);
+  await page.reload();
+  await expect(page.locator('#welcomePace')).toBeEnabled();
+  expect(await overhang()).toBeLessThan(1);
+  for (const width of [1120, 840, 1280]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await overhang()).toBeLessThan(1);
+  }
+});
+
 test('the change between two scenes never runs backwards while the reader goes on down', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(url + '/');
