@@ -30,14 +30,17 @@ test("Library and problem details share older recall goals and expose keyboard-a
   await page.getByRole("link", { name: "Library", exact: true }).click();
   const row = page.locator("#problemRows tr").filter({ hasText: "Two Sum" });
   await expect(row.locator(".library-goal-chip")).toHaveText("O(n) time, O(n) space");
-  await row.getByRole("button", { name: "Open details for Two Sum" }).click();
-  const details = page.getByRole("dialog", { name: "Edit Problem" });
+  await row.getByRole("button", { name: "Open details for Two Sum", exact: true }).click();
+  const details = page.locator("#problemDialog");
   await expect(details.getByRole("heading", { name: "Two Sum", exact: true })).toBeVisible();
-  const problemTab = details.getByRole("tab", { name: "Problem", exact: true });
-  const approachTab = details.getByRole("tab", { name: "Approaches & Goals" });
+  const problemTab = details.getByRole("tab", { name: "Notes", exact: true });
+  const approachTab = details.getByRole("tab", { name: "Approaches & goals" });
   const historyTab = details.getByRole("tab", { name: "History" });
   await expect(details.getByLabel("Notes / gotchas")).toHaveValue("Permanent checklist");
   await expect(approachTab).toHaveAttribute("tabindex", "-1");
+  await expect(historyTab).toHaveAttribute("aria-selected", "true");
+  await historyTab.press("ArrowRight");
+  await expect(problemTab).toBeFocused();
   await problemTab.press("ArrowRight");
   await expect(approachTab).toBeFocused();
   await expect(approachTab).toHaveAttribute("aria-selected", "true");
@@ -51,14 +54,14 @@ test("Library and problem details share older recall goals and expose keyboard-a
   ]);
   await expect(details.locator("#problemLadderList").getByRole("button", { name: "Target in 7 days" })).toBeVisible();
 
-  await approachTab.press("End");
+  await approachTab.press("Home");
   await expect(historyTab).toBeFocused();
   await expect(historyTab).toHaveAttribute("aria-selected", "true");
   await expect(details.locator("#historyList")).toContainText("Reflection from my last rep");
   await expect(details.getByRole("button", { name: "Delete attempt", exact: true })).toBeVisible();
-  await expect(details.getByRole("button", { name: "Delete problem", exact: true })).toBeVisible();
-  await historyTab.press("ArrowRight");
-  await expect(problemTab).toBeFocused();
+  await expect(details.getByRole("button", { name: "Delete problem", exact: true })).toBeHidden();
+  await historyTab.press("ArrowLeft");
+  await expect(approachTab).toBeFocused();
   await details.getByRole("button", { name: "Close", exact: true }).click();
   await expect(row.locator(".library-goal-chip")).toHaveCount(0);
 });
@@ -66,8 +69,8 @@ test("Library and problem details share older recall goals and expose keyboard-a
 test("catalog metadata and adaptive evidence stay locked when saving a personal note", async ({ page, request, qaOrigin }) => {
   const initial = (await readState(request, qaOrigin)).problems[0];
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Open details for Two Sum" }).click();
-  const details = page.getByRole("dialog", { name: "Edit Problem" });
+  await page.getByRole("button", { name: "Open details for Two Sum", exact: true }).click();
+  const details = page.locator("#problemDialog");
   // LeetCode owns these, so they are shown as plain text rather than as a form that can't be edited.
   await expect(details.locator("#problemCatalogLock")).toContainText("Easy");
   await expect(details.locator("#problemCatalogLock")).toContainText("Arrays");
@@ -77,6 +80,7 @@ test("catalog metadata and adaptive evidence stay locked when saving a personal 
   await expect(details.locator("#urlInput")).toHaveAttribute("readonly", "");
   await expect(details.locator("#problemComplexityField")).toBeHidden();
   await expect(details.locator("#completionInput")).toBeDisabled();
+  await details.getByRole("tab", { name: "Notes", exact: true }).click();
   await details.getByLabel("Notes / gotchas").fill("Check the complement before inserting.");
   await details.getByRole("button", { name: "Save", exact: true }).click();
   await expect(details).toBeHidden();
@@ -136,12 +140,12 @@ test.describe("a user-added problem", () => {
     const filter = page.locator("#listFilter");
     if (!(await filter.isVisible())) await page.getByRole("button", { name: "More filters" }).click();
     await filter.selectOption("other");
-    await page.getByRole("button", { name: "Open details for My Unlisted Exercise" }).click();
-    const details = page.getByRole("dialog", { name: "Edit Problem" });
+    await page.getByRole("button", { name: "Open details for My Unlisted Exercise", exact: true }).click();
+    const details = page.locator("#problemDialog");
     await expect(details.getByLabel("Title", { exact: true })).not.toHaveAttribute("list", "catalogProblemList");
-    await details.getByRole("tab", { name: "Approaches & Goals" }).click();
+    await details.getByRole("tab", { name: "Approaches & goals" }).click();
     await expect(details.locator("#problemApproachesList")).not.toContainText("ladder below");
-    await details.getByRole("tab", { name: "Problem", exact: true }).click();
+    await details.getByRole("tab", { name: "Notes", exact: true }).click();
     await details.getByLabel("Title", { exact: true }).fill("My Revised Exercise");
     await details.getByRole("combobox", { name: "Difficulty", exact: true }).selectOption("Hard");
     await details.getByRole("button", { name: "Save", exact: true }).click();

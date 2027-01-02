@@ -8,7 +8,7 @@
     <meta name="description" content="Get your next LeetCode problem for coding interview practice. Start fresh or build on the problems you’ve already solved." />
     <link rel="icon" type="image/svg+xml" href="/pwa-icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css?v=several-reasons" />
+    <link rel="stylesheet" href="/styles.css?v=library-solve" />
     <link rel="stylesheet" href="/new-user.css?v=2" />
     <script src="/themes.js?v=3"></script>
     <link rel="stylesheet" href="/solve-landing.css?v=12" />
@@ -1614,14 +1614,22 @@ answer = 4</pre>
           </div>
           <button class="icon-btn" id="closeDialogBtn" type="button" aria-label="Close"><svg class="shell-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6.5 6.5 11 11m0-11-11 11"/></svg></button>
         </div>
+        <div class="problem-intro" id="problemIntro" hidden>
+          <p class="problem-catalog-lock" id="problemCatalogLock"></p>
+          <div class="problem-solve-row">
+            <button class="primary-btn" id="problemSolveBtn" type="button">Solve</button>
+            <p id="problemSolveNote" hidden></p>
+          </div>
+          <dl class="problem-facts" id="problemFacts" hidden></dl>
+        </div>
         <p class="dialog-status" id="problemDialogStatus" aria-live="polite" hidden></p>
 
         <input id="problemId" type="hidden" />
 
-        <div class="modal-tabs" role="tablist" aria-label="Problem editor sections">
-          <button class="modal-tab is-active" id="problemTabBtn" type="button" role="tab" aria-selected="true" aria-controls="problemTabPanel" data-dialog-tab="problem">Problem</button>
-          <button class="modal-tab" id="solutionTabBtn" type="button" role="tab" aria-selected="false" aria-controls="solutionTabPanel" tabindex="-1" data-dialog-tab="solution">Approaches &amp; Goals</button>
+        <div class="modal-tabs" id="problemTabs" role="tablist" aria-label="Problem sections">
           <button class="modal-tab" id="historyTabBtn" type="button" role="tab" aria-selected="false" aria-controls="historyTabPanel" tabindex="-1" data-dialog-tab="history">History</button>
+          <button class="modal-tab is-active" id="problemTabBtn" type="button" role="tab" aria-selected="true" aria-controls="problemTabPanel" data-dialog-tab="problem">Notes</button>
+          <button class="modal-tab" id="solutionTabBtn" type="button" role="tab" aria-selected="false" aria-controls="solutionTabPanel" tabindex="-1" data-dialog-tab="solution">Approaches &amp; goals</button>
         </div>
 
         <section class="modal-tab-panel" id="problemTabPanel" role="tabpanel" aria-labelledby="problemTabBtn" data-dialog-panel="problem">
@@ -1633,7 +1641,6 @@ answer = 4</pre>
             <div class="mastery-blockers" id="masteryBlockers"></div>
           </section>
 
-          <p class="problem-catalog-lock" id="problemCatalogLock" hidden></p>
           <label class="field">
             <span>Title</span>
             <input id="titleInput" list="catalogProblemList" required placeholder="Two Sum" />
@@ -1747,28 +1754,15 @@ answer = 4</pre>
         </section>
 
         <section class="modal-tab-panel history-section" id="historyTabPanel" role="tabpanel" aria-labelledby="historyTabBtn" data-dialog-panel="history" hidden>
-          <div id="problemLeetcodeHistory" hidden></div>
-          <div class="solution-section-head">
-            <span>Practice History</span>
-            <small>Newest first</small>
-          </div>
-
           <div class="history-list" id="historyList"></div>
-
-          <div class="backfill-panel">
-            <div class="solution-section-head">
-              <span>Log Past Attempt</span>
-              <small>Outside this app</small>
-            </div>
-            <p class="modal-copy" id="backfillHelp">Completed this elsewhere? Log its date and outcome to include it in your review plan. Any unknown details stay optional.</p>
-            <div class="history-toolbar">
-              <span>Past attempts count toward your review schedule alongside live Practice reps.</span>
-              <button class="ghost-btn" id="openBackfillBtn" type="button">Log past attempt</button>
-            </div>
+          <div class="history-log">
+            <p id="backfillHelp">Solved it somewhere else? Log it and it counts toward your reviews.</p>
+            <button class="ghost-btn" id="openBackfillBtn" type="button">Log past attempt</button>
           </div>
+          <div id="problemLeetcodeHistory" hidden></div>
         </section>
 
-        <div class="modal-actions">
+        <div class="modal-actions" id="problemDialogActions">
           <button class="ghost-btn" id="deleteBtn" type="button">Delete problem</button>
           <div>
             <button class="ghost-btn" id="cancelBtn" type="button">Cancel</button>
@@ -2064,17 +2058,6 @@ answer = 4</pre>
       </form>
     </dialog>
 
-    <dialog id="importedLeetcodeProblemDialog" aria-labelledby="importedLeetcodeProblemTitle">
-      <form method="dialog">
-        <div class="modal-head">
-          <h2 id="importedLeetcodeProblemTitle"></h2>
-          <button class="icon-btn" aria-label="Close">×</button>
-        </div>
-        <div id="importedLeetcodeProblemHistory"></div>
-        <div class="modal-actions"><button class="ghost-btn">Done</button></div>
-      </form>
-    </dialog>
-
     <aside class="milestone-celebration" id="milestoneCelebration" data-tier="1" role="status" aria-live="polite" aria-atomic="true" hidden>
       <div class="milestone-confetti" aria-hidden="true"></div>
       <button class="milestone-close" id="milestoneCloseBtn" type="button" aria-label="Dismiss milestone celebration">×</button>
@@ -2187,12 +2170,12 @@ answer = 4</pre>
     <script src="/state-v4.js"></script>
     <script src="/state-v5.js?v=follow-ups-2"></script>
     <script src="/hard-learning-paths.js"></script>
-    <script src="/recommendation-engine.js?v=rules-setting"></script>
+    <script src="/recommendation-engine.js?v=library-solve"></script>
     <script src="/practice-v2-workflow.js?v=hard-part-and-slip"></script>
     <script src="/practice-ready-layout.js?v=workspace-refinement"></script>
     <script src="/extension/leetcode-history/session-history.js?v=hosted-import"></script>
     <script src="/hosted-import-history.js?v=1"></script>
     <script src="/new-user.js?v=2"></script>
-    <script src="/app.js?v=several-reasons"></script>
+    <script src="/app.js?v=library-solve"></script>
   </body>
 </html>

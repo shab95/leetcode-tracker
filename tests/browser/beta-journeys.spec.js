@@ -107,7 +107,7 @@ test("hosted NC250 import, real rep and rescan preserve evidence", async ({ page
     await page.getByRole("link", { name: "Library", exact: true }).click();
     await page.locator("#listFilter").selectOption("leetcode");
     await page.getByRole("searchbox", { name: "Search" }).fill(picked);
-    await page.getByRole("button", { name: `Open details for ${picked}` }).click();
+    await page.getByRole("button", { name: `Open details for ${picked}`, exact: true }).click();
     await page.getByRole("tab", { name: "History" }).click();
     await expect(page.locator("#historyList")).toContainText("Synthetic hosted journey rep");
     await expect(page.locator("#historyList .history-row")).toHaveCount(1);

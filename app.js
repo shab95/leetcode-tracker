@@ -438,6 +438,13 @@ const els = {
   solutionTabPanel: document.querySelector("#solutionTabPanel"),
   solutionTierInput: document.querySelector("#solutionTierInput"),
   problemDialog: document.querySelector("#problemDialog"),
+  problemIntro: document.querySelector("#problemIntro"),
+  problemTabs: document.querySelector("#problemTabs"),
+  problemFacts: document.querySelector("#problemFacts"),
+  problemSolveBtn: document.querySelector("#problemSolveBtn"),
+  problemSolveNote: document.querySelector("#problemSolveNote"),
+  problemDialogActions: document.querySelector("#problemDialogActions"),
+  historyTabPanel: document.querySelector("#historyTabPanel"),
   problemDialogStatus: document.querySelector("#problemDialogStatus"),
   catalogProblemList: document.querySelector("#catalogProblemList"),
   problemForm: document.querySelector("#problemForm"),
@@ -613,6 +620,7 @@ let settingsDataMutationInFlight = false;
 let postGradeMutationInFlight = false;
 let milestoneDismissTimer = 0;
 let problemDialogInitialValues = null;
+let problemDialogShown = null;
 let backfillTarget = null;
 let backfillDraft = null;
 let backfillReturnTarget = "history";
@@ -667,7 +675,18 @@ const themeMedia = window.matchMedia?.("(prefers-color-scheme: dark)");
 renderPalettes();
 showTheme(loadTheme());
 
-els.openBackfillBtn?.addEventListener("click", () => openBackfillDialog());
+els.openBackfillBtn?.addEventListener("click", () => (problemDialogShown && !els.problemId.value
+  ? openBackfillDialog(problemIdentitySlug(problemDialogShown), "catalog") : openBackfillDialog()));
+els.problemSolveBtn.addEventListener("click", () => {
+  if (els.problemSolveBtn.dataset.elsewhere) {
+    closeProblemDialog();
+    navigateToRoute("dashboard");
+    renderPracticeV2({ focusStep: true });
+    return;
+  }
+  void solveFromLibrary(problemDialogShown, els.problemSolveBtn);
+});
+els.problemForm.addEventListener("input", syncProblemDialogFooter);
 els.backfillForm?.addEventListener("submit", saveBackfillAttempt);
 els.backfillGrade?.addEventListener("change", () => {
   if (backfillDraft && !["green", "yellow"].includes(els.backfillGrade.value)) {
@@ -753,9 +772,14 @@ els.problemRows?.addEventListener("click", (event) => {
     renderLibrary();
     return;
   }
-  const importedHistory = event.target.closest("[data-imported-history]");
-  if (importedHistory) {
-    openImportedLeetcodeProblem(importedHistory.dataset.importedHistory);
+  const solveButton = event.target.closest("[data-solve]");
+  if (solveButton) {
+    void solveFromLibrary(libraryProblem(solveButton.dataset.solve, solveButton.dataset.slug), solveButton);
+    return;
+  }
+  const openButton = event.target.closest("[data-open-slug]");
+  if (openButton) {
+    openDialog("", openButton.dataset.openSlug);
     return;
   }
   const editButton = event.target.closest("[data-edit]");
@@ -5233,6 +5257,7 @@ function hydrateSharedPracticeV2Queue(runtime, queue = practiceV2Queue) {
   return PRACTICE_V2_WORKFLOW.normalizeRuntime({
     ...runtime,
     phase: "ready",
+    chosenInLibrary: false,
     capacityMinutes: queue.capacityMinutes,
     recommendation: { public: queue.recommendation, algorithmVersion: queue.algorithmVersion },
     recommendationDate: queue.recommendationDate,
@@ -5416,7 +5441,8 @@ function restorePrivatePracticeV2Recommendation(publicRecommendation, runtime = 
     resumingAttempt,
     includeFamiliarDeferred: Boolean(runtime?.familiarOverrideProblemId),
     activeProblemId: "",
-    skippedProblemIds: runtime?.skippedProblemIds || [],
+    chosenByUser: Boolean(runtime?.chosenInLibrary),
+    skippedProblemIds: runtime?.chosenInLibrary ? [] : runtime?.skippedProblemIds || [],
     problemPreference: "smart",
   };
   let generated = recommender(input);
@@ -5558,6 +5584,7 @@ function persistPracticeV2Runtime() {
       skippedProblemIds: Array.isArray(practiceV2Runtime.skippedProblemIds) ? practiceV2Runtime.skippedProblemIds : [],
       rotationHistory: Array.isArray(practiceV2Runtime.rotationHistory) ? cloneState(practiceV2Runtime.rotationHistory) : [],
       familiarOverrideProblemId: String(practiceV2Runtime.familiarOverrideProblemId || ""),
+      chosenInLibrary: Boolean(practiceV2Runtime.chosenInLibrary),
       actionNotice: String(practiceV2Runtime.actionNotice || ""),
       staleRevision: Boolean(practiceV2Runtime.staleRevision),
       phase: practiceV2Runtime.phase,
@@ -6190,6 +6217,13 @@ function movePracticeV2(event) {
     practiceV2Runtime.attemptId = "";
     practiceV2Runtime.lockedTimeBoxMinutes = null;
     practiceV2Runtime.actionNotice = "";
+    if (practiceV2Runtime.chosenInLibrary) {
+      // Practice goes back to the pick it had before, which the shared queue still holds.
+      practiceV2Runtime.chosenInLibrary = false;
+      practiceV2Runtime.recommendation = null;
+      practiceV2Runtime.recommendationDate = "";
+      if (!isPracticeV2RuntimeStale()) practiceV2Runtime = hydrateSharedPracticeV2Queue(practiceV2Runtime);
+    }
     if (isPracticeV2RuntimeStale()) {
       invalidateReadyPracticeV2Recommendation();
       practiceV2Runtime.expectedRevision = currentRevision;
@@ -6259,7 +6293,11 @@ async function beginPracticeV2Rep() {
     renderPracticeV2();
     return;
   }
-  const recommendation = cloneState(practiceV2Runtime.recommendation);
+  await startPracticeV2Rep(cloneState(practiceV2Runtime.recommendation));
+}
+
+// Returns an empty string once the rep has started, or what went wrong.
+async function startPracticeV2Rep(recommendation, { chosenInLibrary = false } = {}) {
   // Pressing Begin again after a lost reply is the same start, even after a reload.
   const today = toIsoDate(new Date());
   const pending = practiceV2Runtime.pendingStart;
@@ -6284,6 +6322,7 @@ async function beginPracticeV2Rep() {
       experience: recommendation.private?.experience || "",
       taskType: recommendation.private?.taskType || "",
       studyListScope: practicePlan.studyListScope || "",
+      ...(chosenInLibrary ? { chosenInLibrary: true } : {}),
     },
   ], now);
   practiceV2FamiliarMutationInFlight = true;
@@ -6296,8 +6335,14 @@ async function beginPracticeV2Rep() {
       conflictMessage: "Another tab or device changed your tracker. Reload before starting this rep.",
       failureMessage: "This start could not be recorded. Try again when your connection is stable.",
     });
-    return;
+    return practiceV2Runtime.actionNotice || "This rep could not be started. Reload and try again.";
   }
+  if (chosenInLibrary) {
+    practiceV2Runtime.recommendation = recommendation;
+    practiceV2Runtime.recommendationDate = today;
+    navigateToRoute("dashboard");
+  }
+  practiceV2Runtime.chosenInLibrary = chosenInLibrary;
   practiceV2Runtime.pendingStart = null;
   practiceV2Runtime.attemptId = attemptId;
   practiceV2Runtime.startedAt = now;
@@ -6305,6 +6350,100 @@ async function beginPracticeV2Rep() {
   practiceV2Runtime.expectedRevision = currentRevision;
   practiceV2Runtime.staleRevision = false;
   movePracticeV2("begin");
+  return "";
+}
+
+// The same rules, evidence and saved format as a Practice pick, for a problem the user chose themselves.
+function recommendationForChosenProblem(problem) {
+  const recommender = activePracticeV2Recommender();
+  if (!recommender) return null;
+  const tracked = problems.find((item) => item.id === problem.id);
+  const input = {
+    state: practiceRecommendationState(),
+    useImportExposure: useImportExposure(),
+    memoryChecks: isFeatureEnabled("memoryChecks"),
+    openOutsidePicks: !isFeatureEnabled("reviewedOutsidePicks"),
+    releasedFollowUps: !isFeatureEnabled("followUpRules"),
+    catalog: practiceV2Catalog(),
+    capacityMinutes: practiceV2Runtime.capacityMinutes,
+    today: toIsoDate(new Date()),
+    now: new Date().toISOString(),
+    pinnedProblemId: tracked?.id || problemIdentitySlug(problem),
+    chosenByUser: true,
+    problemPreference: "smart",
+  };
+  const isChosen = (pick) => pick && (pick.problemId === input.pinnedProblemId || slugFromUrl(pick.url) === problemIdentitySlug(problem));
+  // A problem outside the study list in use is only found when every list is open.
+  return [practiceScopeValue(), "all"]
+    .map((studyListScope) => recommender({ ...input, studyListScope }))
+    .find((result) => isChosen(result?.public)) || null;
+}
+
+const isPracticeV2Busy = () => ["attempting", "grading", "reflecting", "saving"].includes(practiceV2Runtime?.phase);
+
+// Imported problems that LeetCode's algorithm catalog doesn't have, such as SQL ones, can't be saved as a rep.
+function canSolveFromLibrary(problem) {
+  return isFeatureEnabled("practiceV2") && Boolean(practiceV2Runtime) &&
+    (problems.some((item) => item.id === problem.id) || Boolean(BUILT_IN_CATALOG.match?.(problem)));
+}
+
+// Library problems as the table shows them, including ones that were never tried.
+function libraryProblem(id, slug) {
+  return problems.find((problem) => problem.id === id) || problemsWithLeetcodeLibraryHistory().find((problem) => problemIdentitySlug(problem) === slug) ||
+    BUILT_IN_CATALOG.catalog.filter((plan) => plan.slug === slug)
+      .map((plan) => ({ ...plan, id: `catalog:${slug}`, titleSlug: slug, status: "todo", stage: 0, catalogOnly: true }))[0] || null;
+}
+
+async function solveFromLibrary(problem, button) {
+  if (!problem || !canSolveFromLibrary(problem) || practiceV2BeginWaiting || practiceV2FamiliarMutationInFlight) return;
+  if (isPracticeV2MidAttempt(problem)) {
+    closeProblemDialog();
+    navigateToRoute("dashboard");
+    renderPracticeV2({ focusStep: true });
+    return;
+  }
+  if (isPracticeV2Busy()) {
+    if (!els.problemDialog.open) openDialog(problem.id, problemIdentitySlug(problem));
+    return;
+  }
+  const label = button.textContent;
+  const report = (message) => {
+    setProblemDialogStatus(message);
+    setLibraryActionStatus(message);
+    if (!els.problemDialog.open) els.libraryActionStatus?.scrollIntoView({ block: "center" });
+  };
+  button.disabled = true;
+  button.textContent = "Starting…";
+  report("");
+  practiceV2BeginWaiting = true;
+  let error = "";
+  try {
+    await practiceV2QueueSyncInFlight;
+    await earlierSavesDone();
+    if (els.problemDialog.open && els.problemId.value && hasUnsavedProblemEditorChanges() &&
+      !(await saveProblem(null, { keepOpen: true }))) return;
+    if (practiceV2Runtime.phase === "completed") {
+      getNextPracticeV2Rep();
+      await practiceV2QueueSyncInFlight;
+      await earlierSavesDone();
+    }
+    if (isPracticeV2RuntimeStale()) {
+      invalidateReadyPracticeV2Recommendation();
+      practiceV2Runtime.expectedRevision = currentRevision;
+      practiceV2Runtime.staleRevision = false;
+    }
+    const recommendation = practiceV2Runtime.phase === "ready" && !blockTrackerMutationWhileSaving()
+      ? recommendationForChosenProblem(problem) : null;
+    error = recommendation ? await startPracticeV2Rep(recommendation, { chosenInLibrary: true })
+      : "This rep could not be started. Reload and try again.";
+    if (!error) closeProblemDialog();
+  } finally {
+    practiceV2BeginWaiting = false;
+    button.disabled = false;
+    button.textContent = label;
+    renderPracticeV2();
+  }
+  if (error) report(error);
 }
 
 async function refreshPracticeV2Recommendation() {
@@ -7276,6 +7415,8 @@ function renderPracticeV2Reflection() {
   if (els.practiceV2PickFeedback) {
     const feedback = drafts.shared.pickFeedback;
     els.practiceV2PickFeedback.disabled = saving;
+    // There is no pick to rate when the user chose the problem.
+    els.practiceV2PickFeedback.querySelector(".practice-feedback-main").hidden = Boolean(practiceV2Runtime.chosenInLibrary);
     for (const input of els.practiceV2PickFeedback.querySelectorAll('input[name="pickRating"]')) {
       input.checked = input.value === (feedback?.rating || "");
     }
@@ -7649,6 +7790,7 @@ function getNextPracticeV2Rep() {
   const lastRepDay = toIsoDate(new Date(practiceV2Runtime.attemptEndedAt || practiceV2Runtime.startedAt || Date.now()));
   if (lastRepDay !== toIsoDate(new Date())) practiceV2Runtime.skippedProblemIds = [];
   practiceV2Runtime.phase = "ready";
+  practiceV2Runtime.chosenInLibrary = false;
   practiceV2Runtime.recommendation = null;
   practiceV2Runtime.recommendationDate = "";
   practiceV2Runtime.attemptId = "";
@@ -8139,9 +8281,10 @@ function renderPracticeV2LibraryRow(problem, dates) {
   const exactReview = activeAttempt
     ? { label: phase === "ready" ? "Hidden while queued" : "Hidden during attempt", detail: "Your exact-title schedule is unchanged." }
     : dates ? v4ReviewSummary(problem, dates) : getExactReviewSummary(problem);
-  const titleNode = activeAttempt || problem.catalogOnly || problem.leetcodeLibraryOnly
-    ? `<strong class="library-problem-title${activeAttempt ? " is-locked" : ""}">${escapeHtml(problem.title)}</strong>`
-    : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
+  const untracked = problem.catalogOnly || problem.leetcodeLibraryOnly;
+  const titleNode = activeAttempt
+    ? `<strong class="library-problem-title is-locked">${escapeHtml(problem.title)}</strong>`
+    : untracked ? renderUntrackedTitle(problem) : `<button class="library-problem-title" type="button" data-edit="${escapeAttr(problem.id)}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
   const topic = activeAttempt ? "Topic hidden during active rep" : problem.topic || "General";
   const memberships = renderMembershipBadges(problem, { smallestListOnly: true });
   const approaches = !activeAttempt && Array.isArray(problem.approaches) ? problem.approaches : [];
@@ -8164,8 +8307,8 @@ function renderPracticeV2LibraryRow(problem, dates) {
   const openUrl = safeUrl(problem.url);
   const inActiveRep = activeAttempt && ["attempting", "grading", "reflecting", "saving"].includes(phase);
   const openNode = openUrl
-    ? `<a class="library-external-link" href="${escapeAttr(openUrl)}" target="_blank" rel="noreferrer" aria-label="${escapeAttr(problemLinkLabel(openUrl))}: ${escapeAttr(problem.title)}">${escapeHtml(problemLinkLabel(openUrl))} <span aria-hidden="true">&#8599;</span></a>`
-    : `<span class="library-action-unavailable">No link</span>`;
+    ? renderLibraryOpenLink(openUrl, problem.title)
+    : "";
   const backfillNode = inActiveRep ? "" : renderLibraryBackfillButton(problem);
 
   return `
@@ -8196,11 +8339,22 @@ function renderPracticeV2LibraryRow(problem, dates) {
     </td>
     <td class="library-action-cell">
       <div class="library-v2-actions">
+        ${renderLibrarySolveButton(problem)}
         ${backfillNode}
         ${openNode}
       </div>
     </td>
   `;
+}
+
+const renderUntrackedTitle = (problem) => `<button class="library-problem-title" type="button" data-open-slug="${escapeAttr(problemIdentitySlug(problem))}" aria-label="Open details for ${escapeAttr(problem.title)}">${escapeHtml(problem.title)}</button>`;
+
+const renderLibraryOpenLink = (url, title) => `<a class="library-external-link library-open-link" href="${escapeAttr(url)}" target="_blank" rel="noreferrer" title="${escapeAttr(problemLinkLabel(url))}" aria-label="${escapeAttr(problemLinkLabel(url))}: ${escapeAttr(title)}"><span aria-hidden="true">&#8599;</span></a>`;
+
+function renderLibrarySolveButton(problem) {
+  if (!canSolveFromLibrary(problem)) return "";
+  const label = isPracticeV2MidAttempt(problem) ? "Continue" : "Solve";
+  return `<button class="ghost-btn small-btn library-solve-btn" type="button" data-solve="${escapeAttr(problem.id)}" data-slug="${escapeAttr(problemIdentitySlug(problem))}" aria-label="${label} ${escapeAttr(problem.title)}">${label}</button>`;
 }
 
 function isPracticeV2LibraryAttemptActive(problem) {
@@ -10010,13 +10164,14 @@ function historyStageSummary(entry) {
   }
   if (!isProperGrade(entry.grade)) return "Historical context";
   if (isFeatureEnabled("practiceV2")) {
+    // The result and its details are already in the row.
+    if (isFeatureEnabled("recommendationV4")) return "";
     const evidence = entry.grade === "red"
       ? "Needs repair"
       : isIndependentHistoryEntry(entry)
         ? "Independent evidence"
         : "Assisted evidence";
     const source = entry.backfilled ? "Manual backfill · " : "";
-    if (isFeatureEnabled("recommendationV4")) return source + evidence;
     const nextReview = entry.nextReview ? ` · exact-title recall ${formatDate(entry.nextReview)}` : "";
     return `${source}${evidence}${nextReview}${heldReasonLabel(entry)}`;
   }
@@ -10062,8 +10217,13 @@ function getDaysOverdueOnDate(nextReview, attemptDate) {
   return Math.max(0, diff);
 }
 
-function openDialog(id = "") {
-  const problem = problems.find((item) => item.id === id);
+// `slug` opens a Library problem that has no saved record yet, or the record that goes with it.
+function openDialog(id = "", slug = "") {
+  const shown = id || slug ? libraryProblem(id, slug) : null;
+  if (slug && !shown) return;
+  // Mid-rep, a problem shows only what LeetCode reported, so your own notes don't give the answer away.
+  const problem = shown && !(slug && isPracticeV2LibraryAttemptActive(shown)) ? problems.find((item) => item.id === shown.id) : undefined;
+  problemDialogShown = shown;
   els.problemForm.reset();
   if (els.titleInput) {
     if (problem) els.titleInput.removeAttribute("list");
@@ -10072,12 +10232,12 @@ function openDialog(id = "") {
   const customBox = els.problemDialog?.querySelector(".dialog-custom-approach-box");
   if (customBox) customBox.open = false;
   els.problemId.value = problem?.id || "";
-  setProblemDialogTitle(problem);
+  setProblemDialogTitle(shown);
   els.deleteBtn.style.visibility = problem ? "visible" : "hidden";
   setProblemDialogStatus("");
+  renderProblemDialogIntro();
   populateCatalogDatalist();
   renderReviewSummary(problem);
-  setProblemDialogTab("problem");
 
   els.titleInput.value = problem?.title || "";
   els.urlInput.value = problem?.url || "";
@@ -10097,11 +10257,62 @@ function openDialog(id = "") {
   renderApproachesAndGoalsTab(problem);
   renderHistoryTab(problem);
   problemDialogInitialValues = captureProblemEditorValues();
-  els.problemDialog.showModal();
+  setProblemDialogTab(shown ? "history" : "problem");
+  if (!els.problemDialog.open) els.problemDialog.showModal();
+  if (shown) els.problemSolveBtn.focus();
+}
+
+function closeProblemDialog() {
+  if (els.problemDialog.open) els.problemDialog.close();
+  problemDialogInitialValues = null;
+}
+
+// What sits above the tabs: what the problem is, Solve, and where you stand with it.
+function renderProblemDialogIntro() {
+  const shown = problemDialogShown;
+  const tracked = Boolean(shown && els.problemId.value);
+  els.problemIntro.hidden = !shown;
+  els.problemTabs.hidden = Boolean(shown) && !tracked;
+  if (!shown) return;
+  const active = isPracticeV2LibraryAttemptActive(shown);
+  const url = safeUrl(shown.url);
+  els.problemCatalogLock.innerHTML = `
+    <span class="difficulty-${escapeAttr(shown.difficulty)}">${escapeHtml(shown.difficulty)}</span>
+    ${active ? "" : `<span>${escapeHtml(shown.topic || "General")}</span>`}
+    ${renderMembershipBadges(shown, { smallestListOnly: true })}
+    ${url ? `<a href="${escapeAttr(url)}" target="_blank" rel="noreferrer">${escapeHtml(problemLinkLabel(url))} <span aria-hidden="true">&#8599;</span></a>` : ""}`;
+
+  const elsewhere = isPracticeV2Busy() && !isPracticeV2MidAttempt(shown);
+  els.problemSolveBtn.hidden = !canSolveFromLibrary(shown);
+  els.problemSolveBtn.textContent = elsewhere ? "Go to your current rep" : isPracticeV2MidAttempt(shown) ? "Continue" : "Solve";
+  els.problemSolveBtn.dataset.elsewhere = elsewhere ? "true" : "";
+  els.problemSolveNote.hidden = !elsewhere;
+  els.problemSolveNote.textContent = elsewhere
+    ? `You’re still working on ${practiceV2Runtime.recommendation?.public?.title || "another problem"}. Finish or cancel it to start this one.` : "";
+
+  const latest = latestProperGradeEntry(shown);
+  const review = isFeatureEnabled("recommendationV4") ? v4ReviewSummary(shown) : getExactReviewSummary(shown);
+  // The evidence rules read a slow solo solve as a clean one. The saved entry says which it was.
+  const saved = latest?.id && (shown.reviewHistory || []).find((entry) => entry.id === latest.id);
+  const facts = tracked && isFeatureEnabled("practiceV2")
+    ? [
+        ["Latest result", latest ? gradedEntryLabel(saved || latest) : getProblemEvidenceSummary(shown).label],
+        ["Last tried", latest?.date ? formatDate(latest.date) : "Not yet"],
+        ["Next review", !latest ? "After your first rep" : review.label === "Scheduled" ? review.detail.replace(" · same-title recall", "") : `${review.label} · ${review.detail}`],
+      ] : [];
+  els.problemFacts.hidden = !facts.length;
+  els.problemFacts.innerHTML = facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join("");
+}
+
+// Save belongs to the details. In History it only shows while there is something unsaved.
+function syncProblemDialogFooter() {
+  const onHistory = !els.historyTabPanel.hidden;
+  els.problemDialogActions.hidden = Boolean(problemDialogShown) && (!els.problemId.value || (onHistory && !hasUnsavedProblemEditorChanges()));
 }
 
 function setProblemDialogTitle(problem) {
-  els.dialogTitle.textContent = problem ? "Edit Problem" : "Add Problem";
+  els.dialogTitle.hidden = Boolean(problem);
+  els.problemDialog.setAttribute("aria-labelledby", problem ? "dialogProblemName" : "dialogTitle");
   els.dialogProblemName.hidden = !problem;
   els.dialogProblemName.textContent = problem?.title || "";
 }
@@ -10325,14 +10536,27 @@ function setProblemDialogTab(tabName) {
   dialogTabPanels.forEach((panel) => {
     panel.hidden = panel.dataset.dialogPanel !== activeTab;
   });
+  syncProblemDialogFooter();
 }
 
 function renderHistoryTab(problem) {
   const importedHistory = document.querySelector("#problemLeetcodeHistory");
   if (importedHistory) {
-    const entry = problem && getLeetcodeHistory().find((item) => canonicalSlug(item.slug) === problemIdentitySlug(problem));
+    const shown = problem || problemDialogShown;
+    const entry = shown && getLeetcodeHistory().find((item) => canonicalSlug(item.slug) === problemIdentitySlug(shown));
     importedHistory.hidden = !entry;
     importedHistory.innerHTML = entry ? renderLeetcodeActivity(entry) : "";
+  }
+  const untracked = !problem && problemDialogShown;
+  els.openBackfillBtn.hidden = Boolean(untracked && (isPracticeV2MidAttempt(untracked) || !BUILT_IN_CATALOG.match?.(untracked)));
+  els.backfillHelp.hidden = els.openBackfillBtn.hidden;
+  if (untracked) {
+    els.historyList.innerHTML = `<p class="history-empty">${isPracticeV2LibraryAttemptActive(untracked)
+      ? "Your own history and notes stay hidden until you finish this rep." : "You haven’t tried this one here yet."}</p>`;
+    els.openBackfillBtn.disabled = problemMutationInFlight;
+    els.openBackfillBtn.textContent = "Log past attempt";
+    els.backfillHelp.textContent = "Solved it somewhere else? Log it and it counts toward your reviews.";
+    return;
   }
   if (!problem) {
     els.historyList.innerHTML = `
@@ -10351,13 +10575,12 @@ function renderHistoryTab(problem) {
   els.openBackfillBtn.disabled = problemMutationInFlight;
   els.openBackfillBtn.textContent = "Log past attempt";
   els.backfillHelp.textContent =
-    "Completed this elsewhere? Log its date and outcome to include it in your review plan. Anything you don't remember stays optional.";
+    "Solved it somewhere else? Log it and it counts toward your reviews.";
 
   if (history.length === 0) {
     els.historyList.innerHTML = `
       <div class="history-empty">
-        <strong>No review history yet</strong>
-        <span>Saved Practice reps and past attempts appear here.</span>
+        <span>You haven’t tried this one here yet.</span>
       </div>
     `;
     return;
@@ -10374,7 +10597,7 @@ function renderHistoryTab(problem) {
           ${renderAttemptMetadata(entry, problem)}
         </div>
         <div class="history-row-meta">
-          <small>${escapeHtml(historyStageSummary(entry))}</small>
+          ${historyStageSummary(entry) ? `<small>${escapeHtml(historyStageSummary(entry))}</small>` : ""}
           ${
             isProperGrade(entry.grade)
               ? `<button class="ghost-btn history-delete-btn" type="button" data-delete-history-key="${escapeAttr(historyEntryKey(entry))}">Delete attempt</button>`
@@ -10641,7 +10864,7 @@ function renderAttemptMetadata(entry, problem = null) {
   if (isFeatureEnabled("practiceV2") && isProperGrade(entry.grade)) {
     const context = entry.backfilled
       ? "Manual backfill"
-      : practiceTaskTypeLabel(entry.taskType) || (entry.attemptContext === "cold" ? "Assessment" : "Honest rep");
+      : practiceTaskTypeLabel(entry.taskType) || (entry.attemptContext === "cold" ? "Assessment" : "");
     const support = entry.grade === "green" ? frictionLabels(entry) : choiceLabels("assistance", entry);
     const tierLabel = entry.approachTier ? approachTierLabel(entry.approachTier) : "";
     const approachLabel = entry.approachTitle && entry.approachTitle !== tierLabel ? entry.approachTitle : "";
@@ -11518,18 +11741,10 @@ function renderReviewSummary(problem) {
 function renderProblemDialogTerminology(problem) {
   const isV2 = isFeatureEnabled("practiceV2");
   const isCatalogProblem = Boolean(problem && BUILT_IN_CATALOG.match?.(problem));
-  els.problemCatalogLock.hidden = !isCatalogProblem;
   document.querySelector("#problemTabPanel").classList.toggle("is-catalog-problem", isCatalogProblem);
-  if (isCatalogProblem) {
-    const url = safeUrl(problem.url);
-    els.problemCatalogLock.innerHTML = `
-      <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
-      <span>${escapeHtml(problem.topic || "General")}</span>
-      ${url ? `<a href="${escapeAttr(url)}" target="_blank" rel="noreferrer">${escapeHtml(problemLinkLabel(url))} <span aria-hidden="true">&#8599;</span></a>` : ""}`;
-  }
   const problemPanel = document.querySelector("#problemTabPanel");
   const notesField = document.querySelector("#problemNotesField");
-  if (problemPanel && notesField) problemPanel.insertBefore(notesField, isCatalogProblem ? els.problemCatalogLock : null);
+  if (problemPanel && notesField) problemPanel.insertBefore(notesField, isCatalogProblem ? problemPanel.firstElementChild : null);
   els.titleInput.readOnly = isCatalogProblem;
   els.urlInput.readOnly = isCatalogProblem;
   els.difficultyInput.disabled = isCatalogProblem;
@@ -11597,10 +11812,7 @@ function renderPracticeV2ProblemEvidence(problem) {
   const renderStat = ([label, value]) => `
     <div class="summary-stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
   els.reviewSummaryStats.innerHTML = `
-    <div class="evidence-key-stats">${renderStat(stats[0])}${renderStat(stats[stats.length - 1])}</div>
-    <details class="evidence-more"><summary>More details</summary>
-      <div class="evidence-more-stats">${stats.slice(1, -1).map(renderStat).join("")}</div>
-    </details>`;
+    <div class="evidence-more-stats">${stats.slice(3, -1).map(renderStat).join("")}</div>`;
   renderEvidenceGuidance({ problem, evidence, latest, skill });
 }
 
@@ -11789,12 +12001,15 @@ async function saveProblem(event, { keepOpen = false } = {}) {
   setLibraryActionStatus(`${existing ? "Updated" : "Added"} ${next.title}.`);
   if (keepOpen) {
     els.problemId.value = next.id;
+    problemDialogShown = next;
     setProblemDialogTitle(next);
+    renderProblemDialogIntro();
     els.deleteBtn.style.visibility = "visible";
     renderReviewSummary(next);
     renderApproachesAndGoalsTab(next);
     renderHistoryTab(next);
     problemDialogInitialValues = captureProblemEditorValues();
+    syncProblemDialogFooter();
   } else {
     els.problemDialog.close();
     problemDialogInitialValues = null;
@@ -12949,13 +13164,13 @@ function leetcodeActivityLabel(entry) {
 }
 
 function renderLeetcodeHistoryBadge(entry) {
-  return entry ? `<button class="mini-pill leetcode-history-link" type="button" data-imported-history="${escapeAttr(entry.slug)}">Imported from LeetCode</button>` : "";
+  return entry ? `<button class="mini-pill leetcode-history-link" type="button" data-open-slug="${escapeAttr(canonicalSlug(entry.slug))}">Imported from LeetCode</button>` : "";
 }
 
 function renderImportedLeetcodeLibraryRow(problem) {
   const entry = problem.leetcodeImported;
   const titles = `<div class="library-problem-main">
-    <button class="library-problem-title" type="button" data-imported-history="${escapeAttr(entry.slug)}">${escapeHtml(problem.title)}</button>
+    ${renderUntrackedTitle(problem)}
     <p class="library-problem-meta">
       <span class="difficulty-${escapeAttr(problem.difficulty)}">${escapeHtml(problem.difficulty)}</span>
       <span aria-hidden="true">&middot;</span>
@@ -12965,7 +13180,7 @@ function renderImportedLeetcodeLibraryRow(problem) {
   </div>`;
   const evidence = `<div class="library-evidence"><span class="evidence-badge evidence-unverified">Imported from LeetCode</span>
     <small>${escapeHtml(leetcodeActivityLabel(entry))}</small></div>`;
-  const open = `<a class="library-external-link" href="${escapeAttr(entry.url)}" target="_blank" rel="noreferrer">Open on LeetCode <span aria-hidden="true">↗</span></a>`;
+  const open = renderLibraryOpenLink(entry.url, problem.title);
   const backfill = BUILT_IN_CATALOG.match?.(problem) ? renderLibraryBackfillButton(problem) : "";
   if (!isFeatureEnabled("practiceV2")) {
     return `<td>${titles}</td><td>${evidence}</td><td>—</td><td>${escapeHtml(problem.difficulty)}</td>
@@ -12973,16 +13188,7 @@ function renderImportedLeetcodeLibraryRow(problem) {
   }
   return `<td class="library-problem-cell">${titles}</td><td class="library-evidence-cell">${evidence}</td>
     <td class="library-review-cell"><div class="library-exact-review"><strong>—</strong><small>No tracker reviews yet</small></div></td>
-    <td class="library-action-cell"><div class="library-v2-actions">${backfill}${open}</div></td>`;
-}
-
-function openImportedLeetcodeProblem(slug) {
-  const entry = getLeetcodeHistory().find((item) => item.slug === slug);
-  if (!entry) return;
-  const dialog = document.querySelector("#importedLeetcodeProblemDialog");
-  document.querySelector("#importedLeetcodeProblemTitle").textContent = entry.title;
-  document.querySelector("#importedLeetcodeProblemHistory").innerHTML = renderLeetcodeActivity(entry);
-  dialog.showModal();
+    <td class="library-action-cell"><div class="library-v2-actions">${renderLibrarySolveButton(problem)}${backfill}${open}</div></td>`;
 }
 
 function renderLeetcodeActivity(entry) {

@@ -706,7 +706,7 @@ test.describe("a due review", () => {
     });
     expect(state.practiceGoals).toMatchObject([{ sourceAttemptId: entry.attemptId, status: "active" }]);
     await page.getByRole("link", { name: "Library", exact: true }).click();
-    await page.getByRole("button", { name: `Open details for ${previousLis.title}` }).click();
+    await page.getByRole("button", { name: `Open details for ${previousLis.title}`, exact: true }).click();
     await page.getByRole("tab", { name: "History", exact: true }).click();
     const history = page.locator("#historyList");
     for (const text of [/Repeat attempt/, /Bottom-up quadratic DP/, /Time O\(n\^2\)/, /Space O\(n\)/, /Right challenge/, /Follow-up goal/, /Imported/]) {
@@ -775,7 +775,7 @@ test.describe("a NeetCode 250-only review", () => {
     }]);
 
     await page.getByRole("link", { name: "Library", exact: true }).click();
-    await page.getByRole("button", { name: "Open details for " + problem.title }).click();
+    await page.getByRole("button", { name: "Open details for " + problem.title, exact: true }).click();
     await page.getByRole("tab", { name: "History", exact: true }).click();
     await expect(page.locator("#historyList")).toContainText("Binary search on increasing prefix sums");
     await expect(page.locator("#historyList")).toContainText("Follow-up goal");
@@ -826,7 +826,7 @@ test.describe("legacy History entries", () => {
 
   test("deleting one attempt preserves a same-day sibling and the legacy session", async ({ page, request, qaOrigin }) => {
     await page.getByRole("link", { name: "Library", exact: true }).click();
-    await page.getByRole("button", { name: `Open details for ${previousLis.title}` }).click();
+    await page.getByRole("button", { name: `Open details for ${previousLis.title}`, exact: true }).click();
     await page.getByRole("tab", { name: "History", exact: true }).click();
     const history = page.locator("#historyList");
     page.once("dialog", (dialog) => dialog.accept());

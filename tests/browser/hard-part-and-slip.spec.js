@@ -30,7 +30,7 @@ test("a hard part and a small slip are separate answers, with examples, and both
   const state = await readState(request, qaOrigin);
   for (const entry of [state.problems[0].reviewHistory[0], state.sessions[0]]) expect(entry).toMatchObject({ friction: "hard-code", smallSlip: "syntax-api" });
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: "Open details for Contains Duplicate" }).click();
+  await page.getByRole("button", { name: "Open details for Contains Duplicate", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page.locator("#historyList")).toContainText("Getting the code right was hard");
   await expect(page.locator("#historyList")).toContainText("Syntax / API friction");

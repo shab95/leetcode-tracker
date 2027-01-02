@@ -3,7 +3,7 @@ const { deriveV3Evidence } = require("../../recommendation-engine");
 
 async function openLibraryProblem(page, title) {
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await page.getByRole("button", { name: `Open details for ${title}` }).click();
+  await page.getByRole("button", { name: `Open details for ${title}`, exact: true }).click();
 }
 
 test.describe("Practice reflection notes", () => {
@@ -291,7 +291,7 @@ test("a catalog title can log its first attempt directly without creating empty 
   }]);
   await page.locator("#searchInput").fill(url);
   await expect(rows).toHaveCount(1);
-  await page.getByRole("button", { name: `Open details for ${title}` }).click();
+  await page.getByRole("button", { name: `Open details for ${title}`, exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(page.locator("#historyList")).toContainText("Solved cleanly");
 });
@@ -326,7 +326,7 @@ test("Library shows 250 problems and attaches Practice and backfill history with
 
   await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page.locator("#problemRows tr")).toHaveCount(250);
-  await page.getByRole("button", { name: "Open details for Contains Duplicate" }).click();
+  await page.getByRole("button", { name: "Open details for Contains Duplicate", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await page.getByRole("button", { name: "Log past attempt" }).click();
 

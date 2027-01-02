@@ -4418,31 +4418,6 @@ form {
   display: grid;
 }
 
-.backfill-panel {
-  display: grid;
-  gap: 12px;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-
-.history-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.history-toolbar > span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.4;
-}
-
-.history-toolbar .ghost-btn {
-  flex: none;
-  white-space: nowrap;
-}
-
 .backfill-dialog {
   width: min(760px, calc(100vw - 28px));
   max-height: calc(100dvh - 28px);
@@ -4569,14 +4544,6 @@ form {
 }
 
 @media (max-width: 650px) {
-  .history-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .history-toolbar .ghost-btn {
-    width: 100%;
-  }
 
   .backfill-time-row {
     grid-template-columns: 1fr;
@@ -6776,11 +6743,6 @@ html[data-theme="dark"] .list-progress-track {
   border-color: var(--line);
 }
 
-html[data-theme="dark"] .backfill-panel {
-  border-top-color: var(--workspace-line);
-  background: transparent;
-}
-
 html[data-theme="dark"] .filter-banner,
 html[data-theme="dark"] .post-grade-note,
 html[data-theme="dark"] .readiness-check,
@@ -7035,8 +6997,7 @@ button.library-problem-title:hover {
   text-align: right;
 }
 
-.library-external-link,
-.library-action-unavailable {
+.library-external-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -7051,10 +7012,6 @@ button.library-problem-title:hover {
 .library-external-link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.library-action-unavailable {
-  color: var(--muted);
 }
 
 html[data-theme="dark"] .library-view.library-v2 #problemsPanel tbody tr,
@@ -11371,23 +11328,10 @@ html[data-theme="dark"] #todayPanel .ladder-chip.is-selected {
   white-space: nowrap;
 }
 #problemDialog .evidence-summary .summary-grid { display: block; }
-#problemDialog .evidence-key-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-}
-#problemDialog .evidence-key-stats .summary-stat,
 #problemDialog .evidence-more-stats .summary-stat {
   border: 0;
   background: transparent;
   padding: 0;
-}
-#problemDialog .evidence-more { margin-top: 8px; }
-#problemDialog .evidence-more summary {
-  color: var(--accent-dark);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-weight: 600;
 }
 #problemDialog .evidence-more-stats {
   display: grid;
@@ -11559,7 +11503,6 @@ html[data-theme="dark"] .data-panel .data-card-label {
 #problemTabPanel.is-catalog-problem .field:has(#difficultyInput, #topicInput) { display: none; }
 #problemTabPanel.is-catalog-problem { display: flex; flex-direction: column; }
 #problemTabPanel.is-catalog-problem[hidden] { display: none; }
-#problemTabPanel.is-catalog-problem .problem-catalog-lock { order: -1; }
 .problem-catalog-lock:not([hidden]) {
   display: flex;
   flex-wrap: wrap;
@@ -11866,3 +11809,54 @@ html[data-theme="dark"] .library-v2.library-view .controls { border: 0; backgrou
   .boot-fallback { visibility: hidden; animation: boot-fallback-show 0s 8s forwards; }
 }
 @keyframes boot-fallback-show { to { visibility: visible; } }
+
+/* Library: Solve comes first in every row, and the other actions stay quiet. */
+.library-view.library-v2 .library-v2-actions { gap: 4px; }
+.library-solve-btn { min-width: 76px; font-weight: 500; white-space: nowrap; }
+.library-view tr:hover .library-solve-btn:not(:disabled),
+.library-solve-btn:is(:hover, :focus-visible):not(:disabled) { border-color: var(--accent-fill); background: var(--accent-fill); color: var(--accent-ink); }
+.library-open-link { justify-content: center; min-width: 32px; min-height: 32px; border-radius: var(--radius-sm); font-size: var(--text-md); text-decoration: none; }
+.library-open-link:hover { background: var(--workspace-hover); text-decoration: none; }
+@media (max-width: 980px) {
+  .library-view.library-v2 .library-v2-actions { justify-content: flex-start; gap: 8px; }
+  .library-open-link { min-width: 44px; min-height: 44px; margin-inline-start: auto; }
+}
+
+/* A problem opened from Library: what it is, Solve, where you stand, then history and details. */
+#problemDialog .problem-intro { display: grid; flex: none; gap: 16px; }
+#problemDialog .problem-intro[hidden] { display: none; }
+#problemDialog .problem-catalog-lock { align-items: baseline; gap: 4px 12px; margin: -10px 0 0; }
+.problem-catalog-lock .mini-pill,
+html[data-theme="dark"] .problem-catalog-lock .mini-pill { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: inherit; font-weight: 400; }
+.problem-solve-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.problem-solve-row:has(#problemSolveBtn[hidden]) { display: none; }
+.problem-solve-row p { flex: 1 1 220px; margin: 0; color: var(--muted); font-size: var(--text-sm); line-height: 1.45; }
+.problem-solve-row p[hidden] { display: none; }
+#problemSolveBtn { min-width: 128px; }
+.problem-facts { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
+.problem-facts[hidden] { display: none; }
+.problem-facts dt { color: var(--muted); font-size: var(--text-sm); }
+.problem-facts dd { margin: 2px 0 0; color: var(--workspace-ink); font-size: var(--text-md); font-weight: 500; }
+#problemDialog #historyTabPanel:not([hidden]) { display: grid; gap: 0; }
+#problemDialog .history-list { gap: 0; }
+#problemDialog .history-row,
+#problemDialog .history-empty,
+html[data-theme="dark"] #problemDialog .history-row { border: 0; border-bottom: 1px solid var(--workspace-line); border-radius: 0; background: transparent; padding: 14px 0; }
+#problemDialog .history-list > :first-child { padding-top: 4px; }
+#problemDialog .history-empty { margin: 0; color: var(--muted); font-size: var(--text-md); }
+#problemDialog .history-row :is(span, small) { font-weight: 400; }
+.history-log { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 0; }
+.history-log p { flex: 1 1 200px; margin: 0; color: var(--muted); font-size: var(--text-sm); }
+#problemDialog .history-row-meta { flex: 0 0 auto; }
+#problemDialog .history-row-meta small { max-width: 180px; }
+#problemDialog .history-row p { color: var(--workspace-ink); font-size: var(--text-md); line-height: 1.45; }
+#problemDialog .history-attempt-meta { display: block; margin-top: 6px; line-height: 1.5; }
+#problemDialog .history-attempt-meta span,
+html[data-theme="dark"] #problemDialog .history-attempt-meta span { display: inline; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: var(--text-sm); font-weight: 400; line-height: inherit; }
+#problemDialog .history-attempt-meta span + span::before { content: " · "; }
+#problemDialog .history-delete-btn { border-color: transparent; background: transparent; color: var(--muted); font-weight: 400; }
+#problemDialog .history-delete-btn:is(:hover, :focus-visible) { color: var(--danger); }
+/* The short Delete button sits beside the date, so the text below it can use the whole width. */
+#problemDialog .history-row:has(> .history-row-meta):not(:has(.history-row-meta small, summary)) { position: relative; display: block; }
+#problemDialog .history-row-meta:not(:has(small)) { position: absolute; top: 10px; right: 0; }
+#problemDialog .history-list > .history-row:first-child > .history-row-meta:not(:has(small)) { top: 0; }

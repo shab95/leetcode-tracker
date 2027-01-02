@@ -248,6 +248,7 @@ test("a delayed background refresh cannot replace an editor's base revision", as
     releaseRefresh.resolve();
     await refreshing;
   }
+  await page.getByRole("tab", { name: "Notes" }).click();
   await page.locator("#notesInput").fill("My edit");
   await page.locator("#problemForm button[type='submit']").click();
   await expect.poll(() => savedRevision).toBe(1);

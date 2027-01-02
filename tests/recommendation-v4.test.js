@@ -1064,3 +1064,17 @@ test("several reasons for one miss lower a topic's level once, and the first one
   assert.equal(slugOf(missed(["implementation", "wrong-approach"])), slugOf(missed(["wrong-approach"])));
   assert.equal(slugOf(missed(["implementation"])), "sort-colors");
 });
+
+test("a problem the user chose is returned whether or not it is due, premium or on the study list", () => {
+  const recent = problem("3sum", [grade("2026-12-02", "green")]);
+  const run = (extra) => engine.recommendNextRepV4({
+    state: { problems: [recent] }, catalog: CATALOG, today: TODAY, now: NOW, studyListScope: "blind75", ...extra,
+  });
+  assert.notEqual(run({ pinnedProblemId: "3sum" }).public?.problemId, "3sum");
+  const again = run({ pinnedProblemId: "3sum", chosenByUser: true });
+  assert.equal(again.public.problemId, "3sum");
+  assert.equal(again.private.taskType, "retention");
+  for (const slug of ["fizz-buzz", "alien-dictionary"]) {
+    assert.match(run({ pinnedProblemId: slug, chosenByUser: true }).public.url, new RegExp(`/${slug}/`));
+  }
+});

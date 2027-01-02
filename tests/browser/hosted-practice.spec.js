@@ -67,7 +67,7 @@ test("a fresh hosted account can finish its first rep and read it back in the Li
     await expect(page.locator("#firstPracticeSetup")).toBeHidden();
 
     await page.goto(`${hosted.appOrigin}/library`);
-    await page.getByRole("button", { name: `Open details for ${title}` }).click();
+    await page.getByRole("button", { name: `Open details for ${title}`, exact: true }).click();
     await page.getByRole("tab", { name: "History" }).click();
     const history = page.locator("#historyList");
     await expect(history).toContainText("Hosted first rep reflection");

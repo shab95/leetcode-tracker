@@ -360,12 +360,12 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     if (viewport) await tracker.setViewportSize(viewport);
 
     await tracker.locator("#listFilter").selectOption("other");
-    await expect(tracker.locator("#problemRows").getByRole("button", { name: "Two Sum", exact: true })).toHaveCount(0);
+    await expect(tracker.locator("#problemRows").getByRole("button", { name: "Open details for Two Sum", exact: true })).toHaveCount(0);
     await tracker.locator("#statusFilter").selectOption("unseen");
-    await expect(tracker.getByRole("button", { name: candidate.title, exact: true })).toBeHidden();
+    await expect(tracker.getByRole("button", { name: `Open details for ${candidate.title}`, exact: true })).toBeHidden();
     await tracker.locator("#statusFilter").selectOption("unverified");
-    await tracker.getByRole("button", { name: candidate.title, exact: true }).click();
-    const detail = tracker.locator("#importedLeetcodeProblemDialog");
+    await tracker.getByRole("button", { name: `Open details for ${candidate.title}`, exact: true }).click();
+    const detail = tracker.locator("#problemDialog");
     await expect(detail.getByText(/4 total submissions reported/)).toBeVisible();
     await expect(detail.locator("summary.history-row").filter({ hasText: "Dec 2, 2026" })
       .getByText("1 accepted · order unavailable", { exact: true })).toBeVisible();
@@ -379,8 +379,8 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await unknownDate.click();
     await expect(detail.getByRole("listitem").filter({ hasText: "Result unavailable" }).locator("time"))
       .toHaveAttribute("datetime", "2026-12-03");
-    await detail.getByRole("button", { name: "Done" }).click();
-    await tracker.getByRole("button", { name: "Example later", exact: true }).click();
+    await detail.getByRole("button", { name: "Close", exact: true }).click();
+    await tracker.getByRole("button", { name: "Open details for Example later", exact: true }).click();
     await expect(detail.getByText("Accepted at least once on LeetCode", { exact: true })).toBeVisible();
     const dateRow = detail.locator("summary.history-row").filter({ hasText: "2 submissions" });
     await expect(dateRow).toContainText("1 accepted");
@@ -390,11 +390,11 @@ test("the packaged extension captures multiple pages and safely imports to a hos
     await expect(detail.getByRole("listitem").first()).toBeVisible();
     await dateRow.press("Space");
     await expect(detail.getByRole("listitem").first()).toBeHidden();
-    await detail.getByRole("button", { name: "Done" }).click();
+    await detail.getByRole("button", { name: "Close", exact: true }).click();
     await tracker.locator("#listFilter").selectOption("neetcode250");
-    await tracker.getByRole("button", { name: "Two Sum", exact: true }).click();
+    await tracker.getByRole("button", { name: "Open details for Two Sum", exact: true }).click();
     await expect(detail.getByText(/We found this problem’s Progress summary/)).toBeVisible();
-    await detail.getByRole("button", { name: "Done" }).click();
+    await detail.getByRole("button", { name: "Close", exact: true }).click();
 
     await tracker.goto(progressUrl);
     await tracker.bringToFront();

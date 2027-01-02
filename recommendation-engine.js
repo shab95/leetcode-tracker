@@ -368,9 +368,7 @@
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
     // A metadata correction may make an already-started attempt exceed the
     // original budget or close its acquisition gate. Keep that attempt intact.
-    const pinnedCandidates = input.resumingAttempt
-      ? considered.filter((candidate) => candidate.taskType)
-      : candidates;
+    const pinnedCandidates = pinnedPoolFor(input, considered, candidates);
     const pinnedWinner = findPinnedCandidate(pinnedCandidates, pinnedProblemId, version, today);
     const selection = useV22 ? selectV22Candidate(candidates, evidence) : null;
     const winner = pinnedWinner || (useV22 ? selection.candidate : laneOrder
@@ -1433,6 +1431,15 @@
     return publicV22Reason(winner.taskType);
   }
 
+  // Which problems a pinned id may name. One the user chose in Library can be any of them, due or not.
+  function pinnedPoolFor(input, considered, candidates) {
+    if (input.chosenByUser) {
+      return considered.map((candidate) => (candidate.taskType ? candidate
+        : { ...candidate, taskType: "retention", lane: "retention", v4Lane: "long", reasonCodes: [...(candidate.reasonCodes || []), "chosen-by-user"] }));
+    }
+    return input.resumingAttempt ? considered.filter((candidate) => candidate.taskType) : candidates;
+  }
+
   function findPinnedCandidate(candidates, pinnedProblemId, version, today) {
     if (!pinnedProblemId) return null;
     const plannedSlug = pinnedProblemId.startsWith("planned-") ? pinnedProblemId.slice("planned-".length) : "";
@@ -1471,9 +1478,7 @@
       .sort(compareV2Candidates);
 
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
-    const pinnedCandidates = input.resumingAttempt
-      ? considered.filter((candidate) => candidate.taskType)
-      : candidates;
+    const pinnedCandidates = pinnedPoolFor(input, considered, candidates);
     const pinnedWinner = findPinnedCandidate(pinnedCandidates, pinnedProblemId, V3_ALGORITHM_VERSION, today);
 
     // Keep covered Easy titles as a fallback when the other options would require a new Hard.
@@ -2781,7 +2786,8 @@
     const topics = v4TopicStates(evidence, today, { ...(input.releasedFollowUps ? V4_RELEASED_FOLLOW_UPS : V4_FOLLOW_UPS), ...input.v4FollowUps });
     const excluded = buildExcludedSet(input);
     const includeFamiliarDeferred = Boolean(input.includeFamiliarDeferred);
-    const hasPremium = v4HasPremium(state);
+    // A problem opened from Library is the user's own choice, so the Premium switch doesn't hide it.
+    const hasPremium = v4HasPremium(state) || input.chosenByUser === true;
     const pinnedSlug = String(input.pinnedProblemId || "").replace(/^planned-/, "");
     const offered = overflow.filter((plan) => v4CanOfferOverflow(plan, studyListScope, pinnedSlug, input.openOutsidePicks === true));
     const imported = input.useImportExposure === true && state.leetcodeImportHistory?.length
@@ -2790,7 +2796,7 @@
     const accepted = new Set([...(imported?.repeatRank || [])].filter(([, rank]) => rank >= 2).map(([slug]) => slug));
     const pickCatalog = overflow.length
       ? [...core, ...v4OverflowPool(offered, scopedProblems, excluded, hasPremium, imported?.repeatRank,
-          input.resumingAttempt || accepted.size ? pinnedSlug : "")] : catalog;
+          input.resumingAttempt || input.chosenByUser || accepted.size ? pinnedSlug : "")] : catalog;
     const allCandidates = v4MarkOverflow(buildCandidates(scopedProblems, pickCatalog, studyListScope), overflow);
     addTransferEvidence(allCandidates, evidence, catalog, scopedProblems, today, now);
     // "Too easy" on Choose another: the next new problem in that topic leans harder.
@@ -2851,7 +2857,7 @@
     ].sort(compareV2Candidates);
 
     const pinnedProblemId = String(input.pinnedProblemId || input.pinnedRecommendationId || "");
-    const pinnedPool = input.resumingAttempt ? considered.filter((candidate) => candidate.taskType) : candidates;
+    const pinnedPool = pinnedPoolFor(input, considered, candidates);
     const pinnedWinner = findPinnedCandidate(pinnedPool, pinnedProblemId, V4_ALGORITHM_VERSION, today);
     let pool = candidates;
     const skippedSkill = feedbackPick(input.rotateAwayFromProblemId)?.skillId;

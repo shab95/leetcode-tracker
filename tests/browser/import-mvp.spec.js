@@ -593,8 +593,8 @@ test("date-only and mixed-time records never claim an order", async ({ page }) =
   }
   await page.locator("#cancelLeetcodeImportBtn").click();
   await page.getByRole("link", { name: "Library", exact: true }).click();
-  await page.locator('[data-imported-history="two-sum"]').first().click();
-  await expect(page.locator("#importedLeetcodeProblemHistory")).toContainText("order unavailable");
+  await page.locator('[data-open-slug="two-sum"]').first().click();
+  await expect(page.locator("#problemLeetcodeHistory")).toContainText("order unavailable");
 });
 
 test("rescan offers every missed problem at the 14-day boundary", async ({ page }) => {

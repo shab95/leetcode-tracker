@@ -179,7 +179,7 @@ test("a private tracker starts with one rep and keeps grades and manual backups 
     // A fresh tab after restart reads the note from the file without the original sessionStorage.
     const fresh = await context.newPage();
     await fresh.goto(`${tracker.origin}/library`);
-    await fresh.getByRole("button", { name: `Open details for ${title}` }).click();
+    await fresh.getByRole("button", { name: `Open details for ${title}`, exact: true }).click();
     await fresh.getByRole("tab", { name: "History" }).click();
     await expect(fresh.locator("#historyList")).toContainText("A synthetic local practice note");
     await fresh.close();

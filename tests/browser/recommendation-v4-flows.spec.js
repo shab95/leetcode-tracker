@@ -157,8 +157,8 @@ test("yellow keeps its solved label and gives a review window without promising 
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Eligible for review from Dec 26");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("about 3 weeks");
   await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
-  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
-  await expect(page.locator("#reviewSummaryStats")).toContainText("From Dec 26");
+  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}`, exact: true }).click();
+  await expect(page.locator("#problemFacts")).toContainText("From Dec 26");
 });
 
 test("solved alone but slowly: credit kept, back after 2 months, and shown as its own result", async ({ page }) => {
@@ -168,8 +168,8 @@ test("solved alone but slowly: credit kept, back after 2 months, and shown as it
   await expect(page.locator("#practiceV2CompleteSummary")).toContainText("a similar problem will follow");
   await expect(page.locator("#practiceV2CompleteEvidence")).toContainText("Feb 3");
   await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
-  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
-  await expect(page.locator("#reviewSummaryStats")).toContainText("Independent");
+  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}`, exact: true }).click();
+  await expect(page.locator("#problemFacts")).toContainText("Solved alone, but slowly");
 });
 
 test("clean solve of an Easy: retired, not back after 2 months", async ({ page }) => {
@@ -246,9 +246,9 @@ test("Library: 'Due for review' filter, no review dates on the list, dates on th
   await logRep(page, "red", { blocker: "implementation" });
   const library = () => page.goto(page.url().replace(/\/[^/]*$/, "/library"));
   await library();
-  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
-  await expect(page.locator("#reviewSummaryStats")).toContainText("Next review");
-  await expect(page.locator("#reviewSummaryStats")).toContainText("Scheduled");
+  await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}`, exact: true }).click();
+  await expect(page.locator("#problemFacts")).toContainText("Next review");
+  await expect(page.locator("#problemFacts")).toContainText("From ");
   await page.goto(practiceUrl);
   await goToDay(page, 1);
   await library();
@@ -284,8 +284,8 @@ for (const [grade, expected, next] of [["red", "Dec 26", "Dec 26"], ["green", "R
     await logRep(page, grade, { blocker: "wrong-approach" });
     await expect(page.locator("#practiceV2CompleteEvidence")).toContainText(next);
     await page.goto(page.url().replace(/\/[^/]*$/, "/library"));
-    await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}` }).click();
-    await expect(page.locator("#reviewSummaryStats")).toContainText(expected);
+    await page.locator("#problemRows").getByRole("button", { name: `Open details for ${first}`, exact: true }).click();
+    await expect(page.locator("#problemFacts")).toContainText(expected);
     await expect(page.locator("dialog[open]")).not.toContainText("exact-title recall Dec");
   });
 }
@@ -303,8 +303,8 @@ test("a familiar deferral hides a due repair until restored", async ({ page }) =
   await page.locator("#statusFilter").selectOption("due");
   await expect(page.locator("#resultCount")).toHaveText("0 problems");
   await page.locator("#statusFilter").selectOption("all");
-  await page.getByRole("button", { name: `Open details for ${first}` }).click();
-  await expect(page.locator("#reviewSummaryStats")).toContainText("Marked familiar");
+  await page.getByRole("button", { name: `Open details for ${first}`, exact: true }).click();
+  await expect(page.locator("#problemFacts")).toContainText("Marked familiar");
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Practice", exact: true }).click();
   await page.getByRole("button", { name: "Restore previous pick" }).click();

@@ -115,7 +115,6 @@ test.describe("Library evidence chronology", () => {
     await expect(futureRow.locator(".evidence-badge")).toHaveText("Assessment pending");
 
     await futureRow.getByRole("button", { name: "Open details for Two Sum", exact: true }).click();
-    await expect(page.locator("#reviewSummaryStats")).toContainText("Assessment pending");
-    await expect(page.locator("#reviewSummaryStats")).toContainText("Historical context only");
+    await expect(page.locator("#problemFacts")).toContainText("Assessment pending");
   });
 });

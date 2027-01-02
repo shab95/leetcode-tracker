@@ -113,6 +113,21 @@ const submitButton = (page) => page.locator(".solve-bar .solve-submit");
 const result = (page) => page.getByRole("tabpanel", { name: "Test Result" });
 const sent = (leetcode, kind) => leetcode.requests.filter((request) => request.kind === kind);
 
+test("a problem opened from Library goes straight to the editor", async ({ solve: { page, leetcode } }) => {
+  await expect(page.getByRole("button", { name: "Begin rep" })).toBeVisible();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
+  await page.locator("#searchInput").fill("alien dictionary");
+  await page.getByRole("button", { name: "Solve Alien Dictionary" }).click();
+  await expect(page.getByRole("region", { name: "Solving Alien Dictionary" })).toBeVisible();
+  await expect(code(page)).toBeVisible();
+  expect(sent(leetcode, "load")[0].body.variables).toEqual({ slug: "alien-dictionary" });
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(result(page)).toContainText("Accepted");
+  expect(sent(leetcode, "submit")[0].url).toContain("/alien-dictionary/");
+  await page.locator(".solve-finish").click();
+  await expect(page.locator('[data-v2-state="grading"]')).toBeVisible();
+});
+
 test("solves a problem on a full-screen page and records it", async ({ solve: { page, leetcode } }) => {
   await begin(page);
   await expect(page.locator(".solve-content")).toContainText("return indices");
