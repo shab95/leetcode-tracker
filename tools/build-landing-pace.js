@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Writes solve-landing-data.js: the six-month estimates and graph on the landing page. Every run is the
-// app's own v4 picker for a new account and one simulated person, who stays at the same level throughout.
+// app's own v4 picker, with the rules production uses, for a new account and one simulated person, who stays at the same level throughout.
 // Each pace and level gets three runs, spread over that level's share of new Mediums solved unaided.
 // The graph shows the middle run. The range is the lowest and highest of the three. Takes over an hour.
 const fs = require("node:fs");
@@ -54,7 +54,7 @@ function simulate(perWeek, seed, mediums) {
     const due = Math.floor((day + 1) * perWeek / 7);
     for (let minutes = 7 * 60; reps < due; minutes += 60, reps += 1) {
       const now = `${today}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:00:00.000Z`;
-      const pick = engine.recommendNextRepV4({ today, now, state, catalog, studyListScope: "auto", openOutsidePicks: true }).public;
+      const pick = engine.recommendNextRepV4({ today, now, state, catalog, studyListScope: "auto", openOutsidePicks: true, releasedFollowUps: true }).public;
       if (!pick) throw new Error(`No pick on day ${day}`);
       const slug = pick.problemId.startsWith("planned-") ? pick.problemId.slice(8) : study.match(pick).slug;
       const planned = bySlug.get(slug);
